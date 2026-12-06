@@ -195,15 +195,18 @@ try {
   step = await runTurn("lead: second failure", leadTask.id, "failed");
   assert.equal(step.owner, writer.id, "The lead's failed task did not move to another member.");
 
-  // 4. An agent at its usage limit is not continued: the task moves at once.
+  // 4. An agent out of quota keeps its task and waits for the reset, even after a second failure.
   const spent = await start("Usage limit", helper);
   limited.add(helper.id);
   step = await runTurn("limit: failure", spent.id, "failed");
-  limited.delete(helper.id);
   assert.equal(step.state, "queued");
-  assert.equal(step.owner, lead.id, "A usage-limited agent's task did not move at once.");
-  step = await runTurn("limit: failure of the new owner", spent.id, "failed");
-  assert.equal(step.state, "failed", "A task that already moved was moved again.");
+  assert.equal(step.owner, helper.id, "A task of an agent out of quota moved instead of waiting.");
+  assert.match(step.note ?? "", /waits for the quota to reset/);
+  step = await runTurn("limit: second failure", spent.id, "failed");
+  assert.equal(step.owner, helper.id, "A second failure at the limit moved the task instead of waiting.");
+  step = await runTurn("limit: third failure", spent.id, "failed");
+  assert.equal(step.state, "failed", "Waiting for a reset did not stop after three failures.");
+  limited.delete(helper.id);
 
   // 5. A subtask moves to the agent that delegated it.
   const parent = await start("Parent", writer);

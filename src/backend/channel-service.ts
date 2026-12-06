@@ -2227,11 +2227,11 @@ export class ChannelService {
       const target = [parent?.ownerAgentId, channel.leadAgentId, ...members].find(usable);
       return target ? { action: "reassign", ownerAgentId: target } : null;
     };
-    const limited = this.hooks.usageLimited?.(failedAgent) === true;
-    if (tries.length === 0) {
-      if (limited && mode === "reassign") return reassign();
+    // An agent out of quota keeps its task: the channel holds it until the quota resets, then it continues.
+    if (this.hooks.usageLimited?.(failedAgent) === true && members.includes(failedAgent) && tries.length < 2)
+      return { action: "wait", ownerAgentId: failedAgent };
+    if (tries.length === 0)
       return members.includes(failedAgent) ? { action: "continue", ownerAgentId: failedAgent } : reassign();
-    }
     if (tries.length === 1 && tries[0]?.agentId === failedAgent) return reassign();
     return null;
   }
@@ -4266,12 +4266,14 @@ function settled(task: ChannelTask, state: string = task.state): boolean {
 }
 
 interface ChannelRecovery {
-  action: "continue" | "reassign";
+  action: "continue" | "wait" | "reassign";
   ownerAgentId: string;
 }
 
 function recoveryNote(failedName: string, ownerName: string, recovery: ChannelRecovery, failure: string): string {
   const reason = failure.length > 300 ? `${failure.slice(0, 300)}...` : failure;
+  if (recovery.action === "wait")
+    return `${failedName} is out of quota, so the task waits for the quota to reset and then continues. Error: ${reason}`;
   return recovery.action === "continue"
     ? `The task of ${failedName} failed, so it continues once by itself. Error: ${reason}`
     : `The task of ${failedName} failed, so it moved to ${ownerName}. Error: ${reason}`;
