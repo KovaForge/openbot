@@ -6,4 +6,5 @@ OnFailure=openbot-fork-update-failed.service
 Type=oneshot
 Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
 ExecStart=%h/Work/KovaForge/openbot/scripts/hosting/openbot-fork-update
-TimeoutStartSec=45min
+# Waits up to 6 h for idle agents, then builds and switches.
+TimeoutStartSec=8h

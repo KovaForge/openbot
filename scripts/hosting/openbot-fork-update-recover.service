@@ -1,0 +1,13 @@
+[Unit]
+Description=Finish or undo an OpenBot fork switch that a reboot cut off
+After=openbot.service
+OnFailure=openbot-fork-update-failed.service
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
+ExecStart=%h/Work/KovaForge/openbot/scripts/hosting/openbot-fork-switch recover
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=default.target

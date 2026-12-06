@@ -1,0 +1,325 @@
+#!/bin/bash
+# A/B switch for the KovaForge OpenBot fork (Linux user daemon).
+#
+# Two app slots, A and B. A new build goes into the slot that does not run. The switch waits
+# until no agent turn runs, saves a copy of the OpenBot data, starts the new slot and checks it.
+# If the check fails, the old slot and the saved data go back.
+#
+# Usage:
+#   openbot-fork-switch stage <AppImage> <version> <git-rev>   Copy a build into the spare slot.
+#   openbot-fork-switch switch [--now]                          Switch to the staged slot.
+#                                                               --now: do not wait for idle agents.
+#   openbot-fork-switch recover                                 Finish or undo a switch that was cut off.
+#   openbot-fork-switch status
+#
+# Exit status of switch: 0 switched or nothing staged, 1 failed (rolled back), 3 deferred (agents busy).
+set -euo pipefail
+umask 077
+
+APPS=${OPENBOT_FORK_APPS:-$HOME/Applications}
+INSTALLED=$APPS/OpenBot-kovaforge.AppImage
+DATA=${OPENBOT_FORK_DATA:-$HOME/.config/OpenBot}
+STATE=${OPENBOT_FORK_STATE:-$HOME/.local/state/openbot-fork-update}
+BINARY_FILE=$HOME/.config/openbot-user-daemon/binary
+INSTALLER=${OPENBOT_FORK_INSTALLER:-$(cd "$(dirname "$0")/.." && pwd)/install-user-daemon.sh}
+LAUNCHERS=("$HOME/.local/libexec/openbot-user-daemon" "$HOME/.local/bin/openbot-daemon"
+  "$HOME/.config/systemd/user/openbot.service")
+IDLE_CHECKS=${OPENBOT_FORK_IDLE_CHECKS:-3}        # idle checks in a row before the switch
+IDLE_INTERVAL=${OPENBOT_FORK_IDLE_INTERVAL:-60}   # seconds between idle checks
+IDLE_MAX=${OPENBOT_FORK_IDLE_MAX:-21600}          # stop waiting for idle agents after 6 h
+STALE_HOURS=${OPENBOT_FORK_STALE_HOURS:-12}       # a turn "running" longer than this is stale
+HEALTH_START=${OPENBOT_FORK_HEALTH_START:-180}    # seconds for the new slot to answer
+HEALTH_STABLE=${OPENBOT_FORK_HEALTH_STABLE:-120}  # seconds it must then stay up without a restart
+POLL=${OPENBOT_FORK_POLL:-5}
+STOP_WAIT=${OPENBOT_FORK_STOP_WAIT:-60}
+
+log() { echo "$*"; }
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+notify() { # urgency title body
+  if command -v omarchy >/dev/null 2>&1; then omarchy notification send -u "$1" "$2" "$3" || true; fi
+}
+
+slot_path() { echo "$APPS/OpenBot-kovaforge-$1.AppImage"; }
+other() { if [ "$1" = A ]; then echo B; else echo A; fi; }
+read_kv() { # file key
+  [ -f "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" | head -n 1
+}
+current_slot() { if [ -f "$STATE/current" ]; then cat "$STATE/current"; fi; }
+write_file() { # path content (atomic)
+  printf '%s\n' "$2" >"$1.new"
+  mv -f "$1.new" "$1"
+}
+
+svc() { systemctl --user "$@"; }
+main_pid() { svc show -p MainPID --value openbot.service; }
+restarts() { svc show -p NRestarts --value openbot.service; }
+status_field() { timeout 15 openbot-daemon status 2>/dev/null | sed -n "s/^$1=//p" | head -n 1 || true; }
+
+# Point the launcher, the desktop entry link and the daemon at a slot. Takes effect at the next start.
+point_to() {
+  local target
+  target=$(slot_path "$1")
+  [ -x "$target" ] || return 1
+  ln -sfn "$target" "$INSTALLED.new"
+  mv -Tf "$INSTALLED.new" "$INSTALLED"
+  install -d -m 0700 "$(dirname "$BINARY_FILE")"
+  write_file "$BINARY_FILE" "$target"
+}
+
+# The first run moves the single installed AppImage into slot A. The running process keeps its
+# open file, so OpenBot does not notice.
+migrate() {
+  install -d -m 0700 "$STATE"
+  chmod 0700 "$STATE"
+  [ -z "$(current_slot)" ] || return 0
+  [ ! -L "$INSTALLED" ] || fail "$INSTALLED is a link, but $STATE/current is missing. Write A or B there."
+  [ -f "$INSTALLED" ] || fail "No installed OpenBot at $INSTALLED."
+  mv "$INSTALLED" "$(slot_path A)"
+  point_to A
+  write_file "$STATE/current" A
+  log "Moved the installed OpenBot into slot A."
+}
+
+running_turns() {
+  sqlite3 -cmd ".timeout 5000" "file:$DATA/openbot.db?mode=ro" \
+    "SELECT count(*) FROM projection_turns WHERE status = 'running'
+       AND started_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-$STALE_HOURS hours');"
+}
+
+# Wait until no agent turn runs for IDLE_CHECKS checks in a row. A failed read counts as busy.
+wait_idle() {
+  local start=$SECONDS idle=0 n last=""
+  while :; do
+    n=$(running_turns 2>/dev/null) || n=unknown
+    if [ "$n" = 0 ]; then
+      idle=$((idle + 1))
+      [ "$idle" -lt "$IDLE_CHECKS" ] || return 0
+    else
+      idle=0
+      [ "$n" = "$last" ] || log "Agents are working ($n turns running). Waiting until they stop."
+      last=$n
+    fi
+    [ $((SECONDS - start)) -lt "$IDLE_MAX" ] || return 1
+    sleep "$IDLE_INTERVAL"
+  done
+}
+
+stop_openbot() {
+  local running='/tmp/\.mount_OpenBo.*/openbot' second
+  svc stop openbot.service || true
+  pkill -TERM -f "$running" || true
+  for ((second = 0; second < STOP_WAIT; second++)); do
+    pgrep -f "$running" >/dev/null || return 0
+    sleep 1
+  done
+  ! pgrep -f "$running" >/dev/null
+}
+
+# healthy <version or empty> <must be online: 0|1>
+# Passes when the daemon answers with the version, then runs HEALTH_STABLE seconds without a restart.
+healthy() {
+  local version=$1 want_online=$2 deadline v="" pid count
+  deadline=$((SECONDS + HEALTH_START))
+  while :; do
+    if svc is-active --quiet openbot.service; then
+      v=$(status_field version)
+      if [ -n "$v" ] && { [ -z "$version" ] || [ "$v" = "$version" ]; }; then break; fi
+    fi
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      log "OpenBot ${version:-} did not answer within ${HEALTH_START} s (it answered '${v:-nothing}')."
+      return 1
+    fi
+    sleep "$POLL"
+  done
+  pid=$(main_pid)
+  count=$(restarts)
+  deadline=$((SECONDS + HEALTH_STABLE))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    sleep "$POLL"
+    if ! svc is-active --quiet openbot.service || [ "$(main_pid)" != "$pid" ] || [ "$(restarts)" != "$count" ]; then
+      log "OpenBot $v stopped or restarted during the check."
+      return 1
+    fi
+  done
+  if [ "$(status_field version)" != "$v" ]; then
+    log "OpenBot $v stopped answering during the check."
+    return 1
+  fi
+  if [ "$want_online" = 1 ] && [ "$(status_field server)" != online ]; then
+    log "OpenBot $v runs but is not online, and the old version was."
+    return 1
+  fi
+}
+
+save_launchers() {
+  local i
+  rm -rf "$STATE/launchers-prev"
+  install -d -m 0700 "$STATE/launchers-prev"
+  for i in "${!LAUNCHERS[@]}"; do
+    if [ -f "${LAUNCHERS[$i]}" ]; then cp -p "${LAUNCHERS[$i]}" "$STATE/launchers-prev/$i"; fi
+  done
+}
+
+restore_launchers() {
+  local i
+  for i in "${!LAUNCHERS[@]}"; do
+    if [ -f "$STATE/launchers-prev/$i" ]; then cp -p "$STATE/launchers-prev/$i" "${LAUNCHERS[$i]}"; fi
+  done
+}
+
+load_trial() {
+  T_SLOT=$(read_kv "$STATE/trial" slot)
+  T_PREV=$(read_kv "$STATE/trial" prev)
+  T_VERSION=$(read_kv "$STATE/trial" version)
+  T_PREV_VERSION=$(read_kv "$STATE/trial" prev_version)
+  T_REV=$(read_kv "$STATE/trial" rev)
+  T_ONLINE=$(read_kv "$STATE/trial" was_online)
+  T_PHASE=$(read_kv "$STATE/trial" phase)
+}
+
+set_phase() { sed "s/^phase=.*/phase=$1/" "$STATE/trial" >"$STATE/trial.new" && mv -f "$STATE/trial.new" "$STATE/trial"; }
+
+commit() {
+  write_file "$STATE/current" "$T_SLOT"
+  write_file "$STATE/deployed" "$T_REV"
+  rm -f "$STATE/staged" "$STATE/trial"
+  log "Switched to OpenBot $T_VERSION in slot $T_SLOT. Slot $T_PREV keeps ${T_PREV_VERSION:-the old version}."
+}
+
+# Back to the old slot. The data goes back only when it was saved before the new slot started.
+rollback() {
+  local failed
+  log "Going back to slot $T_PREV (${T_PREV_VERSION:-old version})."
+  stop_openbot || log "OpenBot did not stop cleanly."
+  if [ "$T_PHASE" = switched ] && [ -d "$STATE/data-prev" ]; then
+    failed="$STATE/data-failed-$(date +%Y%m%d-%H%M%S)"
+    if [ -e "$DATA" ]; then mv "$DATA" "$failed"; fi
+    mv "$STATE/data-prev" "$DATA"
+    log "Restored the data from before the switch. The data of the failed start is in $failed."
+  fi
+  restore_launchers
+  point_to "$T_PREV"
+  svc daemon-reload
+  svc start openbot.service || true
+  rm -f "$STATE/staged"
+  if healthy "$T_PREV_VERSION" 0; then
+    rm -f "$STATE/trial"
+    log "OpenBot ${T_PREV_VERSION:-} runs again from slot $T_PREV."
+    notify critical "OpenBot update rolled back" "$T_VERSION failed its check. ${T_PREV_VERSION:-The old version} runs again."
+    return 1
+  fi
+  notify critical "OpenBot is down" "The update and the rollback both failed. Log: journalctl --user -u openbot-fork-update"
+  fail "The old version did not start either. $STATE/trial is kept. Fix the cause, then run: $0 recover"
+}
+
+stage() {
+  local built=$1 version=$2 rev=$3 cur spare target
+  [ -x "$built" ] || fail "No build at $built."
+  [ ! -f "$STATE/trial" ] || fail "A switch is still open. Run: $0 recover"
+  migrate
+  cur=$(current_slot)
+  spare=$(other "$cur")
+  target=$(slot_path "$spare")
+  rm -f "$STATE/staged"
+  install -m 0755 "$built" "$target.new"
+  mv -f "$target.new" "$target"
+  printf 'slot=%s\nversion=%s\nrev=%s\n' "$spare" "$version" "$rev" >"$STATE/staged.new"
+  mv -f "$STATE/staged.new" "$STATE/staged"
+  log "Staged OpenBot $version in slot $spare. Slot $cur keeps running."
+}
+
+switch() {
+  local now=${1:-} slot version rev cur was_online=0 prev_version
+  [ -f "$STATE/staged" ] || {
+    log "Nothing is staged."
+    return 0
+  }
+  [ ! -f "$STATE/trial" ] || fail "A switch is still open. Run: $0 recover"
+  slot=$(read_kv "$STATE/staged" slot)
+  version=$(read_kv "$STATE/staged" version)
+  rev=$(read_kv "$STATE/staged" rev)
+  cur=$(current_slot)
+  [ -n "$cur" ] && [ "$slot" = "$(other "$cur")" ] && [ -x "$(slot_path "$slot")" ] ||
+    fail "The staged slot '$slot' is not ready."
+
+  if [ "$now" != --now ] && ! wait_idle; then
+    log "Agents kept working for $((IDLE_MAX / 60)) min. OpenBot $version stays staged in slot $slot."
+    notify normal "OpenBot update waits" "Agents were busy. $version is ready and goes in at the next update run."
+    return 3
+  fi
+
+  prev_version=$(status_field version)
+  if [ "$(status_field server)" = online ]; then was_online=1; fi
+  printf 'slot=%s\nprev=%s\nversion=%s\nprev_version=%s\nrev=%s\nwas_online=%s\nphase=stopping\n' \
+    "$slot" "$cur" "$version" "$prev_version" "$rev" "$was_online" >"$STATE/trial.new"
+  mv -f "$STATE/trial.new" "$STATE/trial"
+  load_trial
+  save_launchers
+
+  log "Stopping OpenBot ${prev_version:-} (slot $cur) to switch to $version (slot $slot)."
+  if ! stop_openbot; then
+    svc start openbot.service || true
+    rm -f "$STATE/trial"
+    fail "OpenBot did not stop. Nothing changed; the old version starts again."
+  fi
+
+  rm -rf "$STATE/data-prev" "$STATE/data-prev.tmp"
+  if ! cp -a --reflink=auto "$DATA" "$STATE/data-prev.tmp"; then
+    rm -rf "$STATE/data-prev.tmp"
+    svc start openbot.service || true
+    rm -f "$STATE/trial"
+    fail "Could not save a copy of the data. Nothing changed; the old version starts again."
+  fi
+  mv "$STATE/data-prev.tmp" "$STATE/data-prev"
+  set_phase switched
+  T_PHASE=switched
+
+  if point_to "$slot" && "$INSTALLER" --binary "$(slot_path "$slot")" >/dev/null && svc daemon-reload &&
+    svc start openbot.service && healthy "$version" "$was_online"; then
+    commit
+    return 0
+  fi
+  rollback
+}
+
+recover() {
+  [ -f "$STATE/trial" ] || {
+    log "No switch is open."
+    return 0
+  }
+  load_trial
+  log "A switch to $T_VERSION (slot $T_SLOT) was cut off in phase '$T_PHASE'."
+  if [ "$T_PHASE" = switched ]; then
+    svc is-active --quiet openbot.service || svc start openbot.service || true
+    if healthy "$T_VERSION" "$T_ONLINE"; then
+      commit
+      return 0
+    fi
+  fi
+  rollback
+}
+
+status() {
+  log "current=$(current_slot) installed=$(readlink "$INSTALLED" 2>/dev/null || echo "$INSTALLED")"
+  for s in A B; do
+    if [ -e "$(slot_path "$s")" ]; then log "slot $s: $(slot_path "$s")"; fi
+  done
+  if [ -f "$STATE/staged" ]; then log "staged: $(tr '\n' ' ' <"$STATE/staged")"; fi
+  if [ -f "$STATE/trial" ]; then log "open switch: $(tr '\n' ' ' <"$STATE/trial")"; fi
+  log "running turns: $(running_turns 2>/dev/null || echo unknown)"
+}
+
+case "${1:-}" in
+  stage)
+    [ "$#" -eq 4 ] || fail "Usage: $0 stage <AppImage> <version> <git-rev>"
+    stage "$2" "$3" "$4"
+    ;;
+  switch) switch "${2:-}" ;;
+  recover) recover ;;
+  status) status ;;
+  *) fail "Usage: $0 stage <AppImage> <version> <git-rev> | switch [--now] | recover | status" ;;
+esac
