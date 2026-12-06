@@ -1,0 +1,256 @@
+// KovaForge fork: checks that a failed channel task continues once, then moves to another member,
+// then stops at the Continue / Reassign card, following the server's "When a channel task fails" setting.
+// Runs in process on a temporary database with fake agents: bun scripts/channel-task-recovery-e2e.ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { AgentSummary, ChannelTask, ChannelTaskRecovery } from "@openbot/contracts/ipc";
+import { Effect } from "effect";
+import { ChannelImages } from "../src/backend/channel-images";
+import { ChannelService } from "../src/backend/channel-service";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { MailboxStore } from "../src/backend/mailbox-store";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
+
+const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-task-recovery-e2e");
+const PERSON = { id: "member-e2e", name: "Owner" };
+const WAIT_MS = 5_000;
+
+interface Step {
+  case: string;
+  failedAgent: string;
+  state: string;
+  owner: string | null;
+  note: string | null;
+}
+const report: { steps: Step[]; passed: boolean; failure?: string } = { steps: [], passed: false };
+
+const agent = (id: string, name: string): AgentSummary => ({
+  id,
+  name,
+  title: "",
+  description: "",
+  notifications: false,
+  provider: "codex",
+  model: "gpt-5.5",
+  reasoningEffort: "xhigh",
+  threadId: null,
+  workspacePath: "/workspace",
+  preview: "",
+  updatedAt: null,
+  avatarSeed: id,
+  avatarHue: null,
+  avatarUrl: null,
+});
+const lead = agent("agent-lead", "Lead");
+const writer = agent("agent-writer", "Writer");
+const helper = agent("agent-helper", "Helper");
+const agents = [lead, writer, helper];
+
+let mode: ChannelTaskRecovery = "reassign";
+const limited = new Set<string>();
+
+const directory = await mkdtemp(join(tmpdir(), "openbot-channel-task-recovery-"));
+const database = new OpenBotDatabase(directory);
+let channels: ChannelService | null = null;
+
+async function until<T>(read: () => T | undefined, what: string): Promise<T> {
+  const deadline = Date.now() + WAIT_MS;
+  for (;;) {
+    const value = read();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out: ${what}`);
+    await new Promise((done) => setTimeout(done, 5));
+  }
+}
+
+try {
+  await Effect.runPromise(database.initialize());
+  const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
+  const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
+    agents: () => agents,
+    generate: () => Effect.never,
+    schedule: () => {},
+    interrupt: () => Effect.void,
+    // Busy agents keep the pump from starting its own turns; the test plays each turn.
+    busy: () => true,
+    usageLimited: (agentId) => limited.has(agentId),
+    failedTaskRecovery: () => mode,
+    changed: () => {},
+    error: (error) => {
+      throw error;
+    },
+  });
+  channels = service;
+  const channelId = randomUUID();
+  await runCauseEffect(
+    service.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "Team",
+          title: "Task recovery",
+          instructions: "",
+          members: agents.map((item) => ({ agentId: item.id })),
+          leadAgentId: lead.id,
+        },
+      },
+      PERSON,
+    ),
+  );
+
+  const taskOf = (id: string) => service.store.tasks(channelId).find((item) => item.id === id);
+
+  const start = async (text: string, owner: AgentSummary): Promise<ChannelTask> => {
+    await runCauseEffect(
+      service.handoff({
+        operationId: randomUUID(),
+        channelId,
+        senderAgentId: lead.id,
+        text,
+        recipientAgentIds: [owner.id],
+        sourcePaths: [],
+      }),
+    );
+    return until(
+      () => service.store.tasks(channelId).find((item) => item.parentTaskId === null && item.instruction === text),
+      `the task "${text}"`,
+    );
+  };
+
+  // Plays one turn of the task's owner that ends with the given status.
+  const runTurn = async (name: string, taskId: string, status: "failed" | "completed"): Promise<Step> => {
+    const task = taskOf(taskId);
+    assert.ok(task?.ownerAgentId, `${name}: the task has no owner.`);
+    assert.equal(task.state, "queued", `${name}: the task is not queued before its turn.`);
+    const owner = task.ownerAgentId;
+    const turnId = `turn-${randomUUID()}`;
+    const { threadId } = service.store.context(channelId, owner);
+    const messagesBefore = service.store.messages(channelId).length;
+    service.store.update(service.store.get(channelId), {
+      tasks: [{ ...task, state: "running" }],
+      assignments: [
+        {
+          id: randomUUID(),
+          channelId,
+          taskId,
+          agentId: owner,
+          taskRevision: task.revision,
+          requestMessageId: task.requestMessageId,
+          resources: [],
+          deliveryId: null,
+          turnId,
+          state: "running",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+      ],
+    });
+    service.event({ type: "turn-completed", agentId: owner, threadId, turnId, status });
+    const after = await until(() => {
+      const current = taskOf(taskId);
+      return current && current.state !== "running" ? current : undefined;
+    }, `${name}: the turn ends`);
+    const note =
+      service.store
+        .messages(channelId)
+        .slice(messagesBefore)
+        .find((message) => message.author.kind === "coordinator" && message.taskId === taskId)?.message.text ?? null;
+    const step = { case: name, failedAgent: owner, state: after.state, owner: after.ownerAgentId, note };
+    report.steps.push(step);
+    return step;
+  };
+
+  // 1. Default mode: continue once, then reassign to the lead, then stop for the user.
+  const first = await start("Reassign mode", writer);
+  let step = await runTurn("reassign: first failure", first.id, "failed");
+  assert.equal(step.state, "queued", "The first failure did not continue by itself.");
+  assert.equal(step.owner, writer.id, "The first failure did not continue with the same agent.");
+  assert.match(step.note ?? "", /continues once by itself/);
+  step = await runTurn("reassign: second failure", first.id, "failed");
+  assert.equal(step.state, "queued", "The second failure was not reassigned.");
+  assert.equal(step.owner, lead.id, "A root task was not reassigned to the lead.");
+  assert.match(step.note ?? "", /moved to Lead/);
+  step = await runTurn("reassign: third failure", first.id, "failed");
+  assert.equal(step.state, "failed", "A third failure did not stop for the user.");
+  assert.equal(step.note, null, "The stop for the user still posted a recovery note.");
+
+  // 2. A task that completes after one failure ends normally.
+  const healed = await start("Heals after continue", writer);
+  await runTurn("heal: failure", healed.id, "failed");
+  step = await runTurn("heal: success", healed.id, "completed");
+  assert.equal(step.state, "completed", "A continued task that then worked did not complete.");
+
+  // 3. The lead fails its own task: it moves to another member.
+  const leadTask = await start("Lead fails", lead);
+  await runTurn("lead: first failure", leadTask.id, "failed");
+  step = await runTurn("lead: second failure", leadTask.id, "failed");
+  assert.equal(step.owner, writer.id, "The lead's failed task did not move to another member.");
+
+  // 4. An agent at its usage limit is not continued: the task moves at once.
+  const spent = await start("Usage limit", helper);
+  limited.add(helper.id);
+  step = await runTurn("limit: failure", spent.id, "failed");
+  limited.delete(helper.id);
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, lead.id, "A usage-limited agent's task did not move at once.");
+  step = await runTurn("limit: failure of the new owner", spent.id, "failed");
+  assert.equal(step.state, "failed", "A task that already moved was moved again.");
+
+  // 5. A subtask moves to the agent that delegated it.
+  const parent = await start("Parent", writer);
+  const child: ChannelTask = {
+    ...parent,
+    id: randomUUID(),
+    parentTaskId: parent.id,
+    rootTaskId: parent.id,
+    ownerAgentId: helper.id,
+    instruction: "Child",
+    state: "queued",
+    revision: 1,
+    dependencies: [],
+  };
+  service.store.update(service.store.get(channelId), {
+    tasks: [{ ...parent, state: "waiting", dependencies: [child.id], revision: parent.revision + 1 }, child],
+  });
+  await runTurn("subtask: first failure", child.id, "failed");
+  step = await runTurn("subtask: second failure", child.id, "failed");
+  assert.equal(step.owner, writer.id, "A failed subtask did not move to the agent that delegated it.");
+  assert.equal(taskOf(parent.id)?.state, "waiting", "The parent stopped waiting while its subtask was recovered.");
+
+  // 6. "continue" mode continues once and then asks.
+  mode = "continue";
+  const once = await start("Continue mode", writer);
+  step = await runTurn("continue: first failure", once.id, "failed");
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, writer.id);
+  step = await runTurn("continue: second failure", once.id, "failed");
+  assert.equal(step.state, "failed", "Continue mode reassigned the task.");
+
+  // 7. "ask" mode keeps the upstream behaviour.
+  mode = "ask";
+  const asked = await start("Ask mode", writer);
+  step = await runTurn("ask: failure", asked.id, "failed");
+  assert.equal(step.state, "failed", "Ask mode recovered the task without the user.");
+  assert.equal(step.note, null);
+
+  report.passed = true;
+} catch (error) {
+  report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  process.exitCode = 1;
+} finally {
+  if (channels) await Effect.runPromise(channels.stop());
+  database.close();
+  await rm(directory, { recursive: true, force: true });
+  mkdirSync(OUT, { recursive: true });
+  writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+}

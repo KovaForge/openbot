@@ -904,10 +904,14 @@ export function getHostTurnLimits(request: TeamApiRequest): Effect.Effect<HostTu
 
 export function setHostTurnLimits(
   request: TeamApiRequest,
-  { turnLimit, agentTaskLimit }: HostTurnLimitsInput,
+  { turnLimit, agentTaskLimit, channelTaskRecovery }: HostTurnLimitsInput,
 ): Effect.Effect<HostTurnLimits, TeamAdminRequestError> {
   return adminCall(() =>
-    request("POST", HOST_TURN_LIMITS_ROUTES.update, decodeHostTurnLimits, { turnLimit, agentTaskLimit }),
+    request("POST", HOST_TURN_LIMITS_ROUTES.update, decodeHostTurnLimits, {
+      turnLimit,
+      agentTaskLimit,
+      ...(channelTaskRecovery ? { channelTaskRecovery } : {}),
+    }),
   );
 }
 

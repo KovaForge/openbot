@@ -23,6 +23,7 @@ import {
   type ChannelPage,
   type ChannelRoutingConversationEventAction,
   type ChannelTask,
+  type ChannelTaskRecovery,
   type ChannelTaskWait,
   CONTEXT_RESET_ITEM_TYPE,
   type ConversationMessage,
@@ -93,6 +94,8 @@ export interface ChannelHooks {
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
+  /** KovaForge fork: what to do when an agent's task fails. Missing means "ask", as upstream. */
+  failedTaskRecovery?(): ChannelTaskRecovery;
   retry?(agentId: string): void;
   skipAtLimit?(task: ChannelTask): boolean;
   quietRoutineRequest?(requestMessageId: string): boolean;
@@ -2185,6 +2188,54 @@ export class ChannelService {
     });
   }
 
+  /**
+   * KovaForge fork: decide whether a failed task goes on without the user.
+   * Continue once with the same agent, then (in "reassign" mode) reassign once.
+   * The failed assignments of the task that come right before this one count the earlier tries,
+   * so a restart does not reset them and the chain always ends at the Continue / Reassign card.
+   */
+  #failedTaskRecovery(
+    channelId: string,
+    tasks: readonly ChannelTask[],
+    task: ChannelTask,
+    assignment: ChannelAssignment,
+  ): ChannelRecovery | null {
+    const mode = this.hooks.failedTaskRecovery?.() ?? "ask";
+    if (mode === "ask" || isReplyTask(task)) return null;
+    const channel = this.store.get(channelId);
+    if (channel.archived) return null;
+    const failedAgent = assignment.agentId;
+    const earlier = this.store
+      .assignments(channelId)
+      .filter((item) => item.taskId === task.id && item.id !== assignment.id);
+    const tries: ChannelAssignment[] = [];
+    for (let index = earlier.length - 1; index >= 0; index--) {
+      const item = earlier[index];
+      if (item?.state !== "failed") break;
+      tries.unshift(item);
+    }
+    const members = this.eligibleMembers(channel);
+    const usable = (agentId: string | null | undefined): agentId is string =>
+      typeof agentId === "string" &&
+      members.includes(agentId) &&
+      agentId !== failedAgent &&
+      !tries.some((item) => item.agentId === agentId) &&
+      !this.hooks.usageLimited?.(agentId);
+    const reassign = (): ChannelRecovery | null => {
+      if (mode !== "reassign") return null;
+      const parent = task.parentTaskId ? tasks.find((item) => item.id === task.parentTaskId) : undefined;
+      const target = [parent?.ownerAgentId, channel.leadAgentId, ...members].find(usable);
+      return target ? { action: "reassign", ownerAgentId: target } : null;
+    };
+    const limited = this.hooks.usageLimited?.(failedAgent) === true;
+    if (tries.length === 0) {
+      if (limited && mode === "reassign") return reassign();
+      return members.includes(failedAgent) ? { action: "continue", ownerAgentId: failedAgent } : reassign();
+    }
+    if (tries.length === 1 && tries[0]?.agentId === failedAgent) return reassign();
+    return null;
+  }
+
   #heldByLimit(channelId: string, task: ChannelTask, agentId: string): void {
     if (this.hooks.usageLimitBackup?.(agentId)) this.hooks.schedule(agentId);
     else this.#dropForLimit(channelId, task);
@@ -2899,7 +2950,50 @@ export class ChannelService {
           ? this.mailbox.getDelivery(assignment.deliveryId)?.delivery.error
           : null;
       const updated: ChannelTask[] = [];
-      if (task.revision === assignment.taskRevision && task.state === "running") {
+      const current = task.revision === assignment.taskRevision && task.state === "running";
+      const recovery =
+        current && state === "failed"
+          ? yield* channelSync(() => this.#failedTaskRecovery(channelId, tasks, task, assignment))
+          : null;
+      if (recovery) {
+        const failure = deliveryError ?? "The agent could not complete this task.";
+        updated.push({
+          ...task,
+          state: "queued",
+          revision: task.revision + 1,
+          error: null,
+          ownerAgentId: recovery.ownerAgentId,
+        });
+        yield* channelSync(() =>
+          this.store.update(this.store.get(channelId), {
+            assignments: [{ ...assignment, state }],
+            tasks: updated,
+            messages: [
+              this.message(
+                channelId,
+                task.id,
+                { kind: "coordinator", id: "coordinator", name: "Coordinator" },
+                recoveryNote(
+                  this.memberName(assignment.agentId),
+                  this.memberName(recovery.ownerAgentId),
+                  recovery,
+                  failure,
+                ),
+              ),
+            ],
+          }),
+        );
+        logger.info("A failed channel task was recovered without the user.", {
+          channelId,
+          taskId: task.id,
+          action: recovery.action,
+        });
+        this.resolveAssignmentTerminal(assignment.id);
+        this.publish(channelId);
+        yield* this.#releaseHeldAgents([assignment.agentId, recovery.ownerAgentId]);
+        return;
+      }
+      if (current) {
         const nextState =
           state === "completed"
             ? newChildren.length
@@ -4169,6 +4263,18 @@ export function channelResultId(assignment: ChannelAssignment): string {
 
 function settled(task: ChannelTask, state: string = task.state): boolean {
   return state === "completed" || (state === "failed" && isReplyTask(task));
+}
+
+interface ChannelRecovery {
+  action: "continue" | "reassign";
+  ownerAgentId: string;
+}
+
+function recoveryNote(failedName: string, ownerName: string, recovery: ChannelRecovery, failure: string): string {
+  const reason = failure.length > 300 ? `${failure.slice(0, 300)}...` : failure;
+  return recovery.action === "continue"
+    ? `The task of ${failedName} failed, so it continues once by itself. Error: ${reason}`
+    : `The task of ${failedName} failed, so it moved to ${ownerName}. Error: ${reason}`;
 }
 
 function releasedParent(tasks: readonly ChannelTask[], task: ChannelTask, state: string): ChannelTask[] {

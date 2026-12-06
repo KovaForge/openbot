@@ -154,11 +154,13 @@ import {
   type BusyMessageMode,
   browserElementNotes,
   browserHttpSignInPrompts,
+  type ChannelTaskRecovery,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
   CONTEXT_RESET_ITEM_TYPE,
   type CreditsHold,
   DEFAULT_BUSY_MESSAGE_MODE,
+  DEFAULT_CHANNEL_TASK_RECOVERY,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   DEFAULT_RESPONSE_STYLE,
@@ -574,7 +576,11 @@ export interface AgentServiceOptions {
   nearWallet?: NearWallet | null;
   agentApiKeys?: AgentApiKeys | null;
   hostMemory?: HostMemory | null;
-  hostTurnLimits?: { turnLimit(): number | "unlimited" | null; agentTaskLimit(): number };
+  hostTurnLimits?: {
+    turnLimit(): number | "unlimited" | null;
+    agentTaskLimit(): number;
+    channelTaskRecovery?(): ChannelTaskRecovery;
+  };
   hostedStorageGb?: () => number | null;
   agentCursorDrawn?: boolean;
   computerUseOnWayland?: boolean;
@@ -715,6 +721,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #developmentDefaults: boolean;
   readonly #busyMessageMode: () => BusyMessageMode;
   readonly #defaultTaskLimit: () => number;
+  readonly #channelTaskRecovery: () => ChannelTaskRecovery;
   readonly #stoppedTurns = new Map<string, string>();
   readonly #unsavedTurnEnds = new Map<string, string>();
   readonly #failedStops = new Map<string, string>();
@@ -767,6 +774,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#computerUseMcpServer = computerUseMcpServer;
     this.#busyMessageMode = busyMessageMode;
     this.#defaultTaskLimit = () => hostTurnLimits?.agentTaskLimit() ?? AGENT_TASK_LIMIT_DEFAULT;
+    this.#channelTaskRecovery = () => hostTurnLimits?.channelTaskRecovery?.() ?? DEFAULT_CHANNEL_TASK_RECOVERY;
     this.#localSkillTools = localSkillTools;
     this.#routineFlowTools = routineFlowTools;
     this.#workflowTools = workflowTools;
@@ -1784,6 +1792,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#mailbox.laneActive(agentId, null) ||
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
+      failedTaskRecovery: () => this.#channelTaskRecovery(),
       retry: (agentId) => this.#usageLimits.retry(agentId),
       skipAtLimit: (task) => this.#channelRoutines.skipAtLimit(task.channelId, task.requestMessageId),
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),

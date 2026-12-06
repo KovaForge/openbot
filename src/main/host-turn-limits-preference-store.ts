@@ -1,8 +1,11 @@
 import {
   AGENT_TASK_LIMIT_DEFAULT,
+  type ChannelTaskRecovery,
+  DEFAULT_CHANNEL_TASK_RECOVERY,
   type HostTurnLimit,
   type HostTurnLimits,
   type HostTurnLimitsInput,
+  isChannelTaskRecovery,
   isHostAgentTaskLimit,
   isHostTurnLimit,
 } from "@openbot/contracts/ipc";
@@ -34,6 +37,9 @@ export class HostTurnLimitsPreferenceStore {
           ? {
               turnLimit: savedLimit("turn limit", parsed.turnLimit, isHostTurnLimit),
               agentTaskLimit: savedLimit("agent task limit", parsed.agentTaskLimit, isHostAgentTaskLimit),
+              ...(isChannelTaskRecovery(parsed.channelTaskRecovery)
+                ? { channelTaskRecovery: parsed.channelTaskRecovery }
+                : {}),
             }
           : null,
     });
@@ -51,7 +57,13 @@ export class HostTurnLimitsPreferenceStore {
       agentTaskLimit,
       automaticTurnLimit: this.#automaticTurnLimit(),
       defaultAgentTaskLimit: AGENT_TASK_LIMIT_DEFAULT,
+      channelTaskRecovery: this.channelTaskRecovery(),
     };
+  }
+
+  /** What a channel does when an agent's task fails. Not saved means the default, reassign. */
+  channelTaskRecovery(): ChannelTaskRecovery {
+    return this.#store.get().channelTaskRecovery ?? DEFAULT_CHANNEL_TASK_RECOVERY;
   }
 
   turnLimit(): HostTurnLimit | null {
@@ -62,14 +74,24 @@ export class HostTurnLimitsPreferenceStore {
     return this.#store.get().agentTaskLimit ?? AGENT_TASK_LIMIT_DEFAULT;
   }
 
-  readonly set = Effect.fn("HostTurnLimitsPreference.set")(({ turnLimit, agentTaskLimit }: HostTurnLimitsInput) =>
-    this.#store.set({ turnLimit, agentTaskLimit }).pipe(
-      Effect.map(() => {
-        const saved = this.get();
-        for (const listener of this.#listeners) listener(saved);
-        return saved;
-      }),
-    ),
+  readonly set = Effect.fn("HostTurnLimitsPreference.set")((input: HostTurnLimitsInput) =>
+    this.#store
+      .update((current) => {
+        // A client that does not know the recovery choice sends none: keep the saved one.
+        const channelTaskRecovery = input.channelTaskRecovery ?? current.channelTaskRecovery;
+        return {
+          turnLimit: input.turnLimit,
+          agentTaskLimit: input.agentTaskLimit,
+          ...(channelTaskRecovery ? { channelTaskRecovery } : {}),
+        };
+      })
+      .pipe(
+        Effect.map(() => {
+          const saved = this.get();
+          for (const listener of this.#listeners) listener(saved);
+          return saved;
+        }),
+      ),
   );
 
   onChange(listener: (limits: HostTurnLimits) => void): () => void {

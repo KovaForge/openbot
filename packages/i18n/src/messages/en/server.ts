@@ -493,6 +493,12 @@ export const messages = defineMessages("server", {
   "server.settings.agentTaskLimitDescription":
     "How many threads each agent can run at the same time when the agent has no limit of its own.",
   "server.settings.agentTaskLimitDefault": "Default ({count})",
+  "server.settings.channelTaskRecovery": "When a channel task fails",
+  "server.settings.channelTaskRecoveryDescription":
+    "What the channel does by itself before it asks you to continue or reassign a failed task.",
+  "server.settings.channelTaskRecovery.reassign": "Continue, then reassign",
+  "server.settings.channelTaskRecovery.continue": "Continue once",
+  "server.settings.channelTaskRecovery.ask": "Ask me",
   "server.settings.agentLimit": "Agents on this server",
   "server.settings.agentLimitDescription": {
     one: "How many agents this server can have. It has {count} agent now.",
