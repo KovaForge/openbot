@@ -192,6 +192,7 @@ export const messages = {
   "status.agent.continuationLimitReached": "เอเจนต์หยุดก่อนที่คำขอจะเสร็จ และทำต่อเองไม่ได้อีกแล้ว ส่งข้อความเพื่อทำต่อ",
   "status.agent.compactionContinues": "การเชื่อมต่อหยุดระหว่างที่เอเจนต์บีบอัดบริบท เอเจนต์กำลังทำต่อ",
   "status.agent.providerExitContinues": "เอเจนต์หยุดก่อนตอบเสร็จ เอเจนต์กำลังทำต่อ",
+  "status.agent.restartContinues": "OpenBot รีสตาร์ตก่อนที่เอเจนต์จะทำเสร็จ เอเจนต์กำลังทำต่อ",
   "status.agent.branchTitle": "แชทที่แยกสาขา",
   "status.agent.importedChatTitle": "แชทที่นำเข้า",
   "status.agent.takeoverLateCompleted": "ฉันควบคุมเบราว์เซอร์แทนในแท็บ {tabId} เสร็จแล้ว ถ่ายสแนปช็อตใหม่แล้วทำต่อ",

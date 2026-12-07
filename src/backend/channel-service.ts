@@ -2157,6 +2157,39 @@ export class ChannelService {
     });
   }
 
+  /** Whether the channel task of a delivery that a restart stopped can continue on the same member. */
+  canContinueAfterRestart(deliveryId: string): boolean {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
+    if (this.#deletedChannels.has(assignment.channelId) || this.store.get(assignment.channelId).archived) return false;
+    const task = this.store.tasks(assignment.channelId).find((item) => item.id === assignment.taskId);
+    return task?.revision === assignment.taskRevision && (task.state === "queued" || task.state === "running");
+  }
+
+  /** Keeps the assignment of a delivery that continues after a restart, and tells the channel. */
+  continueAfterRestart(deliveryId: string): Effect.Effect<void> {
+    return Effect.sync(() => {
+      const assignment = this.store.assignmentForDelivery(deliveryId);
+      if (!assignment || !this.canContinueAfterRestart(deliveryId)) return;
+      const task = this.store.tasks(assignment.channelId).find((item) => item.id === assignment.taskId);
+      if (!task) return;
+      const name = this.memberName(assignment.agentId);
+      this.store.update(this.store.get(assignment.channelId), {
+        assignments: [{ ...assignment, state: "queued", turnId: null }],
+        tasks: [{ ...task, state: "queued", error: null }],
+        messages: [
+          this.message(
+            assignment.channelId,
+            task.id,
+            { kind: "coordinator", id: "coordinator", name: "Coordinator" },
+            `OpenBot restarted while ${name} worked on this task, so ${name} continues it.`,
+          ),
+        ],
+      });
+      this.publish(assignment.channelId);
+    });
+  }
+
   #keepAssignment(assignment: ChannelAssignment, task: ChannelTask): void {
     this.store.update(this.store.get(assignment.channelId), {
       assignments: [{ ...assignment, state: "queued", turnId: null }],

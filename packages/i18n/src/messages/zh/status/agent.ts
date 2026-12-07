@@ -178,5 +178,6 @@ export const messages = {
   "status.agent.continuationLimitReached": "请求完成前助手已停止，且无法再自动继续。发送消息即可继续。",
   "status.agent.compactionContinues": "助手压缩上下文时连接中断。助手将继续工作。",
   "status.agent.providerExitContinues": "助手在完成回答前停止了。助手将继续工作。",
+  "status.agent.restartContinues": "OpenBot 在助手完成前重启了。助手将继续工作。",
   "status.agent.branchTitle": "分支聊天",
 } as const satisfies PartialTranslation<typeof source>;

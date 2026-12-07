@@ -57,6 +57,12 @@ export interface BootRecoveryHooks {
   turnFailed?(agentId: string, turnId: string): void;
   continuesAfterProviderExit?(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
   retriesAfterRestart?(deliveryId: string): boolean;
+  /** Whether a delivery that a restart stopped may continue by itself (lane, sender and task checks). */
+  continuesAfterRestart?(deliveryId: string): boolean;
+  /** Called after a delivery was queued again to continue after a restart. */
+  continuedAfterRestart?(deliveryId: string): Effect.Effect<void>;
+  /** Removes connector secrets from text that is kept for a later prompt. */
+  redact?(text: string): string;
 }
 
 export interface BootRecoveryOptions {
@@ -81,6 +87,8 @@ export class BootRecovery {
   readonly #hooks: BootRecoveryHooks;
   readonly #orphanedDeliveryIds = new Set<string>();
   readonly #lostToProviderExit = new Set<string>();
+  readonly #lostToRestart = new Set<string>();
+  readonly #turnsWaitingForPerson = new Set<string>();
   readonly #unreadableHistory = new Set<string>();
   #historyCompacted = false;
   #threadEventsCompacted = false;
@@ -194,6 +202,9 @@ export class BootRecovery {
     }
     for (const id of this.#lostToProviderExit) {
       if (!unresolvedIds.has(id)) this.#lostToProviderExit.delete(id);
+    }
+    for (const id of this.#lostToRestart) {
+      if (!unresolvedIds.has(id)) this.#lostToRestart.delete(id);
     }
     const laneOf = (delivery: { id: string; recipientAgentId: string }) =>
       `${delivery.recipientAgentId}\u0000${this.#mailbox.laneIdForDelivery(delivery.id) ?? ""}`;
@@ -352,7 +363,27 @@ export class BootRecovery {
     const routineRetries = yield* recoveryStep(
       () => new Set(deliveryIds.filter((id) => this.#hooks.retriesAfterRestart?.(id) === true)),
     );
+    const restartWork = yield* recoveryStep(() =>
+      !continuation &&
+      target !== null &&
+      recovered.terminal === "interrupted" &&
+      stoppedBeforeAnswer === null &&
+      !(target.turnId !== null && this.#turnsWaitingForPerson.has(target.turnId))
+        ? {
+            turnId: target.turnId ?? delivery.id,
+            previousTurnIds: target.turnId ? [target.turnId] : [],
+            workSteps: (this.#hooks.redact ?? ((text: string) => text))(
+              restartWorkSteps(
+                this.#conversation.ensureSnapshot(target.agent.id, target.threadId).messages,
+                target.turnId,
+              ),
+            ),
+            cause: "restart" as const,
+          }
+        : null,
+    );
     const requeued = new Set<string>();
+    const continuedAfterRestart = new Set<string>();
     for (const id of deliveryIds) {
       if (continuation && ownChat?.turnId)
         yield* this.#mailbox.requeueForPlan(id, ownChat.turnId).pipe(toBootRecoveryFailed);
@@ -362,10 +393,22 @@ export class BootRecovery {
         (yield* this.#mailbox.requeueAfterRestart(id, routineRetries.has(id)).pipe(toBootRecoveryFailed))
       )
         requeued.add(id);
-      else yield* this.#mailbox.markTerminal(id, terminal, reason).pipe(toBootRecoveryFailed);
+      else if (
+        restartWork !== null &&
+        this.#lostToRestart.has(id) &&
+        !routineRetries.has(id) &&
+        this.#hooks.continuesAfterRestart?.(id) === true &&
+        (yield* this.#mailbox.continueAfterRestart(id, restartWork).pipe(toBootRecoveryFailed))
+      ) {
+        requeued.add(id);
+        continuedAfterRestart.add(id);
+        if (this.#hooks.continuedAfterRestart) yield* this.#hooks.continuedAfterRestart(id);
+      } else yield* this.#mailbox.markTerminal(id, terminal, reason).pipe(toBootRecoveryFailed);
       if (id !== delivery.id) this.#orphanedDeliveryIds.delete(id);
       this.#lostToProviderExit.delete(id);
+      this.#lostToRestart.delete(id);
     }
+    const allContinued = deliveryIds.every((id) => continuedAfterRestart.has(id));
     if (!continuation) {
       for (const id of deliveryIds) {
         if (requeued.has(id)) continue;
@@ -387,7 +430,7 @@ export class BootRecovery {
         if (requesterId) this.#mailboxSync.emitQueue(requesterId);
       }
     }
-    if (ownChat && !continuation) {
+    if (ownChat && !continuation && !allContinued) {
       this.#hooks.emitError("agent_error", reason, ownChat.agent.id);
       if (ownChat.turnId) this.#hooks.turnFailed?.(ownChat.agent.id, ownChat.turnId);
     }
@@ -396,8 +439,8 @@ export class BootRecovery {
         const { agent, threadId } = target;
         const changedMessages = target.streaming.map((message) => {
           const changed = structuredClone(message);
-          changed.status = terminal;
-          markIncompleteMediaGeneration(changed, terminal);
+          changed.status = allContinued ? "interrupted" : terminal;
+          markIncompleteMediaGeneration(changed, changed.status);
           return changed;
         });
         const continuationLine: ConversationMessage | null = continuation
@@ -412,6 +455,19 @@ export class BootRecovery {
             }
           : null;
         if (continuationLine) changedMessages.push(continuationLine);
+        const restartLine: ConversationMessage | null =
+          !continuationLine && continuedAfterRestart.size > 0
+            ? {
+                id: `${target.turnId ?? delivery.id}:restart-continuation`,
+                author: "system",
+                source: "system",
+                status: "completed",
+                createdAt: new Date().toISOString(),
+                itemType: PLAN_CONTINUATION_ITEM_TYPE,
+                text: sourceText("status.agent.restartContinues"),
+              }
+            : null;
+        if (restartLine) changedMessages.push(restartLine);
         const revision = this.#store.database.persistConversationChanges({
           agentId: agent.id,
           threadId,
@@ -424,6 +480,8 @@ export class BootRecovery {
         const changedById = new Map(changedMessages.map((message) => [message.id, message]));
         snapshot.messages = snapshot.messages.map((message) => changedById.get(message.id) ?? message);
         if (continuationLine) snapshot.messages.push(continuationLine);
+        if (restartLine && !snapshot.messages.some((message) => message.id === restartLine.id))
+          snapshot.messages.push(restartLine);
         snapshot.activeTurnId = null;
         snapshot.revision = revision;
         this.#conversation.setSnapshot(agent.id, snapshot);
@@ -436,7 +494,10 @@ export class BootRecovery {
   });
 
   recoverPersistedTurns(): void {
-    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) this.#orphanedDeliveryIds.add(delivery.id);
+    for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
+      this.#orphanedDeliveryIds.add(delivery.id);
+      this.#lostToRestart.add(delivery.id);
+    }
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
       if (!agent.threadId) continue;
@@ -446,6 +507,13 @@ export class BootRecovery {
         .readConversationRecoveryMessages(agent.id, agent.threadId, turnId)
         .flatMap((message) => {
           const changed = structuredClone(message);
+          if (
+            changed.turnId &&
+            (changed.questionPrompt?.resolution === null ||
+              changed.uiBlock?.state.status === "pending" ||
+              changed.nearPayment?.state === "sending")
+          )
+            this.#turnsWaitingForPerson.add(changed.turnId);
           if (changed.questionPrompt?.resolution === null) {
             changed.questionPrompt.resolution = { status: "expired" };
             if (changed.uiBlock?.state.status === "pending") changed.uiBlock.state = { status: "expired" };
@@ -693,6 +761,36 @@ export class BootRecovery {
     const signature = conversationContentSignature(published);
     if (!live || signature !== previousSignature) this.#conversation.publishConversation(published, signature);
   }
+}
+
+const RESTART_STEP_LIMIT = 40;
+const RESTART_STEP_CHARACTERS = 300;
+
+/** The notes and tool steps of a turn that a restart stopped, for the prompt that continues it. */
+export function restartWorkSteps(messages: readonly ConversationMessage[], turnId: string | null): string {
+  if (!turnId) return "";
+  const steps = messages
+    .filter((message) => message.turnId === turnId && message.author !== "user")
+    .flatMap((message): string[] => {
+      const lines: string[] = [];
+      const text = message.text.trim();
+      if (text && message.itemType === "commentary") lines.push(`note: ${text.slice(0, RESTART_STEP_CHARACTERS)}`);
+      for (const step of message.trace?.steps ?? []) {
+        const command = (step.command ?? step.text)?.trim();
+        if (step.kind !== "tool" || !command) continue;
+        const state = step.endedAt === null ? "stopped by the restart" : step.failed ? "failed" : "completed";
+        lines.push(`tool: ${command.slice(0, RESTART_STEP_CHARACTERS)} (${state})`);
+      }
+      return lines;
+    });
+  if (steps.length === 0) return "";
+  const kept = steps.slice(-RESTART_STEP_LIMIT);
+  return [
+    "[work steps]",
+    ...(kept.length < steps.length ? [`(${steps.length - kept.length} earlier steps left out)`] : []),
+    ...kept,
+    "[end work steps]",
+  ].join("\n");
 }
 
 class BootRecoveryFailed extends Schema.TaggedError<BootRecoveryFailed>()("BootRecoveryFailed", {

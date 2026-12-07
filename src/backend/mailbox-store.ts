@@ -123,7 +123,11 @@ export interface UsageLimitContinuation {
   workSteps: string;
   previousTurnIds: string[];
   recapSent?: true;
+  cause?: "restart";
 }
+
+export const RESTART_CONTINUATION_LIMIT = 3;
+export const RESTART_CONTINUATION_WINDOW_MS = 5 * 60_000;
 
 interface PlanContinuationMarker {
   turnIds: string[];
@@ -145,6 +149,7 @@ interface StoredDelivery {
   steerFallback?: QueueSteerFallback;
   resumeAfterUsageLimit?: UsageLimitContinuation;
   planContinuation?: PlanContinuationMarker;
+  restartContinuations?: string[];
 }
 
 export interface MessagingReturnRequest {
@@ -3772,6 +3777,51 @@ export class MailboxStore {
     return true;
   }, Effect.uninterruptible).bind(this);
 
+  /**
+   * Queues a delivery again after a restart stopped its turn, with a note that tells the agent to continue.
+   * Returns false when the delivery continued RESTART_CONTINUATION_LIMIT times in the last
+   * RESTART_CONTINUATION_WINDOW_MS, so a restart loop cannot repeat the same work without end.
+   */
+  continueAfterRestart = Effect.fn("MailboxStore.continueAfterRestart")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+    continuation: UsageLimitContinuation,
+    now: number = Date.now(),
+  ): Effect.fn.Return<boolean, StoredStateFailure> {
+    const delivery = this.#deliveryById(deliveryId);
+    if (!delivery || (delivery.status !== "starting" && delivery.status !== "running")) return false;
+    const recent = (delivery.restartContinuations ?? []).filter((at) => {
+      const time = Date.parse(at);
+      return Number.isFinite(time) && now - time < RESTART_CONTINUATION_WINDOW_MS && time <= now;
+    });
+    if (recent.length >= RESTART_CONTINUATION_LIMIT) return false;
+    const earlier = delivery.resumeAfterUsageLimit;
+    const merged: UsageLimitContinuation = {
+      turnId: earlier?.turnId ?? continuation.turnId,
+      previousTurnIds: [...new Set([...(earlier?.previousTurnIds ?? []), ...continuation.previousTurnIds])],
+      workSteps: [earlier?.workSteps, continuation.workSteps].filter(Boolean).join("\n\n").slice(-6000),
+      cause: "restart",
+    };
+    yield* this.#updateDeliveryEffect(deliveryId, ["starting", "running"], {
+      status: "queued",
+      turnId: null,
+      error: null,
+      resumeAfterUsageLimit: merged,
+      restartContinuations: [...recent, new Date(now).toISOString()],
+    });
+    return this.#deliveryById(deliveryId)?.status === "queued";
+  }, Effect.uninterruptible).bind(this);
+
+  taskContinuesAfterRestart(agentId: string, taskId: string): boolean {
+    const messages = this.#messagesById();
+    return this.#openDeliveriesOf(agentId).some(
+      (delivery) =>
+        delivery.status === "queued" &&
+        delivery.resumeAfterUsageLimit?.cause === "restart" &&
+        this.#taskIdOf(delivery, messages) === taskId,
+    );
+  }
+
   requeueForPlan = Effect.fn("MailboxStore.requeueForPlan")(function* (
     this: MailboxStore,
     deliveryId: string,
@@ -4304,6 +4354,7 @@ export class MailboxStore {
       steerFallback,
       resumeAfterUsageLimit: _resumeAfterUsageLimit,
       planContinuation: _planContinuation,
+      restartContinuations: _restartContinuations,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -4952,7 +5003,10 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
         isString(value.resumeAfterUsageLimit.turnId) &&
         isString(value.resumeAfterUsageLimit.workSteps) &&
         Array.isArray(value.resumeAfterUsageLimit.previousTurnIds) &&
-        value.resumeAfterUsageLimit.previousTurnIds.every(isString))) &&
+        value.resumeAfterUsageLimit.previousTurnIds.every(isString) &&
+        (value.resumeAfterUsageLimit.cause === undefined || value.resumeAfterUsageLimit.cause === "restart"))) &&
+    (value.restartContinuations === undefined ||
+      (Array.isArray(value.restartContinuations) && value.restartContinuations.every(isString))) &&
     (value.planContinuation === undefined ||
       (isRecord(value.planContinuation) &&
         Array.isArray(value.planContinuation.turnIds) &&

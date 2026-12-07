@@ -751,6 +751,7 @@ export class AgentTasks implements TaskLanes {
       !task ||
       task.closedAt !== null ||
       this.#mailbox.taskAwaitsTeammate(task.agentId, taskId) ||
+      this.#mailbox.taskContinuesAfterRestart(task.agentId, taskId) ||
       this.#requestsLeft(task).length === 0
     )
       return;

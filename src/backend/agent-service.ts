@@ -410,6 +410,7 @@ import type { SignInRegion } from "./kimi-region";
 import type { LinkWallet } from "./link-wallet";
 import {
   KEPT_DRAFT_SWEEP_INTERVAL_MS,
+  laneChannelId,
   type MailboxStore,
   MESSAGING_LANE,
   type TeammateRequestSender,
@@ -1646,6 +1647,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         deliveryThreadId: (deliveryId) => this.#deliveryThreadId(deliveryId),
         deliverySettled: (deliveryId, terminal) => this.messaging.deliverySettled(deliveryId, terminal),
         taskOpen: (taskId) => this.#tasks.threadId(taskId) !== null,
+        continuesAfterRestart: (deliveryId) => this.#continuesAfterRestart(deliveryId),
+        redact: (text) => this.#mcp.redact(text),
+        continuedAfterRestart: (deliveryId) =>
+          this.channels.store.assignmentForDelivery(deliveryId)
+            ? this.channels.continueAfterRestart(deliveryId)
+            : Effect.void,
       },
     });
     this.channels = new ChannelService(store.database, mailbox, new ChannelImages(store.channelImagesRoot), {
@@ -7599,6 +7606,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
         ),
       );
+  }
+
+  #continuesAfterRestart(deliveryId: string): boolean {
+    const context = this.#mailbox.getDelivery(deliveryId);
+    if (!context || context.delivery.sender.kind === "routine") return false;
+    if (!this.#store.list().some((agent) => agent.id === context.delivery.recipientAgentId)) return false;
+    const lane = this.#mailbox.laneIdForDelivery(deliveryId);
+    if (lane === MESSAGING_LANE) return false;
+    if (this.channels.store.assignmentForDelivery(deliveryId)) return this.channels.canContinueAfterRestart(deliveryId);
+    if (context.channelId !== undefined || (lane !== null && laneChannelId(lane) !== null)) return false;
+    const taskId = this.#mailbox.taskIdForDelivery(deliveryId);
+    return taskId === null || this.#tasks.threadId(taskId) !== null;
   }
 
   #requeueChannelDelivery(deliveryId: string, continueWork = false): Effect.Effect<boolean> {

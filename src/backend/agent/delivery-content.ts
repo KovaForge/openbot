@@ -629,8 +629,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     );
     const continuation = [
       HANDOFF_START,
-      "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.",
-      "Continue the unfinished task from the conversation and captured work steps. The request below is the original goal, not a new task. Do not repeat completed actions. Check the outcome of any interrupted action before you retry it. If the task is already complete, report the result.",
+      ...(continuationState.cause === "restart" ? RESTART_CONTINUATION_LINES : USAGE_LIMIT_CONTINUATION_LINES),
       ...(progress ? ["--- interrupted task progress ---", progress.slice(-8000)] : []),
       "--- captured work steps ---",
       redactText(continuationState.workSteps) ||
@@ -762,6 +761,16 @@ export function compactionContinuationPrompt(): string {
     USER_LANGUAGE_LINE,
   ].join("\n");
 }
+
+const USAGE_LIMIT_CONTINUATION_LINES = [
+  "The previous provider stopped after starting this task: it reached its usage limit or failed with an error.",
+  "Continue the unfinished task from the conversation and captured work steps. The request below is the original goal, not a new task. Do not repeat completed actions. Check the outcome of any interrupted action before you retry it. If the task is already complete, report the result.",
+];
+
+export const RESTART_CONTINUATION_LINES = [
+  "OpenBot restarted while you worked on this task, and the restart stopped your turn. This note continues it automatically; it is not a new message from the user.",
+  "Continue the unfinished task from the conversation and captured work steps. The request below is the original goal, not a new task. Do not repeat completed actions. Before you run again a command that changes state, such as a write, a send, a commit, a push, a deploy or a payment, check whether it already ran or still runs; if you cannot tell, say so instead of running it again. This note does not approve a risky action. If the task is already complete, report the result. If you must wait, need input or approval, or are blocked, say so in one short line and end your turn.",
+];
 
 export function providerExitContinuationPrompt(): string {
   return [

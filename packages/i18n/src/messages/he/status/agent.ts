@@ -186,5 +186,6 @@ export const messages = {
     "הסוכן עצר לפני שהבקשה הסתיימה. הוא לא יכול להמשיך שוב בעצמו. שלחו הודעה כדי להמשיך.",
   "status.agent.compactionContinues": "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו. הסוכן ממשיך.",
   "status.agent.providerExitContinues": "הסוכן נעצר לפני שסיים את התשובה שלו. הסוכן ממשיך.",
+  "status.agent.restartContinues": "OpenBot הופעל מחדש לפני שהסוכן סיים. הסוכן ממשיך.",
   "status.agent.branchTitle": "צ'אט מסועף",
 } as const satisfies PartialTranslation<typeof source>;
