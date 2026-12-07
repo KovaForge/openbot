@@ -2,7 +2,9 @@
 
 The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork.
 
-- Branch: `feat/linux-unified-daemon`. Merge upstream release tags. Do not rebase. Do not force-push.
+- Branch: `main`. Merge upstream release tags. Do not rebase. Do not force-push.
+- `feat/linux-unified-daemon` is only the branch of the upstream pull request nightly-labs/openbot#20658
+  (the daemon change). Do not merge fork work into it, and do not build from it.
 - Update with `scripts/hosting/openbot-fork-update [--now] [vX.Y.Z]`. It merges, builds into the spare
   A/B slot, switches, and pushes. It waits up to 6 h until no agent turn runs (`--now` skips the wait),
   then stops OpenBot for about a minute. If agents stay busy, the build stays staged for the next run.

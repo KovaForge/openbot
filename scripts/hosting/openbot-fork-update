@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO=${OPENBOT_FORK_DIR:-/home/mike/Work/KovaForge/openbot}
-BRANCH=feat/linux-unified-daemon
+BRANCH=main
 STATE="$HOME/.local/state/openbot-fork-update"
 STAMP="$STATE/deployed"
 SWITCH="$REPO/scripts/hosting/openbot-fork-switch"
