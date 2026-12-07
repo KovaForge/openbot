@@ -76,9 +76,11 @@ EOF
   cat >"$bin/pkill" <<'EOF'
 #!/bin/bash
 case " $* " in *" -KILL "*) [ -e "$FAKE/unkillable" ] || rm -f "$FAKE/stuck" ;; esac
+case " $* " in *" -TERM "*) [ -f "$FAKE/client.pid" ] && [ ! -e "$FAKE/client-stays" ] && kill "$(cat "$FAKE/client.pid")" 2>/dev/null ;; esac
 exit 0
 EOF
   printf '#!/bin/bash\necho "$*" >>"$FAKE/notifications"\n' >"$bin/omarchy"
+  printf '#!/bin/bash\necho "$*" >>"$FAKE/desktop"\n' >"$bin/systemd-run"
   cat >"$bin/installer" <<'EOF'
 #!/bin/bash
 mkdir -p "$HOME/.config/openbot-user-daemon" "$HOME/.local/libexec"
@@ -101,7 +103,7 @@ setup() {
   make_stubs "$T/bin"
   export PATH="$T/bin:/usr/bin:/bin"
   export OPENBOT_FORK_INSTALLER=$T/bin/installer
-  export OPENBOT_FORK_IDLE_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=1 OPENBOT_FORK_HEALTH_START=2
+  export OPENBOT_FORK_IDLE_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=1 OPENBOT_FORK_HEALTH_START=5
   export OPENBOT_FORK_HEALTH_STABLE=1 OPENBOT_FORK_POLL=0.2 OPENBOT_FORK_STOP_WAIT=1 OPENBOT_FORK_KILL_WAIT=1
   export OPENBOT_FORK_ONLINE_WAIT=1 OPENBOT_FORK_LOCK_WAIT=10
   fake_appimage "$HOME/Applications/OpenBot-kovaforge.AppImage" 0.84.0 good
@@ -419,6 +421,70 @@ check "bad revision refused" eq "$?" 1
 "$SWITCH" switch --later >/dev/null 2>&1
 check "unknown switch option refused" eq "$?" 1
 check "nothing staged" absent "$STATE/staged"
+
+open_client() {
+  mkdir -p "$FAKE_DATA-client"
+  sleep 600 &
+  echo $! >"$FAKE/client.pid"
+  ln -sfn "$(uname -n)-$!" "$FAKE_DATA-client/SingletonLock"
+}
+close_client() { kill "$(cat "$FAKE/client.pid")" 2>/dev/null || true; }
+
+echo "26. Desktop app open: opened again after the switch, from the stable link"
+setup desktop-good
+open_client
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >"$T/out.log"
+check "switch exit 0" eq "$?" 0
+check "runs 0.85.0" running 0.85.0
+check "desktop app opened once" eq "$(wc -l <"$FAKE/desktop")" 1
+check "opened from the stable link" grep -q -- "-- $HOME/Applications/OpenBot-kovaforge.AppImage\$" "$FAKE/desktop"
+check "opened as a user app" grep -q -- "--user" "$FAKE/desktop"
+check "log says so" grep -q "Opened the OpenBot desktop app again" "$T/out.log"
+close_client
+
+echo "27. Desktop app open and the new build rolls back: opened again on the old version"
+setup desktop-rollback
+open_client
+fake_appimage "$NEW" 0.85.0 crash
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >/dev/null 2>&1
+check "switch exit 2" eq "$?" 2
+check "runs 0.84.0" running 0.84.0
+check "link on A" link_is A
+check "desktop app opened once" eq "$(wc -l <"$FAKE/desktop")" 1
+close_client
+
+echo "28. Desktop app closed before the switch: not opened"
+setup desktop-closed
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >/dev/null
+check "switch exit 0" eq "$?" 0
+check "desktop app not opened" absent "$FAKE/desktop"
+
+echo "29. Desktop app that kept running: not opened a second time"
+setup desktop-stays
+open_client
+touch "$FAKE/client-stays"
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >/dev/null
+check "switch exit 0" eq "$?" 0
+check "desktop app not opened again" absent "$FAKE/desktop"
+close_client
+
+echo "30. Cut off before the data copy with the desktop app open: recover opens it again"
+setup desktop-recover
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+open_trial stopping ""
+echo was_desktop=1 >>"$STATE/trial"
+systemctl --user stop openbot.service
+"$SWITCH" recover >/dev/null 2>&1
+check "recover exit 0" eq "$?" 0
+check "desktop app opened once" eq "$(wc -l <"$FAKE/desktop")" 1
 
 echo
 echo "$passed passed, $failed failed"

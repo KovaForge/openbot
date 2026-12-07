@@ -5,6 +5,7 @@ umask 077
 APPS=${OPENBOT_FORK_APPS:-$HOME/Applications}
 INSTALLED=$APPS/OpenBot-kovaforge.AppImage
 DATA=${OPENBOT_FORK_DATA:-$HOME/.config/OpenBot}
+CLIENT_DATA=${OPENBOT_FORK_CLIENT_DATA:-$DATA-client}
 STATE=${OPENBOT_FORK_STATE:-$HOME/.local/state/openbot-fork-update}
 BINARY_FILE=$HOME/.config/openbot-user-daemon/binary
 INSTALLER=${OPENBOT_FORK_INSTALLER:-$(cd "$(dirname "$0")/.." && pwd)/install-user-daemon.sh}
@@ -127,6 +128,25 @@ wait_idle() {
   done
 }
 
+desktop_running() {
+  local target pid
+  target=$(readlink "$CLIENT_DATA/SingletonLock" 2>/dev/null) || return 1
+  [ "${target%-*}" = "$(uname -n)" ] || return 1
+  pid=${target##*-}
+  [[ $pid =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null
+}
+
+reopen_desktop() {
+  [ "${T_DESKTOP:-0}" = 1 ] || return 0
+  if desktop_running; then return 0; fi
+  if systemd-run --user --quiet --collect --slice=app.slice --unit="app-openbot-desktop-$(date +%s)" \
+    -- "$INSTALLED" >/dev/null 2>&1; then
+    log "Opened the OpenBot desktop app again."
+  else
+    log "Could not open the OpenBot desktop app again. Open it from the app menu."
+  fi
+}
+
 openbot_alive() { pgrep -u "$UID_NOW" -f "$RUNNING_PATTERN" >/dev/null; }
 
 stop_openbot() {
@@ -217,6 +237,7 @@ load_trial() {
   T_REV=$(read_kv "$STATE/trial" rev)
   T_ONLINE=$(read_kv "$STATE/trial" was_online)
   T_SIGNED_IN=$(read_kv "$STATE/trial" was_signed_in)
+  T_DESKTOP=$(read_kv "$STATE/trial" was_desktop)
   T_SWITCHED_AT=$(read_kv "$STATE/trial" switched_at)
   T_PHASE=$(read_kv "$STATE/trial" phase)
 }
@@ -236,6 +257,7 @@ commit() {
   write_file "$STATE/deployed" "$T_REV"
   rm -f "$STATE/staged" "$STATE/trial" "$STATE/rejected"
   log "Switched to OpenBot $T_VERSION in slot $T_SLOT. Slot $T_PREV keeps ${T_PREV_VERSION:-the old version}."
+  reopen_desktop
 }
 
 prune_failed() {
@@ -276,6 +298,7 @@ finish_rollback() {
   if healthy "$T_PREV_VERSION" 0 0; then
     rm -f "$STATE/trial"
     log "OpenBot ${T_PREV_VERSION:-} runs again from slot $T_PREV."
+    reopen_desktop
     notify critical "OpenBot update rolled back" "$T_VERSION failed its check. ${T_PREV_VERSION:-The old version} runs again."
     return 0
   fi
@@ -304,7 +327,7 @@ stage() {
 }
 
 switch() {
-  local now=0 slot version rev cur status was_online=0 was_signed_in=0
+  local now=0 slot version rev cur status was_online=0 was_signed_in=0 was_desktop=0
   case "${1:-}" in
     "") ;;
     --now) now=1 ;;
@@ -344,14 +367,17 @@ switch() {
     fail "The staged slot '$slot' is not ready."
   if [ "$(field_of "$status" server)" = online ]; then was_online=1; fi
   if [ "$(field_of "$status" account)" = signed_in ]; then was_signed_in=1; fi
-  printf 'slot=%s\nprev=%s\nversion=%s\nprev_version=%s\nrev=%s\nwas_online=%s\nwas_signed_in=%s\nphase=stopping\n' \
-    "$slot" "$cur" "$version" "$(field_of "$status" version)" "$rev" "$was_online" "$was_signed_in" >"$STATE/trial.new"
+  if desktop_running; then was_desktop=1; fi
+  printf 'slot=%s\nprev=%s\nversion=%s\nprev_version=%s\nrev=%s\nwas_online=%s\nwas_signed_in=%s\nwas_desktop=%s\nphase=stopping\n' \
+    "$slot" "$cur" "$version" "$(field_of "$status" version)" "$rev" "$was_online" "$was_signed_in" "$was_desktop" \
+    >"$STATE/trial.new"
   mv -f "$STATE/trial.new" "$STATE/trial"
   load_trial
 
   log "Stopping OpenBot ${T_PREV_VERSION:-} (slot $cur) to switch to $version (slot $slot)."
   if ! stop_openbot; then
     svc start openbot.service || true
+    reopen_desktop
     rm -f "$STATE/trial"
     fail "OpenBot did not stop. Nothing changed; the old version starts again."
   fi
@@ -360,6 +386,7 @@ switch() {
   if ! cp -a --reflink=auto "$DATA" "$STATE/data-prev.tmp"; then
     rm -rf "$STATE/data-prev.tmp"
     svc start openbot.service || true
+    reopen_desktop
     rm -f "$STATE/trial"
     fail "Could not save a copy of the data. Nothing changed; the old version starts again."
   fi
@@ -391,6 +418,7 @@ recover() {
   case "$T_PHASE" in
     stopping)
       svc is-active --quiet openbot.service || svc start openbot.service || true
+      reopen_desktop
       rm -f "$STATE/trial"
       log "The new version never started. The old version runs, and the build stays staged."
       return 0
@@ -401,6 +429,7 @@ recover() {
         point_to "$T_PREV"
         svc daemon-reload
         svc is-active --quiet openbot.service || svc start openbot.service || true
+        reopen_desktop
         rm -f "$STATE/trial"
         log "The new version never became the start target. The old version runs, and the build stays staged."
         return 0

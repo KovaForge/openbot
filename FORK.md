@@ -15,6 +15,9 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   stops OpenBot first, with SIGKILL if needed; if it still runs, the data is not touched and a
   notification asks for a person. There is no automatic way back after a pass: newer data does not
   open in an older version.
+- The switch also stops the desktop app (a client with its own data in `~/.config/OpenBot-client`).
+  If it was open, the script opens it again from `OpenBot-kovaforge.AppImage` when OpenBot runs
+  again, after a pass, a rollback or a recover.
 - A rolled-back revision is written to `rejected`. The timer skips it until a newer release, or a run
   with `--now`.
 - One run at a time: the scripts hold a lock on `~/.local/state/openbot-fork-update/lock`.
