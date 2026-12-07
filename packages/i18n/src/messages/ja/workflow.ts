@@ -60,6 +60,7 @@ export const messages = {
   "workflow.node.retryPriceLabel": "再試行。価格（クレジット）: {credits}",
   "workflow.node.running": "実行中",
   "workflow.node.waiting": "順番待ち",
+  "workflow.node.retryAt": "{time} に再試行します。",
   "workflow.node.stop": "停止",
   "workflow.node.retry": "再実行",
   "workflow.node.failed": "失敗",

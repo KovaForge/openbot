@@ -245,6 +245,14 @@ export class RoutineScheduler implements RoutineDueSource {
     return sender?.kind === "routine" ? this.#workflowRuns.handoffSource(sender.runId) : null;
   }
 
+  workflowStepContinuesAfterRestart(deliveryId: string): boolean {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery?.sender.kind !== "routine") return false;
+    const step = this.#workflowRuns.runningAgentStep(deliveryId);
+    if (!step || step.runId === null || step.runId !== delivery.sender.runId) return false;
+    return this.#workflowRuns.run(step.runId)?.status === "running";
+  }
+
   workflowStepFeedsWork(deliveryId: string): boolean {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
     if (delivery?.sender.kind !== "routine") return false;

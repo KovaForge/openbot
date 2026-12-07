@@ -715,12 +715,22 @@ function resultFailure(board: WfnBoard, id: string): string | undefined {
 
 export function FailureAlert(props: { id: string; running: boolean }) {
   const board = useBoard();
+  const { t, format } = useText();
+  const retryTime = () => {
+    const at = board.shown(props.id) === undefined ? board.retryAt(props.id) : undefined;
+    return at ? format.date(new Date(at), { hour: "2-digit", minute: "2-digit" }) : undefined;
+  };
   return (
     <Show when={props.running ? undefined : resultFailure(board, props.id)} keyed>
       {(failure) => (
         <div class="wfn-alert" data-tone="danger">
           <CircleX class="wfn-alert-icon-first-line" aria-hidden="true" />
-          <ClampedText class="wfn-alert-clamp" value={failure} />
+          <div class="wfn-alert-body">
+            <ClampedText class="wfn-alert-clamp" value={failure} />
+            <Show when={retryTime()}>
+              {(time) => <span class="wfn-alert-note">{t("workflow.node.retryAt", { time: time() })}</span>}
+            </Show>
+          </div>
         </div>
       )}
     </Show>

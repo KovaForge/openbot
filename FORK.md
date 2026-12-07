@@ -66,4 +66,14 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   a warning to check state-changing commands first. Routine runs, external messaging turns, closed or
   changed tasks, turns that wait on a question or UI card, and turns with an in-flight or uncertain
   NEAR payment do not continue. `scripts/restart-continuation-e2e.ts` checks this.
+- Workflow resume and automatic retry (`src/backend/workflows/workflows.ts`,
+  `src/backend/workflows/workflow-retry.ts`, `src/backend/agent/routine-scheduler.ts`): after a restart,
+  a running `llm` or `condition` step runs again (once in each process), and a running agent step of a
+  running workflow run continues through restart continuation. A step that fails for a passing reason
+  (`llm` and `condition`: provider busy, offline, usage limit, time-out, model failed or interrupted;
+  `agent`: hand-off failed) gets a new attempt with request id `auto-retry:<failed step id>` after 5,
+  20 and 80 minutes, at most 3 in a row. No schema change: the chain is counted from the request ids.
+  Picture, output and agent steps that ran are not retried by themselves. The step shows `retryAt`
+  (optional on `WorkflowStep` and on the `workflows-v1` step codec). `scripts/workflow-resume-retry-e2e.ts`
+  and `scripts/restart-continuation-e2e.ts` check this.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

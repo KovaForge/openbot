@@ -28,6 +28,8 @@ const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { WorkflowRunStore } = await import("../src/backend/workflows/workflow-run-store");
+const { WorkflowStore } = await import("../src/backend/workflows/workflow-store");
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -160,6 +162,8 @@ const SIDE_TASK = "SIDE-TASK-WORK";
 const ASK_PERSON = "ASK-PERSON-WORK";
 const ASK_CARD = "ASK-CARD-WORK";
 const NEAR_PAYMENT = "NEAR-PAYMENT-WORK";
+const WORKFLOW_STEP = "WORKFLOW-STEP-WORK";
+const STOPPED_WORKFLOW_STEP = "STOPPED-WORKFLOW-WORK";
 const RESTART_NOTE = "OpenBot restarted while you worked on this task";
 const STATE_CHECK = "check whether it already ran";
 const RESTART_FAILURE_NOTE = "turn stopped when OpenBot or its provider restarted";
@@ -315,10 +319,61 @@ try {
   const eta = await createAgent("Eta");
   const theta = await createAgent("Theta");
   const iota = await createAgent("Iota");
-  const all = [alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota];
+  const kappa = await createAgent("Kappa");
+  const lambda = await createAgent("Lambda");
+  const all = [alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota, kappa, lambda];
   await waitFor("the first chat turns to end", () => all.every((agent) => idle(service, agent.id)));
 
-  setControl({ hold: [OWN_CHAT, TEAMMATE, LOOP, CHANNEL, SIDE_TASK], recipient: gamma.id });
+  setControl({
+    hold: [OWN_CHAT, TEAMMATE, LOOP, CHANNEL, SIDE_TASK, WORKFLOW_STEP, STOPPED_WORKFLOW_STEP],
+    recipient: gamma.id,
+  });
+  const workflowRuns = new WorkflowRunStore({ database: service.database });
+  const startWorkflowStep = async (agentId: string, marker: string) => {
+    const graph = {
+      nodes: [{ id: "agent", kind: "agent" as const, at: { x: 0, y: 0 }, fields: { agentId, task: marker } }],
+      edges: [],
+      strokes: [],
+    };
+    const workflow = new WorkflowStore({ database: service.database }).create(
+      { title: marker, graph },
+      new Date(),
+      "saved",
+    );
+    const { run } = workflowRuns.startRun({
+      workflowId: workflow.summary.id,
+      triggerNodeId: null,
+      fromNodeId: "agent",
+      source: "manual",
+      scheduledFor: null,
+      idempotencyKey: marker,
+      revision: workflow.revision,
+      graph,
+      payload: null,
+    });
+    const step = workflowRuns.addStep({
+      workflowId: workflow.summary.id,
+      runId: run.id,
+      nodeId: "agent",
+      kind: "agent",
+      requestId: `${run.id}:agent:1`,
+      agentId,
+      status: "running",
+      input: `${marker} check the build.`,
+    });
+    const deliveryId = await runCauseEffect(
+      service.agents.enqueueRoutineHandoff({
+        run: { id: run.id, routineId: workflow.summary.id, routineName: marker, scheduledFor: run.startedAt },
+        agentId,
+        text: `${marker} check the build.`,
+        idempotencyKey: `workflow-step:${step.id}`,
+      }),
+    );
+    workflowRuns.attachDelivery(step.id, deliveryId);
+    return { runId: run.id, deliveryId };
+  };
+  const workflowStep = await startWorkflowStep(kappa.id, WORKFLOW_STEP);
+  const stoppedWorkflowStep = await startWorkflowStep(lambda.id, STOPPED_WORKFLOW_STEP);
   const ownChat = await runCauseEffect(
     service.agents.sendMessage({ agentId: alpha.id, text: `${OWN_CHAT} build the page.` }),
   );
@@ -384,8 +439,11 @@ try {
       turns(CHANNEL).length === 1 &&
       turns(ASK_PERSON).length === 1 &&
       turns(ASK_CARD).length === 1 &&
-      turns(NEAR_PAYMENT).length === 1,
+      turns(NEAR_PAYMENT).length === 1 &&
+      turns(WORKFLOW_STEP).length === 1 &&
+      turns(STOPPED_WORKFLOW_STEP).length === 1,
   );
+  workflowRuns.setRunStatus(stoppedWorkflowStep.runId, "stopped", null);
   await waitFor("the pending question, confirm card, and in-flight NEAR payment to persist", async () => {
     const etaMessages = (await runCauseEffect(service.agents.readConversation(eta.id))).messages;
     const thetaMessages = (await runCauseEffect(service.agents.readConversation(theta.id))).messages;
@@ -445,6 +503,27 @@ try {
   pass(
     "The interrupted NEAR payment remains marked uncertain",
     iotaChat.messages.some((message) => message.nearPayment?.state === "uncertain"),
+  );
+
+  await waitFor("the workflow agent step to continue", () => turns(WORKFLOW_STEP).length === 2);
+  await waitFor("the workflow agent step to end", () => status(service, workflowStep.deliveryId) === "completed");
+  pass(
+    "A workflow agent step continues with the restart note",
+    turns(WORKFLOW_STEP)[1]?.text.includes(RESTART_NOTE) === true,
+    turns(WORKFLOW_STEP)[1]?.text,
+  );
+  pass(
+    "The continued workflow agent step keeps the step's task",
+    turns(WORKFLOW_STEP)[1]?.text.includes(`${WORKFLOW_STEP} check the build.`) === true,
+    turns(WORKFLOW_STEP)[1]?.text,
+  );
+  await waitFor(
+    "the step of a stopped workflow run to stop",
+    () => status(service, stoppedWorkflowStep.deliveryId) === "interrupted",
+  );
+  pass(
+    "A step of a workflow run that is no longer running does not continue",
+    turns(STOPPED_WORKFLOW_STEP).length === 1,
   );
 
   const teammateThread = turns(TEAMMATE)[0]?.threadId;

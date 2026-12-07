@@ -3637,8 +3637,20 @@ fieldset.wfn-picker-group {
   min-width: 0;
 }
 
-.wfn-alert:has(> .wfn-alert-clamp) {
+.wfn-alert:has(> .wfn-alert-clamp),
+.wfn-alert:has(> .wfn-alert-body) {
   align-items: flex-start;
+}
+
+.wfn-alert-body {
+  display: grid;
+  flex: 1;
+  gap: var(--openbot-space-0-5);
+  min-width: 0;
+}
+
+.wfn-alert-note {
+  color: var(--openbot-text-muted);
 }
 
 .wfn-alert-icon-first-line {

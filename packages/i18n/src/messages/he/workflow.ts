@@ -66,6 +66,7 @@ export const messages = {
   "workflow.node.retryPriceLabel": "נסה שוב. מחיר בקרדיטים: {credits}",
   "workflow.node.running": "רץ",
   "workflow.node.waiting": "בתור",
+  "workflow.node.retryAt": "ינסה שוב ב-{time}.",
   "workflow.node.stop": "עצירה",
   "workflow.node.retry": "ניסיון חוזר",
   "workflow.node.failed": "נכשל",

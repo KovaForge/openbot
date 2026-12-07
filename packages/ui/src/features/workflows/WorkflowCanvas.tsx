@@ -698,6 +698,10 @@ export function WorkflowCanvas(props: WorkflowCanvasProps) {
       return agentId ? props.agentProgress?.(agentId) : undefined;
     },
     error: (id) => runStateOf(id)?.error,
+    retryAt: (id) => {
+      const state = runStateOf(id);
+      return state?.status === "failed" ? state.step.retryAt : undefined;
+    },
     resultsOf: (id) => runStateOf(id)?.results ?? [],
     pendingOf: (id) => (kindOf(id) === "image" ? (runStateOf(id)?.pending ?? []) : []),
     duplicate: (id) => duplicateNodes([id]),

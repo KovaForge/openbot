@@ -7611,7 +7611,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #continuesAfterRestart(deliveryId: string): boolean {
     const context = this.#mailbox.getDelivery(deliveryId);
-    if (!context || context.delivery.sender.kind === "routine") return false;
+    if (!context) return false;
+    if (context.delivery.sender.kind === "routine" && !this.#routines.workflowStepContinuesAfterRestart(deliveryId))
+      return false;
     if (!this.#store.list().some((agent) => agent.id === context.delivery.recipientAgentId)) return false;
     const lane = this.#mailbox.laneIdForDelivery(deliveryId);
     if (lane === MESSAGING_LANE) return false;

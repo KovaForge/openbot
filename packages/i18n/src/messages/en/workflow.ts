@@ -62,6 +62,7 @@ export const messages = defineMessages("workflow", {
   "workflow.node.retryPriceLabel": "Retry. Price in credits: {credits}",
   "workflow.node.running": "Running",
   "workflow.node.waiting": "Queued",
+  "workflow.node.retryAt": "Tries again at {time}.",
   "workflow.node.stop": "Stop",
   "workflow.node.retry": "Retry",
   "workflow.node.failed": "Failed",

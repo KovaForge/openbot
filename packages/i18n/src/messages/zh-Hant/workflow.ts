@@ -64,6 +64,7 @@ export const messages = {
   "workflow.node.retryPriceLabel": "重試。價格（點數）：{credits}",
   "workflow.node.running": "執行中",
   "workflow.node.waiting": "排隊中",
+  "workflow.node.retryAt": "將於 {time} 重試。",
   "workflow.node.stop": "停止",
   "workflow.node.retry": "重試",
   "workflow.node.failed": "失敗",

@@ -63,6 +63,7 @@ export const messages = {
   "workflow.node.retryPriceLabel": "Wiederholen. Preis in Credits: {credits}",
   "workflow.node.running": "Läuft",
   "workflow.node.waiting": "In Warteschlange",
+  "workflow.node.retryAt": "Neuer Versuch um {time}.",
   "workflow.node.stop": "Stoppen",
   "workflow.node.retry": "Wiederholen",
   "workflow.node.failed": "Fehlgeschlagen",

@@ -247,6 +247,7 @@ export interface WfnBoard {
   startedAt: (id: string) => string | undefined;
   progress: (id: string) => WorkflowAgentProgress | undefined;
   error: (id: string) => string | undefined;
+  retryAt: (id: string) => string | undefined;
   retry?: ((id: string) => void) | undefined;
   retryResult?: ((id: string, result: string) => void) | undefined;
   catalogs: () => WorkflowCatalogs;
@@ -325,6 +326,7 @@ export interface BoardOptions {
   startedAt?: (id: string) => string | undefined;
   progress?: (id: string) => WorkflowAgentProgress | undefined;
   error?: (id: string) => string | undefined;
+  retryAt?: (id: string) => string | undefined;
   retry?: (id: string) => void;
   retryResult?: (result: string) => void;
   runFrom?: (id: string) => void;
@@ -1019,6 +1021,7 @@ export function createBoard(options: BoardOptions) {
     startedAt: (id) => options.startedAt?.(id),
     progress: (id) => options.progress?.(id),
     error: (id) => options.error?.(id),
+    retryAt: (id) => options.retryAt?.(id),
     retry: options.retry,
     retryResult: options.retryResult && retryResultOf(options.retryResult),
     runFrom: options.runFrom,

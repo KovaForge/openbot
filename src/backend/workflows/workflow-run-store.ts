@@ -47,6 +47,7 @@ export interface StoredWorkflowStep extends WorkflowStep {
   sources: readonly WorkflowStepSource[] | null;
   deliveryId: string | null;
   turnId: string | null;
+  requestId: string;
   createdAt: string;
   sequence: number;
 }
@@ -628,7 +629,7 @@ const RUN_SELECT = `
   FROM workflow_runs`;
 
 const STEP_SELECT = `
-  SELECT step_id, workflow_id, run_id, node_id, attempt, kind, agent_id, status, delivery_id, turn_id, input,
+  SELECT step_id, workflow_id, run_id, node_id, attempt, request_id, kind, agent_id, status, delivery_id, turn_id, input,
     settings_json, sources_json, output, branch, error, started_at, ended_at, created_at, rowid AS sequence
   FROM workflow_steps`;
 
@@ -697,6 +698,7 @@ function toStep(row: DynamicRecord): StoredWorkflowStep {
     status: checkedColumn(row, "status", WORKFLOW_STEP_STATUSES),
     deliveryId: optionalStringColumn(row, "delivery_id"),
     turnId: optionalStringColumn(row, "turn_id"),
+    requestId: requiredStringColumn(row, "request_id"),
     input: requiredStringColumn(row, "input"),
     settings: jsonColumn(row, "settings_json", isWorkflowFields),
     sources: jsonColumn(row, "sources_json", isWorkflowStepSources),

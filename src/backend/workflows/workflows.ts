@@ -154,6 +154,7 @@ import {
 import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-github-api";
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
+import { autoRetryDueAt, autoRetryRequestId } from "./workflow-retry";
 import {
   isOpenRun,
   isOpenStep,
@@ -458,6 +459,13 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const now = () => (dependencies.now ?? (() => new Date()))();
         const working = new Map<string, Fiber.Fiber<void>>();
         const paidMedia = new Set<string>();
+        const resumedAfterRestart = new Set<string>();
+        let retryWake: Fiber.Fiber<void> | null = null;
+        const AUTO_RETRY_CHAIN = 3;
+        const retryDueAt = (step: StoredWorkflowStep) =>
+          step.status === "failed" && step.runId !== null
+            ? autoRetryDueAt(step, runs.earlierAttempts(step, AUTO_RETRY_CHAIN))
+            : null;
 
         const attempt = <A>(work: () => A) =>
           Effect.try({ try: work, catch: (cause) => new WorkflowFailed({ cause }) });
@@ -476,6 +484,11 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           step.deliveryId !== null &&
           dependencies.delivery(step.deliveryId)?.status === "queued";
         const shownStep = (step: StoredWorkflowStep): WorkflowStep => {
+          if (step.status === "failed") {
+            const run = step.runId ? runs.run(step.runId) : null;
+            const due = run?.status === "running" ? retryDueAt(step) : null;
+            return due ? { ...publicStep(step), retryAt: due.toISOString() } : publicStep(step);
+          }
           if (!waitsInQueue(step)) return publicStep(step);
           queuedSteps.add(step.id);
           return { ...publicStep(step), waiting: true };
@@ -1453,7 +1466,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             }
           }
           const ends = [...latest.values()];
-          const open = ends.filter(isOpenStep);
+          const open = ends.filter(
+            (step) => isOpenStep(step) || (run.status !== "stopping" && retryDueAt(step) !== null),
+          );
           const status =
             open.length > 0
               ? run.status === "stopping"
@@ -1484,6 +1499,85 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           });
         });
 
+        const resumeModelStep = Effect.fn("Workflows.resumeModelStep")(function* (step: StoredWorkflowStep) {
+          const run = step.runId ? runs.run(step.runId) : null;
+          const graph = run?.graph ?? store.detail(step.workflowId)?.graph;
+          const node = graph?.nodes.find((candidate) => candidate.id === step.nodeId);
+          if ((step.kind !== "llm" && step.kind !== "condition") || !node || resumedAfterRestart.has(step.id))
+            return settle(step, { status: "failed", error: sourceText("error.workflow.interrupted") });
+          resumedAfterRestart.add(step.id);
+          logger.info("A workflow step that a restart stopped runs again.", { stepId: step.id, kind: step.kind });
+          yield* execute(step, node, run);
+          return runs.step(step.id)?.status !== "running";
+        });
+
+        const startAutoRetry = Effect.fn("Workflows.startAutoRetry")(function* (
+          failed: StoredWorkflowStep,
+          run: StoredWorkflowRun,
+        ) {
+          const node = run.graph.nodes.find(
+            (candidate) => candidate.id === failed.nodeId && candidate.kind === failed.kind,
+          );
+          if (!node) return;
+          const latest = latestSteps(run.id);
+          const step = runs.addStep(
+            {
+              workflowId: failed.workflowId,
+              runId: run.id,
+              nodeId: failed.nodeId,
+              kind: failed.kind,
+              requestId: autoRetryRequestId(failed),
+              agentId: nodeAgentId(node),
+              status: "running",
+              input:
+                node.kind === "agent"
+                  ? stepInput(node, failed.workflowId, soloInputs(run.graph, failed.nodeId, latest), run.graph, latest)
+                  : failed.input,
+              ...stepRecord(run.graph, node, latest),
+            },
+            now(),
+          );
+          changed(failed.workflowId);
+          logger.info("A workflow step that failed for a passing reason runs again.", {
+            failedStepId: failed.id,
+            stepId: step.id,
+            attempt: step.attempt,
+          });
+          if (step.status === "running" && !step.deliveryId && !working.has(step.id)) yield* execute(step, node, run);
+        });
+
+        const startDueRetries = Effect.fn("Workflows.startDueRetries")(function* () {
+          const started = new Set<string>();
+          const at = now().getTime();
+          for (const run of runs.openRuns()) {
+            if (run.status !== "running") continue;
+            for (const step of latestSteps(run.id).values()) {
+              const due = retryDueAt(step);
+              if (!due || due.getTime() > at) continue;
+              yield* startAutoRetry(step, run);
+              started.add(run.id);
+            }
+          }
+          return started;
+        });
+
+        const wakeForNextRetry = Effect.fn("Workflows.wakeForNextRetry")(function* () {
+          let next: number | null = null;
+          for (const run of runs.openRuns()) {
+            if (run.status !== "running") continue;
+            for (const step of latestSteps(run.id).values()) {
+              const due = retryDueAt(step)?.getTime();
+              if (due !== undefined && (next === null || due < next)) next = due;
+            }
+          }
+          const earlier = retryWake;
+          retryWake = null;
+          if (earlier) yield* Fiber.interrupt(earlier);
+          if (next === null) return;
+          const wait = Math.max(0, next - now().getTime()) + 1_000;
+          retryWake = yield* Effect.forkIn(Effect.sleep(wait).pipe(Effect.andThen(requestSweep())), scope);
+        });
+
         const sweepOnce = Effect.fn("Workflows.sweepOnce")(function* () {
           for (const stepId of queuedSteps) if (runs.step(stepId)?.status !== "running") queuedSteps.delete(stepId);
           const runIds = new Set<string>();
@@ -1510,11 +1604,8 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               if (working.has(step.id)) continue;
               const paid = resumesPaidMedia(step);
               if (paid) yield* startMedia(step, paid.node, paid.run, true);
-              else
-                ended =
-                  step.kind === "output"
-                    ? yield* resumeOutputStep(step)
-                    : settle(step, { status: "failed", error: sourceText("error.workflow.interrupted") });
+              else if (step.kind === "output") ended = yield* resumeOutputStep(step);
+              else ended = yield* resumeModelStep(step);
             } else {
               const run = step.runId ? runs.run(step.runId) : null;
               const graph = run?.graph ?? store.detail(step.workflowId)?.graph;
@@ -1525,8 +1616,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             }
             if (ended && step.runId) runIds.add(step.runId);
           }
+          for (const runId of yield* startDueRetries()) runIds.add(runId);
           for (const runId of runIds) yield* advance(runId);
           for (const workflowId of github.waitingWorkflows()) yield* startWaiting(workflowId);
+          yield* wakeForNextRetry();
         });
 
         const sweep = coalescedPasses(() =>

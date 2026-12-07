@@ -63,6 +63,7 @@ export const messages = {
   "workflow.node.retryPriceLabel": "Yeniden dene. Kredi fiyatı: {credits}",
   "workflow.node.running": "Çalışıyor",
   "workflow.node.waiting": "Kuyrukta",
+  "workflow.node.retryAt": "{time} saatinde yeniden dener.",
   "workflow.node.stop": "Durdur",
   "workflow.node.retry": "Tekrar dene",
   "workflow.node.failed": "Başarısız",

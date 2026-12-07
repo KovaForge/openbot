@@ -62,6 +62,7 @@ export const messages = {
   "workflow.node.retryPriceLabel": "ลองอีกครั้ง ราคาเป็นเครดิต: {credits}",
   "workflow.node.running": "กำลังทำงาน",
   "workflow.node.waiting": "อยู่ในคิว",
+  "workflow.node.retryAt": "จะลองอีกครั้งเวลา {time}",
   "workflow.node.stop": "หยุด",
   "workflow.node.retry": "ลองอีกครั้ง",
   "workflow.node.failed": "ล้มเหลว",
