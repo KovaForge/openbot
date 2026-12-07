@@ -381,6 +381,31 @@ try {
       liveSecond.requestId.startsWith(AUTO_RETRY_REQUEST_PREFIX),
       liveSecond,
     );
+    handoffFailuresLeft.count = 1;
+    const approvalGraph: WorkflowGraph = {
+      nodes: [
+        { id: "ask", kind: "approval", at: { x: 0, y: 0 }, fields: { question: "Go on?" } },
+        { id: "agent", kind: "agent", at: { x: 300, y: 0 }, fields: { agentId: AGENT_ID, task: "Check the build." } },
+      ],
+      edges: [{ id: "ask-agent", from: "ask", to: "agent", type: "text" }],
+      strokes: [],
+    };
+    const approvalId = await workflowWith(live, "Approval then agent, real timer", approvalGraph);
+    const approvalRun = (await runCauseEffect(live.startRun({ workflowId: approvalId, requestId: "live-approval" })))
+      .run;
+    const asked = await until("the run waits for approval", () =>
+      liveRuns.steps(approvalRun.id).find((step) => step.nodeId === "ask" && step.status === "approval"),
+    );
+    await runCauseEffect(live.decide({ stepId: asked.id, approved: true }));
+    const approvedSecond = await until("the waiting try after approval starts by itself", () =>
+      liveRuns.steps(approvalRun.id).find((step) => step.nodeId === "agent" && step.attempt === 2 && step.deliveryId),
+    );
+    check(
+      "a hand-off that fails right after an approval wakes the next try with no other event",
+      approvedSecond.requestId.startsWith(AUTO_RETRY_REQUEST_PREFIX),
+      approvedSecond,
+    );
+
     failuresLeft.set("MARK-LIVE", 99);
     const liveModelId = await workflowWith(live, "Stopped live wait", modelGraph("MARK-LIVE"));
     const liveModelRun = (await runCauseEffect(live.startRun({ workflowId: liveModelId, requestId: "live-model" })))

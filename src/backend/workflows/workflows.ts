@@ -1485,8 +1485,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                     ? "stopped"
                     : "done";
           const endedAt = now();
+          const statusChanged = runs.setRunStatus(run.id, status, null, endedAt);
           yield* wakeForNextRetry();
-          if (!runs.setRunStatus(run.id, status, null, endedAt)) return;
+          if (!statusChanged) return;
           changed(run.workflowId);
           if (status === "running" || status === "approval" || status === "stopping") return;
           rearm();
