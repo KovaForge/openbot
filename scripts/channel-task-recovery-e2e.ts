@@ -1,6 +1,3 @@
-// KovaForge fork: checks that a failed channel task continues once, then moves to another member,
-// then stops at the Continue / Reassign card, following the server's "When a channel task fails" setting.
-// Runs in process on a temporary database with fake agents: bun scripts/channel-task-recovery-e2e.ts
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -75,7 +72,6 @@ try {
     generate: () => Effect.never,
     schedule: () => {},
     interrupt: () => Effect.void,
-    // Busy agents keep the pump from starting its own turns; the test plays each turn.
     busy: () => true,
     usageLimited: (agentId) => limited.has(agentId),
     failedTaskRecovery: () => mode,
@@ -123,7 +119,6 @@ try {
     );
   };
 
-  // Plays one turn of the task's owner that ends with the given status.
   const runTurn = async (name: string, taskId: string, status: "failed" | "completed"): Promise<Step> => {
     const task = taskOf(taskId);
     assert.ok(task?.ownerAgentId, `${name}: the task has no owner.`);
@@ -169,7 +164,6 @@ try {
     return step;
   };
 
-  // 1. Default mode: continue once, then reassign to the lead, then stop for the user.
   const first = await start("Reassign mode", writer);
   let step = await runTurn("reassign: first failure", first.id, "failed");
   assert.equal(step.state, "queued", "The first failure did not continue by itself.");
@@ -183,19 +177,16 @@ try {
   assert.equal(step.state, "failed", "A third failure did not stop for the user.");
   assert.equal(step.note, null, "The stop for the user still posted a recovery note.");
 
-  // 2. A task that completes after one failure ends normally.
   const healed = await start("Heals after continue", writer);
   await runTurn("heal: failure", healed.id, "failed");
   step = await runTurn("heal: success", healed.id, "completed");
   assert.equal(step.state, "completed", "A continued task that then worked did not complete.");
 
-  // 3. The lead fails its own task: it moves to another member.
   const leadTask = await start("Lead fails", lead);
   await runTurn("lead: first failure", leadTask.id, "failed");
   step = await runTurn("lead: second failure", leadTask.id, "failed");
   assert.equal(step.owner, writer.id, "The lead's failed task did not move to another member.");
 
-  // 4. An agent out of quota keeps its task and waits for the reset, even after a second failure.
   const spent = await start("Usage limit", helper);
   limited.add(helper.id);
   step = await runTurn("limit: failure", spent.id, "failed");
@@ -205,10 +196,11 @@ try {
   step = await runTurn("limit: second failure", spent.id, "failed");
   assert.equal(step.owner, helper.id, "A second failure at the limit moved the task instead of waiting.");
   step = await runTurn("limit: third failure", spent.id, "failed");
-  assert.equal(step.state, "failed", "Waiting for a reset did not stop after three failures.");
+  assert.equal(step.owner, lead.id, "Two quota waits used up the reassign step.");
+  step = await runTurn("limit: failure of the new owner", spent.id, "failed");
+  assert.equal(step.state, "failed", "The task did not stop after it moved once.");
   limited.delete(helper.id);
 
-  // 5. A subtask moves to the agent that delegated it.
   const parent = await start("Parent", writer);
   const child: ChannelTask = {
     ...parent,
@@ -229,7 +221,68 @@ try {
   assert.equal(step.owner, writer.id, "A failed subtask did not move to the agent that delegated it.");
   assert.equal(taskOf(parent.id)?.state, "waiting", "The parent stopped waiting while its subtask was recovered.");
 
-  // 6. "continue" mode continues once and then asks.
+  const failBeforeStart = async (name: string, taskId: string): Promise<Step> => {
+    const task = taskOf(taskId);
+    assert.ok(task?.ownerAgentId, `${name}: the task has no owner.`);
+    const owner = task.ownerAgentId;
+    const deliveryId = `delivery-${randomUUID()}`;
+    const messagesBefore = service.store.messages(channelId).length;
+    service.store.update(service.store.get(channelId), {
+      assignments: [
+        {
+          id: randomUUID(),
+          channelId,
+          taskId,
+          agentId: owner,
+          taskRevision: task.revision,
+          requestMessageId: task.requestMessageId,
+          resources: [],
+          deliveryId,
+          turnId: null,
+          state: "starting",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+      ],
+    });
+    await runCauseEffect(service.deliveryFailed(deliveryId, "The session did not start in time."));
+    const after = taskOf(taskId);
+    assert.ok(after);
+    const note =
+      service.store
+        .messages(channelId)
+        .slice(messagesBefore)
+        .find((message) => message.author.kind === "coordinator" && message.taskId === taskId)?.message.text ?? null;
+    const step = { case: name, failedAgent: owner, state: after.state, owner: after.ownerAgentId, note };
+    report.steps.push(step);
+    return step;
+  };
+
+  const early = await start("Fails before its turn starts", writer);
+  step = await failBeforeStart("start: failure before the turn", early.id);
+  assert.equal(step.state, "queued", "A failure before the turn started showed the card at once.");
+  assert.equal(step.owner, writer.id);
+  assert.match(step.note ?? "", /did not start in time/);
+
+  const resumed = await start("Person continues after the card", writer);
+  await runTurn("resume: first failure", resumed.id, "failed");
+  await runTurn("resume: second failure", resumed.id, "failed");
+  step = await runTurn("resume: third failure", resumed.id, "failed");
+  assert.equal(step.state, "failed");
+  await runCauseEffect(
+    service.command(
+      { type: "resume", operationId: randomUUID(), channelId, taskId: resumed.id, recipientAgentId: null },
+      PERSON,
+    ),
+  );
+  await until(() => (taskOf(resumed.id)?.state === "queued" ? true : undefined), "the person's Continue");
+  step = await runTurn("resume: failure after the person's Continue", resumed.id, "failed");
+  assert.equal(step.state, "queued", "A person's Continue did not give the task a new recovery budget.");
+  assert.match(step.note ?? "", /continues once by itself/);
+
   mode = "continue";
   const once = await start("Continue mode", writer);
   step = await runTurn("continue: first failure", once.id, "failed");
@@ -238,7 +291,6 @@ try {
   step = await runTurn("continue: second failure", once.id, "failed");
   assert.equal(step.state, "failed", "Continue mode reassigned the task.");
 
-  // 7. "ask" mode keeps the upstream behaviour.
   mode = "ask";
   const asked = await start("Ask mode", writer);
   step = await runTurn("ask: failure", asked.id, "failed");

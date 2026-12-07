@@ -61,7 +61,6 @@ export class HostTurnLimitsPreferenceStore {
     };
   }
 
-  /** What a channel does when an agent's task fails. Not saved means the default, reassign. */
   channelTaskRecovery(): ChannelTaskRecovery {
     return this.#store.get().channelTaskRecovery ?? DEFAULT_CHANNEL_TASK_RECOVERY;
   }
@@ -77,7 +76,6 @@ export class HostTurnLimitsPreferenceStore {
   readonly set = Effect.fn("HostTurnLimitsPreference.set")((input: HostTurnLimitsInput) =>
     this.#store
       .update((current) => {
-        // A client that does not know the recovery choice sends none: keep the saved one.
         const channelTaskRecovery = input.channelTaskRecovery ?? current.channelTaskRecovery;
         return {
           turnLimit: input.turnLimit,

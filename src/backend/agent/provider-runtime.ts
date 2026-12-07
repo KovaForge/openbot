@@ -1219,7 +1219,6 @@ export class ProviderRuntime implements ProviderPort {
       return { limits: structuredClone([...collected.values()]) };
     }
     if (!accountUsageCoversModel(scope.provider, scope.model)) return { limits: [] };
-    // KovaForge fork: Pi reports no usage, but a MiniMax Token Plan names its reset time.
     if (scope.provider === "pi" && isMiniMaxPiModel(scope.model))
       return normalizeAccountUsage(
         yield* readMiniMaxUsage({ ...process.env, ...this.#credentials.agentEnvironment?.() }).pipe(

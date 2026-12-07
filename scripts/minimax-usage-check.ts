@@ -1,6 +1,8 @@
-// KovaForge fork: checks that MiniMax's spent Token Plan is a timed plan limit and that its reset time is read.
-// bun scripts/minimax-usage-check.ts [--live]   (--live also reads the real quota with Pi's MiniMax key)
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Effect } from "effect";
 import { normalizeAccountUsage } from "../src/backend/agent/account-usage";
 import {
@@ -10,7 +12,6 @@ import {
 } from "../src/backend/agent/provider-diagnostics";
 import { isMiniMaxPiModel, miniMaxRateLimits, readMiniMaxUsage } from "../src/backend/minimax-usage";
 
-// The error that stopped Sofia's channel task on 7 Dec 2026.
 const ERROR =
   '429 {"type":"error","error":{"type":"rate_limit_error","message":"Token Plan usage limit reached: Upgrade your Token Plan or purchase Credits for more usage. (2056)"},"request_id":"076523959a032b65ca84139910047380"}';
 
@@ -21,7 +22,6 @@ assert.ok(!isPlanLimitDiagnostic("Your credit balance is too low."), "A real spe
 assert.ok(isMiniMaxPiModel("minimax/MiniMax-M4"));
 assert.ok(!isMiniMaxPiModel("opencode/minimax-m3.1-flash-free"));
 
-// Shape of the live answer on 7 Dec 2026: the text pool's interval is spent.
 const end = Date.now() + 8 * 60_000;
 const sample = {
   model_remains: [
@@ -46,6 +46,20 @@ assert.equal(limit.primary.resetsAt, Math.floor(end / 1_000), "The interval rese
 assert.equal(limit.primary.windowDurationMins, 240);
 assert.equal(limit.secondary?.usedPercent, 22);
 assert.deepEqual(normalizeAccountUsage(miniMaxRateLimits({ nothing: true })).limits, []);
+assert.deepEqual(
+  normalizeAccountUsage(miniMaxRateLimits({ ...sample, base_resp: { status_code: 1004, status_msg: "auth" } })).limits,
+  [],
+  "A MiniMax error answer gave a reset time.",
+);
+
+const keyHome = await mkdtemp(join(tmpdir(), "minimax-key-"));
+try {
+  writeFileSync(join(keyHome, "auth.json"), JSON.stringify({ minimax: { type: "api_key", key: "bad\nkey" } }));
+  const refused = await Effect.runPromise(readMiniMaxUsage({ PI_CODING_AGENT_DIR: keyHome }));
+  assert.equal(refused.rateLimits, null, "A key that is not a valid header value was sent.");
+} finally {
+  await rm(keyHome, { recursive: true, force: true });
+}
 
 interface LiveReading {
   intervalUsedPercent: number;

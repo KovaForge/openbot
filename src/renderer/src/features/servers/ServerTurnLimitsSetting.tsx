@@ -8,6 +8,7 @@ import {
   type HostTurnLimitsInput,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import {
   Item,
   ItemActions,
@@ -61,6 +62,12 @@ const agentTaskLimitChoice = (limit: number | null): LimitChoice => (limit === n
 const turnLimitOf = (choice: TurnLimitChoice): HostTurnLimit | null =>
   choice === "default" ? null : choice === "unlimited" ? choice : Number(choice);
 const agentTaskLimitOf = (choice: LimitChoice): number | null => (choice === "default" ? null : Number(choice));
+
+const RECOVERY_LABELS = {
+  reassign: "server.settings.channelTaskRecovery.reassign",
+  continue: "server.settings.channelTaskRecovery.continue",
+  ask: "server.settings.channelTaskRecovery.ask",
+} as const satisfies Record<ChannelTaskRecovery, AppTextKey>;
 
 const lastSettings = new Map<string, HostTurnLimits>();
 
@@ -153,7 +160,7 @@ export function ServerTurnLimitsSetting(
       ? t("server.settings.turnLimitAutomaticUnlimited")
       : t("server.settings.turnLimitAutomatic", { count: automatic });
   };
-  const recoveryLabel = (choice: ChannelTaskRecovery) => t(`server.settings.channelTaskRecovery.${choice}`);
+  const recoveryLabel = (choice: ChannelTaskRecovery) => t(RECOVERY_LABELS[choice]);
   const agentTaskLimitLabel = (choice: LimitChoice) =>
     choice === "default"
       ? t("server.settings.agentTaskLimitDefault", { count: settings()?.defaultAgentTaskLimit ?? 0 })

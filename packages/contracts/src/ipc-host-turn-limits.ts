@@ -10,12 +10,6 @@ export function isHostTurnLimit(value: unknown): value is HostTurnLimit {
   return value === "unlimited" || integerInRange(value, 1, HOST_TURN_LIMIT_MAX);
 }
 
-/**
- * What the server does when an agent's channel task fails (KovaForge fork).
- * - "ask": stop and show Continue / Reassign / Cancel task.
- * - "continue": continue once by itself, then ask.
- * - "reassign": continue once, then reassign once, then ask.
- */
 export const CHANNEL_TASK_RECOVERY_MODES = ["reassign", "continue", "ask"] as const;
 export type ChannelTaskRecovery = (typeof CHANNEL_TASK_RECOVERY_MODES)[number];
 export const DEFAULT_CHANNEL_TASK_RECOVERY: ChannelTaskRecovery = "reassign";
@@ -29,14 +23,12 @@ export interface HostTurnLimits {
   automaticTurnLimit: number | null;
   agentTaskLimit: number | null;
   defaultAgentTaskLimit: number;
-  /** Missing on servers without the fork's failed-task recovery. */
   channelTaskRecovery?: ChannelTaskRecovery;
 }
 
 export interface HostTurnLimitsInput {
   turnLimit: HostTurnLimit | null;
   agentTaskLimit: number | null;
-  /** Missing keeps the saved choice, so older clients do not reset it. */
   channelTaskRecovery?: ChannelTaskRecovery;
 }
 

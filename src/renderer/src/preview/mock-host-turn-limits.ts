@@ -1,5 +1,6 @@
 import {
   AGENT_TASK_LIMIT_DEFAULT,
+  DEFAULT_CHANNEL_TASK_RECOVERY,
   type HostAdminDesktopApi,
   type HostTurnLimits,
   type HostTurnLimitsInput,
@@ -9,7 +10,11 @@ import {
 export function createMockHostTurnLimits(
   changed: () => void,
 ): Pick<HostAdminDesktopApi, "getTurnLimits" | "setTurnLimits"> {
-  let limits: HostTurnLimitsInput = { turnLimit: null, agentTaskLimit: null };
+  let limits: HostTurnLimitsInput = {
+    turnLimit: null,
+    agentTaskLimit: null,
+    channelTaskRecovery: DEFAULT_CHANNEL_TASK_RECOVERY,
+  };
   const snapshot = (): HostTurnLimits => ({
     ...limits,
     automaticTurnLimit: 8,
@@ -18,7 +23,8 @@ export function createMockHostTurnLimits(
   return {
     getTurnLimits: async () => snapshot(),
     setTurnLimits: async (input) => {
-      limits = parseHostTurnLimitsInput(input);
+      const parsed = parseHostTurnLimitsInput(input);
+      limits = { ...parsed, channelTaskRecovery: parsed.channelTaskRecovery ?? limits.channelTaskRecovery };
       changed();
       return snapshot();
     },

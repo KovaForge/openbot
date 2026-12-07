@@ -179,7 +179,6 @@ export function isUsageLimitDiagnostic(message: string): boolean {
 
 export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
 
-/** KovaForge fork: MiniMax's spent Token Plan (error 2056). It names Credits, but it is a timed plan limit. */
 export const MINIMAX_TOKEN_PLAN_LIMIT = /\bToken Plan usage limit reached\b/iu;
 
 export function isPlanLimitDiagnostic(message: string): boolean {
