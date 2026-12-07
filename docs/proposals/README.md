@@ -9,6 +9,7 @@ the order of the work. It is not a plan of record until the owner accepts it.
 - Start each file with a header table: status, author, date, and the commit of each source that it compares.
 - Status: `Draft`, `Accepted`, `Rejected`, `Done`, or `Replaced by OBIPnnn`.
 - Each claim names the file and line that supports it, or says that it was not checked.
+- This repository is public: include no secrets, local paths, hostnames, or personal data.
 - An accepted item is built on a branch and reviewed like all other changes. See [FORK.md](../../FORK.md).
 
 ## Index
