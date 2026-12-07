@@ -238,7 +238,7 @@ export class UsageLimitGate {
       notOffered: notOffered || previous?.notOffered === true,
       unlicensed: unlicensed || previous?.unlicensed === true,
       reason: reason ? { agentId, text: reason } : null,
-      usageLimit,
+      usageLimit: usageLimit || previous?.usageLimit === true,
       timer: this.#armFailure(key, endsAt),
     });
     if (dropped) this.#wakeReturning(provider, turnModel);

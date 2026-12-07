@@ -459,6 +459,7 @@ import {
 } from "./workspace-paths";
 
 const CHANNEL_FAILURE_REASON_LENGTH = 300;
+const BACKUP_CHAIN_HOLD_MS = 10 * 60_000;
 const logger = createOpenBotLogger("agent-service");
 
 const routingLogger = createOpenBotLogger("channel-routing");
@@ -694,6 +695,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #images: ImageGenRuntime;
   readonly #threads: ThreadLifecycle;
   readonly #threadsWithoutGitHub = new Map<string, number>();
+  readonly #backupChains = new Map<string, { choice: AgentBackupModelChoice; until: number }>();
   readonly #codexIdleSessions: CodexIdleSessions;
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
@@ -2058,7 +2060,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         signInWait: (agentId, provider) => this.signInWaits.note(agentId, provider),
         followUsageLimit: (agentId) => {
           if (this.#startPendingRuntime(agentId)) return true;
-          if (!this.#usageLimitMove(agentId)) return this.#returnCheckPending(agentId);
+          if (!this.#usageLimitMove(agentId)) return !this.#chaining(agentId) && this.#returnCheckPending(agentId);
           Effect.runFork(
             this.#followUsageLimit(agentId).pipe(
               Effect.tap((moved) =>
@@ -4717,6 +4719,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #usageLimitMove(agentId: string): { input: UpdateAgentInput; move: ModelMove | null } | null {
     const agent = this.#store.get(agentId);
     if (!agent) return null;
+    const chained = this.#chainedBackup(agent);
+    if (chained)
+      return this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId) || !this.#hasWaitingWork(agentId)
+        ? null
+        : {
+            input: { ...this.#moveInput(agentId, chained, backupEffort(agent, chained)), leaveUsageLimit: true },
+            move: "provider-error",
+          };
     const pooled =
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
@@ -4738,7 +4748,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (this.#runsTurn(agentId) || this.#mailbox.hasStartedDelivery(agentId)) return null;
     const move = (choice: AgentModelChoice, reasoningEffort = agent.reasoningEffort) =>
       this.#moveInput(agentId, choice, reasoningEffort);
-    const returnTo = agent.usageLimitReturn && this.#returnTarget(agent.usageLimitReturn);
+    const returnTo = !this.#chaining(agentId) && agent.usageLimitReturn && this.#returnTarget(agent.usageLimitReturn);
     if (returnTo && this.#usageLimitReady(returnTo) && this.#usageLimits.returnConfirmed(usageLimitOf(returnTo)))
       return {
         input: {
@@ -5043,12 +5053,55 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return agent.backupModels.order.filter((choice) => !sameAgentModelChoice(choice, home)).length;
   }
 
+  #nextBackup(agent: AgentSummary): AgentBackupModelChoice | undefined {
+    const order = agent.backupModels?.order ?? [];
+    const current = agentModelChoice(agent);
+    const home = agent.usageLimitReturn ?? current;
+    const position = order.findIndex((choice) => sameAgentModelChoice(choice, current));
+    return order
+      .slice(position + 1)
+      .find(
+        (choice) =>
+          !sameAgentModelChoice(choice, home) &&
+          !sameAgentModelChoice(choice, current) &&
+          this.#usageLimitReady(choice) &&
+          !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
+      );
+  }
+
+  #chaining(agentId: string): boolean {
+    const chain = this.#backupChains.get(agentId);
+    if (!chain) return false;
+    if (chain.until > Date.now()) return true;
+    this.#backupChains.delete(agentId);
+    return false;
+  }
+
+  #chainedBackup(agent: AgentSummary): AgentBackupModelChoice | undefined {
+    if (!this.#chaining(agent.id)) return undefined;
+    const choice = this.#backupChains.get(agent.id)?.choice;
+    if (!choice || sameAgentModelChoice(choice, agentModelChoice(agent))) return undefined;
+    if (this.#usageLimitReady(choice)) return choice;
+    this.#backupChains.delete(agent.id);
+    return undefined;
+  }
+
   #continueOnBackup(agentId: string, failure: string): string | null {
     const agent = this.#store.get(agentId);
     if (!agent?.backupModels?.automatic) return null;
-    const next = this.#readyBackup(agent);
+    const next = this.#nextBackup(agent);
     if (!next) return null;
-    this.#usageLimits.failed(agentId, null, null, false, false, false, failure.slice(0, CHANNEL_FAILURE_REASON_LENGTH));
+    if (!this.#usageLimits.isFailed(usageLimitOf(agentModelChoice(agent))))
+      this.#usageLimits.failed(
+        agentId,
+        null,
+        null,
+        false,
+        false,
+        false,
+        failure.slice(0, CHANNEL_FAILURE_REASON_LENGTH),
+      );
+    this.#backupChains.set(agentId, { choice: next, until: Date.now() + BACKUP_CHAIN_HOLD_MS });
     logger.info("A failed channel task moves its agent to the next backup model.", {
       agentId,
       provider: next.provider,

@@ -237,6 +237,11 @@ const turn = (message) => {
     result({ is_error: true, result: ${JSON.stringify(MODEL_NOT_OFFERED)} });
     return;
   }
+  if (input.includes("chain-refusal") && failing.includes(model)) {
+    assistant("Partial answer.");
+    result({ is_error: true, result: ${JSON.stringify(REFUSED_REQUEST)} });
+    return;
+  }
   if (input.includes("refused-request") && model === ${JSON.stringify(PRIMARY)}) {
     if (input.includes("refused-request-after-work")) assistant("Partial answer.");
     result({ is_error: true, result: ${JSON.stringify(REFUSED_REQUEST)} });
@@ -2214,6 +2219,123 @@ try {
     assert.deepEqual(nextModels, [BACKUP], "The next message does not try the refused sign-in again.");
     await restart();
     return { models: ran.map((turn) => turn.model), shown, nextModels };
+  });
+
+  await check("a failed channel task continues on each backup model, then moves to another agent", async () => {
+    const accounts = new ProviderAccountStore(
+      join(userData, "openbot-provider-accounts-v1.json"),
+      join(root, "provider-accounts"),
+    );
+    await runCauseEffect(accounts.load());
+    const pooled = accounts.list("claude")[0] ?? (await runCauseEffect(accounts.create("claude")));
+    assert.ok(pooled, "A second Claude account exists.");
+    await runCauseEffect(accounts.setPool("claude", { leftOut: [], strategy: "fillFirst" }));
+    await restart(accounts);
+    await waitFor("the pooled Claude account to connect", () =>
+      service
+        .getStatus()
+        .providers?.find((row) => row.id === "claude")
+        ?.accounts?.some((candidate) => candidate.id === pooled.id && candidate.state === "connected"),
+    );
+    const chainer = await create("Chainer");
+    const helper = await createCodex("Chain helper");
+    await waitFor("the first turn of Chainer to end", () =>
+      service.listQueue(chainer.id).deliveries.every((delivery) => delivery.status === "completed"),
+    );
+    await runCauseEffect(
+      service.updateAgent({
+        agentId: chainer.id,
+        backupModels: {
+          automatic: true,
+          order: [
+            { provider: "claude", model: BACKUP },
+            { provider: "claude", model: PRIMARY, providerAccountId: pooled.id },
+          ],
+        },
+      }),
+    );
+    failing([PRIMARY, BACKUP]);
+    const before = turns().length;
+    const beforeCodex = readLog<CodexTurn>(codexLog).length;
+    const channelId = randomUUID();
+    const actor = { id: "local", name: "Alex" };
+    await runCauseEffect(
+      service.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: {
+            name: "Backup chain",
+            title: "",
+            instructions: "Finish the assigned work.",
+            members: [{ agentId: chainer.id }, { agentId: helper.id }],
+            leadAgentId: chainer.id,
+          },
+        },
+        actor,
+      ),
+    );
+    await runCauseEffect(
+      service.channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: "chain-refusal work",
+          recipientAgentId: chainer.id,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        actor,
+      ),
+    );
+    const task = await waitFor(
+      "the channel task to end",
+      () =>
+        service.channels.store
+          .tasks(channelId)
+          .find((item) => ["completed", "failed", "paused", "cancelled"].includes(item.state)),
+      60_000,
+    );
+    failing([]);
+    const ran = turns()
+      .slice(before)
+      .filter((turn) => turn.input.includes("chain-refusal"));
+    const models = ran.map((turn) => [turn.model, turn.config === defaultClaudeConfig ? "default" : "pooled"]);
+    assert.equal(task.state, "completed", `The channel task completes: ${task.error}`);
+    assert.deepEqual(
+      models,
+      [
+        [PRIMARY, "default"],
+        [BACKUP, "default"],
+        [PRIMARY, "pooled"],
+      ],
+      "Each backup runs once in its order; the pool does not move the agent to its own model on the other account first.",
+    );
+    assert.equal(
+      readLog<CodexTurn>(codexLog)
+        .slice(beforeCodex)
+        .filter((turn) => turn.input.includes("chain-refusal")).length,
+      1,
+      "After the last backup, the other agent finishes the task.",
+    );
+    assert.equal(task.ownerAgentId, helper.id, "The other agent owns the task.");
+    const notes = service.channels.store
+      .messages(channelId)
+      .filter((message) => message.author.kind === "coordinator")
+      .map((message) => message.message.text);
+    assert.equal(notes.length, 3, `Two backup notes and one reassign note: ${JSON.stringify(notes)}`);
+    assert.ok(
+      notes[0]?.includes(BACKUP) || notes[0]?.includes(modelName(BACKUP)),
+      "The first note names the first backup.",
+    );
+    assert.ok(
+      notes[1]?.includes(PRIMARY) || notes[1]?.includes(modelName(PRIMARY)),
+      "The second note names the second backup.",
+    );
+    await restart();
+    return { models, notes };
   });
 
   report.passed = true;
