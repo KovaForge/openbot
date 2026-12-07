@@ -49,6 +49,9 @@ const agents = [lead, writer, helper];
 
 let mode: ChannelTaskRecovery = "reassign";
 const limited = new Set<string>();
+const backups = new Map<string, string[]>();
+const backupsUsed = new Map<string, number>();
+const backupFailures: { agentId: string; failure: string }[] = [];
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-task-recovery-"));
 const database = new OpenBotDatabase(directory);
@@ -75,6 +78,16 @@ try {
     busy: () => true,
     usageLimited: (agentId) => limited.has(agentId),
     failedTaskRecovery: () => mode,
+    backupCount: (agentId) => backups.get(agentId)?.length ?? 0,
+    continueOnBackup: (agentId, failure) => {
+      const list = backups.get(agentId) ?? [];
+      const used = backupsUsed.get(agentId) ?? 0;
+      const next = list[used];
+      if (next === undefined) return null;
+      backupsUsed.set(agentId, used + 1);
+      backupFailures.push({ agentId, failure });
+      return next;
+    },
     changed: () => {},
     error: (error) => {
       throw error;
@@ -283,7 +296,50 @@ try {
   assert.equal(step.state, "queued", "A person's Continue did not give the task a new recovery budget.");
   assert.match(step.note ?? "", /continues once by itself/);
 
+  backups.set(writer.id, ["backup-one", "backup-two"]);
+  backupsUsed.set(writer.id, 0);
+  const chain = await start("Backup chain", writer);
+  step = await runTurn("backups: first failure", chain.id, "failed");
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, writer.id, "The first failure did not stay with the agent for its first backup.");
+  assert.match(step.note ?? "", /continues on the backup model backup-one/);
+  step = await runTurn("backups: second failure", chain.id, "failed");
+  assert.equal(step.owner, writer.id, "The second failure did not stay with the agent for its second backup.");
+  assert.match(step.note ?? "", /continues on the backup model backup-two/);
+  step = await runTurn("backups: third failure", chain.id, "failed");
+  assert.equal(step.owner, lead.id, "The task did not move to another agent after the last backup failed.");
+  assert.match(step.note ?? "", /moved to Lead/);
+  step = await runTurn("backups: failure of the new owner", chain.id, "failed");
+  assert.equal(step.state, "failed", "The task did not stop after the new owner failed.");
+  assert.equal(backupFailures.length, 2, "A backup was used more often than the agent has backups.");
+  assert.ok(backupFailures.every((item) => item.agentId === writer.id && item.failure.length > 0));
+
+  backupsUsed.set(writer.id, 2);
+  const spentBackups = await start("Backups already used", writer);
+  step = await runTurn("backups used: failure", spentBackups.id, "failed");
+  assert.equal(step.owner, lead.id, "An agent with no ready backup did not hand the task on at once.");
+
+  backups.set(helper.id, ["helper-backup"]);
+  backupsUsed.set(helper.id, 0);
+  const late = await start("Backups after a plain continue", lead);
+  await runTurn("new owner backups: lead failure", late.id, "failed");
+  step = await runTurn("new owner backups: lead second failure", late.id, "failed");
+  assert.equal(step.owner, writer.id);
+  backupsUsed.set(writer.id, 0);
+  step = await runTurn("new owner backups: writer failure", late.id, "failed");
+  assert.equal(step.owner, writer.id, "The new owner did not try its own backups.");
+  assert.match(step.note ?? "", /backup-one/);
+
   mode = "continue";
+  backups.set(writer.id, ["backup-one"]);
+  backupsUsed.set(writer.id, 0);
+  const onBackup = await start("Continue mode with a backup", writer);
+  step = await runTurn("continue with backup: first failure", onBackup.id, "failed");
+  assert.match(step.note ?? "", /continues on the backup model backup-one/);
+  step = await runTurn("continue with backup: second failure", onBackup.id, "failed");
+  assert.equal(step.state, "failed", "Continue mode reassigned the task after the backups.");
+  backups.clear();
+
   const once = await start("Continue mode", writer);
   step = await runTurn("continue: first failure", once.id, "failed");
   assert.equal(step.state, "queued");

@@ -458,6 +458,7 @@ import {
   resolveWorkspaceFile,
 } from "./workspace-paths";
 
+const CHANNEL_FAILURE_REASON_LENGTH = 300;
 const logger = createOpenBotLogger("agent-service");
 
 const routingLogger = createOpenBotLogger("channel-routing");
@@ -1793,6 +1794,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
       failedTaskRecovery: () => this.#channelTaskRecovery(),
+      backupCount: (agentId) => this.#backupCount(agentId),
+      continueOnBackup: (agentId, failure) => this.#continueOnBackup(agentId, failure),
       retry: (agentId) => this.#usageLimits.retry(agentId),
       skipAtLimit: (task) => this.#channelRoutines.skipAtLimit(task.channelId, task.requestMessageId),
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),
@@ -5031,6 +5034,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#usageLimitReady(choice) &&
         !(workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(choice.provider)),
     );
+  }
+
+  #backupCount(agentId: string): number {
+    const agent = this.#store.get(agentId);
+    if (!agent?.backupModels?.automatic) return 0;
+    const home = agent.usageLimitReturn ?? agentModelChoice(agent);
+    return agent.backupModels.order.filter((choice) => !sameAgentModelChoice(choice, home)).length;
+  }
+
+  #continueOnBackup(agentId: string, failure: string): string | null {
+    const agent = this.#store.get(agentId);
+    if (!agent?.backupModels?.automatic) return null;
+    const next = this.#readyBackup(agent);
+    if (!next) return null;
+    this.#usageLimits.failed(agentId, null, null, false, false, false, failure.slice(0, CHANNEL_FAILURE_REASON_LENGTH));
+    logger.info("A failed channel task moves its agent to the next backup model.", {
+      agentId,
+      provider: next.provider,
+      model: next.model,
+    });
+    return next.model;
   }
 
   #mayContinueStoppedWork(agentId: string): boolean {

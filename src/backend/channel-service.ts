@@ -95,6 +95,8 @@ export interface ChannelHooks {
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
   failedTaskRecovery?(): ChannelTaskRecovery;
+  backupCount?(agentId: string): number;
+  continueOnBackup?(agentId: string, failure: string): string | null;
   retry?(agentId: string): void;
   skipAtLimit?(task: ChannelTask): boolean;
   quietRoutineRequest?(requestMessageId: string): boolean;
@@ -2200,13 +2202,14 @@ export class ChannelService {
     error: string | null | undefined,
   ): Effect.Effect<boolean, ChannelOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const recovery = yield* channelSync(() => this.#failedTaskRecovery(channelId, tasks, task, failed));
+      const failure = error ?? "The agent could not complete this task.";
+      const recovery = yield* channelSync(() => this.#failedTaskRecovery(channelId, tasks, task, failed, failure));
       if (!recovery) return false;
       const note = recoveryNote(
         this.memberName(failed.agentId),
         this.memberName(recovery.ownerAgentId),
         recovery,
-        error ?? "The agent could not complete this task.",
+        failure,
       );
       yield* channelSync(() =>
         this.store.update(this.store.get(channelId), {
@@ -2243,6 +2246,7 @@ export class ChannelService {
     tasks: readonly ChannelTask[],
     task: ChannelTask,
     assignment: ChannelAssignment,
+    failure: string,
   ): ChannelRecovery | null {
     const mode = this.hooks.failedTaskRecovery?.() ?? "ask";
     if (mode === "ask" || isReplyTask(task)) return null;
@@ -2274,8 +2278,14 @@ export class ChannelService {
     const member = members.includes(failedAgent);
     if (this.hooks.usageLimited?.(failedAgent) === true && member && tries.length < 2)
       return { action: "wait", ownerAgentId: failedAgent };
-    if (tries.length === 0) return member ? { action: "continue", ownerAgentId: failedAgent } : reassign();
-    if (tries.length <= 2 && tries.every((item) => item.agentId === failedAgent)) return reassign();
+    const backups = member ? (this.hooks.backupCount?.(failedAgent) ?? 0) : 0;
+    const ownTries = tries.filter((item) => item.agentId === failedAgent).length;
+    if (ownTries < backups) {
+      const model = this.hooks.continueOnBackup?.(failedAgent, failure) ?? null;
+      if (model) return { action: "backup", ownerAgentId: failedAgent, model };
+    }
+    if (tries.length === 0 && member && backups === 0) return { action: "continue", ownerAgentId: failedAgent };
+    if (tries.every((item) => item.agentId === failedAgent)) return reassign();
     return null;
   }
 
@@ -4272,16 +4282,17 @@ function settled(task: ChannelTask, state: string = task.state): boolean {
   return state === "completed" || (state === "failed" && isReplyTask(task));
 }
 
-interface ChannelRecovery {
-  action: "continue" | "wait" | "reassign";
-  ownerAgentId: string;
-}
+type ChannelRecovery =
+  | { action: "continue" | "wait" | "reassign"; ownerAgentId: string }
+  | { action: "backup"; ownerAgentId: string; model: string };
 
 function recoveryNote(failedName: string, ownerName: string, recovery: ChannelRecovery, failure: string): string {
   const line = failure.replace(/[\r\n]+/gu, " ").trim();
   const reason = line.length > 300 ? `${line.slice(0, 300)}...` : line;
   if (recovery.action === "wait")
     return `${failedName} is out of quota, so the task waits for the quota to reset and then continues. Error: ${reason}`;
+  if (recovery.action === "backup")
+    return `The task of ${failedName} failed, so it continues on the backup model ${recovery.model}. Error: ${reason}`;
   return recovery.action === "continue"
     ? `The task of ${failedName} failed, so it continues once by itself. Error: ${reason}`
     : `The task of ${failedName} failed, so it moved to ${ownerName}. Error: ${reason}`;

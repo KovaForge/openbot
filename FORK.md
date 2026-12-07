@@ -47,7 +47,10 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 ## Fork features
 
 - Failed channel tasks (`src/backend/channel-service.ts`, setting "When a channel task fails" in
-  Server settings): continue, then reassign, then ask. The setting rides on the optional
+  Server settings): continue on each automatic backup model of the agent in order (an agent with
+  no backups continues once), then reassign, then ask. Each continue marks the failed model as failed
+  for 10 minutes (`UsageLimitGate.failed`), so the usual failover moves the agent to its next ready
+  backup; other agents with automatic backups on that model skip it too. The setting rides on the optional
   `channelTaskRecovery` field of `host-turn-limits-v1`. The desktop and web clients show it. The
   mobile app does not: this fork ships no mobile build, and a store app ignores the field.
 - MiniMax Token Plan limits (`src/backend/minimax-usage.ts`): a Pi agent on `minimax/*` waits for the

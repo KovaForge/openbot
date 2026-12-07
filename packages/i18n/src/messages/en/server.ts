@@ -495,9 +495,9 @@ export const messages = defineMessages("server", {
   "server.settings.agentTaskLimitDefault": "Default ({count})",
   "server.settings.channelTaskRecovery": "When a channel task fails",
   "server.settings.channelTaskRecoveryDescription":
-    "What the channel does by itself before it asks you to continue or reassign a failed task.",
-  "server.settings.channelTaskRecovery.reassign": "Continue, then reassign",
-  "server.settings.channelTaskRecovery.continue": "Continue once",
+    "What the channel does by itself before it asks you to continue or reassign a failed task. Each automatic continue uses the next backup model of the agent. An agent with no backups continues once.",
+  "server.settings.channelTaskRecovery.reassign": "Continue on backups, then reassign",
+  "server.settings.channelTaskRecovery.continue": "Continue on backups",
   "server.settings.channelTaskRecovery.ask": "Ask me",
   "server.settings.agentLimit": "Agents on this server",
   "server.settings.agentLimitDescription": {
