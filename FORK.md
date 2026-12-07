@@ -3,8 +3,32 @@
 The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork.
 
 - Branch: `feat/linux-unified-daemon`. Merge upstream release tags. Do not rebase. Do not force-push.
-- Update with `scripts/hosting/openbot-fork-update [vX.Y.Z]`. It merges, builds, deploys and pushes.
-  It stops running agents.
+- Update with `scripts/hosting/openbot-fork-update [--now] [vX.Y.Z]`. It merges, builds into the spare
+  A/B slot, switches, and pushes. It waits up to 6 h until no agent turn runs (`--now` skips the wait),
+  then stops OpenBot for about a minute. If agents stay busy, the build stays staged for the next run.
+- A/B slots (`scripts/hosting/openbot-fork-switch`): `~/Applications/OpenBot-kovaforge-A.AppImage` and
+  `-B.AppImage`; `OpenBot-kovaforge.AppImage` links to the current one. Before the switch the script saves
+  a copy of `~/.config/OpenBot` (instant on btrfs) in `~/.local/state/openbot-fork-update/data-prev`.
+  The new slot passes when it answers with its version, stays up 2 minutes without a restart, and is
+  online and signed in if the old one was. Otherwise the old slot, the launcher and the saved data go
+  back; the data of the failed start stays in `data-failed-*` (the newest 2 are kept). The rollback
+  stops OpenBot first, with SIGKILL if needed; if it still runs, the data is not touched and a
+  notification asks for a person. There is no automatic way back after a pass: newer data does not
+  open in an older version.
+- A rolled-back revision is written to `rejected`. The timer skips it until a newer release, or a run
+  with `--now`.
+- One run at a time: the scripts hold a lock on `~/.local/state/openbot-fork-update/lock`.
+- `openbot-fork-switch switch` exits 0 (switched), 2 (rolled back), 3 (agents busy, build stays staged)
+  or 1 (error).
+- `openbot-fork-update-recover.service` (user unit, at login, before the update unit) runs
+  `openbot-fork-switch recover`: it keeps or undoes a switch that a reboot cut off. It does not replace
+  the data by itself when the cut-off switch is older than 15 minutes; it notifies a person.
+  `openbot-fork-switch status` shows the slots.
+- `openbot-fork-update` installs the changed update units from the repository and enables the
+  recover unit, then runs it before the merge. A new time limit of the update unit applies from the
+  next run.
+- Test the switch with `scripts/hosting/openbot-fork-switch-test.sh` (fake OpenBot, touches nothing real).
+- The saved data copies hold the saved logins. Keep `~/.local/state/openbot-fork-update` at mode 0700.
 - `openbot-fork-update.timer` (user unit, every 2 days at 04:30 on odd days of the month) runs the script.
 - If the script fails, find the cause with `journalctl --user -u openbot-fork-update`. Correct it, then
   run the script again. Resolve merge conflicts so that the fork behaviour stays.

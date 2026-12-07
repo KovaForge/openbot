@@ -1,57 +1,107 @@
 #!/bin/bash
-# Update the KovaForge OpenBot fork: merge an upstream release, build, deploy.
-# Usage: openbot-fork-update [vX.Y.Z]   (default: newest upstream release tag)
 set -euo pipefail
 
 REPO=${OPENBOT_FORK_DIR:-/home/mike/Work/KovaForge/openbot}
 BRANCH=feat/linux-unified-daemon
-APPS="$HOME/Applications"
-INSTALLED="$APPS/OpenBot-kovaforge.AppImage"
-STAMP="$HOME/.local/state/openbot-fork-update/deployed"
+STATE="$HOME/.local/state/openbot-fork-update"
+STAMP="$STATE/deployed"
+SWITCH="$REPO/scripts/hosting/openbot-fork-switch"
+UNITS_DIR="$HOME/.config/systemd/user"
+UNITS=(openbot-fork-update.service openbot-fork-update.timer openbot-fork-update-failed.service
+  openbot-fork-update-recover.service)
+TAG_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+$'
+now=""
+tag=""
+for argument in "$@"; do
+  case "$argument" in
+    --now) now=--now ;;
+    v*)
+      [[ $argument =~ $TAG_PATTERN ]] || { echo "Invalid release tag: $argument" >&2; exit 1; }
+      [ -z "$tag" ] || { echo "Give one release tag." >&2; exit 1; }
+      tag=$argument
+      ;;
+    *) echo "Usage: openbot-fork-update [--now] [vX.Y.Z]" >&2; exit 1 ;;
+  esac
+done
 cd "$REPO"
+
+sync_units() {
+  local unit changed=0
+  install -d -m 0755 "$UNITS_DIR"
+  for unit in "${UNITS[@]}"; do
+    if ! cmp -s "scripts/hosting/$unit" "$UNITS_DIR/$unit"; then
+      install -m 0644 "scripts/hosting/$unit" "$UNITS_DIR/$unit"
+      changed=1
+    fi
+  done
+  if [ "$changed" = 1 ]; then
+    systemctl --user daemon-reload
+    echo "Installed the changed update units. A new time limit applies from the next run."
+  fi
+  systemctl --user is-enabled --quiet openbot-fork-update-recover.service ||
+    systemctl --user enable openbot-fork-update-recover.service
+}
+
+sync_units
+"$SWITCH" recover
 
 [ -z "$(git status --porcelain)" ] || { echo "Commit or stash the changes in $REPO first." >&2; exit 1; }
 git switch -q "$BRANCH"
-tag=${1:-$(git ls-remote --tags --refs upstream 'v*' | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)}
+if [ -z "$tag" ]; then
+  tag=$(git ls-remote --tags --refs upstream 'v*' | sed 's#.*refs/tags/##' | grep -E "$TAG_PATTERN" | sort -V | tail -n 1)
+fi
+[[ $tag =~ $TAG_PATTERN ]] || { echo "No upstream release tag found." >&2; exit 1; }
 echo "Merging $tag"
 git fetch -q upstream tag "$tag"
 if git merge-base --is-ancestor "$tag" HEAD && [ "$(cat "$STAMP" 2>/dev/null)" = "$(git rev-parse HEAD)" ]; then
   echo "Already on $tag. Nothing to do."
   exit 0
 fi
-if ! mise x bun@1.4.2 -- git merge --no-edit "$tag" -m "chore: merge upstream $tag"; then
-  git merge --abort
-  echo "$tag conflicts with the fork. Merge it by hand in $REPO." >&2
-  exit 1
+if ! git merge-base --is-ancestor "$tag" HEAD; then
+  if ! mise x bun@1.4.2 -- git merge --no-edit "$tag" -m "chore: merge upstream $tag"; then
+    git merge --abort
+    echo "$tag conflicts with the fork. Merge it by hand in $REPO." >&2
+    exit 1
+  fi
 fi
 
-mise x bun@1.4.2 -- bun install --frozen-lockfile
-mise x bun@1.4.2 -- bun run dist:linux
-
+rev=$(git rev-parse HEAD)
+if [ -z "$now" ] && [ "$(cat "$STATE/rejected" 2>/dev/null)" = "$rev" ]; then
+  echo "The build of $rev was rolled back before. It waits for a newer release, or run with --now."
+  exit 0
+fi
 version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)
-built="dist/OpenBot-$version-x86_64.AppImage"
-[ -x "$built" ] || { echo "No AppImage at $built" >&2; exit 1; }
-
-# Deploy. This stops running agents.
-systemctl --user stop openbot.service
-running='/tmp/\.mount_OpenBo.*/openbot'
-pkill -TERM -f "$running" || true
-for _ in $(seq 1 60); do pgrep -f "$running" >/dev/null || break; sleep 1; done
-if pgrep -f "$running" >/dev/null; then
-  echo "OpenBot did not stop. Close it, then run this again." >&2
-  exit 1
+if [ "$(sed -n 's/^rev=//p' "$STATE/staged" 2>/dev/null)" = "$rev" ]; then
+  echo "OpenBot $version is already staged."
+else
+  mise x bun@1.4.2 -- bun install --frozen-lockfile
+  mise x bun@1.4.2 -- bun run dist:linux
+  built="dist/OpenBot-$version-x86_64.AppImage"
+  [ -x "$built" ] || { echo "No AppImage at $built" >&2; exit 1; }
+  "$SWITCH" stage "$built" "$version" "$rev"
 fi
-mkdir -p "$APPS/stock"
-find "$APPS" -maxdepth 1 -name 'OpenBot-[0-9]*' -exec mv -t "$APPS/stock" {} +
-install -m 0755 "$built" "$INSTALLED"
-./scripts/install-user-daemon.sh --binary "$INSTALLED"
+
+mkdir -p "$HOME/Applications/stock"
+find "$HOME/Applications" -maxdepth 1 -name 'OpenBot-[0-9]*' -exec mv -t "$HOME/Applications/stock" {} +
+
+set +e
+"$SWITCH" switch ${now:+"$now"}
+status=$?
+set -e
+case $status in
+  0) ;;
+  2)
+    echo "OpenBot $version failed its check and was rolled back. It is skipped until a newer release."
+    exit 0
+    ;;
+  3)
+    echo "Agents stayed busy. $version stays staged for the next run."
+    exit 0
+    ;;
+  *) exit "$status" ;;
+esac
+
 desktop="$HOME/.local/share/applications/openbot.desktop"
-[ -f "$desktop" ] && sed -i "s|^Exec=.*|Exec=\"$INSTALLED\" %U|" "$desktop"
-systemctl --user daemon-reload
-systemctl --user restart openbot.service
-sleep 10
-systemctl --user is-active --quiet openbot.service || { echo "openbot.service did not start." >&2; exit 1; }
+[ -f "$desktop" ] && sed -i "s|^Exec=.*|Exec=\"$HOME/Applications/OpenBot-kovaforge.AppImage\" %U|" "$desktop"
 mise x bun@1.4.2 -- git push origin "$BRANCH"
-mkdir -p "$(dirname "$STAMP")"
-git rev-parse HEAD > "$STAMP"
-echo "Deployed $version to $INSTALLED"
+echo "Deployed $version"
