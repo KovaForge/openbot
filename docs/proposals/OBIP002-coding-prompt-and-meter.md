@@ -39,8 +39,10 @@ Order: the evaluation first (C1 phase A), then C2 (small), then the C1 profile i
 | F3 | **Meter after every step.** `[harness] turn N \| context X / W tokens \| total in I (cached C) out O \| $cost \| M min elapsed` (`src/freehand/runtime/agent.py:1590-1596`), appended after each model step (`:1845-1846`), on by default (`:214`). | Every provider reports context used and the context window through `thread/tokenUsage/updated` (`src/backend/agent/usage-collection.ts:35`, `src/backend/agent/context-compaction.ts:347-357`, `src/backend/claude-client.ts:3156`). Tokens and an estimated cost of each turn are stored (`src/backend/migrations/0015-agent-usage.ts:7`). The person sees context use in the composer (`src/renderer/src/features/conversation/ConversationComposer.tsx:1128`); the model sees none of it. | Checked |
 
 Not in this proposal: Freehand's editable context file, call trace and single `bash` tool need OpenBot to run the
-model loop itself, and our providers are command-line agents that run their own loop. Freehand has no sandbox,
-which we do not want. Per-turn undo (O6 in OBIP001) is left out because it is rarely used here.
+model loop itself, and our providers are command-line agents that run their own loop. Freehand runs every command
+with the user's permissions and no sandbox; agents here already can, with full access (the default), so there is
+nothing to take. The command sandbox applies only to agents limited to their folders. Per-turn undo (O6 in OBIP001)
+is left out because it is rarely used here.
 
 ## C1. A coding prompt profile
 
