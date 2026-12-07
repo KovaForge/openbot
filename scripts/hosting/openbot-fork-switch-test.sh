@@ -1,7 +1,4 @@
 #!/bin/bash
-# Tests openbot-fork-switch against a fake OpenBot: a fake HOME, fake AppImages, and stub
-# systemctl, openbot-daemon, sqlite3, pgrep, pkill and installer. It touches nothing real.
-# Usage: scripts/hosting/openbot-fork-switch-test.sh
 set -uo pipefail
 
 SWITCH=$(cd "$(dirname "$0")" && pwd)/openbot-fork-switch
@@ -9,8 +6,10 @@ ROOT=$(mktemp -d)
 trap 'rm -rf "$ROOT"' EXIT
 passed=0
 failed=0
+REV1=1111111aaaa
+REV2=2222222bbbb
 
-check() { # description, then a command that must succeed
+check() {
   local what=$1
   shift
   if "$@"; then passed=$((passed + 1)); else
@@ -33,7 +32,11 @@ case "$1" in
     [ "$(field MODE)" = nostart ] && { echo 0 >"$S/active"; exit 1; }
     echo 1 >"$S/active"; echo $((RANDOM + 100)) >"$S/pid"; echo 0 >"$S/restarts"
     field VERSION >"$S/version"; field MODE >"$S/mode"
-    field VERSION >"$FAKE_DATA/schema"   # the new version upgrades the data
+    field VERSION >"$FAKE_DATA/schema"
+    case "$(field MODE)" in
+      hang) touch "$FAKE/stuck" ;;
+      hardhang) touch "$FAKE/stuck" "$FAKE/unkillable" ;;
+    esac
     ;;
   stop) echo 0 >"$S/active" ;;
   restart) "$0" stop; "$0" start ;;
@@ -41,11 +44,13 @@ case "$1" in
   show)
     what=$3
     mode=$(cat "$S/mode" 2>/dev/null)
+    crashing=0
+    case "$mode" in crash | hang | hardhang) crashing=1 ;; esac
     if [ "$what" = MainPID ]; then
-      [ "$mode" = crash ] && echo $(($(cat "$S/pid") + 1)) >"$S/pid"
+      [ "$crashing" = 1 ] && echo $(($(cat "$S/pid") + 1)) >"$S/pid"
       cat "$S/pid"
     else
-      [ "$mode" = crash ] && echo $(($(cat "$S/restarts") + 1)) >"$S/restarts"
+      [ "$crashing" = 1 ] && echo $(($(cat "$S/restarts") + 1)) >"$S/restarts"
       cat "$S/restarts"
     fi
     ;;
@@ -59,11 +64,20 @@ S=$FAKE/svc
 mode=$(cat "$S/mode")
 [ "$mode" = noanswer ] && exit 1
 echo "version=$(cat "$S/version")"
+if [ "$mode" = signedout ]; then echo account=signed_out; else echo account=signed_in; fi
 if [ "$mode" = offline ]; then echo server=connecting; else echo server=online; fi
 EOF
-  printf '#!/bin/bash\ncat "$FAKE/busy" 2>/dev/null || echo 0\n' >"$bin/sqlite3"
+  cat >"$bin/sqlite3" <<'EOF'
+#!/bin/bash
+case " $* " in *" -noheader "*) ;; *) echo "count(*)" ;; esac
+cat "$FAKE/busy" 2>/dev/null || echo 0
+EOF
   printf '#!/bin/bash\n[ -e "$FAKE/stuck" ]\n' >"$bin/pgrep"
-  printf '#!/bin/bash\nexit 0\n' >"$bin/pkill"
+  cat >"$bin/pkill" <<'EOF'
+#!/bin/bash
+case " $* " in *" -KILL "*) [ -e "$FAKE/unkillable" ] || rm -f "$FAKE/stuck" ;; esac
+exit 0
+EOF
   printf '#!/bin/bash\necho "$*" >>"$FAKE/notifications"\n' >"$bin/omarchy"
   cat >"$bin/installer" <<'EOF'
 #!/bin/bash
@@ -74,12 +88,11 @@ EOF
   chmod +x "$bin"/*
 }
 
-fake_appimage() { # path version mode
+fake_appimage() {
   printf '#!/bin/sh\nVERSION=%s\nMODE=%s\n' "$2" "$3" >"$1"
   chmod +x "$1"
 }
 
-# A fresh fake host that runs 0.84.0 from a single AppImage, as before the A/B change.
 setup() {
   T=$ROOT/$1
   export HOME=$T/home FAKE=$T/fake
@@ -89,14 +102,21 @@ setup() {
   export PATH="$T/bin:/usr/bin:/bin"
   export OPENBOT_FORK_INSTALLER=$T/bin/installer
   export OPENBOT_FORK_IDLE_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=1 OPENBOT_FORK_HEALTH_START=2
-  export OPENBOT_FORK_HEALTH_STABLE=1 OPENBOT_FORK_POLL=0.2 OPENBOT_FORK_STOP_WAIT=1
+  export OPENBOT_FORK_HEALTH_STABLE=1 OPENBOT_FORK_POLL=0.2 OPENBOT_FORK_STOP_WAIT=1 OPENBOT_FORK_KILL_WAIT=1
+  export OPENBOT_FORK_ONLINE_WAIT=1 OPENBOT_FORK_LOCK_WAIT=10
   fake_appimage "$HOME/Applications/OpenBot-kovaforge.AppImage" 0.84.0 good
   echo "$HOME/Applications/OpenBot-kovaforge.AppImage" >"$HOME/.config/openbot-user-daemon/binary"
   echo "launcher for 0.84.0" >"$HOME/.local/libexec/openbot-user-daemon"
   echo "user data" >"$FAKE_DATA/messages"
+  echo "database" >"$FAKE_DATA/openbot.db"
   systemctl --user start openbot.service
   STATE=$HOME/.local/state/openbot-fork-update
   NEW=$T/OpenBot-0.85.0-x86_64.AppImage
+}
+
+open_trial() {
+  printf 'slot=B\nprev=A\nversion=0.85.0\nprev_version=0.84.0\nrev=%s\nwas_online=1\nwas_signed_in=1\nswitched_at=%s\nphase=%s\n' \
+    "$REV1" "$2" "$1" >"$STATE/trial"
 }
 
 running() { [ "$(cat "$FAKE/svc/active")" = 1 ] && [ "$(cat "$FAKE/svc/version")" = "$1" ]; }
@@ -106,11 +126,12 @@ schema_is() { [ "$(cat "$FAKE_DATA/schema")" = "$1" ]; }
 exists() { [ -e "$1" ]; }
 absent() { [ ! -e "$1" ]; }
 eq() { [ "$1" = "$2" ]; }
+failed_dirs() { find "$STATE" -maxdepth 1 -name 'data-failed-*' -type d | wc -l; }
 
 echo "1. Good build: switches to slot B and keeps slot A and the data copy"
 setup good
 fake_appimage "$NEW" 0.85.0 good
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 check "running old version while staged" running 0.84.0
 check "migrated to slot A" link_is A
 "$SWITCH" switch >/dev/null
@@ -120,7 +141,7 @@ check "runs 0.85.0" running 0.85.0
 check "binary file points to B" binary_is B
 check "link points to B" link_is B
 check "current is B" eq "$(cat "$STATE/current")" B
-check "deployed stamp" eq "$(cat "$STATE/deployed")" rev1
+check "deployed stamp" eq "$(cat "$STATE/deployed")" "$REV1"
 check "slot A kept" exists "$HOME/Applications/OpenBot-kovaforge-A.AppImage"
 check "data copy kept" exists "$STATE/data-prev/messages"
 check "no open switch" absent "$STATE/trial"
@@ -129,7 +150,7 @@ check "no notification on success" absent "$FAKE/notifications"
 
 echo "2. Second update goes into slot A"
 fake_appimage "$NEW" 0.86.0 good
-"$SWITCH" stage "$NEW" 0.86.0 rev2 >/dev/null
+"$SWITCH" stage "$NEW" 0.86.0 "$REV2" >/dev/null
 "$SWITCH" switch >/dev/null
 check "runs 0.86.0 from A" running 0.86.0
 check "current is A" eq "$(cat "$STATE/current")" A
@@ -137,52 +158,54 @@ check "current is A" eq "$(cat "$STATE/current")" A
 echo "3. Build that crash-loops: rolls back the app, the data and the launcher"
 setup crash
 fake_appimage "$NEW" 0.85.0 crash
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 echo "new message" >>"$FAKE_DATA/messages"
 "$SWITCH" switch >/dev/null 2>&1
 rc=$?
-check "switch exit 1" eq "$rc" 1
+check "switch exit 2 (rolled back)" eq "$rc" 2
 check "runs 0.84.0 again" running 0.84.0
 check "binary file back on A" binary_is A
 check "link back on A" link_is A
 check "current still A" eq "$(cat "$STATE/current")" A
 check "data schema back to 0.84.0" schema_is 0.84.0
 check "messages written before the switch kept" grep -q "new message" "$FAKE_DATA/messages"
-check "failed data kept" compgen -G "$STATE/data-failed-*" >/dev/null
+check "failed data kept" eq "$(failed_dirs)" 1
+check "failed data in its own folder" exists "$(find "$STATE" -maxdepth 1 -name 'data-failed-*' -type d)/OpenBot/schema"
 check "launcher restored" grep -q 0.84.0 "$HOME/.local/libexec/openbot-user-daemon"
 check "staged build dropped" absent "$STATE/staged"
 check "no open switch" absent "$STATE/trial"
 check "no deployed stamp" absent "$STATE/deployed"
+check "rejected revision recorded" eq "$(cat "$STATE/rejected")" "$REV1"
 check "rollback notified" grep -q "rolled back" "$FAKE/notifications"
 
 echo "4. Build that never answers: rolls back"
 setup noanswer
 fake_appimage "$NEW" 0.85.0 noanswer
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 "$SWITCH" switch >/dev/null 2>&1
-check "switch exit 1" eq "$?" 1
+check "switch exit 2" eq "$?" 2
 check "runs 0.84.0 again" running 0.84.0
 
 echo "5. Build that will not start: rolls back"
 setup nostart
 fake_appimage "$NEW" 0.85.0 nostart
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 "$SWITCH" switch >/dev/null 2>&1
-check "switch exit 1" eq "$?" 1
+check "switch exit 2" eq "$?" 2
 check "runs 0.84.0 again" running 0.84.0
 
 echo "6. Build that loses the connection the old one had: rolls back"
 setup offline
 fake_appimage "$NEW" 0.85.0 offline
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 "$SWITCH" switch >/dev/null 2>&1
-check "switch exit 1" eq "$?" 1
+check "switch exit 2" eq "$?" 2
 check "runs 0.84.0 again" running 0.84.0
 
 echo "7. Agents busy: waits, then defers without touching OpenBot"
 setup busy
 fake_appimage "$NEW" 0.85.0 good
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 echo 2 >"$FAKE/busy"
 pid=$(cat "$FAKE/svc/pid")
 "$SWITCH" switch >/dev/null
@@ -197,7 +220,7 @@ check "switches once agents stop" running 0.85.0
 echo "8. Unreadable database counts as busy"
 setup unreadable
 fake_appimage "$NEW" 0.85.0 good
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 printf '#!/bin/bash\nexit 1\n' >"$T/bin/sqlite3"
 "$SWITCH" switch >/dev/null
 check "switch exit 3" eq "$?" 3
@@ -206,7 +229,7 @@ check "still 0.84.0" running 0.84.0
 echo "9. --now skips the wait"
 setup now
 fake_appimage "$NEW" 0.85.0 good
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 echo 1 >"$FAKE/busy"
 "$SWITCH" switch --now >/dev/null
 check "runs 0.85.0" running 0.85.0
@@ -214,7 +237,7 @@ check "runs 0.85.0" running 0.85.0
 echo "10. OpenBot will not stop: nothing changes"
 setup stuck
 fake_appimage "$NEW" 0.85.0 good
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 touch "$FAKE/stuck"
 "$SWITCH" switch >/dev/null 2>&1
 check "switch exit 1" eq "$?" 1
@@ -226,10 +249,9 @@ check "build stays staged" exists "$STATE/staged"
 echo "11. Cut off after the switch, new version healthy: recover keeps it"
 setup cut-good
 fake_appimage "$NEW" 0.85.0 good
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
-# Act out a switch that a reboot cut off after the data copy and the slot change.
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 mkdir -p "$STATE/launchers-prev" && cp -a "$FAKE_DATA" "$STATE/data-prev"
-printf 'slot=B\nprev=A\nversion=0.85.0\nprev_version=0.84.0\nrev=rev1\nwas_online=1\nphase=switched\n' >"$STATE/trial"
+open_trial switched "$(date +%s)"
 ln -sfn "$HOME/Applications/OpenBot-kovaforge-B.AppImage" "$HOME/Applications/OpenBot-kovaforge.AppImage"
 echo "$HOME/Applications/OpenBot-kovaforge-B.AppImage" >"$HOME/.config/openbot-user-daemon/binary"
 systemctl --user stop openbot.service
@@ -239,38 +261,164 @@ check "runs 0.85.0" running 0.85.0
 check "current is B" eq "$(cat "$STATE/current")" B
 check "no open switch" absent "$STATE/trial"
 
-echo "12. Cut off after the switch, new version broken: recover rolls back"
+echo "12. Cut off right after the switch, new version broken: recover rolls back"
 setup cut-bad
 fake_appimage "$NEW" 0.85.0 crash
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 mkdir -p "$STATE/launchers-prev" && cp -a "$FAKE_DATA" "$STATE/data-prev"
-printf 'slot=B\nprev=A\nversion=0.85.0\nprev_version=0.84.0\nrev=rev1\nwas_online=1\nphase=switched\n' >"$STATE/trial"
+open_trial switched "$(date +%s)"
 echo "$HOME/Applications/OpenBot-kovaforge-B.AppImage" >"$HOME/.config/openbot-user-daemon/binary"
 systemctl --user restart openbot.service
 "$SWITCH" recover >/dev/null 2>&1
-check "recover exit 1" eq "$?" 1
+check "recover exit 0 after a clean rollback" eq "$?" 0
 check "runs 0.84.0" running 0.84.0
 check "data schema 0.84.0" schema_is 0.84.0
 check "binary file on A" binary_is A
 
-echo "13. Cut off before the data copy: recover restarts the old version, data untouched"
+echo "13. Cut off before the data copy: recover restarts the old version, data and build untouched"
 setup cut-early
 fake_appimage "$NEW" 0.85.0 good
-"$SWITCH" stage "$NEW" 0.85.0 rev1 >/dev/null
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
 mkdir -p "$STATE/data-prev" && echo "older snapshot" >"$STATE/data-prev/messages"
-printf 'slot=B\nprev=A\nversion=0.85.0\nprev_version=0.84.0\nrev=rev1\nwas_online=1\nphase=stopping\n' >"$STATE/trial"
+open_trial stopping ""
 systemctl --user stop openbot.service
 echo "latest" >>"$FAKE_DATA/messages"
 "$SWITCH" recover >/dev/null 2>&1
 check "runs 0.84.0" running 0.84.0
 check "latest data kept" grep -q latest "$FAKE_DATA/messages"
 check "no open switch" absent "$STATE/trial"
+check "build stays staged" exists "$STATE/staged"
 
 echo "14. Recover with nothing open does nothing"
 setup idle
 "$SWITCH" recover >/dev/null
 check "recover exit 0" eq "$?" 0
 check "still runs 0.84.0" running 0.84.0
+
+echo "15. Late recover of a broken new version: no automatic data replacement"
+setup late
+fake_appimage "$NEW" 0.85.0 crash
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+mkdir -p "$STATE/launchers-prev" && cp -a "$FAKE_DATA" "$STATE/data-prev"
+open_trial switched "$(($(date +%s) - 3600))"
+echo "$HOME/Applications/OpenBot-kovaforge-B.AppImage" >"$HOME/.config/openbot-user-daemon/binary"
+systemctl --user restart openbot.service
+echo "two days of messages" >>"$FAKE_DATA/messages"
+"$SWITCH" recover >/dev/null 2>&1
+check "recover exit 1" eq "$?" 1
+check "newer data not replaced" grep -q "two days of messages" "$FAKE_DATA/messages"
+check "switch kept open for a person" exists "$STATE/trial"
+check "person alerted" grep -q "needs a check" "$FAKE/notifications"
+
+echo "16. Cut off before the start target moved: old version kept, no data replaced"
+setup premature
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+mkdir -p "$STATE/launchers-prev" && cp -a "$FAKE_DATA" "$STATE/data-prev"
+open_trial switching "$(date +%s)"
+systemctl --user restart openbot.service
+echo "live after boot" >>"$FAKE_DATA/messages"
+"$SWITCH" recover >/dev/null 2>&1
+check "recover exit 0" eq "$?" 0
+check "runs 0.84.0" running 0.84.0
+check "live data kept" grep -q "live after boot" "$FAKE_DATA/messages"
+check "no open switch" absent "$STATE/trial"
+check "build stays staged" exists "$STATE/staged"
+
+echo "17. Cut off in the middle of a rollback, data folder gone: recover restores it"
+setup mid-rollback
+fake_appimage "$NEW" 0.85.0 crash
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+mkdir -p "$STATE/launchers-prev" && cp -a "$FAKE_DATA" "$STATE/data-prev"
+open_trial rolling_back "$(date +%s)"
+echo "$HOME/Applications/OpenBot-kovaforge-B.AppImage" >"$HOME/.config/openbot-user-daemon/binary"
+systemctl --user stop openbot.service
+rm -rf "$FAKE_DATA"
+"$SWITCH" recover >/dev/null 2>&1
+check "recover exit 0" eq "$?" 0
+check "data restored" grep -q "user data" "$FAKE_DATA/messages"
+check "runs 0.84.0" running 0.84.0
+check "binary file on A" binary_is A
+
+echo "18. --now during another run's idle wait: the waiting run does not switch again"
+setup race
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >"$T/waiting.log" 2>&1 &
+waiting=$!
+sleep 0.5
+"$SWITCH" switch --now >/dev/null
+echo 0 >"$FAKE/busy"
+wait "$waiting"
+rc=$?
+check "waiting run exit 0" eq "$rc" 0
+check "waiting run saw the switch" grep -q "already switched" "$T/waiting.log"
+check "runs 0.85.0" running 0.85.0
+check "pre-upgrade data copy kept" eq "$(cat "$STATE/data-prev/schema")" 0.84.0
+
+echo "19. Rollback must stop a hung new version: SIGKILL works"
+setup hang
+fake_appimage "$NEW" 0.85.0 hang
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >/dev/null 2>&1
+check "switch exit 2" eq "$?" 2
+check "runs 0.84.0" running 0.84.0
+check "data schema 0.84.0" schema_is 0.84.0
+
+echo "20. Rollback cannot stop the new version: data untouched, switch kept open"
+setup hardhang
+fake_appimage "$NEW" 0.85.0 hardhang
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >/dev/null 2>&1
+check "switch exit 1" eq "$?" 1
+check "data not swapped under a live process" schema_is 0.85.0
+check "data copy still there" exists "$STATE/data-prev"
+check "phase rolling_back" grep -q "phase=rolling_back" "$STATE/trial"
+check "person alerted" grep -q "stuck" "$FAKE/notifications"
+
+echo "21. New version loses the sign-in: rolls back"
+setup signedout
+fake_appimage "$NEW" 0.85.0 signedout
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >/dev/null 2>&1
+check "switch exit 2" eq "$?" 2
+check "runs 0.84.0" running 0.84.0
+
+echo "22. Failed data copies are pruned to the newest 2"
+setup prune
+for n in 1 2 3; do
+  fake_appimage "$NEW" 0.85.$n crash
+  "$SWITCH" stage "$NEW" 0.85.$n "$REV1" >/dev/null
+  "$SWITCH" switch >/dev/null 2>&1
+  sleep 0.05
+done
+check "two failed copies kept" eq "$(failed_dirs)" 2
+
+echo "23. State folder is made private by every command"
+setup private
+mkdir -p "$STATE"
+chmod 0755 "$STATE"
+"$SWITCH" recover >/dev/null
+check "recover makes it 700" eq "$(stat -c %a "$STATE")" 700
+
+echo "24. sqlite3 prints no header, so a header in ~/.sqliterc does not block the switch"
+setup header
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >/dev/null
+check "switch exit 0" eq "$?" 0
+
+echo "25. Bad arguments are refused"
+setup args
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" "" "$REV1" >/dev/null 2>&1
+check "empty version refused" eq "$?" 1
+"$SWITCH" stage "$NEW" 0.85.0 'rev;rm' >/dev/null 2>&1
+check "bad revision refused" eq "$?" 1
+"$SWITCH" switch --later >/dev/null 2>&1
+check "unknown switch option refused" eq "$?" 1
+check "nothing staged" absent "$STATE/staged"
 
 echo
 echo "$passed passed, $failed failed"
