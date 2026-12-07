@@ -695,7 +695,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #images: ImageGenRuntime;
   readonly #threads: ThreadLifecycle;
   readonly #threadsWithoutGitHub = new Map<string, number>();
-  readonly #backupChains = new Map<string, { choice: AgentBackupModelChoice; until: number }>();
+  readonly #backupChains = new Map<string, { choice: AgentBackupModelChoice | null; until: number }>();
   readonly #codexIdleSessions: CodexIdleSessions;
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
@@ -4382,6 +4382,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const returning = move === "return";
     const failingOver = move === "provider-error";
+    if (
+      (move === null || move === "next-turn") &&
+      (input.provider !== undefined ||
+        input.model !== undefined ||
+        input.providerAccountId !== undefined ||
+        input.backupModels !== undefined)
+    )
+      this.#backupChains.delete(input.agentId);
     const handedOverThreads = (previous: AgentSummary) => [
       ...(previous.threadId ? [previous.threadId] : []),
       ...this.#tasks.threadIdsForAgent(previous.id),
@@ -4716,7 +4724,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return agent;
   }, Effect.uninterruptible);
 
-  #usageLimitMove(agentId: string): { input: UpdateAgentInput; move: ModelMove | null } | null {
+  #usageLimitMove(agentId: string): { input: UpdateAgentInput; move: ModelMove | null; chained?: true } | null {
     const agent = this.#store.get(agentId);
     if (!agent) return null;
     const chained = this.#chainedBackup(agent);
@@ -4726,8 +4734,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : {
             input: { ...this.#moveInput(agentId, chained, backupEffort(agent, chained)), leaveUsageLimit: true },
             move: "provider-error",
+            chained: true,
           };
     const pooled =
+      this.#chaining(agentId) ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
       !this.#movesInPool(agent) ||
@@ -5057,7 +5067,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const order = agent.backupModels?.order ?? [];
     const current = agentModelChoice(agent);
     const home = agent.usageLimitReturn ?? current;
-    const position = order.findIndex((choice) => sameAgentModelChoice(choice, current));
+    const position = sameAgentModelChoice(current, home)
+      ? -1
+      : order.findIndex((choice) => sameAgentModelChoice(choice, current));
     return order
       .slice(position + 1)
       .find(
@@ -5072,7 +5084,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #chaining(agentId: string): boolean {
     const chain = this.#backupChains.get(agentId);
     if (!chain) return false;
-    if (chain.until > Date.now()) return true;
+    if (chain.until > Date.now() && this.#store.get(agentId)) return true;
     this.#backupChains.delete(agentId);
     return false;
   }
@@ -5080,10 +5092,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   #chainedBackup(agent: AgentSummary): AgentBackupModelChoice | undefined {
     if (!this.#chaining(agent.id)) return undefined;
     const choice = this.#backupChains.get(agent.id)?.choice;
-    if (!choice || sameAgentModelChoice(choice, agentModelChoice(agent))) return undefined;
+    if (!choice) return undefined;
+    if (sameAgentModelChoice(choice, agentModelChoice(agent))) {
+      this.#chainMoved(agent.id);
+      return undefined;
+    }
     if (this.#usageLimitReady(choice)) return choice;
     this.#backupChains.delete(agent.id);
     return undefined;
+  }
+
+  #chainMoved(agentId: string): void {
+    const chain = this.#backupChains.get(agentId);
+    if (chain) chain.choice = null;
   }
 
   #continueOnBackup(agentId: string, failure: string): string | null {
@@ -5237,6 +5258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             return false;
           }
           yield* this.#applyAgentUpdate(move.input, undefined, move.move);
+          if (move.chained) this.#chainMoved(agentId);
           if (move.move === "pool" && move.input.provider) this.#refreshPoolInUse(move.input.provider);
           return true;
         }),
@@ -6777,6 +6799,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     this.#stopping = true;
+    this.#backupChains.clear();
     yield* this.#memoryReview.dispose();
     const channelStop = yield* Effect.forkChild(
       this.channels

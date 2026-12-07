@@ -2229,7 +2229,7 @@ try {
     await runCauseEffect(accounts.load());
     const pooled = accounts.list("claude")[0] ?? (await runCauseEffect(accounts.create("claude")));
     assert.ok(pooled, "A second Claude account exists.");
-    await runCauseEffect(accounts.setPool("claude", { leftOut: [], strategy: "fillFirst" }));
+    await runCauseEffect(accounts.setPool("claude", { leftOut: [], strategy: "spread" }));
     await restart(accounts);
     await waitFor("the pooled Claude account to connect", () =>
       service
@@ -2249,7 +2249,7 @@ try {
           automatic: true,
           order: [
             { provider: "claude", model: BACKUP },
-            { provider: "claude", model: PRIMARY, providerAccountId: pooled.id },
+            { provider: "claude", model: BACKUP, providerAccountId: pooled.id },
           ],
         },
       }),
@@ -2304,14 +2304,14 @@ try {
       .filter((turn) => turn.input.includes("chain-refusal"));
     const models = ran.map((turn) => [turn.model, turn.config === defaultClaudeConfig ? "default" : "pooled"]);
     assert.equal(task.state, "completed", `The channel task completes: ${task.error}`);
+    assert.equal(models[0]?.[0], PRIMARY, "The agent starts on its own model.");
     assert.deepEqual(
-      models,
+      models.slice(1),
       [
-        [PRIMARY, "default"],
         [BACKUP, "default"],
-        [PRIMARY, "pooled"],
+        [BACKUP, "pooled"],
       ],
-      "Each backup runs once in its order; the pool does not move the agent to its own model on the other account first.",
+      "Each backup runs once in its order; the spread pool does not move the agent off the chosen backup.",
     );
     assert.equal(
       readLog<CodexTurn>(codexLog)
@@ -2331,9 +2331,13 @@ try {
       "The first note names the first backup.",
     );
     assert.ok(
-      notes[1]?.includes(PRIMARY) || notes[1]?.includes(modelName(PRIMARY)),
+      notes[1]?.includes(BACKUP) || notes[1]?.includes(modelName(BACKUP)),
       "The second note names the second backup.",
     );
+    await runCauseEffect(service.updateAgent({ agentId: chainer.id, provider: "claude", model: PRIMARY }));
+    const after = await send(chainer.id, "work after a manual model change");
+    assert.equal(after.status, "completed", `The next message completes: ${after.error}`);
+    assert.equal(agentOf(chainer.id).model, PRIMARY, "A manual model change ends the backup chain.");
     await restart();
     return { models, notes };
   });
