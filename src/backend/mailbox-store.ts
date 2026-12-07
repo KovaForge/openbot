@@ -150,6 +150,7 @@ interface StoredDelivery {
   resumeAfterUsageLimit?: UsageLimitContinuation;
   planContinuation?: PlanContinuationMarker;
   restartContinuations?: string[];
+  stoppedWorkSteps?: string;
 }
 
 export interface MessagingReturnRequest {
@@ -3777,11 +3778,6 @@ export class MailboxStore {
     return true;
   }, Effect.uninterruptible).bind(this);
 
-  /**
-   * Queues a delivery again after a restart stopped its turn, with a note that tells the agent to continue.
-   * Returns false when the delivery continued RESTART_CONTINUATION_LIMIT times in the last
-   * RESTART_CONTINUATION_WINDOW_MS, so a restart loop cannot repeat the same work without end.
-   */
   continueAfterRestart = Effect.fn("MailboxStore.continueAfterRestart")(function* (
     this: MailboxStore,
     deliveryId: string,
@@ -3811,6 +3807,19 @@ export class MailboxStore {
     });
     return this.#deliveryById(deliveryId)?.status === "queued";
   }, Effect.uninterruptible).bind(this);
+
+  recordStoppedWorkSteps = Effect.fn("MailboxStore.recordStoppedWorkSteps")(function* (
+    this: MailboxStore,
+    deliveryId: string,
+    workSteps: string,
+  ): Effect.fn.Return<void, StoredStateFailure> {
+    if (!workSteps.trim()) return;
+    yield* this.#updateDeliveryEffect(deliveryId, ["starting", "running"], { stoppedWorkSteps: workSteps });
+  }, Effect.uninterruptible).bind(this);
+
+  stoppedWorkSteps(deliveryId: string): string {
+    return this.#deliveryById(deliveryId)?.stoppedWorkSteps ?? "";
+  }
 
   taskContinuesAfterRestart(agentId: string, taskId: string): boolean {
     const messages = this.#messagesById();
@@ -4355,6 +4364,7 @@ export class MailboxStore {
       resumeAfterUsageLimit: _resumeAfterUsageLimit,
       planContinuation: _planContinuation,
       restartContinuations: _restartContinuations,
+      stoppedWorkSteps: _stoppedWorkSteps,
       ...publicDelivery
     } = delivery;
     if (waitsForPlanContinuation(delivery)) {
@@ -4438,6 +4448,7 @@ export class MailboxStore {
       const previous = structuredClone(delivery);
       Object.assign(delivery, patch);
       if (patch.status === "queued") delete delivery.steeredAt;
+      if (patch.status !== undefined && patch.stoppedWorkSteps === undefined) delete delivery.stoppedWorkSteps;
       this.#changes.deliveryIds.add(delivery.id);
       try {
         this.#persist("delivery.updated");
@@ -5007,6 +5018,7 @@ function isStoredDelivery(value: unknown): value is StoredDelivery {
         (value.resumeAfterUsageLimit.cause === undefined || value.resumeAfterUsageLimit.cause === "restart"))) &&
     (value.restartContinuations === undefined ||
       (Array.isArray(value.restartContinuations) && value.restartContinuations.every(isString))) &&
+    (value.stoppedWorkSteps === undefined || isString(value.stoppedWorkSteps)) &&
     (value.planContinuation === undefined ||
       (isRecord(value.planContinuation) &&
         Array.isArray(value.planContinuation.turnIds) &&

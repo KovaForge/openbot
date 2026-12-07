@@ -6828,7 +6828,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#codexIdleSessions.dispose();
     this.#memories.clearPending();
     this.#tables?.dispose();
-    this.#attention.clearPrompts();
+    this.#attention.disposePrompts();
     this.#attention.clearBrowserTakeovers();
     this.#attention.clearApprovals();
     const clients = [...(yield* this.#providers.dispose()), ...this.#profileClients.release()];
@@ -6840,6 +6840,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       if (session) this.#images.interrupt(agentId, session, snapshot.activeTurnId);
     }
     yield* this.#turn.dispose();
+    this.#attention.disposePrompts();
     yield* this.#usageLimits.dispose();
     this.#drain.dispose();
     this.#queue.dispose();

@@ -22,6 +22,7 @@ import {
 import { compactThreadEvents } from "../thread-event-compaction-run";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
+import { mergeRestartWorkSteps, readCapturedSteps, restartWorkSteps } from "./handoff-tool-steps";
 import { markIncompleteMediaGeneration } from "./image-generation";
 import type { MailboxSync } from "./mailbox-sync";
 import { nearPaymentText } from "./near-payment-message";
@@ -57,11 +58,8 @@ export interface BootRecoveryHooks {
   turnFailed?(agentId: string, turnId: string): void;
   continuesAfterProviderExit?(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
   retriesAfterRestart?(deliveryId: string): boolean;
-  /** Whether a delivery that a restart stopped may continue by itself (lane, sender and task checks). */
   continuesAfterRestart?(deliveryId: string): boolean;
-  /** Called after a delivery was queued again to continue after a restart. */
   continuedAfterRestart?(deliveryId: string): Effect.Effect<void>;
-  /** Removes connector secrets from text that is kept for a later prompt. */
   redact?(text: string): string;
 }
 
@@ -363,25 +361,69 @@ export class BootRecovery {
     const routineRetries = yield* recoveryStep(
       () => new Set(deliveryIds.filter((id) => this.#hooks.retriesAfterRestart?.(id) === true)),
     );
-    const restartWork = yield* recoveryStep(() =>
-      !continuation &&
-      target !== null &&
-      recovered.terminal === "interrupted" &&
-      stoppedBeforeAnswer === null &&
-      !(target.turnId !== null && this.#turnsWaitingForPerson.has(target.turnId))
-        ? {
-            turnId: target.turnId ?? delivery.id,
-            previousTurnIds: target.turnId ? [target.turnId] : [],
-            workSteps: (this.#hooks.redact ?? ((text: string) => text))(
-              restartWorkSteps(
-                this.#conversation.ensureSnapshot(target.agent.id, target.threadId).messages,
-                target.turnId,
-              ),
-            ),
-            cause: "restart" as const,
-          }
-        : null,
-    );
+    const restartCandidate = yield* recoveryStep(() => {
+      if (
+        !target ||
+        continuation ||
+        recovered.terminal !== "interrupted" ||
+        stoppedBeforeAnswer !== null ||
+        !deliveryIds.some(
+          (id) =>
+            this.#lostToRestart.has(id) && !routineRetries.has(id) && this.#hooks.continuesAfterRestart?.(id) === true,
+        )
+      )
+        return null;
+      const messages = this.#conversation.ensureSnapshot(target.agent.id, target.threadId).messages;
+      if (
+        target.turnId !== null &&
+        (this.#turnsWaitingForPerson.has(turnWaitKey(target.threadId, target.turnId)) ||
+          messages.some(
+            (message) =>
+              message.turnId === target.turnId &&
+              (message.questionPrompt?.resolution === null ||
+                message.uiBlock?.state.status === "pending" ||
+                message.nearPayment?.state === "sending" ||
+                message.nearPayment?.state === "uncertain"),
+          ))
+      )
+        return null;
+      const session = target.turnId
+        ? this.#store.database.activeProviderSession(target.threadId, target.agent.provider)
+        : null;
+      const client = session ? this.#providers.clientForAgent(target.agent) : null;
+      return {
+        target,
+        session,
+        client,
+        traceSteps: restartWorkSteps(messages, target.turnId) || this.#mailbox.stoppedWorkSteps(delivery.id),
+      };
+    });
+    const capturedSteps =
+      restartCandidate?.client?.readHistory &&
+      restartCandidate.session &&
+      restartCandidate.target.turnId &&
+      !this.#unreadableHistory.has(`${restartCandidate.session.provider}:${restartCandidate.session.externalSessionId}`)
+        ? yield* readCapturedSteps(
+            restartCandidate.client,
+            restartCandidate.session.externalSessionId,
+            restartCandidate.target.turnId,
+            restartCandidate.target.agent.workspacePath,
+          ).pipe(
+            Effect.timeout("2 seconds"),
+            Effect.map((steps) => steps.get(restartCandidate.target.turnId ?? "") ?? ""),
+            Effect.catch(() => Effect.succeed("")),
+          )
+        : "";
+    const restartWork = restartCandidate
+      ? {
+          turnId: restartCandidate.target.turnId ?? delivery.id,
+          previousTurnIds: restartCandidate.target.turnId ? [restartCandidate.target.turnId] : [],
+          workSteps: (this.#hooks.redact ?? ((text: string) => text))(
+            mergeRestartWorkSteps(capturedSteps, restartCandidate.traceSteps),
+          ),
+          cause: "restart" as const,
+        }
+      : null;
     const requeued = new Set<string>();
     const continuedAfterRestart = new Set<string>();
     for (const id of deliveryIds) {
@@ -500,23 +542,27 @@ export class BootRecovery {
     }
     const runningTurns = this.#store.database.readRunningTurnIds();
     for (const agent of this.threads()) {
-      if (!agent.threadId) continue;
-      const turnId = this.#store.database.readConversationRuntime(agent.id, agent.threadId).activeTurnId;
-      const staleTurns = (runningTurns.get(agent.threadId) ?? []).filter((candidate) => candidate !== turnId);
+      const threadId = agent.threadId;
+      if (!threadId) continue;
+      const turnId = this.#store.database.readConversationRuntime(agent.id, threadId).activeTurnId;
+      const staleTurns = (runningTurns.get(threadId) ?? []).filter((candidate) => candidate !== turnId);
       const changedMessages = this.#store.database
-        .readConversationRecoveryMessages(agent.id, agent.threadId, turnId)
+        .readConversationRecoveryMessages(agent.id, threadId, turnId)
         .flatMap((message) => {
           const changed = structuredClone(message);
           if (
             changed.turnId &&
             (changed.questionPrompt?.resolution === null ||
               changed.uiBlock?.state.status === "pending" ||
-              changed.nearPayment?.state === "sending")
+              changed.nearPayment?.state === "sending" ||
+              (turnId !== null && changed.turnId === turnId && changed.nearPayment?.state === "uncertain"))
           )
-            this.#turnsWaitingForPerson.add(changed.turnId);
+            this.#turnsWaitingForPerson.add(turnWaitKey(threadId, changed.turnId));
           if (changed.questionPrompt?.resolution === null) {
             changed.questionPrompt.resolution = { status: "expired" };
             if (changed.uiBlock?.state.status === "pending") changed.uiBlock.state = { status: "expired" };
+          } else if (changed.uiBlock?.state.status === "pending") {
+            changed.uiBlock.state = { status: "expired" };
           }
           const paymentLost = changed.nearPayment?.state === "sending";
           if (changed.nearPayment && paymentLost) {
@@ -532,6 +578,7 @@ export class BootRecovery {
           return stopped ||
             paymentLost ||
             changed.questionPrompt?.resolution?.status === "expired" ||
+            changed.uiBlock?.state.status === "expired" ||
             changed.status === "interrupted"
             ? [changed]
             : [];
@@ -540,13 +587,13 @@ export class BootRecovery {
       if (!changed) continue;
       const revision = this.#store.database.persistConversationChanges({
         agentId: agent.id,
-        threadId: agent.threadId,
+        threadId,
         activeTurnId: null,
         changedMessages,
         eventType: "turn.interrupted-by-restart",
         detail: { turnId },
       });
-      const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, agent.threadId));
+      const snapshot = structuredClone(this.#conversation.ensureSnapshot(agent.id, threadId));
       const changedById = new Map(changedMessages.map((message) => [message.id, message]));
       snapshot.messages = snapshot.messages.map((message) => changedById.get(message.id) ?? message);
       snapshot.activeTurnId = null;
@@ -763,34 +810,10 @@ export class BootRecovery {
   }
 }
 
-const RESTART_STEP_LIMIT = 40;
-const RESTART_STEP_CHARACTERS = 300;
+export { restartWorkSteps } from "./handoff-tool-steps";
 
-/** The notes and tool steps of a turn that a restart stopped, for the prompt that continues it. */
-export function restartWorkSteps(messages: readonly ConversationMessage[], turnId: string | null): string {
-  if (!turnId) return "";
-  const steps = messages
-    .filter((message) => message.turnId === turnId && message.author !== "user")
-    .flatMap((message): string[] => {
-      const lines: string[] = [];
-      const text = message.text.trim();
-      if (text && message.itemType === "commentary") lines.push(`note: ${text.slice(0, RESTART_STEP_CHARACTERS)}`);
-      for (const step of message.trace?.steps ?? []) {
-        const command = (step.command ?? step.text)?.trim();
-        if (step.kind !== "tool" || !command) continue;
-        const state = step.endedAt === null ? "stopped by the restart" : step.failed ? "failed" : "completed";
-        lines.push(`tool: ${command.slice(0, RESTART_STEP_CHARACTERS)} (${state})`);
-      }
-      return lines;
-    });
-  if (steps.length === 0) return "";
-  const kept = steps.slice(-RESTART_STEP_LIMIT);
-  return [
-    "[work steps]",
-    ...(kept.length < steps.length ? [`(${steps.length - kept.length} earlier steps left out)`] : []),
-    ...kept,
-    "[end work steps]",
-  ].join("\n");
+function turnWaitKey(threadId: string, turnId: string): string {
+  return `${threadId}\u0000${turnId}`;
 }
 
 class BootRecoveryFailed extends Schema.TaggedError<BootRecoveryFailed>()("BootRecoveryFailed", {

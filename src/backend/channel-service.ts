@@ -2157,7 +2157,6 @@ export class ChannelService {
     });
   }
 
-  /** Whether the channel task of a delivery that a restart stopped can continue on the same member. */
   canContinueAfterRestart(deliveryId: string): boolean {
     const assignment = this.store.assignmentForDelivery(deliveryId);
     if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
@@ -2166,7 +2165,6 @@ export class ChannelService {
     return task?.revision === assignment.taskRevision && (task.state === "queued" || task.state === "running");
   }
 
-  /** Keeps the assignment of a delivery that continues after a restart, and tells the channel. */
   continueAfterRestart(deliveryId: string): Effect.Effect<void> {
     return Effect.sync(() => {
       const assignment = this.store.assignmentForDelivery(deliveryId);

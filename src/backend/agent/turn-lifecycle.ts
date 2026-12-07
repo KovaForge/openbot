@@ -86,7 +86,7 @@ import {
   finishCheckGap,
   ROUTINE_RUN_AUTHOR,
 } from "./finish-check";
-import { readCapturedSteps } from "./handoff-tool-steps";
+import { readCapturedSteps, restartWorkSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
 import { markIncompleteMediaGeneration } from "./image-generation";
 import { type InstructionsChanges, instructionsChangeMessage, writesInstructionFile } from "./instructions-changes";
@@ -736,6 +736,19 @@ export class TurnLifecycle {
   });
 
   readonly dispose = Effect.fn("TurnLifecycle.dispose")(function* (this: TurnLifecycle) {
+    for (const [turnId, running] of this.#runningTurns) {
+      const trace = this.#traces.take(turnId, new Date().toISOString());
+      if (!trace || trace.steps.length === 0) continue;
+      const publicThreadId = this.#conversation.publicThreadId(running.agentId, running.threadId);
+      const snapshot = this.#conversation.ensureSnapshot(running.agentId, publicThreadId);
+      if (this.#attachTrace(snapshot.messages, running.agentId, turnId, trace))
+        this.#conversation.emitConversation(snapshot);
+      const workSteps = restartWorkSteps(snapshot.messages, turnId, trace.steps);
+      if (!workSteps) continue;
+      const redacted = this.#hooks.redactMcp(workSteps);
+      for (const { delivery } of this.#mailbox.findDeliveriesByTurn(running.agentId, turnId))
+        yield* this.#mailbox.recordStoppedWorkSteps(delivery.id, redacted).pipe(Effect.catch(() => Effect.void));
+    }
     yield* Scope.close(this.#scope, Exit.void);
     this.#scope = Scope.makeUnsafe();
     this.fileHistory.clear();

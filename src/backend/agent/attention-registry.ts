@@ -2666,6 +2666,15 @@ export class AttentionRegistry {
     }
   }
 
+  disposePrompts(): void {
+    for (const [requestId, pending] of this.#prompts) {
+      this.#prompts.delete(requestId);
+      clearTimeout(pending.autoAnswer?.timer);
+      clearTimeout(pending.detach?.timer);
+      clearTimeout(pending.expireTimer);
+    }
+  }
+
   cancelRequest(client: AgentClient, requestId: RequestId, providerStoppedWaiting = false): void {
     let changed = false;
     const prompt = this.#prompts.get(requestId);

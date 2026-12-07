@@ -7,13 +7,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-
-// A restart stops running turns. This check restarts OpenBot while turns run and checks that:
-// - a turn in an agent's own chat continues by itself, with a note to check state-changing commands first;
-// - a teammate request continues, and the asking agent gets the answer instead of a failure note;
-// - a channel task continues on the same member, and the channel gets a note;
-// - a side task (a task thread) continues and is not marked interrupted;
-// - a delivery continues at most 3 times in 5 minutes, then stays interrupted.
+import type { NearWallet } from "../src/backend/near-wallet";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/restart-continuation-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-restart-continuation-"));
@@ -22,6 +16,7 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 const controlPath = join(root, "control.json");
+const historyPath = join(root, "history.json");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -42,7 +37,14 @@ if (process.argv.includes("--version")) {
 }
 const LOG = ${JSON.stringify(fakeLog)};
 const CONTROL = ${JSON.stringify(controlPath)};
+const HISTORY = ${JSON.stringify(historyPath)};
 const control = () => (fs.existsSync(CONTROL) ? JSON.parse(fs.readFileSync(CONTROL, "utf8")) : { hold: [] });
+const readHistoryStore = () => (fs.existsSync(HISTORY) ? JSON.parse(fs.readFileSync(HISTORY, "utf8")) : {});
+const recordHistory = (threadId, turnId, item) => {
+  const store = readHistoryStore();
+  store[threadId] = [...(store[threadId] || []), { id: turnId, status: "interrupted", items: [{ turnId, item }] }];
+  fs.writeFileSync(HISTORY, JSON.stringify(store));
+};
 const config = { config: { mcp_servers: {} }, layers: [] };
 let buffer = "";
 let threads = 0;
@@ -65,6 +67,15 @@ const askTeammate = (threadId, turnId) => {
   toolCalls.set(id, { threadId, turnId });
   write({ id, method: "item/tool/call", params: { threadId, turnId, callId: "call-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot.send_message", arguments: { recipientAgentIds: [control().recipient], text: "TEAMMATE-REQUEST please check the build.", expectsReply: true } } } });
 };
+const askPerson = (threadId, turnId) => {
+  write({ id: "ask-person-" + turnId, method: "item/tool/call", params: { threadId, turnId, callId: "call-person-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot.ask_user", arguments: { questions: [{ id: "branch", header: "Branch", question: "Which branch should I deploy?", options: [{ label: "main", description: "Main branch" }, { label: "staging", description: "Staging branch" }] }] } } } });
+};
+const askCard = (threadId, turnId) => {
+  write({ id: "ask-card-" + turnId, method: "item/tool/call", params: { threadId, turnId, callId: "call-card-" + turnId, namespace: "openbot", tool: "tool_call", arguments: { name: "openbot.ask_ui", arguments: { block: { type: "confirm", title: "Delete old branch?", actions: [{ id: "delete", label: "Delete", style: "danger" }, { id: "cancel", label: "Cancel" }] } } } } });
+};
+const askNearPayment = (threadId, turnId) => {
+  write({ id: "near-pay-" + turnId, method: "item/tool/call", params: { threadId, turnId, callId: "call-near-" + turnId, namespace: "openbot_browser", tool: "request_near_payment", arguments: { domain: "shop.example.com", recipient: "merchant.near", asset: "USDC", amount: "5", reason: "Hosting renewal" } } });
+};
 const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
@@ -80,8 +91,14 @@ const answer = (message) => {
     case "thread/name/set": return write({ id: message.id, result: {} });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/archive": return write({ id: message.id, result: {} });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
+    case "thread/turns/list": {
+      const saved = readHistoryStore()[params.threadId] || [];
+      return write({ id: message.id, result: { data: saved.map((entry) => ({ id: entry.id, status: entry.status })), nextCursor: null } });
+    }
+    case "thread/items/list": {
+      const saved = (readHistoryStore()[params.threadId] || []).find((entry) => entry.id === params.turnId);
+      return write({ id: message.id, result: { data: saved ? saved.items : [], nextCursor: null } });
+    }
     case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "turn/start": {
       const turnId = process.pid + "-turn-" + (++turns);
@@ -91,7 +108,18 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (text.includes("ASK-TEAMMATE") && !text.includes("TEAMMATE-REQUEST")) return askTeammate(params.threadId, turnId);
-      if (held) return;
+      if (text.includes("ASK-PERSON-WORK")) return askPerson(params.threadId, turnId);
+      if (text.includes("ASK-CARD-WORK")) return askCard(params.threadId, turnId);
+      if (text.includes("NEAR-PAYMENT-WORK")) return askNearPayment(params.threadId, turnId);
+      if (held) {
+        if (text.includes("OWN-CHAT-WORK")) {
+          write({ method: "item/started", params: { threadId: params.threadId, turnId, item: { type: "commandExecution", id: "cmd-" + turnId, command: "git push origin feat/demo", status: "inProgress" } } });
+        }
+        if (text.includes("SIDE-TASK-WORK")) {
+          recordHistory(params.threadId, turnId, { type: "commandExecution", id: "hist-" + turnId, command: "echo side-step-done", status: "completed", exitCode: 0, aggregatedOutput: "side-step-done\\n" });
+        }
+        return;
+      }
       const marker = (text.match(/[A-Z]+(?:-[A-Z]+)+/g) || []).pop() || "none";
       return setTimeout(() => finishTurn(params.threadId, turnId, "Done: " + marker), 30);
     }
@@ -129,6 +157,9 @@ const TEAMMATE = "TEAMMATE-REQUEST";
 const LOOP = "LOOP-WORK";
 const CHANNEL = "CHANNEL-WORK";
 const SIDE_TASK = "SIDE-TASK-WORK";
+const ASK_PERSON = "ASK-PERSON-WORK";
+const ASK_CARD = "ASK-CARD-WORK";
+const NEAR_PAYMENT = "NEAR-PAYMENT-WORK";
 const RESTART_NOTE = "OpenBot restarted while you worked on this task";
 const STATE_CHECK = "check whether it already ran";
 const RESTART_FAILURE_NOTE = "turn stopped when OpenBot or its provider restarted";
@@ -168,10 +199,14 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 60_000): Promise<T> {
+async function waitFor<T>(
+  label: string,
+  read: () => T | null | undefined | false | Promise<T | null | undefined | false>,
+  timeoutMs = 60_000,
+): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const value = read();
+    const value = await read();
     if (value) return value;
     if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
     await new Promise((done) => setTimeout(done, 50));
@@ -209,6 +244,13 @@ function pass(name: string, condition: boolean, detail?: string) {
   assert.ok(condition, detail ? `${name}: ${detail}` : name);
 }
 
+const nearWallet: NearWallet = {
+  ready: () => true,
+  prepare: () => Effect.succeed({ kind: "auto", amount: "5", symbol: "USDC" }),
+  pay: () => Effect.never,
+  drop: () => {},
+};
+
 function open() {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
@@ -217,6 +259,7 @@ function open() {
     store,
     mailbox,
     browser,
+    nearWallet,
     preferredProvider: "codex",
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   });
@@ -269,7 +312,10 @@ try {
   const delta = await createAgent("Delta");
   const epsilon = await createAgent("Epsilon");
   const zeta = await createAgent("Zeta");
-  const all = [alpha, beta, gamma, delta, epsilon, zeta];
+  const eta = await createAgent("Eta");
+  const theta = await createAgent("Theta");
+  const iota = await createAgent("Iota");
+  const all = [alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota];
   await waitFor("the first chat turns to end", () => all.every((agent) => idle(service, agent.id)));
 
   setControl({ hold: [OWN_CHAT, TEAMMATE, LOOP, CHANNEL, SIDE_TASK], recipient: gamma.id });
@@ -277,6 +323,18 @@ try {
     service.agents.sendMessage({ agentId: alpha.id, text: `${OWN_CHAT} build the page.` }),
   );
   const ownChatDelivery = ownChat.deliveries[0]?.id ?? "";
+  const askPersonSend = await runCauseEffect(
+    service.agents.sendMessage({ agentId: eta.id, text: `${ASK_PERSON} deploy the app.` }),
+  );
+  const askPersonDelivery = askPersonSend.deliveries[0]?.id ?? "";
+  const askCardSend = await runCauseEffect(
+    service.agents.sendMessage({ agentId: theta.id, text: `${ASK_CARD} clean branches.` }),
+  );
+  const askCardDelivery = askCardSend.deliveries[0]?.id ?? "";
+  const nearPaymentSend = await runCauseEffect(
+    service.agents.sendMessage({ agentId: iota.id, text: `${NEAR_PAYMENT} renew hosting.` }),
+  );
+  const nearPaymentDelivery = nearPaymentSend.deliveries[0]?.id ?? "";
   await runCauseEffect(service.agents.sendMessage({ agentId: beta.id, text: "ASK-TEAMMATE about the build." }));
   const loop = await runCauseEffect(service.agents.sendMessage({ agentId: delta.id, text: `${LOOP} run the job.` }));
   const loopDelivery = loop.deliveries[0]?.id ?? "";
@@ -323,8 +381,21 @@ try {
       turns(OWN_CHAT).length === 1 &&
       turns(TEAMMATE).length === 1 &&
       turns(LOOP).length === 1 &&
-      turns(CHANNEL).length === 1,
+      turns(CHANNEL).length === 1 &&
+      turns(ASK_PERSON).length === 1 &&
+      turns(ASK_CARD).length === 1 &&
+      turns(NEAR_PAYMENT).length === 1,
   );
+  await waitFor("the pending question, confirm card, and in-flight NEAR payment to persist", async () => {
+    const etaMessages = (await runCauseEffect(service.agents.readConversation(eta.id))).messages;
+    const thetaMessages = (await runCauseEffect(service.agents.readConversation(theta.id))).messages;
+    const iotaMessages = (await runCauseEffect(service.agents.readConversation(iota.id))).messages;
+    return (
+      etaMessages.some((message) => message.questionPrompt?.resolution === null) &&
+      thetaMessages.some((message) => message.uiBlock?.state.status === "pending") &&
+      iotaMessages.some((message) => message.nearPayment?.state === "sending")
+    );
+  });
   const gammaRequest = await waitFor("the teammate request to run", () =>
     service.agents.listQueue(gamma.id).deliveries.find((delivery) => delivery.status === "running"),
   );
@@ -333,7 +404,6 @@ try {
   setControl({ hold: [LOOP], recipient: gamma.id });
   service = await restart(service);
 
-  // Own chat.
   await waitFor("the own-chat turn to continue", () => turns(OWN_CHAT).length === 2);
   await waitFor("the own-chat message to end", () => status(service, ownChatDelivery) === "completed");
   const ownTurns = turns(OWN_CHAT);
@@ -341,14 +411,42 @@ try {
   pass("The own-chat turn continues with the restart note", ownTurns[1]?.text.includes(RESTART_NOTE) === true);
   pass("The note asks to check state-changing commands first", ownTurns[1]?.text.includes(STATE_CHECK) === true);
   pass("The note keeps the original request", ownTurns[1]?.text.includes(`${OWN_CHAT} build the page.`) === true);
+  pass(
+    "The note includes in-flight tool steps stopped by the restart",
+    ownTurns[1]?.text.includes("tool: git push origin feat/demo (stopped by the restart)") === true,
+    ownTurns[1]?.text,
+  );
   const alphaChat = await runCauseEffect(service.agents.readConversation(alpha.id));
   pass(
     "The chat shows that the agent continues after the restart",
     alphaChat.messages.some((message) => message.id.endsWith(":restart-continuation")),
   );
 
-  // Teammate request.
-  // The answer that reaches the asking agent also names the marker, so count only the teammate's own thread.
+  await waitFor("the pending-question delivery to stop", () => status(service, askPersonDelivery) === "interrupted");
+  await waitFor("the pending-card delivery to stop", () => status(service, askCardDelivery) === "interrupted");
+  await waitFor("the near-payment delivery to stop", () => status(service, nearPaymentDelivery) === "interrupted");
+  pass("A turn waiting on ask_user does not continue after a graceful restart", turns(ASK_PERSON).length === 1);
+  pass("A turn waiting on ask_ui does not continue after a graceful restart", turns(ASK_CARD).length === 1);
+  pass(
+    "A turn with an interrupted NEAR payment does not continue after a graceful restart",
+    turns(NEAR_PAYMENT).length === 1,
+  );
+  const etaChat = await runCauseEffect(service.agents.readConversation(eta.id));
+  const thetaChat = await runCauseEffect(service.agents.readConversation(theta.id));
+  const iotaChat = await runCauseEffect(service.agents.readConversation(iota.id));
+  pass(
+    "The pending question is expired at boot",
+    etaChat.messages.some((message) => message.questionPrompt?.resolution?.status === "expired"),
+  );
+  pass(
+    "The pending UI card is expired at boot",
+    thetaChat.messages.some((message) => message.uiBlock?.state.status === "expired"),
+  );
+  pass(
+    "The interrupted NEAR payment remains marked uncertain",
+    iotaChat.messages.some((message) => message.nearPayment?.state === "uncertain"),
+  );
+
   const teammateThread = turns(TEAMMATE)[0]?.threadId;
   const teammateTurns = () => turns(TEAMMATE).filter((turn) => turn.threadId === teammateThread);
   await waitFor("the teammate request to continue", () => teammateTurns().length === 2);
@@ -372,7 +470,6 @@ try {
       .some((delivery) => delivery.text.includes(RESTART_FAILURE_NOTE)),
   );
 
-  // Channel task.
   await waitFor("the channel task to continue", () => turns(CHANNEL).length === 2);
   pass("The channel task continues with the restart note", turns(CHANNEL)[1]?.text.includes(RESTART_NOTE) === true);
   const channelNote = service.agents.channels.store
@@ -386,9 +483,13 @@ try {
   );
   pass("The channel task is not left paused", channelTask.state !== "paused", channelTask.state);
 
-  // Side task.
   await waitFor("the side task to continue", () => turns(SIDE_TASK).length === 2);
   pass("The side task continues with the restart note", turns(SIDE_TASK)[1]?.text.includes(RESTART_NOTE) === true);
+  pass(
+    "The side task prompt includes provider-captured history steps",
+    turns(SIDE_TASK)[1]?.text.includes("$ echo side-step-done (exit 0)") === true,
+    turns(SIDE_TASK)[1]?.text,
+  );
   pass(
     "The side task continues in its own thread",
     turns(SIDE_TASK)[1]?.threadId === turns(SIDE_TASK)[0]?.threadId,
@@ -398,7 +499,6 @@ try {
   const sideAfter = service.agents.listTasks(zeta.id).tasks.find((task) => task.id === sideTask.id);
   pass("The side task is not marked interrupted", sideAfter?.outcome !== "interrupted", String(sideAfter?.outcome));
 
-  // Loop guard: 3 continuations in 5 minutes, then the delivery stays interrupted.
   await waitFor("the first loop continuation to hold", () => turns(LOOP).length === 2);
   service = await restart(service);
   await waitFor("the second loop continuation to hold", () => turns(LOOP).length === 3);

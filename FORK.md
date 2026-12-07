@@ -59,4 +59,11 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 - MiniMax Token Plan limits (`src/backend/minimax-usage.ts`): a Pi agent on `minimax/*` waits for the
   plan reset, which OpenBot reads from MiniMax with Pi's key. The usage limit gate waits 60 s past a
   reset (upstream 30 s).
+- Restart continuation (`src/backend/agent/boot-recovery.ts`, `src/backend/mailbox-store.ts`,
+  `src/backend/channel-service.ts`, `src/backend/agent/delivery-content.ts`): when an OpenBot restart
+  stops a turn in an agent's own chat, a side task, a teammate request, or a channel task,
+  `BootRecovery` queues the delivery again (at most 3 times in 5 minutes) with captured work steps and
+  a warning to check state-changing commands first. Routine runs, external messaging turns, closed or
+  changed tasks, turns that wait on a question or UI card, and turns with an in-flight or uncertain
+  NEAR payment do not continue. `scripts/restart-continuation-e2e.ts` checks this.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

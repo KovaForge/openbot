@@ -1,3 +1,4 @@
+import type { ConversationMessage, ConversationTraceStep } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { redactText } from "@openbot/logging";
 import { Effect } from "effect";
@@ -72,13 +73,14 @@ export const readCapturedSteps = Effect.fn("ProviderHistory.readCapturedSteps")(
   client: AgentClient,
   threadId: string,
   turnId?: string,
+  cwd?: string,
 ) {
   if (!client.readHistory) return yield* providerFailure(new Error("Provider history reader is unavailable."));
   const captured = new Map<string, string>();
   let kept: string[] = [];
   let size = 0;
   let omitted = 0;
-  yield* client.readHistory({ threadId, items: "full" }, (fragment) =>
+  yield* client.readHistory({ threadId, ...(cwd === undefined ? {} : { cwd }), items: "full" }, (fragment) =>
     providerSync(() => {
       for (const item of fragment.items) {
         const step = renderStep(item);
@@ -117,4 +119,61 @@ export function decodeCapturedSteps(text: string): Map<string, string> {
   const parsed = JSON.parse(text);
   if (!isRecord(parsed)) throw new Error("Invalid captured work steps.");
   return new Map(Object.entries(parsed).filter((entry): entry is [string, string] => isString(entry[1])));
+}
+
+const RESTART_STEP_LIMIT = 40;
+const RESTART_STEP_CHARACTERS = 300;
+const WORK_STEPS_END = "[end work steps]";
+
+function formatTraceStep(step: ConversationTraceStep): string | null {
+  const command = (step.command ?? step.text)?.trim();
+  if (step.kind !== "tool" || !command) return null;
+  const state = step.endedAt === null ? "stopped by the restart" : step.failed ? "failed" : "completed";
+  return `tool: ${command.slice(0, RESTART_STEP_CHARACTERS)} (${state})`;
+}
+
+export function restartWorkSteps(
+  messages: readonly ConversationMessage[],
+  turnId: string | null,
+  fallbackSteps?: readonly ConversationTraceStep[],
+): string {
+  if (!turnId) return "";
+  let sawTrace = false;
+  const steps = messages
+    .filter((message) => message.turnId === turnId && message.author !== "user")
+    .flatMap((message): string[] => {
+      const lines: string[] = [];
+      const text = message.text.trim();
+      if (text && message.itemType === "commentary") lines.push(`note: ${text.slice(0, RESTART_STEP_CHARACTERS)}`);
+      if (message.trace?.steps.length) sawTrace = true;
+      for (const step of message.trace?.steps ?? []) {
+        const formatted = formatTraceStep(step);
+        if (formatted) lines.push(formatted);
+      }
+      return lines;
+    });
+  if (!sawTrace && fallbackSteps) {
+    for (const step of fallbackSteps) {
+      const formatted = formatTraceStep(step);
+      if (formatted) steps.push(formatted);
+    }
+  }
+  if (steps.length === 0) return "";
+  const kept = steps.slice(-RESTART_STEP_LIMIT);
+  return [
+    "[work steps]",
+    ...(kept.length < steps.length ? [`(${steps.length - kept.length} earlier steps left out)`] : []),
+    ...kept,
+    WORK_STEPS_END,
+  ].join("\n");
+}
+
+export function mergeRestartWorkSteps(capturedSteps: string, traceSteps: string): string {
+  if (!capturedSteps) return traceSteps;
+  if (!traceSteps) return capturedSteps;
+  const stopped = traceSteps
+    .split("\n")
+    .filter((line) => line.endsWith("(stopped by the restart)") && !capturedSteps.includes(line));
+  if (stopped.length === 0 || !capturedSteps.endsWith(WORK_STEPS_END)) return capturedSteps;
+  return `${capturedSteps.slice(0, -WORK_STEPS_END.length)}${stopped.join("\n")}\n${WORK_STEPS_END}`;
 }
