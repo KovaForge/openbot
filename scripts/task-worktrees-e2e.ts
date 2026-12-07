@@ -13,7 +13,7 @@ import type { NearWallet } from "../src/backend/near-wallet";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/task-worktrees-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-task-worktrees-"));
 mkdirSync(OUT, { recursive: true });
-const visibleRoot = await mkdtemp(join(OUT, "visible-"));
+const visibleRoot = await mkdtemp(join(existsSync("/var/tmp") ? "/var/tmp" : OUT, "openbot-task-worktrees-visible-"));
 const decoyTarget = join(visibleRoot, "decoy-target");
 const userData = join(root, "user-data");
 const home = join(root, "home");
