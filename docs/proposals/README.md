@@ -17,3 +17,4 @@ the order of the work. It is not a plan of record until the owner accepts it.
 | Number | Title | Status |
 | --- | --- | --- |
 | [OBIP001](OBIP001-t3code-gap-analysis.md) | Orchestration and delegation features from t3code | Draft |
+| [OBIP002](OBIP002-coding-prompt-and-meter.md) | A measured coding prompt and a context meter, from Freehand | Draft |
