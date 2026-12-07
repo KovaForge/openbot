@@ -21,6 +21,12 @@ const SAFE_GIT_CONFIG = [
   "gc.auto=0",
   "-c",
   "maintenance.auto=false",
+  "-c",
+  "worktree.useRelativePaths=false",
+  ...["post-checkout", "reference-transaction", "post-index-change", "pre-auto-gc"].flatMap((event) => [
+    "-c",
+    `hook.${event}.enabled=false`,
+  ]),
 ];
 
 export const TASK_WORKTREE_FOLDER = "worktrees";
@@ -46,10 +52,15 @@ export interface GitConfinement {
 interface GitRun {
   readonly confinement: GitConfinement | null;
   readonly writable: readonly string[];
+  readonly readable?: readonly string[];
   readonly input?: string;
 }
 
-const READ_ONLY = (confinement: GitConfinement | null): GitRun => ({ confinement, writable: [] });
+const READ_ONLY = (confinement: GitConfinement | null, readable: readonly string[]): GitRun => ({
+  confinement,
+  writable: [],
+  readable,
+});
 
 interface TaskWorktreeLink {
   path: string;
@@ -74,8 +85,17 @@ function git(args: readonly string[], run: GitRun): Effect.Effect<string, TaskWo
   const target =
     run.confinement === null
       ? { command: "git", args: plain }
-      : sandboxedCommand("git", plain, { writable: run.writable, hidden: run.confinement.excludedFolders });
-  if (target === null) return Effect.fail(failed("unconfined", "No sandbox for git on this computer."));
+      : sandboxedCommand("git", plain, {
+          writable: run.writable,
+          readable: run.readable,
+          hidden: run.confinement.excludedFolders,
+        });
+  if (target === null)
+    return Effect.fail(
+      canSandboxCommands()
+        ? failed("git-failed", "A sandbox folder is a link or moved.")
+        : failed("unconfined", "No sandbox for git on this computer."),
+    );
   return Effect.callback<string, TaskWorktreeFailed>((resume) => {
     const child = execFile(
       target.command,
@@ -132,7 +152,7 @@ export const repositoryRoot = Effect.fn("TaskWorktrees.repositoryRoot")(function
   if (!isAbsolute(repository)) return yield* failed("not-a-repository", "Not absolute.");
   if (confinement !== null && !canSandboxCommands()) return yield* failed("unconfined", "No sandbox for git.");
   const given = yield* realPathOf(repository);
-  const top = yield* git(["-C", given, "rev-parse", "--show-toplevel"], READ_ONLY(confinement)).pipe(
+  const top = yield* git(["-C", given, "rev-parse", "--show-toplevel"], READ_ONLY(confinement, [given])).pipe(
     Effect.mapError((failure) => new TaskWorktreeFailed({ reason: "not-a-repository", cause: failure.cause })),
   );
   const root = yield* realPathOf(top);
@@ -146,7 +166,7 @@ const commonDirOf = Effect.fn("TaskWorktrees.commonDirOf")(function* (
 ) {
   const common = yield* git(
     ["-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"],
-    READ_ONLY(confinement),
+    READ_ONLY(confinement, [path]),
   );
   const real = yield* realPathOf(common);
   yield* checkInsideAgentFolders(real, confinement);
@@ -185,7 +205,7 @@ export const createTaskWorktree = Effect.fn("TaskWorktrees.create")(function* (i
   );
   if (taken) return yield* failed("git-failed", "The worktree folder exists.");
   const branch = taskWorktreeBranch(input.taskId);
-  const run: GitRun = { confinement: input.confinement, writable: [common, folder] };
+  const run: GitRun = { confinement: input.confinement, writable: [common, folder], readable: [input.root] };
   const base = yield* git(["-C", input.root, "rev-parse", "--verify", "HEAD^{commit}"], run);
   yield* git(["-C", input.root, "worktree", "add", "-b", branch, path, base], run);
   return { repository: input.root, path: taskWorktreePath(input.workspacePath, input.taskId), branch };

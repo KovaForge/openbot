@@ -12,6 +12,9 @@ import type { NearWallet } from "../src/backend/near-wallet";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/task-worktrees-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-task-worktrees-"));
+mkdirSync(OUT, { recursive: true });
+const visibleRoot = await mkdtemp(join(OUT, "visible-"));
+const decoyTarget = join(visibleRoot, "decoy-target");
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
@@ -269,7 +272,11 @@ try {
     );
   const alpha = await createAgent("Alpha");
   const beta = await createAgent("Beta");
-  await runCauseEffect(agents.updateAgent({ agentId: beta.id, access: "workspace" }));
+  mkdirSync(join(visibleRoot, "secret-real"), { recursive: true });
+  symlinkSync(join(visibleRoot, "secret-real"), join(visibleRoot, "secret-link"));
+  await runCauseEffect(
+    agents.updateAgent({ agentId: beta.id, access: "workspace", excludedFolders: [join(visibleRoot, "secret-link")] }),
+  );
   const inside = join(beta.workspacePath, "project");
   makeRepository(inside);
   git(
@@ -279,9 +286,25 @@ try {
     `touch ${JSON.stringify(escaped)}; touch "$(git rev-parse --git-common-dir)/hook-ran"; true`,
   );
   git(inside, "config", "hook.planted.event", "post-checkout");
+  const insideGit = join(inside, ".git");
+  writeFileSync(join(inside, ".gitattributes"), "*.md filter=planted\n");
+  git(inside, "add", ".gitattributes");
+  git(inside, "commit", "-q", "-m", "attributes");
+  git(
+    inside,
+    "config",
+    "filter.planted.smudge",
+    [
+      `touch ${JSON.stringify(escaped)} 2>/dev/null`,
+      `test -e "/run/user/$(id -u)" && touch ${JSON.stringify(join(insideGit, "run-visible"))}`,
+      `touch ${JSON.stringify(join(insideGit, "filter-ran"))}`,
+      "cat",
+    ].join("; "),
+  );
   const decoy = join(beta.workspacePath, "decoy");
   mkdirSync(decoy, { recursive: true });
-  writeFileSync(join(decoy, ".git"), `gitdir: ${join(outside, ".git")}\n`);
+  makeRepository(decoyTarget);
+  writeFileSync(join(decoy, ".git"), `gitdir: ${join(decoyTarget, ".git")}\n`);
   const gamma = await createAgent("Gamma");
   mkdirSync(elsewhere, { recursive: true });
   symlinkSync(elsewhere, join(gamma.workspacePath, "worktrees"));
@@ -358,12 +381,17 @@ try {
   const insideTask = startedTaskId("LAUNCH-INSIDE") ?? "";
   const insidePath = taskWorktreePath(beta.workspacePath, insideTask);
   pass(
-    "An agent limited to its folders gets a worktree of a repository in its workspace",
+    "An agent limited to its folders, with an excluded folder reached through a link, gets a worktree of a repository in its workspace",
     existsSync(join(insidePath, "README.md")),
   );
+  pass("A hook planted in the repository config does not run", !existsSync(join(insideGit, "hook-ran")));
   pass(
-    "A hook planted in the repository config runs only inside the sandbox: it writes the repository, not outside",
-    existsSync(join(inside, ".git", "hook-ran")) && !existsSync(escaped),
+    "A filter planted in the repository config runs only in the sandbox: it writes the repository's .git, not outside",
+    existsSync(join(insideGit, "filter-ran")) && !existsSync(escaped),
+  );
+  pass(
+    "The sandboxed filter cannot see the host's /run/user sockets",
+    existsSync(`/run/user/${process.getuid?.() ?? 0}`) && !existsSync(join(insideGit, "run-visible")),
   );
   await waitFor("the inside task to end its turn", () =>
     agents.listTasks(beta.id).tasks.every((task) => task.activeTurnId === null),
@@ -377,7 +405,7 @@ try {
   pass(
     "A folder whose .git file points to a repository outside the agent's folders is refused",
     decoyStart.includes(sourceText("error.backend.taskRepositoryNotAllowed")) &&
-      git(outside, "worktree", "list").split("\n").length === 2,
+      git(decoyTarget, "worktree", "list").split("\n").length === 1,
     decoyStart,
   );
 
@@ -429,6 +457,7 @@ try {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });
+  await rm(visibleRoot, { recursive: true, force: true });
   process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
   for (const name of report.checks) process.stdout.write(`ok ${name}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);

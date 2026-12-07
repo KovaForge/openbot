@@ -372,12 +372,7 @@ import {
   workflowMediaAnswerError,
   workflowMediaError,
 } from "./agent/workflow-generation-error";
-import {
-  confinedWritesAllowed,
-  effectiveAgentFolders,
-  workspaceExcludedFolders,
-  workspaceWritableRoots,
-} from "./agent/workspace-sandbox";
+import { confinedWritesAllowed, effectiveAgentFolders, workspaceExcludedFolders } from "./agent/workspace-sandbox";
 import type { AgentApiKeys } from "./agent-api-keys";
 import { type AgentClient, type AgentProvider, fixedContextCompaction } from "./agent-client";
 import type { AgentTables } from "./agent-data/agent-tables";
@@ -891,7 +886,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             workspacePath: agent.workspacePath,
             confinement: workspaceAccessEnforced(agent)
               ? {
-                  writableRoots: workspaceWritableRoots(agent, store.sharedRoot),
+                  writableRoots: [agent.workspacePath, store.sharedRoot, ...effectiveAgentFolders(agent)],
                   excludedFolders: workspaceExcludedFolders(agent),
                 }
               : null,

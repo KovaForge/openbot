@@ -79,10 +79,13 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 - Task worktrees (`src/backend/agent-tasks/task-worktrees.ts`, `src/backend/command-sandbox.ts`,
   `src/backend/agent-tasks/agent-tasks.ts`, `src/backend/agent/delivery-content.ts`): `start_task` takes an
   optional `repository`. OpenBot runs `git worktree add -b openbot/task-<id> <workspace>/worktrees/<task id>`
-  with hooks, fsmonitor, protocol transports, pager and auto gc turned off. For an agent limited to its
-  folders every git call runs in a command sandbox (`command-sandbox.ts`: bubblewrap on Linux, the
-  `sandbox-exec` profile on macOS, refused elsewhere): read-only root, no network, excluded folders hidden,
-  writable only the repository's real git common dir and `<workspace>/worktrees`. The repository top level
+  with the hooks folder, config hooks of the events these commands fire (`hook.<event>.enabled=false`),
+  fsmonitor, protocol transports, pager, auto gc and relative worktree paths turned off. For an agent limited
+  to its folders every git call runs in a command sandbox (`command-sandbox.ts`: bubblewrap on Linux, the
+  `sandbox-exec` profile on macOS, refused elsewhere). On Linux: read-only root, empty `/tmp` and `/run` (no
+  host sockets such as the D-Bus bus), new net, pid, ipc and user namespaces with nested ones disabled,
+  excluded folders hidden by their real path, the repository re-bound read-only, and
+  writable only the repository's real git common dir and `<workspace>/worktrees`, both refused if a link. The repository top level
   and its git common dir must both be inside the agent's writable folders and outside excluded ones, so a
   `.git` file that points elsewhere is refused. The `worktrees` and task folders must be real folders (no
   links) at the expected real path, `.git` a small regular file whose `gitdir` points back to it. On close
