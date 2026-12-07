@@ -76,16 +76,17 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   Picture, output and agent steps that ran are not retried by themselves. The step shows `retryAt`
   (optional on `WorkflowStep` and on the `workflows-v1` step codec). `scripts/workflow-resume-retry-e2e.ts`
   and `scripts/restart-continuation-e2e.ts` check this.
-- Task worktrees (`src/backend/agent-tasks/task-worktrees.ts`, `src/backend/agent-tasks/agent-tasks.ts`,
-  `src/backend/agent/delivery-content.ts`): `start_task` takes an optional `repository`. OpenBot (not
-  the agent sandbox) runs `git worktree add -b openbot/task-<id> <workspace>/worktrees/<task id>` with hooks,
-  fsmonitor and protocol transports turned off. An agent with workspace access may name only a
-  repository inside its writable folders and outside its excluded folders (real paths). Because git runs
-  outside the sandbox, a repository whose local or worktree config (with includes) names a filter, diff or
-  merge driver, `core.sshCommand`, `core.gitProxy`, `core.askPass`, `uploadpack.*` or `gpg.*` gets no
-  worktree, and such a worktree is kept, not checked, on close. The task prompt
-  names the worktree, branch and repository. On close or delete the worktree and branch go only when
-  `git status` is clean and no commit of the branch is missing from every other branch, remote branch
-  and tag; removal never forces. No schema change: the task finds its worktree from the folder.
-  Channel tasks do not get worktrees yet. `scripts/task-worktrees-e2e.ts` checks this.
+- Task worktrees (`src/backend/agent-tasks/task-worktrees.ts`, `src/backend/command-sandbox.ts`,
+  `src/backend/agent-tasks/agent-tasks.ts`, `src/backend/agent/delivery-content.ts`): `start_task` takes an
+  optional `repository`. OpenBot runs `git worktree add -b openbot/task-<id> <workspace>/worktrees/<task id>`
+  with hooks, fsmonitor, protocol transports, pager and auto gc turned off. For an agent limited to its
+  folders every git call runs in a command sandbox (`command-sandbox.ts`: bubblewrap on Linux, the
+  `sandbox-exec` profile on macOS, refused elsewhere): read-only root, no network, excluded folders hidden,
+  writable only the repository's real git common dir and `<workspace>/worktrees`. The repository top level
+  and its git common dir must both be inside the agent's writable folders and outside excluded ones, so a
+  `.git` file that points elsewhere is refused. The `worktrees` and task folders must be real folders (no
+  links) at the expected real path, `.git` a small regular file whose `gitdir` points back to it. On close
+  or delete the worktree and branch go only when `git status` is clean and no commit of the branch is
+  missing from every other branch, remote branch and tag (refs on stdin); removal never forces. No schema
+  change. Channel tasks do not get worktrees yet. `scripts/task-worktrees-e2e.ts` checks this.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

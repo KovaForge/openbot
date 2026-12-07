@@ -568,8 +568,8 @@ export const messages = {
   "error.backend.taskRepositoryInvalid": "De repository moet het absolute pad van een map in een git-repository zijn.",
   "error.backend.taskRepositoryNotAllowed":
     "Deze agent mag niet in die repository schrijven. Gebruik een repository in zijn werkruimte of in een van zijn mappen.",
-  "error.backend.taskRepositoryRunsPrograms":
-    "De eigen git-configuratie van de repository noemt een programma, zoals een filter of een diff-driver, dus OpenBot maakt er geen kopie van voor een taak. Start de taak zonder repository.",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot kan git op deze computer niet beperken tot de mappen van deze agent en maakt er dus geen repositorykopie voor. Start de taak zonder repository.",
   "error.backend.taskWorktreeFailed":
     "OpenBot kon geen aparte kopie van de repository voor de taak maken. Start de taak zonder repository, of controleer of de repository niet bezet is.",
   "error.backend.taskControlInvalid":

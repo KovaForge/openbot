@@ -509,8 +509,8 @@ export const messages = {
   "error.backend.taskRepositoryInvalid": "המאגר חייב להיות הנתיב המלא של תיקייה במאגר git.",
   "error.backend.taskRepositoryNotAllowed":
     "לסוכן הזה אסור לכתוב במאגר הזה. השתמש במאגר בסביבת העבודה שלו או באחת מהתיקיות שלו.",
-  "error.backend.taskRepositoryRunsPrograms":
-    "הגדרות ה-git של המאגר עצמו מציינות תוכנה, כמו מסנן או מנהל diff, ולכן OpenBot לא ייצור ממנו עותק עבור משימה. התחל את המשימה בלי מאגר.",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot לא יכול להגביל את git לתיקיות של הסוכן הזה במחשב הזה, ולכן הוא לא יוצר עבורו עותק מאגר. התחל את המשימה בלי מאגר.",
   "error.backend.taskWorktreeFailed":
     "OpenBot לא הצליח ליצור עותק נפרד של המאגר עבור המשימה. התחל את המשימה בלי מאגר, או בדוק שהמאגר אינו תפוס.",
   "error.backend.taskControlInvalid": "יש לציין taskId של משימה שהתחלת. הודעה צריכה גם טקסט.",

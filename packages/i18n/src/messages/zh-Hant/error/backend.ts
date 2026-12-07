@@ -479,8 +479,8 @@ export const messages = {
   "error.backend.taskToolInvalid": "標題不超過 120 個字元，並寫明要做什麼。",
   "error.backend.taskRepositoryInvalid": "儲存庫必須是 git 儲存庫中某個資料夾的絕對路徑。",
   "error.backend.taskRepositoryNotAllowed": "此智慧體不能寫入該儲存庫。請使用其工作區或其資料夾中的儲存庫。",
-  "error.backend.taskRepositoryRunsPrograms":
-    "該儲存庫自身的 git 配置指定了程式（例如過濾器或 diff 驅動），因此 OpenBot 不會為任務建立它的副本。請不指定儲存庫啟動任務。",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot 無法在這台電腦上將 git 限制在該智慧體的資料夾內，因此不會為它建立儲存庫副本。請不指定儲存庫啟動任務。",
   "error.backend.taskWorktreeFailed":
     "OpenBot 無法為該任務建立儲存庫的獨立副本。請不指定儲存庫啟動任務，或檢查儲存庫是否正被佔用。",
   "error.backend.taskControlInvalid": "請提供你啟動的任務的 taskId。訊息還需要文字。",

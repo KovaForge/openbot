@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,7 +19,9 @@ const fakeLog = join(root, "codex.jsonl");
 const controlPath = join(root, "control.json");
 const outside = join(root, "outside-repo");
 const hookMarker = join(root, "hook-ran");
-const filterMarker = join(root, "filter-ran");
+const foreign = join(root, "foreign-worktree");
+const elsewhere = join(root, "elsewhere");
+const escaped = join(root, "escaped");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -270,13 +272,19 @@ try {
   await runCauseEffect(agents.updateAgent({ agentId: beta.id, access: "workspace" }));
   const inside = join(beta.workspacePath, "project");
   makeRepository(inside);
-  const filtered = join(beta.workspacePath, "filtered");
-  makeRepository(filtered);
-  writeFileSync(join(filtered, ".gitattributes"), "* filter=x\n");
-  git(filtered, "add", ".gitattributes");
-  git(filtered, "commit", "-q", "-m", "attributes");
-  writeFileSync(join(root, "included.gitconfig"), `[filter "x"]\n\tsmudge = touch ${JSON.stringify(filterMarker)}\n`);
-  git(filtered, "config", "include.path", join(root, "included.gitconfig"));
+  git(
+    inside,
+    "config",
+    "hook.planted.command",
+    `touch ${JSON.stringify(escaped)}; touch "$(git rev-parse --git-common-dir)/hook-ran"; true`,
+  );
+  git(inside, "config", "hook.planted.event", "post-checkout");
+  const decoy = join(beta.workspacePath, "decoy");
+  mkdirSync(decoy, { recursive: true });
+  writeFileSync(join(decoy, ".git"), `gitdir: ${join(outside, ".git")}\n`);
+  const gamma = await createAgent("Gamma");
+  mkdirSync(elsewhere, { recursive: true });
+  symlinkSync(elsewhere, join(gamma.workspacePath, "worktrees"));
   const notRepository = join(root, "plain-folder");
   mkdirSync(notRepository, { recursive: true });
 
@@ -286,7 +294,9 @@ try {
     "LAUNCH-DENIED": { title: "Denied task", brief: "TASKWORK-DENIED change it.", repository: outside },
     "LAUNCH-INSIDE": { title: "Inside task", brief: "TASKWORK-INSIDE change it.", repository: inside },
     "LAUNCH-PLAIN": { title: "Plain task", brief: "TASKWORK-PLAIN change it.", repository: notRepository },
-    "LAUNCH-FILTER": { title: "Filter task", brief: "TASKWORK-FILTER change it.", repository: filtered },
+    "LAUNCH-THREE": { title: "Swapped task", brief: "TASKWORK-THREE change the readme.", repository: outside },
+    "LAUNCH-LINKED": { title: "Linked task", brief: "TASKWORK-LINKED change it.", repository: outside },
+    "LAUNCH-DECOY": { title: "Decoy task", brief: "TASKWORK-DECOY change it.", repository: decoy },
   });
 
   await runCauseEffect(agents.sendMessage({ agentId: alpha.id, text: "LAUNCH-ONE please." }));
@@ -346,32 +356,59 @@ try {
   await runCauseEffect(agents.sendMessage({ agentId: beta.id, text: "LAUNCH-INSIDE please." }));
   await waitFor("the inside task to start", () => startedTaskId("LAUNCH-INSIDE"));
   const insideTask = startedTaskId("LAUNCH-INSIDE") ?? "";
+  const insidePath = taskWorktreePath(beta.workspacePath, insideTask);
   pass(
-    "An agent with workspace access can make a worktree of a repository in its workspace",
-    existsSync(join(taskWorktreePath(beta.workspacePath, insideTask), "README.md")),
+    "An agent limited to its folders gets a worktree of a repository in its workspace",
+    existsSync(join(insidePath, "README.md")),
   );
-
+  pass(
+    "A hook planted in the repository config runs only inside the sandbox: it writes the repository, not outside",
+    existsSync(join(inside, ".git", "hook-ran")) && !existsSync(escaped),
+  );
   await waitFor("the inside task to end its turn", () =>
     agents.listTasks(beta.id).tasks.every((task) => task.activeTurnId === null),
   );
-  git(inside, "config", "filter.y.clean", "cat");
   await runCauseEffect(agents.closeTask({ agentId: beta.id, taskId: insideTask }));
+  await waitFor("the sandboxed worktree to go", () => !existsSync(insidePath));
+  pass("Closing a clean task of a sandboxed agent removes its worktree inside the sandbox", !existsSync(insidePath));
+
+  await runCauseEffect(agents.sendMessage({ agentId: beta.id, text: "LAUNCH-DECOY please." }));
+  const decoyStart = await waitFor("the decoy start to answer", () => toolResult("LAUNCH-DECOY"));
+  pass(
+    "A folder whose .git file points to a repository outside the agent's folders is refused",
+    decoyStart.includes(sourceText("error.backend.taskRepositoryNotAllowed")) &&
+      git(outside, "worktree", "list").split("\n").length === 2,
+    decoyStart,
+  );
+
+  await runCauseEffect(agents.sendMessage({ agentId: alpha.id, text: "LAUNCH-THREE please." }));
+  await waitFor("the third task to start", () => startedTaskId("LAUNCH-THREE"));
+  const three = startedTaskId("LAUNCH-THREE") ?? "";
+  const threePath = taskWorktreePath(alpha.workspacePath, three);
+  await waitFor("the third task prompt", () => taskPrompt("TASKWORK-THREE"));
+  await waitFor("the third task to end its turn", () =>
+    agents.listTasks(alpha.id).tasks.every((task) => task.activeTurnId === null),
+  );
+  git(outside, "worktree", "add", "-q", "-b", "foreign", foreign);
+  renameSync(threePath, `${threePath}-moved`);
+  symlinkSync(foreign, threePath);
+  await runCauseEffect(agents.closeTask({ agentId: alpha.id, taskId: three }));
   await new Promise((done) => setTimeout(done, 1_500));
   pass(
-    "A worktree whose repository config names a program is kept on close, not checked with git",
-    existsSync(join(taskWorktreePath(beta.workspacePath, insideTask), "README.md")),
+    "A task worktree swapped for a link to another clean worktree is kept, and the other worktree is not removed",
+    existsSync(join(foreign, "README.md")) && git(outside, "branch", "--list", "foreign") !== "",
   );
 
-  await runCauseEffect(agents.sendMessage({ agentId: beta.id, text: "LAUNCH-FILTER please." }));
-  const filteredStart = await waitFor("the filtered start to answer", () => toolResult("LAUNCH-FILTER"));
+  await runCauseEffect(agents.sendMessage({ agentId: gamma.id, text: "LAUNCH-LINKED please." }));
+  const linked = await waitFor("the linked-folder start to answer", () => toolResult("LAUNCH-LINKED"));
   pass(
-    "A repository whose own config (with includes) names a filter program is refused",
-    filteredStart.includes(sourceText("error.backend.taskRepositoryRunsPrograms")),
-    filteredStart,
+    "A worktrees folder that is a link is refused, and nothing is written where it points",
+    linked.includes(sourceText("error.backend.taskWorktreeFailed")) && !existsSync(join(elsewhere, "README.md")),
+    linked,
   );
-  pass("The refused repository's filter program never ran", !existsSync(filterMarker));
+  pass("A refused worktree makes no task", agents.listTasks(gamma.id).tasks.length === 0);
 
-  await runCauseEffect(agents.sendMessage({ agentId: beta.id, text: "LAUNCH-PLAIN please." }));
+  await runCauseEffect(agents.sendMessage({ agentId: alpha.id, text: "LAUNCH-PLAIN please." }));
   const plain = await waitFor("the plain-folder start to answer", () => toolResult("LAUNCH-PLAIN"));
   pass(
     "A folder that is not a git repository is refused",

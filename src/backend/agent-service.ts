@@ -889,8 +889,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           if (!agent) return null;
           return {
             workspacePath: agent.workspacePath,
-            writableRoots: workspaceAccessEnforced(agent) ? workspaceWritableRoots(agent, store.sharedRoot) : null,
-            excludedFolders: workspaceExcludedFolders(agent),
+            confinement: workspaceAccessEnforced(agent)
+              ? {
+                  writableRoots: workspaceWritableRoots(agent, store.sharedRoot),
+                  excludedFolders: workspaceExcludedFolders(agent),
+                }
+              : null,
           };
         },
       },

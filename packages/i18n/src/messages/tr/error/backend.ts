@@ -538,8 +538,8 @@ export const messages = {
   "error.backend.taskRepositoryInvalid": "Depo, bir git deposundaki klasörün mutlak yolu olmalıdır.",
   "error.backend.taskRepositoryNotAllowed":
     "Bu ajan o depoya yazamaz. Çalışma alanındaki veya klasörlerinden birindeki bir depoyu kullanın.",
-  "error.backend.taskRepositoryRunsPrograms":
-    "Deponun kendi git yapılandırması filtre veya diff sürücüsü gibi bir program belirtiyor, bu yüzden OpenBot bir görev için onun kopyasını oluşturmaz. Görevi depo olmadan başlatın.",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot bu bilgisayarda git'i bu ajanın klasörleriyle sınırlayamıyor, bu yüzden onun için depo kopyası oluşturmuyor. Görevi depo olmadan başlatın.",
   "error.backend.taskWorktreeFailed":
     "OpenBot görev için deponun ayrı bir kopyasını oluşturamadı. Görevi depo olmadan başlatın veya deponun meşgul olmadığını kontrol edin.",
   "error.backend.taskControlInvalid": "Başlattığınız bir görevin taskId değerini verin. Bir mesajın metni de olmalı.",

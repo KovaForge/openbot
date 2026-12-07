@@ -475,8 +475,8 @@ export const messages = {
   "error.backend.taskToolInvalid": "标题不超过 120 个字符，并写明要做什么。",
   "error.backend.taskRepositoryInvalid": "仓库必须是 git 仓库中某个文件夹的绝对路径。",
   "error.backend.taskRepositoryNotAllowed": "此智能体不能写入该仓库。请使用其工作区或其文件夹中的仓库。",
-  "error.backend.taskRepositoryRunsPrograms":
-    "该仓库自身的 git 配置指定了程序（例如过滤器或 diff 驱动），因此 OpenBot 不会为任务创建它的副本。请不指定仓库启动任务。",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot 无法在这台电脑上将 git 限制在该智能体的文件夹内，因此不会为它创建仓库副本。请不指定仓库启动任务。",
   "error.backend.taskWorktreeFailed":
     "OpenBot 无法为该任务创建仓库的独立副本。请不指定仓库启动任务，或检查仓库是否正被占用。",
   "error.backend.taskControlInvalid": "请提供你启动的任务的 taskId。消息还需要文本。",

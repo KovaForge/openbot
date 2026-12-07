@@ -564,8 +564,8 @@ export const messages = {
     "El repositorio debe ser la ruta absoluta de una carpeta de un repositorio git.",
   "error.backend.taskRepositoryNotAllowed":
     "Este agente no puede escribir en ese repositorio. Usa un repositorio de su espacio de trabajo o de una de sus carpetas.",
-  "error.backend.taskRepositoryRunsPrograms":
-    "La configuración de git del propio repositorio indica un programa, como un filtro o un controlador de diff, así que OpenBot no hará una copia para una tarea. Inicia la tarea sin repositorio.",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot no puede limitar git a las carpetas de este agente en este equipo, así que no hace una copia del repositorio para él. Inicia la tarea sin repositorio.",
   "error.backend.taskWorktreeFailed":
     "OpenBot no pudo crear una copia aparte del repositorio para la tarea. Inicia la tarea sin repositorio o comprueba que el repositorio no esté ocupado.",
   "error.backend.taskControlInvalid": "Indica el taskId de una tarea que iniciaste. Un mensaje también necesita texto.",

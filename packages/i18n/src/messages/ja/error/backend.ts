@@ -562,8 +562,8 @@ export const messages = {
   "error.backend.taskRepositoryInvalid": "リポジトリには git リポジトリ内のフォルダーの絶対パスを指定してください。",
   "error.backend.taskRepositoryNotAllowed":
     "このエージェントはそのリポジトリに書き込めません。ワークスペースまたはそのフォルダー内のリポジトリを使ってください。",
-  "error.backend.taskRepositoryRunsPrograms":
-    "リポジトリ自体の git 設定がフィルターや diff ドライバーなどのプログラムを指定しているため、OpenBot はタスク用のコピーを作成しません。リポジトリを指定せずにタスクを開始してください。",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot はこのコンピューターで git をこのエージェントのフォルダーに制限できないため、リポジトリのコピーを作成しません。リポジトリを指定せずにタスクを開始してください。",
   "error.backend.taskWorktreeFailed":
     "OpenBot はタスク用にリポジトリの別コピーを作成できませんでした。リポジトリなしでタスクを開始するか、リポジトリが使用中でないか確認してください。",
   "error.backend.taskControlInvalid": "開始したタスクの taskId を指定してください。メッセージにはテキストも必要です。",

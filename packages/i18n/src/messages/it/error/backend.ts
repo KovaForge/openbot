@@ -563,8 +563,8 @@ export const messages = {
     "Il repository deve essere il percorso assoluto di una cartella in un repository git.",
   "error.backend.taskRepositoryNotAllowed":
     "Questo agente non può scrivere in quel repository. Usa un repository nel suo spazio di lavoro o in una delle sue cartelle.",
-  "error.backend.taskRepositoryRunsPrograms":
-    "La configurazione git del repository indica un programma, come un filtro o un driver di diff, quindi OpenBot non ne crea una copia per un'attività. Avvia l'attività senza repository.",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot non può limitare git alle cartelle di questo agente su questo computer, quindi non crea una copia del repository. Avvia l'attività senza repository.",
   "error.backend.taskWorktreeFailed":
     "OpenBot non è riuscito a creare una copia separata del repository per l’attività. Avvia l’attività senza repository o verifica che il repository non sia occupato.",
   "error.backend.taskControlInvalid":

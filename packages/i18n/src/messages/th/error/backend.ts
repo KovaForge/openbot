@@ -503,8 +503,8 @@ export const messages = {
   "error.backend.taskToolInvalid": "ตั้งชื่องานไม่เกิน 120 อักขระ และใส่คำอธิบายสั้น ๆ ว่าต้องทำอะไร",
   "error.backend.taskRepositoryInvalid": "ที่เก็บต้องเป็นพาธเต็มของโฟลเดอร์ในที่เก็บ git",
   "error.backend.taskRepositoryNotAllowed": "เอเจนต์นี้เขียนลงในที่เก็บนั้นไม่ได้ ใช้ที่เก็บในพื้นที่ทำงานหรือในโฟลเดอร์ของเอเจนต์",
-  "error.backend.taskRepositoryRunsPrograms":
-    "การตั้งค่า git ของที่เก็บนี้ระบุโปรแกรม เช่น ตัวกรองหรือไดรเวอร์ diff ดังนั้น OpenBot จะไม่สร้างสำเนาสำหรับงาน ให้เริ่มงานโดยไม่ระบุที่เก็บ",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot ไม่สามารถจำกัด git ให้อยู่ในโฟลเดอร์ของเอเจนต์นี้บนคอมพิวเตอร์เครื่องนี้ได้ จึงไม่สร้างสำเนาที่เก็บให้ ให้เริ่มงานโดยไม่ระบุที่เก็บ",
   "error.backend.taskWorktreeFailed":
     "OpenBot สร้างสำเนาแยกของที่เก็บสำหรับงานนี้ไม่ได้ เริ่มงานโดยไม่ระบุที่เก็บ หรือตรวจสอบว่าที่เก็บไม่ได้ถูกใช้งานอยู่",
   "error.backend.taskControlInvalid": "ระบุ taskId ของงานที่คุณเริ่ม ข้อความต้องมีเนื้อหาด้วย",

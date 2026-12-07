@@ -585,8 +585,8 @@ export const messages = {
     "Das Repository muss der absolute Pfad eines Ordners in einem Git-Repository sein.",
   "error.backend.taskRepositoryNotAllowed":
     "Dieser Agent darf nicht in dieses Repository schreiben. Verwende ein Repository in seinem Arbeitsbereich oder in einem seiner Ordner.",
-  "error.backend.taskRepositoryRunsPrograms":
-    "Die eigene Git-Konfiguration des Repositorys nennt ein Programm, etwa einen Filter oder einen Diff-Treiber. Deshalb erstellt OpenBot dafür keine Kopie für eine Aufgabe. Starte die Aufgabe ohne Repository.",
+  "error.backend.taskRepositoryUnconfined":
+    "OpenBot kann git auf diesem Computer nicht auf die Ordner dieses Agenten beschränken und erstellt deshalb keine Repository-Kopie dafür. Starte die Aufgabe ohne Repository.",
   "error.backend.taskWorktreeFailed":
     "OpenBot konnte keine separate Kopie des Repositorys für die Aufgabe erstellen. Starte die Aufgabe ohne Repository oder prüfe, ob das Repository belegt ist.",
   "error.backend.taskControlInvalid":

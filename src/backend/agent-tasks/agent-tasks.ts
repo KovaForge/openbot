@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { dirname, isAbsolute, join } from "node:path";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { chatVisualReply } from "@openbot/contracts/chat-visual";
@@ -43,14 +41,13 @@ import type { MailboxStore, TaskWork } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { storedSync } from "../stored-state-effects";
 import {
-  checkRepositoryAllowed,
   createTaskWorktree,
   endTaskWorktree,
+  type GitConfinement,
+  readTaskWorktree,
   repositoryRoot,
   type TaskWorktree,
   type TaskWorktreeFailed,
-  taskWorktreeBranch,
-  taskWorktreePath,
 } from "./task-worktrees";
 
 const logger = createOpenBotLogger("agent-tasks");
@@ -81,8 +78,7 @@ export const startTaskToolSchema = z.strictObject({
 
 export interface TaskWorkspace {
   workspacePath: string;
-  writableRoots: readonly string[] | null;
-  excludedFolders: readonly string[];
+  confinement: GitConfinement | null;
 }
 
 const taskIdSchema = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
@@ -445,24 +441,15 @@ export class AgentTasks implements TaskLanes {
     const task = this.#store.task(taskId);
     const workspacePath = task ? this.#hooks.taskWorkspace?.(task.agentId)?.workspacePath : undefined;
     if (!task || !workspacePath) return null;
-    const path = taskWorktreePath(workspacePath, taskId);
-    try {
-      const link = readFileSync(join(path, ".git"), "utf8")
-        .match(/^gitdir: (.+)$/mu)?.[1]
-        ?.trim();
-      if (!link || !isAbsolute(link)) return null;
-      return { repository: dirname(dirname(dirname(link))), path, branch: taskWorktreeBranch(taskId), base: "" };
-    } catch {
-      return null;
-    }
+    return readTaskWorktree(workspacePath, taskId);
   }
 
   #endWorktree(task: AgentThreadRecord): void {
     if (!isStartedTask(task)) return;
-    const workspacePath = this.#hooks.taskWorkspace?.(task.agentId)?.workspacePath;
-    if (!workspacePath) return;
+    const workspace = this.#hooks.taskWorkspace?.(task.agentId);
+    if (!workspace) return;
     this.#hooks.fork(
-      endTaskWorktree(workspacePath, task.taskId).pipe(
+      endTaskWorktree(workspace.workspacePath, task.taskId, workspace.confinement).pipe(
         Effect.tap((end) =>
           Effect.sync(() => {
             if (end !== "missing") logger.info("A task's repository copy ended.", { taskId: task.taskId, end });
@@ -709,25 +696,21 @@ export class AgentTasks implements TaskLanes {
       return openBotToolFailure(sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentTasks }));
     const workspace = this.#hooks.taskWorkspace?.(caller.agentId) ?? null;
     const repository = input.repository;
+    if (repository !== undefined && workspace === null) return openBotToolFailure(worktreeFailure("not-allowed"));
     const root =
-      repository === undefined
+      repository === undefined || workspace === null
         ? null
-        : workspace === null
-          ? null
-          : yield* repositoryRoot(repository).pipe(
-              Effect.tap((found) => checkRepositoryAllowed(found, workspace.writableRoots, workspace.excludedFolders)),
-              Effect.result,
-            );
-    if (repository !== undefined && (root === null || Result.isFailure(root)))
-      return openBotToolFailure(worktreeFailure(root === null ? "not-a-repository" : root.failure.reason));
+        : yield* repositoryRoot(repository, workspace.confinement).pipe(Effect.result);
+    if (root !== null && Result.isFailure(root)) return openBotToolFailure(worktreeFailure(root.failure.reason));
     for (const task of archived) this.#closeQuietly(task);
     const task = this.create(caller.agentId, input.title, "agent");
     if (archived.length > 0) yield* this.#hooks.archived(caller.agentId, archived);
-    if (root !== null && Result.isSuccess(root) && workspace !== null) {
+    if (root !== null && workspace !== null) {
       const made = yield* createTaskWorktree({
         root: root.success,
         workspacePath: workspace.workspacePath,
         taskId: task.taskId,
+        confinement: workspace.confinement,
       }).pipe(Effect.result);
       if (Result.isFailure(made)) {
         logger.warn("Could not make a repository copy for a task.", {
@@ -761,6 +744,7 @@ export class AgentTasks implements TaskLanes {
       );
     for (const archivedTask of archived) yield* this.releaseHeldRequests(archivedTask);
     if (!queued) {
+      this.#endWorktree(task);
       this.discard(task);
       if (archived.length > 0) this.changed(caller.agentId);
       return openBotToolFailure(sourceText("error.backend.taskStartFailed"));
@@ -1254,8 +1238,8 @@ function worktreeFailure(reason: TaskWorktreeFailed["reason"]): string {
       return sourceText("error.backend.taskRepositoryInvalid");
     case "not-allowed":
       return sourceText("error.backend.taskRepositoryNotAllowed");
-    case "runs-programs":
-      return sourceText("error.backend.taskRepositoryRunsPrograms");
+    case "unconfined":
+      return sourceText("error.backend.taskRepositoryUnconfined");
     case "git-failed":
       return sourceText("error.backend.taskWorktreeFailed");
   }

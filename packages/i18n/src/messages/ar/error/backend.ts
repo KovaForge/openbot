@@ -521,8 +521,8 @@ export const messages = {
   "error.backend.taskRepositoryInvalid": "يجب أن يكون المستودع المسار الكامل لمجلد في مستودع git.",
   "error.backend.taskRepositoryNotAllowed":
     "لا يمكن لهذا الوكيل الكتابة في هذا المستودع. استخدم مستودعًا في مساحة عمله أو في أحد مجلداته.",
-  "error.backend.taskRepositoryRunsPrograms":
-    "يحدد إعداد git الخاص بالمستودع برنامجًا، مثل مرشح أو برنامج تشغيل diff، لذلك لن ينشئ OpenBot نسخة منه للمهمة. ابدأ المهمة بدون مستودع.",
+  "error.backend.taskRepositoryUnconfined":
+    "لا يستطيع OpenBot حصر git في مجلدات هذا الوكيل على هذا الكمبيوتر، لذلك لا ينشئ له نسخة من المستودع. ابدأ المهمة بدون مستودع.",
   "error.backend.taskWorktreeFailed":
     "تعذّر على OpenBot إنشاء نسخة منفصلة من المستودع للمهمة. ابدأ المهمة بدون مستودع، أو تحقق من أن المستودع غير مشغول.",
   "error.backend.taskControlInvalid": "أدخل taskId لمهمة بدأتها. تحتاج الرسالة أيضًا إلى نص.",
