@@ -10,16 +10,32 @@ export function isHostTurnLimit(value: unknown): value is HostTurnLimit {
   return value === "unlimited" || integerInRange(value, 1, HOST_TURN_LIMIT_MAX);
 }
 
+export const CHANNEL_TASK_RECOVERY_MODES = ["reassign", "continue", "ask"] as const;
+export type ChannelTaskRecovery = (typeof CHANNEL_TASK_RECOVERY_MODES)[number];
+export const DEFAULT_CHANNEL_TASK_RECOVERY: ChannelTaskRecovery = "reassign";
+
+export function isChannelTaskRecovery(value: unknown): value is ChannelTaskRecovery {
+  return CHANNEL_TASK_RECOVERY_MODES.some((mode) => mode === value);
+}
+
 export interface HostTurnLimits {
   turnLimit: HostTurnLimit | null;
   automaticTurnLimit: number | null;
   agentTaskLimit: number | null;
   defaultAgentTaskLimit: number;
+  channelTaskRecovery?: ChannelTaskRecovery;
 }
 
 export interface HostTurnLimitsInput {
   turnLimit: HostTurnLimit | null;
   agentTaskLimit: number | null;
+  channelTaskRecovery?: ChannelTaskRecovery;
+}
+
+function optionalRecovery(value: unknown): { channelTaskRecovery?: ChannelTaskRecovery } {
+  if (value === undefined) return {};
+  if (!isChannelTaskRecovery(value)) throw new Error("Invalid turn limit.");
+  return { channelTaskRecovery: value };
 }
 
 function nullableLimit<Limit>(value: unknown, valid: (value: unknown) => value is Limit): Limit | null {
@@ -37,6 +53,7 @@ export function decodeHostTurnLimits(value: unknown): HostTurnLimits {
     automaticTurnLimit: nullableLimit(value.automaticTurnLimit, isAutomaticTurnLimit),
     agentTaskLimit: nullableLimit(value.agentTaskLimit, isHostAgentTaskLimit),
     defaultAgentTaskLimit: value.defaultAgentTaskLimit,
+    ...(isChannelTaskRecovery(value.channelTaskRecovery) ? { channelTaskRecovery: value.channelTaskRecovery } : {}),
   };
 }
 
@@ -45,5 +62,6 @@ export function parseHostTurnLimitsInput(value: unknown): HostTurnLimitsInput {
   return {
     turnLimit: nullableLimit(value.turnLimit, isHostTurnLimit),
     agentTaskLimit: nullableLimit(value.agentTaskLimit, isHostAgentTaskLimit),
+    ...optionalRecovery(value.channelTaskRecovery),
   };
 }

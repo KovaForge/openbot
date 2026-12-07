@@ -1947,10 +1947,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const hostTurnLimitsCalls: HostTurnLimitsCalls = {
     getTurnLimits: async (serverId) =>
       hostRequest(serverId)("POST", HOST_TURN_LIMITS_ROUTES.settings, decodeHostTurnLimits, {}),
-    setTurnLimits: async ({ turnLimit, agentTaskLimit }, serverId) =>
+    setTurnLimits: async ({ turnLimit, agentTaskLimit, channelTaskRecovery }, serverId) =>
       hostRequest(serverId)("POST", HOST_TURN_LIMITS_ROUTES.update, decodeHostTurnLimits, {
         turnLimit,
         agentTaskLimit,
+        ...(channelTaskRecovery ? { channelTaskRecovery } : {}),
       }),
   };
   const hostAgentLimitCalls: HostAgentLimitCalls = {

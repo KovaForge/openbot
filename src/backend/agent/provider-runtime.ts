@@ -73,6 +73,7 @@ import { isPythonKimiCli, type SignInRegion } from "../kimi-region";
 import { readKimiUsage } from "../kimi-usage";
 import { McpHandoffLog } from "./../mcp-handoff-log";
 import { grokMcpServerName, providerMcpServerName } from "./../mcp-provider-shapes";
+import { isMiniMaxPiModel, readMiniMaxUsage } from "../minimax-usage";
 import { customProvidersOn, openCodeSignInMessage } from "./../opencode-config";
 import { readOpenCodeGoUsage } from "./../opencode-usage";
 import type { ProcessConfinement } from "../process-confinement";
@@ -1218,6 +1219,13 @@ export class ProviderRuntime implements ProviderPort {
       return { limits: structuredClone([...collected.values()]) };
     }
     if (!accountUsageCoversModel(scope.provider, scope.model)) return { limits: [] };
+    if (scope.provider === "pi" && isMiniMaxPiModel(scope.model))
+      return normalizeAccountUsage(
+        yield* readMiniMaxUsage({ ...process.env, ...this.#credentials.agentEnvironment?.() }).pipe(
+          toProviderOperationFailed,
+          deadline,
+        ),
+      );
     const account = this.#providerAccounts?.account(scope.provider, scope.accountId);
     if (account && this.#providerAccounts)
       return yield* this.#providerAccounts

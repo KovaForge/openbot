@@ -10,7 +10,7 @@ export const USAGE_LIMIT_METHOD = "openbot/usageLimit";
 
 const USAGE_LIMIT_RECHECK_MS = 15 * 60_000;
 
-const RESET_GRACE_MS = 30_000;
+const RESET_GRACE_MS = 60_000;
 
 const PROVIDER_FAILURE_HOLD_MS = 10 * 60_000;
 

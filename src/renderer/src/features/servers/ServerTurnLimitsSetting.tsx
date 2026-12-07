@@ -1,4 +1,6 @@
 import {
+  CHANNEL_TASK_RECOVERY_MODES,
+  type ChannelTaskRecovery,
   HOST_AGENT_TASK_LIMIT_MAX,
   HOST_TURN_LIMIT_MAX,
   type HostTurnLimit,
@@ -6,6 +8,7 @@ import {
   type HostTurnLimitsInput,
   type OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
+import type { AppTextKey } from "@openbot/i18n";
 import {
   Item,
   ItemActions,
@@ -59,6 +62,12 @@ const agentTaskLimitChoice = (limit: number | null): LimitChoice => (limit === n
 const turnLimitOf = (choice: TurnLimitChoice): HostTurnLimit | null =>
   choice === "default" ? null : choice === "unlimited" ? choice : Number(choice);
 const agentTaskLimitOf = (choice: LimitChoice): number | null => (choice === "default" ? null : Number(choice));
+
+const RECOVERY_LABELS = {
+  reassign: "server.settings.channelTaskRecovery.reassign",
+  continue: "server.settings.channelTaskRecovery.continue",
+  ask: "server.settings.channelTaskRecovery.ask",
+} as const satisfies Record<ChannelTaskRecovery, AppTextKey>;
 
 const lastSettings = new Map<string, HostTurnLimits>();
 
@@ -128,7 +137,12 @@ export function ServerTurnLimitsSetting(
       agentTaskLimit: current.agentTaskLimit,
       ...change,
     };
-    if (input.turnLimit === current.turnLimit && input.agentTaskLimit === current.agentTaskLimit) return;
+    if (
+      input.turnLimit === current.turnLimit &&
+      input.agentTaskLimit === current.agentTaskLimit &&
+      (change.channelTaskRecovery === undefined || change.channelTaskRecovery === current.channelTaskRecovery)
+    )
+      return;
     const serverId = props.serverId;
     const request = ++generation;
     void props.run("turnLimits", async () => {
@@ -146,6 +160,7 @@ export function ServerTurnLimitsSetting(
       ? t("server.settings.turnLimitAutomaticUnlimited")
       : t("server.settings.turnLimitAutomatic", { count: automatic });
   };
+  const recoveryLabel = (choice: ChannelTaskRecovery) => t(RECOVERY_LABELS[choice]);
   const agentTaskLimitLabel = (choice: LimitChoice) =>
     choice === "default"
       ? t("server.settings.agentTaskLimitDefault", { count: settings()?.defaultAgentTaskLimit ?? 0 })
@@ -208,6 +223,36 @@ export function ServerTurnLimitsSetting(
                   <SelectValue<LimitChoice>>
                     {() => agentTaskLimitLabel(agentTaskLimitChoice(current().agentTaskLimit))}
                   </SelectValue>
+                </SelectTrigger>
+                <SelectContent mount={props.menuMount} />
+              </Select>
+            </ItemActions>
+          </Item>
+        )}
+      </Show>
+      <Show when={settings()?.channelTaskRecovery}>
+        {(recovery) => (
+          <Item>
+            <ItemContent>
+              <ItemTitle id="server-settings-channel-task-recovery-label">
+                {t("server.settings.channelTaskRecovery")}
+              </ItemTitle>
+              <ItemDescription>{t("server.settings.channelTaskRecoveryDescription")}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Select<ChannelTaskRecovery>
+                class="settings-modal-select"
+                options={[...CHANNEL_TASK_RECOVERY_MODES]}
+                value={recovery()}
+                disabled={props.disabled || !loaded()}
+                placement="bottom-end"
+                onChange={(next) => {
+                  if (next) save({ channelTaskRecovery: next });
+                }}
+                itemComponent={(item) => <SelectItem item={item.item}>{recoveryLabel(item.item.rawValue)}</SelectItem>}
+              >
+                <SelectTrigger size="sm" aria-labelledby="server-settings-channel-task-recovery-label">
+                  <SelectValue<ChannelTaskRecovery>>{() => recoveryLabel(recovery())}</SelectValue>
                 </SelectTrigger>
                 <SelectContent mount={props.menuMount} />
               </Select>

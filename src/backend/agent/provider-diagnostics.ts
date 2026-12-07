@@ -179,8 +179,10 @@ export function isUsageLimitDiagnostic(message: string): boolean {
 
 export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
 
+export const MINIMAX_TOKEN_PLAN_LIMIT = /\bToken Plan usage limit reached\b/iu;
+
 export function isPlanLimitDiagnostic(message: string): boolean {
-  if (GOOGLE_TIMED_QUOTA.test(message)) return true;
+  if (GOOGLE_TIMED_QUOTA.test(message) || MINIMAX_TOKEN_PLAN_LIMIT.test(message)) return true;
   if (isBalanceDiagnostic(message) && !/\b(?:try again at|limit · resets)\b/iu.test(message)) return false;
   return (
     /\bhit your (?:(?:session|daily|weekly|usage|plan|opus|sonnet|fable|\d+-hour) )*limit\b/iu.test(message) ||

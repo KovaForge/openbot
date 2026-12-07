@@ -23,6 +23,7 @@ import {
   type ChannelPage,
   type ChannelRoutingConversationEventAction,
   type ChannelTask,
+  type ChannelTaskRecovery,
   type ChannelTaskWait,
   CONTEXT_RESET_ITEM_TYPE,
   type ConversationMessage,
@@ -93,6 +94,7 @@ export interface ChannelHooks {
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
+  failedTaskRecovery?(): ChannelTaskRecovery;
   retry?(agentId: string): void;
   skipAtLimit?(task: ChannelTask): boolean;
   quietRoutineRequest?(requestMessageId: string): boolean;
@@ -2096,6 +2098,11 @@ export class ChannelService {
       if (!assignment || !activeAssignment(assignment)) return;
       const tasks = yield* channelSync(() => this.store.tasks(assignment.channelId));
       const task = tasks.find((item) => item.id === assignment.taskId);
+      if (
+        task?.revision === assignment.taskRevision &&
+        (yield* this.#recoverFailedTask(assignment.channelId, tasks, task, { ...assignment, state: "failed" }, reason))
+      )
+        return;
       yield* channelSync(() =>
         this.store.update(this.store.get(assignment.channelId), {
           assignments: [{ ...assignment, state: "failed" }],
@@ -2183,6 +2190,93 @@ export class ChannelService {
       const task = tasks.find((item) => item.ownerAgentId === agentId || (!item.ownerAgentId && leads));
       return task ? [task] : [];
     });
+  }
+
+  #recoverFailedTask(
+    channelId: string,
+    tasks: readonly ChannelTask[],
+    task: ChannelTask,
+    failed: ChannelAssignment,
+    error: string | null | undefined,
+  ): Effect.Effect<boolean, ChannelOperationError> {
+    return Effect.gen({ self: this }, function* () {
+      const recovery = yield* channelSync(() => this.#failedTaskRecovery(channelId, tasks, task, failed));
+      if (!recovery) return false;
+      const note = recoveryNote(
+        this.memberName(failed.agentId),
+        this.memberName(recovery.ownerAgentId),
+        recovery,
+        error ?? "The agent could not complete this task.",
+      );
+      yield* channelSync(() =>
+        this.store.update(this.store.get(channelId), {
+          assignments: [failed],
+          tasks: [
+            {
+              ...task,
+              state: "queued",
+              revision: task.revision + 1,
+              error: null,
+              ownerAgentId: recovery.ownerAgentId,
+              assignmentCount: task.assignmentCount + 1,
+            },
+          ],
+          messages: [
+            this.message(channelId, task.id, { kind: "coordinator", id: "coordinator", name: "Coordinator" }, note),
+          ],
+        }),
+      );
+      logger.info("A failed channel task was recovered without the user.", {
+        channelId,
+        taskId: task.id,
+        action: recovery.action,
+      });
+      this.resolveAssignmentTerminal(failed.id);
+      this.publish(channelId);
+      yield* this.#releaseHeldAgents([failed.agentId, recovery.ownerAgentId]);
+      return true;
+    });
+  }
+
+  #failedTaskRecovery(
+    channelId: string,
+    tasks: readonly ChannelTask[],
+    task: ChannelTask,
+    assignment: ChannelAssignment,
+  ): ChannelRecovery | null {
+    const mode = this.hooks.failedTaskRecovery?.() ?? "ask";
+    if (mode === "ask" || isReplyTask(task)) return null;
+    const channel = this.store.get(channelId);
+    if (channel.archived) return null;
+    const failedAgent = assignment.agentId;
+    const earlier = this.store
+      .assignments(channelId)
+      .filter((item) => item.taskId === task.id && item.id !== assignment.id);
+    const tries: ChannelAssignment[] = [];
+    for (let index = earlier.length - 1; index >= 0 && tries.length < task.assignmentCount; index--) {
+      const item = earlier[index];
+      if (item?.state !== "failed") break;
+      tries.unshift(item);
+    }
+    const members = this.eligibleMembers(channel);
+    const usable = (agentId: string | null | undefined): agentId is string =>
+      typeof agentId === "string" &&
+      members.includes(agentId) &&
+      agentId !== failedAgent &&
+      !tries.some((item) => item.agentId === agentId) &&
+      !this.hooks.usageLimited?.(agentId);
+    const reassign = (): ChannelRecovery | null => {
+      if (mode !== "reassign") return null;
+      const parent = task.parentTaskId ? tasks.find((item) => item.id === task.parentTaskId) : undefined;
+      const target = [parent?.ownerAgentId, channel.leadAgentId, ...members].find(usable);
+      return target ? { action: "reassign", ownerAgentId: target } : null;
+    };
+    const member = members.includes(failedAgent);
+    if (this.hooks.usageLimited?.(failedAgent) === true && member && tries.length < 2)
+      return { action: "wait", ownerAgentId: failedAgent };
+    if (tries.length === 0) return member ? { action: "continue", ownerAgentId: failedAgent } : reassign();
+    if (tries.length <= 2 && tries.every((item) => item.agentId === failedAgent)) return reassign();
+    return null;
   }
 
   #heldByLimit(channelId: string, task: ChannelTask, agentId: string): void {
@@ -2899,7 +2993,14 @@ export class ChannelService {
           ? this.mailbox.getDelivery(assignment.deliveryId)?.delivery.error
           : null;
       const updated: ChannelTask[] = [];
-      if (task.revision === assignment.taskRevision && task.state === "running") {
+      const current = task.revision === assignment.taskRevision && task.state === "running";
+      if (
+        current &&
+        state === "failed" &&
+        (yield* this.#recoverFailedTask(channelId, tasks, task, { ...assignment, state }, deliveryError))
+      )
+        return;
+      if (current) {
         const nextState =
           state === "completed"
             ? newChildren.length
@@ -4169,6 +4270,21 @@ export function channelResultId(assignment: ChannelAssignment): string {
 
 function settled(task: ChannelTask, state: string = task.state): boolean {
   return state === "completed" || (state === "failed" && isReplyTask(task));
+}
+
+interface ChannelRecovery {
+  action: "continue" | "wait" | "reassign";
+  ownerAgentId: string;
+}
+
+function recoveryNote(failedName: string, ownerName: string, recovery: ChannelRecovery, failure: string): string {
+  const line = failure.replace(/[\r\n]+/gu, " ").trim();
+  const reason = line.length > 300 ? `${line.slice(0, 300)}...` : line;
+  if (recovery.action === "wait")
+    return `${failedName} is out of quota, so the task waits for the quota to reset and then continues. Error: ${reason}`;
+  return recovery.action === "continue"
+    ? `The task of ${failedName} failed, so it continues once by itself. Error: ${reason}`
+    : `The task of ${failedName} failed, so it moved to ${ownerName}. Error: ${reason}`;
 }
 
 function releasedParent(tasks: readonly ChannelTask[], task: ChannelTask, state: string): ChannelTask[] {
