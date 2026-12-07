@@ -565,6 +565,13 @@ export const messages = {
   "error.backend.taskTitleRequired": "Geef de taak een korte titel.",
   "error.backend.taskToolInvalid":
     "Geef de taak een titel van maximaal 120 tekens en een korte opdracht die zegt wat er moet gebeuren.",
+  "error.backend.taskRepositoryInvalid": "De repository moet het absolute pad van een map in een git-repository zijn.",
+  "error.backend.taskRepositoryNotAllowed":
+    "Deze agent mag niet in die repository schrijven. Gebruik een repository in zijn werkruimte of in een van zijn mappen.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "De eigen git-configuratie van de repository noemt een programma, zoals een filter of een diff-driver, dus OpenBot maakt er geen kopie van voor een taak. Start de taak zonder repository.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot kon geen aparte kopie van de repository voor de taak maken. Start de taak zonder repository, of controleer of de repository niet bezet is.",
   "error.backend.taskControlInvalid":
     "Geef de taskId van een taak die je hebt gestart. Een bericht heeft ook tekst nodig.",
   "error.backend.taskOwnChatOnly":

@@ -372,7 +372,12 @@ import {
   workflowMediaAnswerError,
   workflowMediaError,
 } from "./agent/workflow-generation-error";
-import { confinedWritesAllowed, effectiveAgentFolders } from "./agent/workspace-sandbox";
+import {
+  confinedWritesAllowed,
+  effectiveAgentFolders,
+  workspaceExcludedFolders,
+  workspaceWritableRoots,
+} from "./agent/workspace-sandbox";
 import type { AgentApiKeys } from "./agent-api-keys";
 import { type AgentClient, type AgentProvider, fixedContextCompaction } from "./agent-client";
 import type { AgentTables } from "./agent-data/agent-tables";
@@ -878,6 +883,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         closeTask: (agentId, taskId) => this.closeTask({ agentId, taskId }),
         fork: (work) => {
           Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+        },
+        taskWorkspace: (agentId) => {
+          const agent = store.get(agentId);
+          if (!agent) return null;
+          return {
+            workspacePath: agent.workspacePath,
+            writableRoots: workspaceAccessEnforced(agent) ? workspaceWritableRoots(agent, store.sharedRoot) : null,
+            excludedFolders: workspaceExcludedFolders(agent),
+          };
         },
       },
     });

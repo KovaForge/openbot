@@ -477,6 +477,12 @@ export const messages = {
   "error.backend.threadMoveRefused": "只有你單獨發給該助手的訊息才能在新討論串中執行。",
   "error.backend.taskTitleRequired": "請給任務起一個簡短的標題。",
   "error.backend.taskToolInvalid": "標題不超過 120 個字元，並寫明要做什麼。",
+  "error.backend.taskRepositoryInvalid": "儲存庫必須是 git 儲存庫中某個資料夾的絕對路徑。",
+  "error.backend.taskRepositoryNotAllowed": "此智慧體不能寫入該儲存庫。請使用其工作區或其資料夾中的儲存庫。",
+  "error.backend.taskRepositoryRunsPrograms":
+    "該儲存庫自身的 git 配置指定了程式（例如過濾器或 diff 驅動），因此 OpenBot 不會為任務建立它的副本。請不指定儲存庫啟動任務。",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot 無法為該任務建立儲存庫的獨立副本。請不指定儲存庫啟動任務，或檢查儲存庫是否正被佔用。",
   "error.backend.taskControlInvalid": "請提供你啟動的任務的 taskId。訊息還需要文字。",
   "error.backend.taskOwnChatOnly": "只能在自己的對話中啟動任務。頻道、訊息對話或其他任務都無法啟動任務。",
   "error.backend.taskUnfinishedLimit": "該助手已有 {count} 個未完成的任務。請等其中一個結束後再啟動新任務。",

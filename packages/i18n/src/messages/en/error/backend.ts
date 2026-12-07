@@ -551,6 +551,13 @@ export const messages = defineMessages("error.backend", {
   "error.backend.threadMoveRefused": "Only a message that you sent to this agent alone can run in a new thread.",
   "error.backend.taskTitleRequired": "Give the task a short title.",
   "error.backend.taskToolInvalid": "Give the task a title of at most 120 characters and a brief that says what to do.",
+  "error.backend.taskRepositoryInvalid": "The repository must be the absolute path of a folder in a git repository.",
+  "error.backend.taskRepositoryNotAllowed":
+    "This agent may not write to that repository. Use a repository in its workspace or in one of its folders.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "The repository's own git config names a program, such as a filter or a diff driver, so OpenBot will not make a copy of it for a task. Start the task without a repository.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot could not make a separate copy of the repository for the task. Start the task without a repository, or check that the repository is not busy.",
   "error.backend.taskControlInvalid": "Give the taskId of a task that you started. A message also needs text.",
   "error.backend.taskOwnChatOnly":
     "Start a task only from your own chat. A channel, a messaging conversation or another task cannot start one.",

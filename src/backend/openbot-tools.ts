@@ -660,7 +660,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: START_TASK_TOOL,
     description:
-      "Start a task: a separate conversation of yours that runs beside this chat, at the same time, with its own context. The brief is its first message: write everything it needs, because it does not see this chat. Its final answer comes back to this chat as a task report. Only your own chat can start a task.",
+      "Start a task: a separate conversation of yours that runs beside this chat, at the same time, with its own context. The brief is its first message: write everything it needs, because it does not see this chat. Its final answer comes back to this chat as a task report. Only your own chat can start a task. Give repository, the absolute path of a git repository that you may write to, when the task changes code there while other work uses it: OpenBot makes a git worktree of it on a new branch for the task, and deletes it when the task closes if no work would be lost.",
     shape: startTaskToolSchema.shape,
   },
   {

@@ -541,6 +541,13 @@ export const messages = {
   "error.backend.taskTitleRequired": "Nadaj zadaniu krótki tytuł.",
   "error.backend.taskToolInvalid":
     "Nadaj zadaniu tytuł o długości maksymalnie 120 znaków i opis, który mówi, co zrobić.",
+  "error.backend.taskRepositoryInvalid": "Repozytorium musi być ścieżką bezwzględną folderu w repozytorium git.",
+  "error.backend.taskRepositoryNotAllowed":
+    "Ten agent nie może zapisywać w tym repozytorium. Użyj repozytorium z jego obszaru roboczego lub jednego z jego folderów.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "Własna konfiguracja git repozytorium wskazuje program, na przykład filtr lub sterownik diff, więc OpenBot nie utworzy jego kopii dla zadania. Uruchom zadanie bez repozytorium.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot nie mógł utworzyć osobnej kopii repozytorium dla zadania. Uruchom zadanie bez repozytorium lub sprawdź, czy repozytorium nie jest zajęte.",
   "error.backend.taskControlInvalid":
     "Podaj taskId zadania, które zostało przez Ciebie uruchomione. Wiadomość wymaga też tekstu.",
   "error.backend.taskOwnChatOnly":

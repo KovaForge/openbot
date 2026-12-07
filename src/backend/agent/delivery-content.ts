@@ -128,6 +128,21 @@ export interface DeliveryPromptSources {
   externalChat?: boolean;
   taskReport?: TaskReportState | null;
   taskReportWaiting?: readonly string[];
+  taskWorktree?: TaskWorktreeNote | null;
+}
+
+export interface TaskWorktreeNote {
+  repository: string;
+  path: string;
+  branch: string;
+}
+
+function taskWorktreeLines(note: TaskWorktreeNote | null | undefined): string[] {
+  if (!note) return [];
+  return [
+    `OpenBot made a separate git worktree of ${note.repository} for this task: ${note.path}, on branch ${note.branch}. Make every change to that repository in the worktree, not in ${note.repository}, so other work there is not disturbed.`,
+    "Commit your work on that branch before you end. Push it or tell your chat which branch to merge. When the task closes, OpenBot deletes the worktree only if it has no changes and no commits that are not on another branch or a remote.",
+  ];
 }
 
 export interface SkippedRoutineRuns {
@@ -470,6 +485,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     text = [
       "This message comes from your own chat, which started this task with openbot.start_task. The task is a separate conversation beside that chat.",
       "Do the work here, and do not end your turn while background work of yours still runs. End with a compact result that has the data your chat needs, without your steps: OpenBot sends your final answer to your chat. Do not send it with openbot.send_message.",
+      ...taskWorktreeLines(sources.taskWorktree),
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");

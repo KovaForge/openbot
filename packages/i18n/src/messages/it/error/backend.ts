@@ -559,6 +559,14 @@ export const messages = {
   "error.backend.taskTitleRequired": "Dai all'attività un titolo breve.",
   "error.backend.taskToolInvalid":
     "Dai all'attività un titolo di al massimo 120 caratteri e una descrizione che dica cosa fare.",
+  "error.backend.taskRepositoryInvalid":
+    "Il repository deve essere il percorso assoluto di una cartella in un repository git.",
+  "error.backend.taskRepositoryNotAllowed":
+    "Questo agente non può scrivere in quel repository. Usa un repository nel suo spazio di lavoro o in una delle sue cartelle.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "La configurazione git del repository indica un programma, come un filtro o un driver di diff, quindi OpenBot non ne crea una copia per un'attività. Avvia l'attività senza repository.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot non è riuscito a creare una copia separata del repository per l’attività. Avvia l’attività senza repository o verifica che il repository non sia occupato.",
   "error.backend.taskControlInvalid":
     "Indica il taskId di un'attività che hai avviato. Un messaggio richiede anche un testo.",
   "error.backend.taskOwnChatOnly":

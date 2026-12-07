@@ -506,6 +506,13 @@ export const messages = {
   "error.backend.threadMoveRefused": "רק הודעה ששלחת לסוכן הזה לבדו יכולה לרוץ בשרשור חדש.",
   "error.backend.taskTitleRequired": "יש לתת למשימה כותרת קצרה.",
   "error.backend.taskToolInvalid": "יש לתת למשימה כותרת של עד 120 תווים ותקציר שאומר מה לעשות.",
+  "error.backend.taskRepositoryInvalid": "המאגר חייב להיות הנתיב המלא של תיקייה במאגר git.",
+  "error.backend.taskRepositoryNotAllowed":
+    "לסוכן הזה אסור לכתוב במאגר הזה. השתמש במאגר בסביבת העבודה שלו או באחת מהתיקיות שלו.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "הגדרות ה-git של המאגר עצמו מציינות תוכנה, כמו מסנן או מנהל diff, ולכן OpenBot לא ייצור ממנו עותק עבור משימה. התחל את המשימה בלי מאגר.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot לא הצליח ליצור עותק נפרד של המאגר עבור המשימה. התחל את המשימה בלי מאגר, או בדוק שהמאגר אינו תפוס.",
   "error.backend.taskControlInvalid": "יש לציין taskId של משימה שהתחלת. הודעה צריכה גם טקסט.",
   "error.backend.taskOwnChatOnly":
     "יש להתחיל משימה רק מהצ'אט שלך. ערוץ, שיחת הודעות או משימה אחרת אינם יכולים להתחיל משימה.",

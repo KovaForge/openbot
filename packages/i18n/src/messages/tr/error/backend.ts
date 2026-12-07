@@ -535,6 +535,13 @@ export const messages = {
   "error.backend.taskTitleRequired": "Göreve kısa bir başlık verin.",
   "error.backend.taskToolInvalid":
     "Göreve en fazla 120 karakterlik bir başlık ve ne yapılacağını anlatan kısa bir talimat verin.",
+  "error.backend.taskRepositoryInvalid": "Depo, bir git deposundaki klasörün mutlak yolu olmalıdır.",
+  "error.backend.taskRepositoryNotAllowed":
+    "Bu ajan o depoya yazamaz. Çalışma alanındaki veya klasörlerinden birindeki bir depoyu kullanın.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "Deponun kendi git yapılandırması filtre veya diff sürücüsü gibi bir program belirtiyor, bu yüzden OpenBot bir görev için onun kopyasını oluşturmaz. Görevi depo olmadan başlatın.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot görev için deponun ayrı bir kopyasını oluşturamadı. Görevi depo olmadan başlatın veya deponun meşgul olmadığını kontrol edin.",
   "error.backend.taskControlInvalid": "Başlattığınız bir görevin taskId değerini verin. Bir mesajın metni de olmalı.",
   "error.backend.taskOwnChatOnly":
     "Görevi yalnızca kendi sohbetinizden başlatın. Bir kanal, bir mesajlaşma konuşması veya başka bir görev yeni bir görev başlatamaz.",

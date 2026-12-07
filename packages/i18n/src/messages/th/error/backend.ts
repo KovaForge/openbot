@@ -501,6 +501,12 @@ export const messages = {
   "error.backend.threadMoveRefused": "เฉพาะข้อความที่คุณส่งถึงเอเจนต์นี้เพียงรายเดียวเท่านั้นที่รันในเธรดใหม่ได้",
   "error.backend.taskTitleRequired": "ตั้งชื่อสั้น ๆ ให้งาน",
   "error.backend.taskToolInvalid": "ตั้งชื่องานไม่เกิน 120 อักขระ และใส่คำอธิบายสั้น ๆ ว่าต้องทำอะไร",
+  "error.backend.taskRepositoryInvalid": "ที่เก็บต้องเป็นพาธเต็มของโฟลเดอร์ในที่เก็บ git",
+  "error.backend.taskRepositoryNotAllowed": "เอเจนต์นี้เขียนลงในที่เก็บนั้นไม่ได้ ใช้ที่เก็บในพื้นที่ทำงานหรือในโฟลเดอร์ของเอเจนต์",
+  "error.backend.taskRepositoryRunsPrograms":
+    "การตั้งค่า git ของที่เก็บนี้ระบุโปรแกรม เช่น ตัวกรองหรือไดรเวอร์ diff ดังนั้น OpenBot จะไม่สร้างสำเนาสำหรับงาน ให้เริ่มงานโดยไม่ระบุที่เก็บ",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot สร้างสำเนาแยกของที่เก็บสำหรับงานนี้ไม่ได้ เริ่มงานโดยไม่ระบุที่เก็บ หรือตรวจสอบว่าที่เก็บไม่ได้ถูกใช้งานอยู่",
   "error.backend.taskControlInvalid": "ระบุ taskId ของงานที่คุณเริ่ม ข้อความต้องมีเนื้อหาด้วย",
   "error.backend.taskOwnChatOnly": "เริ่มงานได้จากแชทของคุณเองเท่านั้น ช่อง บทสนทนาในแอปส่งข้อความ หรืองานอื่นเริ่มงานไม่ได้",
   "error.backend.taskUnfinishedLimit": "เอเจนต์นี้มีงานที่ยังไม่เสร็จ {count} งานแล้ว เริ่มงานอื่นเมื่องานใดงานหนึ่งสิ้นสุด",

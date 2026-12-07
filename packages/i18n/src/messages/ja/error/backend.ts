@@ -559,6 +559,13 @@ export const messages = {
     "新しいスレッドで実行できるのは、このエージェントだけに送信したメッセージのみです。",
   "error.backend.taskTitleRequired": "タスクに短いタイトルを付けてください。",
   "error.backend.taskToolInvalid": "タスクには 120 文字以内のタイトルと、何をするかを説明する指示を付けてください。",
+  "error.backend.taskRepositoryInvalid": "リポジトリには git リポジトリ内のフォルダーの絶対パスを指定してください。",
+  "error.backend.taskRepositoryNotAllowed":
+    "このエージェントはそのリポジトリに書き込めません。ワークスペースまたはそのフォルダー内のリポジトリを使ってください。",
+  "error.backend.taskRepositoryRunsPrograms":
+    "リポジトリ自体の git 設定がフィルターや diff ドライバーなどのプログラムを指定しているため、OpenBot はタスク用のコピーを作成しません。リポジトリを指定せずにタスクを開始してください。",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot はタスク用にリポジトリの別コピーを作成できませんでした。リポジトリなしでタスクを開始するか、リポジトリが使用中でないか確認してください。",
   "error.backend.taskControlInvalid": "開始したタスクの taskId を指定してください。メッセージにはテキストも必要です。",
   "error.backend.taskOwnChatOnly":
     "タスクは自分のチャットからのみ開始してください。チャンネル、メッセージングの会話、別のタスクからは開始できません。",

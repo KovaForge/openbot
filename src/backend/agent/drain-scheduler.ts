@@ -41,6 +41,7 @@ import {
   restatedContinuationInput,
   type TagReferenceSource,
   type TaskReportState,
+  type TaskWorktreeNote,
 } from "./delivery-content";
 import type { StopNote } from "./developer-instructions";
 import type { DuplicationGate } from "./duplication-gate";
@@ -145,6 +146,7 @@ export interface TaskLanes {
   oneTurnAtATime(agentId: string): boolean;
   isRoutineThread(taskId: string): boolean;
   taskReport(taskId: string): TaskReportState | null;
+  worktree(taskId: string): TaskWorktreeNote | null;
 }
 
 interface Lane {
@@ -1013,6 +1015,7 @@ export class DrainScheduler {
               answeredRoutine: this.answeredRoutine(item.delivery),
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(item.delivery),
               repeatsHandledResult: this.#mailbox.answersHandledRequest(item.delivery.id),
+              taskWorktree: taskId === null ? null : this.#tasks.worktree(taskId),
               taskReport: this.taskReport(item),
               taskReportWaiting: this.taskReportWaiting(item),
               tags,

@@ -522,6 +522,13 @@ export const messages = {
   "error.backend.threadMoveRefused": "이 에이전트에게만 보낸 메시지만 새 스레드에서 실행할 수 있어요.",
   "error.backend.taskTitleRequired": "작업에 짧은 제목을 지정하세요.",
   "error.backend.taskToolInvalid": "작업에 120자 이하의 제목과 할 일을 설명하는 지시문을 지정하세요.",
+  "error.backend.taskRepositoryInvalid": "리포지토리는 git 리포지토리 안 폴더의 절대 경로여야 합니다.",
+  "error.backend.taskRepositoryNotAllowed":
+    "이 에이전트는 해당 리포지토리에 쓸 수 없습니다. 작업 공간이나 해당 폴더 안의 리포지토리를 사용하세요.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "저장소 자체의 git 설정에 필터나 diff 드라이버 같은 프로그램이 지정되어 있어 OpenBot이 작업용 복사본을 만들지 않습니다. 저장소 없이 작업을 시작하세요.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot이 작업용 리포지토리 사본을 만들지 못했습니다. 리포지토리 없이 작업을 시작하거나 리포지토리가 사용 중인지 확인하세요.",
   "error.backend.taskControlInvalid": "시작한 작업의 taskId를 지정하세요. 메시지에는 텍스트도 필요해요.",
   "error.backend.taskOwnChatOnly":
     "작업은 자신의 채팅에서만 시작할 수 있어요. 채널, 메시징 대화, 다른 작업에서는 시작할 수 없어요.",

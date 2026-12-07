@@ -372,6 +372,7 @@
     "test:credit-media-workflow": "bun scripts/credit-media-workflow-e2e.ts",
     "test:workflow-paid-media": "bun scripts/workflow-paid-media-e2e.ts",
     "test:workflow-resume-retry": "bun scripts/workflow-resume-retry-e2e.ts",
+    "test:task-worktrees": "bun scripts/task-worktrees-e2e.ts",
     "test:credit-media-payer-switch": "bun scripts/credit-media-payer-switch-e2e.ts",
     "test:workflow-discord": "bun scripts/workflow-discord-e2e.ts",
     "test:workflow-telegram": "bun scripts/workflow-telegram-e2e.ts",

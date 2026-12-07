@@ -518,6 +518,13 @@ export const messages = {
   "error.backend.threadMoveRefused": "يمكن تشغيل الرسالة التي أرسلتها إلى هذا الوكيل وحده فقط في سلسلة جديدة.",
   "error.backend.taskTitleRequired": "امنح المهمة عنوانًا قصيرًا.",
   "error.backend.taskToolInvalid": "امنح المهمة عنوانًا من 120 حرفًا كحد أقصى ووصفًا موجزًا يوضح ما يجب فعله.",
+  "error.backend.taskRepositoryInvalid": "يجب أن يكون المستودع المسار الكامل لمجلد في مستودع git.",
+  "error.backend.taskRepositoryNotAllowed":
+    "لا يمكن لهذا الوكيل الكتابة في هذا المستودع. استخدم مستودعًا في مساحة عمله أو في أحد مجلداته.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "يحدد إعداد git الخاص بالمستودع برنامجًا، مثل مرشح أو برنامج تشغيل diff، لذلك لن ينشئ OpenBot نسخة منه للمهمة. ابدأ المهمة بدون مستودع.",
+  "error.backend.taskWorktreeFailed":
+    "تعذّر على OpenBot إنشاء نسخة منفصلة من المستودع للمهمة. ابدأ المهمة بدون مستودع، أو تحقق من أن المستودع غير مشغول.",
   "error.backend.taskControlInvalid": "أدخل taskId لمهمة بدأتها. تحتاج الرسالة أيضًا إلى نص.",
   "error.backend.taskOwnChatOnly": "ابدأ مهمة من دردشتك فقط. لا يمكن لقناة أو محادثة مراسلة أو مهمة أخرى بدء مهمة.",
   "error.backend.taskUnfinishedLimit":

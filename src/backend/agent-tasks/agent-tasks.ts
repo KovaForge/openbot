@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { expandAttachmentReferences } from "@openbot/contracts/attachment-references";
 import { chatVisualReply } from "@openbot/contracts/chat-visual";
@@ -24,7 +26,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Deferred, Effect, Schema, Semaphore } from "effect";
+import { Deferred, Effect, Result, Schema, Semaphore } from "effect";
 import { z } from "zod";
 import type { ConversationRuntime } from "../agent/conversation-runtime";
 import { TASK_REPORT_CUT_MARK, type TaskReportState, visualReplyMessageId } from "../agent/delivery-content";
@@ -40,6 +42,16 @@ import {
 import type { MailboxStore, TaskWork } from "../mailbox-store";
 import type { DynamicToolCallParams } from "../protocol";
 import { storedSync } from "../stored-state-effects";
+import {
+  checkRepositoryAllowed,
+  createTaskWorktree,
+  endTaskWorktree,
+  repositoryRoot,
+  type TaskWorktree,
+  type TaskWorktreeFailed,
+  taskWorktreeBranch,
+  taskWorktreePath,
+} from "./task-worktrees";
 
 const logger = createOpenBotLogger("agent-tasks");
 
@@ -64,7 +76,14 @@ const TASK_REPORT_RUNNING_LIMIT = 8;
 export const startTaskToolSchema = z.strictObject({
   title: z.string().trim().min(1).max(INPUT_LIMITS.agentTaskTitle),
   brief: z.string().trim().min(1).max(INPUT_LIMITS.messageText),
+  repository: z.string().trim().min(1).max(4096).optional(),
 });
+
+export interface TaskWorkspace {
+  workspacePath: string;
+  writableRoots: readonly string[] | null;
+  excludedFolders: readonly string[];
+}
 
 const taskIdSchema = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
 
@@ -88,6 +107,7 @@ export interface AgentTasksHooks {
   turnAnswer(agentId: string, threadId: string, turnId: string): string | null;
   closeTask(agentId: string, taskId: string): Effect.Effect<void, unknown>;
   fork(work: Effect.Effect<void>): void;
+  taskWorkspace?: (agentId: string) => TaskWorkspace | null;
 }
 
 export interface AgentTaskCaller {
@@ -403,6 +423,7 @@ export class AgentTasks implements TaskLanes {
   }
 
   delete(task: AgentThreadRecord): void {
+    if (task.closedAt === null) this.#endWorktree(task);
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
     this.#userStops.delete(task.taskId);
@@ -420,7 +441,48 @@ export class AgentTasks implements TaskLanes {
     this.changed(task.agentId);
   }
 
+  worktree(taskId: string): TaskWorktree | null {
+    const task = this.#store.task(taskId);
+    const workspacePath = task ? this.#hooks.taskWorkspace?.(task.agentId)?.workspacePath : undefined;
+    if (!task || !workspacePath) return null;
+    const path = taskWorktreePath(workspacePath, taskId);
+    try {
+      const link = readFileSync(join(path, ".git"), "utf8")
+        .match(/^gitdir: (.+)$/mu)?.[1]
+        ?.trim();
+      if (!link || !isAbsolute(link)) return null;
+      return { repository: dirname(dirname(dirname(link))), path, branch: taskWorktreeBranch(taskId), base: "" };
+    } catch {
+      return null;
+    }
+  }
+
+  #endWorktree(task: AgentThreadRecord): void {
+    if (!isStartedTask(task)) return;
+    const workspacePath = this.#hooks.taskWorkspace?.(task.agentId)?.workspacePath;
+    if (!workspacePath) return;
+    this.#hooks.fork(
+      endTaskWorktree(workspacePath, task.taskId).pipe(
+        Effect.tap((end) =>
+          Effect.sync(() => {
+            if (end !== "missing") logger.info("A task's repository copy ended.", { taskId: task.taskId, end });
+          }),
+        ),
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("A task's repository copy could not be checked.", {
+              taskId: task.taskId,
+              error: failure.cause,
+            }),
+          ),
+        ),
+        Effect.asVoid,
+      ),
+    );
+  }
+
   #closeQuietly(task: AgentThreadRecord): void {
+    this.#endWorktree(task);
     this.#store.close(task.taskId);
     this.#progress.delete(task.taskId);
     this.#stoppedTurns.delete(task.taskId);
@@ -645,9 +707,38 @@ export class AgentTasks implements TaskLanes {
     const archived = this.#archivedToKeepAFreePlace(open);
     if (open.length - archived.length >= INPUT_LIMITS.agentTasks)
       return openBotToolFailure(sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentTasks }));
+    const workspace = this.#hooks.taskWorkspace?.(caller.agentId) ?? null;
+    const repository = input.repository;
+    const root =
+      repository === undefined
+        ? null
+        : workspace === null
+          ? null
+          : yield* repositoryRoot(repository).pipe(
+              Effect.tap((found) => checkRepositoryAllowed(found, workspace.writableRoots, workspace.excludedFolders)),
+              Effect.result,
+            );
+    if (repository !== undefined && (root === null || Result.isFailure(root)))
+      return openBotToolFailure(worktreeFailure(root === null ? "not-a-repository" : root.failure.reason));
     for (const task of archived) this.#closeQuietly(task);
     const task = this.create(caller.agentId, input.title, "agent");
     if (archived.length > 0) yield* this.#hooks.archived(caller.agentId, archived);
+    if (root !== null && Result.isSuccess(root) && workspace !== null) {
+      const made = yield* createTaskWorktree({
+        root: root.success,
+        workspacePath: workspace.workspacePath,
+        taskId: task.taskId,
+      }).pipe(Effect.result);
+      if (Result.isFailure(made)) {
+        logger.warn("Could not make a repository copy for a task.", {
+          agentId: caller.agentId,
+          error: made.failure.cause,
+        });
+        this.discard(task);
+        this.changed(caller.agentId);
+        return openBotToolFailure(worktreeFailure(made.failure.reason));
+      }
+    }
     const queued = yield* this.#mailbox
       .enqueue({
         sender: { kind: "agent", agentId: caller.agentId },
@@ -1154,5 +1245,18 @@ function publicHold(reason: string | null): AgentTaskHold | null {
       return "sign-in";
     default:
       return "agent-busy";
+  }
+}
+
+function worktreeFailure(reason: TaskWorktreeFailed["reason"]): string {
+  switch (reason) {
+    case "not-a-repository":
+      return sourceText("error.backend.taskRepositoryInvalid");
+    case "not-allowed":
+      return sourceText("error.backend.taskRepositoryNotAllowed");
+    case "runs-programs":
+      return sourceText("error.backend.taskRepositoryRunsPrograms");
+    case "git-failed":
+      return sourceText("error.backend.taskWorktreeFailed");
   }
 }

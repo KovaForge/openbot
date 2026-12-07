@@ -76,4 +76,16 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   Picture, output and agent steps that ran are not retried by themselves. The step shows `retryAt`
   (optional on `WorkflowStep` and on the `workflows-v1` step codec). `scripts/workflow-resume-retry-e2e.ts`
   and `scripts/restart-continuation-e2e.ts` check this.
+- Task worktrees (`src/backend/agent-tasks/task-worktrees.ts`, `src/backend/agent-tasks/agent-tasks.ts`,
+  `src/backend/agent/delivery-content.ts`): `start_task` takes an optional `repository`. OpenBot (not
+  the agent sandbox) runs `git worktree add -b openbot/task-<id> <workspace>/worktrees/<task id>` with hooks,
+  fsmonitor and protocol transports turned off. An agent with workspace access may name only a
+  repository inside its writable folders and outside its excluded folders (real paths). Because git runs
+  outside the sandbox, a repository whose local or worktree config (with includes) names a filter, diff or
+  merge driver, `core.sshCommand`, `core.gitProxy`, `core.askPass`, `uploadpack.*` or `gpg.*` gets no
+  worktree, and such a worktree is kept, not checked, on close. The task prompt
+  names the worktree, branch and repository. On close or delete the worktree and branch go only when
+  `git status` is clean and no commit of the branch is missing from every other branch, remote branch
+  and tag; removal never forces. No schema change: the task finds its worktree from the folder.
+  Channel tasks do not get worktrees yet. `scripts/task-worktrees-e2e.ts` checks this.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

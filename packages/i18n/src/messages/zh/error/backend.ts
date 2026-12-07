@@ -473,6 +473,12 @@ export const messages = {
   "error.backend.threadMoveRefused": "只有你单独发给该助手的消息才能在新话题中运行。",
   "error.backend.taskTitleRequired": "请给任务起一个简短的标题。",
   "error.backend.taskToolInvalid": "标题不超过 120 个字符，并写明要做什么。",
+  "error.backend.taskRepositoryInvalid": "仓库必须是 git 仓库中某个文件夹的绝对路径。",
+  "error.backend.taskRepositoryNotAllowed": "此智能体不能写入该仓库。请使用其工作区或其文件夹中的仓库。",
+  "error.backend.taskRepositoryRunsPrograms":
+    "该仓库自身的 git 配置指定了程序（例如过滤器或 diff 驱动），因此 OpenBot 不会为任务创建它的副本。请不指定仓库启动任务。",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot 无法为该任务创建仓库的独立副本。请不指定仓库启动任务，或检查仓库是否正被占用。",
   "error.backend.taskControlInvalid": "请提供你启动的任务的 taskId。消息还需要文本。",
   "error.backend.taskOwnChatOnly": "只能在自己的对话中启动任务。频道、消息对话或其他任务都无法启动任务。",
   "error.backend.taskUnfinishedLimit": "该助手已有 {count} 个未完成的任务。请等其中一个结束后再启动新任务。",

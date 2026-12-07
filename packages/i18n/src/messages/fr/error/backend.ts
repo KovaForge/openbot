@@ -570,6 +570,13 @@ export const messages = {
   "error.backend.taskTitleRequired": "Donnez un titre court à la tâche.",
   "error.backend.taskToolInvalid":
     "Donnez à la tâche un titre de 120 caractères au plus et des consignes qui disent quoi faire.",
+  "error.backend.taskRepositoryInvalid": "Le dépôt doit être le chemin absolu d’un dossier d’un dépôt git.",
+  "error.backend.taskRepositoryNotAllowed":
+    "Cet agent ne peut pas écrire dans ce dépôt. Utilisez un dépôt de son espace de travail ou de l’un de ses dossiers.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "La configuration git propre au dépôt désigne un programme, comme un filtre ou un pilote de diff : OpenBot n'en fera donc pas de copie pour une tâche. Lance la tâche sans dépôt.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot n’a pas pu créer une copie séparée du dépôt pour la tâche. Lancez la tâche sans dépôt, ou vérifiez que le dépôt n’est pas occupé.",
   "error.backend.taskControlInvalid":
     "Indiquez le taskId d’une tâche que vous avez lancée. Un message doit aussi contenir du texte.",
   "error.backend.taskOwnChatOnly":

@@ -560,6 +560,14 @@ export const messages = {
   "error.backend.taskTitleRequired": "Dale a la tarea un título corto.",
   "error.backend.taskToolInvalid":
     "Dale a la tarea un título de 120 caracteres como máximo y una descripción que diga qué hay que hacer.",
+  "error.backend.taskRepositoryInvalid":
+    "El repositorio debe ser la ruta absoluta de una carpeta de un repositorio git.",
+  "error.backend.taskRepositoryNotAllowed":
+    "Este agente no puede escribir en ese repositorio. Usa un repositorio de su espacio de trabajo o de una de sus carpetas.",
+  "error.backend.taskRepositoryRunsPrograms":
+    "La configuración de git del propio repositorio indica un programa, como un filtro o un controlador de diff, así que OpenBot no hará una copia para una tarea. Inicia la tarea sin repositorio.",
+  "error.backend.taskWorktreeFailed":
+    "OpenBot no pudo crear una copia aparte del repositorio para la tarea. Inicia la tarea sin repositorio o comprueba que el repositorio no esté ocupado.",
   "error.backend.taskControlInvalid": "Indica el taskId de una tarea que iniciaste. Un mensaje también necesita texto.",
   "error.backend.taskOwnChatOnly":
     "Inicia una tarea solo desde tu propio chat. Un canal, una conversación de mensajería u otra tarea no pueden iniciarla.",
