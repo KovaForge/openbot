@@ -63,41 +63,43 @@ const directory = await mkdtemp(join(tmpdir(), "openbot-workflow-resume-retry-")
 let database = new OpenBotDatabase(directory);
 let service: WorkflowsHandle | null = null;
 
+const dependenciesFor = (database: OpenBotDatabase) =>
+  ({
+    store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
+    runs: new WorkflowRunStore({ database }),
+    github: new WorkflowGitHubStore({ database }),
+    githubApp: () => null,
+    delivery: (deliveryId) => deliveries.get(deliveryId) ?? null,
+    turnAnswer: () => "The agent answer.",
+    sendHandoff: (input) =>
+      Effect.suspend(() => {
+        if (handoffFailuresLeft.count > 0) {
+          handoffFailuresLeft.count -= 1;
+          return Effect.fail({ cause: new Error("The agent is not reachable.") });
+        }
+        const deliveryId = `delivery-${input.idempotencyKey}`;
+        deliveries.set(deliveryId, { status: "running", turnId: null, error: null });
+        return Effect.succeed(deliveryId);
+      }),
+    stopDelivery: () => Effect.void,
+    generateText,
+    mediaCatalog: () => Effect.succeed({ models: [] }),
+    notify: () => {},
+    connectionOn: () => false,
+    post: () => Effect.die(new Error("No post runs in this test.")),
+    changed: () => {},
+    rearm: () => {},
+    timezone: () => "UTC",
+    runEnded: (end: { runId: string; status: string }) => {
+      ended.push({ runId: end.runId, status: end.status });
+    },
+  }) satisfies Parameters<typeof createWorkflows>[0];
+
 async function open() {
   database = new OpenBotDatabase(directory);
   await Effect.runPromise(database.initialize());
   const workflows = await Effect.runPromise(
-    createWorkflows({
-      store: new WorkflowStore({ database, nextDueAt: workflowScheduleDueAt(() => "UTC") }),
-      runs: new WorkflowRunStore({ database }),
-      github: new WorkflowGitHubStore({ database }),
-      githubApp: () => null,
-      delivery: (deliveryId) => deliveries.get(deliveryId) ?? null,
-      turnAnswer: () => "The agent answer.",
-      sendHandoff: (input) =>
-        Effect.suspend(() => {
-          if (handoffFailuresLeft.count > 0) {
-            handoffFailuresLeft.count -= 1;
-            return Effect.fail({ cause: new Error("The agent is not reachable.") });
-          }
-          const deliveryId = `delivery-${input.idempotencyKey}`;
-          deliveries.set(deliveryId, { status: "running", turnId: null, error: null });
-          return Effect.succeed(deliveryId);
-        }),
-      stopDelivery: () => Effect.void,
-      generateText,
-      mediaCatalog: () => Effect.succeed({ models: [] }),
-      notify: () => {},
-      connectionOn: () => false,
-      post: () => Effect.die(new Error("No post runs in this test.")),
-      changed: () => {},
-      rearm: () => {},
-      timezone: () => "UTC",
-      now: () => new Date(clock),
-      runEnded: (end) => {
-        ended.push({ runId: end.runId, status: end.status });
-      },
-    }),
+    createWorkflows({ ...dependenciesFor(database), now: () => new Date(clock) }),
   );
   service = workflows;
   return workflows;
@@ -358,6 +360,46 @@ try {
     laterEnd.run.status === "done" && stepsOf(laterRun.id, "write").length === 2,
     { run: laterEnd.run.status, attempts: stepsOf(laterRun.id, "write").length },
   );
+
+  await close();
+  const liveDirectory = await mkdtemp(join(tmpdir(), "openbot-workflow-resume-retry-live-"));
+  const liveDatabase = new OpenBotDatabase(liveDirectory);
+  await Effect.runPromise(liveDatabase.initialize());
+  const live = await Effect.runPromise(
+    createWorkflows({ ...dependenciesFor(liveDatabase), autoRetryDelaysMs: [300, 300, 300] }),
+  );
+  try {
+    handoffFailuresLeft.count = 1;
+    const liveAgentId = await workflowWith(live, "Agent not reachable, real timer", agentGraph);
+    const liveRun = (await runCauseEffect(live.startRun({ workflowId: liveAgentId, requestId: "live-agent" }))).run;
+    const liveRuns = new WorkflowRunStore({ database: liveDatabase });
+    const liveSecond = await until("the waiting try starts by itself", () =>
+      liveRuns.steps(liveRun.id).find((step) => step.nodeId === "agent" && step.attempt === 2 && step.deliveryId),
+    );
+    check(
+      "a hand-off that fails while the run starts wakes the next try with no other event",
+      liveSecond.requestId.startsWith(AUTO_RETRY_REQUEST_PREFIX),
+      liveSecond,
+    );
+    failuresLeft.set("MARK-LIVE", 99);
+    const liveModelId = await workflowWith(live, "Stopped live wait", modelGraph("MARK-LIVE"));
+    const liveModelRun = (await runCauseEffect(live.startRun({ workflowId: liveModelId, requestId: "live-model" })))
+      .run;
+    await until("the live model step fails", () =>
+      liveRuns.steps(liveModelRun.id).some((step) => step.status === "failed"),
+    );
+    await runCauseEffect(live.stopRun(liveModelRun.id));
+    await new Promise((done) => setTimeout(done, 1_800));
+    check(
+      "a stopped run starts no try when its old wake time passes",
+      liveRuns.steps(liveModelRun.id).length === 1 && liveRuns.run(liveModelRun.id)?.status === "stopped",
+      { steps: liveRuns.steps(liveModelRun.id).length, run: liveRuns.run(liveModelRun.id)?.status },
+    );
+  } finally {
+    await Effect.runPromise(live.close()).catch(() => {});
+    liveDatabase.close();
+    await rm(liveDirectory, { recursive: true, force: true });
+  }
 
   report.passed = true;
 } catch (error) {

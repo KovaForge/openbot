@@ -365,6 +365,7 @@ export interface WorkflowsDependencies {
   watchGitHub?: (repositories: string[]) => void;
   githubApi?: WorkflowGitHubApi;
   now?: () => Date;
+  autoRetryDelaysMs?: readonly number[];
 }
 
 export interface WorkflowWebhookDelivery {
@@ -464,7 +465,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const AUTO_RETRY_CHAIN = 3;
         const retryDueAt = (step: StoredWorkflowStep) =>
           step.status === "failed" && step.runId !== null
-            ? autoRetryDueAt(step, runs.earlierAttempts(step, AUTO_RETRY_CHAIN))
+            ? autoRetryDueAt(step, runs.earlierAttempts(step, AUTO_RETRY_CHAIN), dependencies.autoRetryDelaysMs)
             : null;
 
         const attempt = <A>(work: () => A) =>
@@ -1484,6 +1485,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                     ? "stopped"
                     : "done";
           const endedAt = now();
+          yield* wakeForNextRetry();
           if (!runs.setRunStatus(run.id, status, null, endedAt)) return;
           changed(run.workflowId);
           if (status === "running" || status === "approval" || status === "stopping") return;
@@ -1697,6 +1699,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               if (!removed) return;
               changed(workflowId);
               rearm();
+              yield* wakeForNextRetry();
               watchGitHub();
             }),
           );

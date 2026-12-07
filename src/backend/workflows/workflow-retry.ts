@@ -6,6 +6,7 @@ export const AUTO_RETRY_DELAYS_MS = [5 * 60_000, 20 * 60_000, 80 * 60_000] as co
 
 const PASSING_MODEL_FAILURES = new Set([
   "error.workflow.providerBusy",
+  "error.workflow.modelBusy",
   "error.workflow.providerOffline",
   "error.workflow.modelTimedOut",
   "error.workflow.modelFailed",
@@ -46,6 +47,7 @@ export function autoRetryRequestId(failed: Pick<StoredWorkflowStep, "id">): stri
 export function autoRetryDueAt(
   failed: StoredWorkflowStep,
   earlierAttempts: readonly StoredWorkflowStep[],
+  delays: readonly number[] = AUTO_RETRY_DELAYS_MS,
 ): Date | null {
   if (failed.runId === null || !failed.endedAt || !failedForPassingReason(failed)) return null;
   let made = 0;
@@ -53,7 +55,7 @@ export function autoRetryDueAt(
     if (!isAutoRetry(step)) break;
     made += 1;
   }
-  const delay = AUTO_RETRY_DELAYS_MS[made];
+  const delay = delays[made];
   if (delay === undefined) return null;
   const endedAt = Date.parse(failed.endedAt);
   return Number.isFinite(endedAt) ? new Date(endedAt + delay) : null;
