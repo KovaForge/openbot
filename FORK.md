@@ -46,6 +46,10 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 
 ## Fork features
 
+Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (what it does, status, and
+whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
+
+
 - Failed channel tasks (`src/backend/channel-service.ts`, setting "When a channel task fails" in
   Server settings): continue on each automatic backup model of the agent in order (an agent with
   no backups continues once), then reassign, then ask. Each continue marks the failed model as failed
