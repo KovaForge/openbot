@@ -1,0 +1,155 @@
+# KovaForge fork changelog
+
+What this fork of OpenBot does beyond upstream ([nightly-labs/openbot](https://github.com/nightly-labs/openbot)),
+newest first, in plain words. The upstream `CHANGELOG.md` at the top of the repository stays upstream's own, so
+upstream releases merge without conflicts. `FORK.md` has the technical notes for each change.
+
+How to read it:
+
+- **Status**: *Live* is in the running build. *Merged* is on `main` and goes live with the next fork update
+  (04:30 on odd days). *In review* is on a branch and not merged yet.
+- **Upstream PR**: whether the change could be offered to upstream as a pull request. *Yes*: useful to every
+  OpenBot user and self-contained. *Maybe*: useful, but upstream would want more first (named in the entry).
+  *No*: only makes sense for this fork or this machine.
+
+Based on upstream v0.85.0.
+
+## Summary
+
+| Change | Status | Upstream PR |
+| --- | --- | --- |
+| [Team page](#team-page) | In review | Maybe |
+| [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | Merged | Maybe |
+| [Workflows survive a restart and retry by themselves](#workflows-survive-a-restart-and-retry-by-themselves) | Merged | Yes |
+| [Work cut off by a restart continues](#work-cut-off-by-a-restart-continues) | Merged | Yes |
+| [Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task) | Merged | Maybe |
+| [Improvement proposals (OBIP001)](#improvement-proposals) | Merged | No |
+| [Desktop app reopens after an update](#desktop-app-reopens-after-an-update) | Merged | No |
+| [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself) | Live | Maybe |
+| [MiniMax waits for its plan to reset](#minimax-waits-for-its-plan-to-reset) | Live | Yes |
+| [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
+| [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
+| [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 9 December 2026
+
+### Team page
+
+A **Team** entry in the side rail, just above Usage. One card per agent shows:
+
+- its model, the account it runs on, and its effort level;
+- how much quota is left on that account for that model, per window (5-hour, weekly), and when each resets;
+- whether it is working, idle, stopped at a usage limit (and until when), or running on a backup model (and
+  which model it goes back to);
+- the model of its next turn when a change is waiting;
+- its backup models, and the quota left on each (shown when the viewer can administer the server).
+
+A row at the top counts members, working, on backup, at a limit, and under 10% quota left. Also in search.
+
+Desktop only. The phone app's menu is built into the App Store app, so a fork cannot add to it.
+
+- Status: In review (branch `feat/team-page`).
+- Upstream PR: Maybe. Useful to anyone with several agents; upstream would want it in the phone app and the
+  web client too.
+
+## 7 December 2026
+
+### Side tasks get their own copy of a repository
+
+When an agent splits work into side tasks on a git repository, each task gets its own working copy (a git
+worktree) on its own branch, so two tasks never edit the same files. When a task ends, the copy and branch are
+deleted only if nothing in them would be lost. For agents limited to their own folders, the git commands run in
+a sandbox (bubblewrap on Linux, sandbox-exec on macOS). Channel tasks do not get their own copy yet.
+
+- Status: Merged.
+- Upstream PR: Maybe. Upstream has no equivalent; it is a large change and they would review the sandbox
+  closely.
+
+### Workflows survive a restart and retry by themselves
+
+An AI or condition step that was running when OpenBot restarted runs again, and a running agent step continues
+through restart continuation. An AI or condition step that failed for a passing reason (provider busy, offline,
+usage limit, time-out), or an agent step whose hand-off failed, tries again after 5, 20 and 80 minutes, at most
+3 times. Image, output, and already-started agent steps are not repeated automatically.
+
+- Status: Merged.
+- Upstream PR: Yes.
+
+### Work cut off by a restart continues
+
+When OpenBot restarts in the middle of an agent's turn (own chat, side task, teammate request or channel task),
+the agent picks the work up again after the restart, with a warning to check anything it may have half done.
+Routine runs, messages to outside services, and payments are never repeated.
+
+- Status: Merged.
+- Upstream PR: Yes.
+
+### Backup models tried in order for a failed channel task
+
+When a channel task fails, the agent tries each of its automatic backup models in order before the task is
+reassigned. A model that just failed is skipped by other agents for 10 minutes, and the agent stays on the
+chosen backup until the chain ends instead of jumping back.
+
+- Status: Merged.
+- Upstream PR: Maybe, together with [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself).
+
+### Improvement proposals
+
+`docs/proposals/` holds the fork's improvement proposals. OBIP001 compares OpenBot with t3code and sets the
+build order that the entries above follow.
+
+- Status: Merged.
+- Upstream PR: No. Planning for this fork.
+
+### Desktop app reopens after an update
+
+After a fork update switches builds, the desktop app opens again by itself if it was open.
+
+- Status: Merged.
+- Upstream PR: No. Part of the fork's own update.
+
+### A failed channel task continues or moves on by itself
+
+A new setting, "When a channel task fails" (Server settings): continue the task once automatically, then reassign
+it to another member, then ask ([Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task)
+extends the continue step to try the agent's backup models in order).
+
+- Status: Live.
+- Upstream PR: Maybe. Already wired on desktop and web, and an unmodified phone app safely ignores the optional
+  field; upstream would want the setting in the phone app too.
+
+### MiniMax waits for its plan to reset
+
+An agent on a MiniMax Token Plan that runs out waits for the plan to reset, read from MiniMax, instead of failing.
+
+- Status: Live.
+- Upstream PR: Yes. Small and self-contained.
+
+### Safe fork updates with A/B slots and rollback
+
+Fork updates build into a spare copy of the app, wait until no agent is working, switch, and check that the new
+build starts, stays up and signs in. If it does not, the old build and its data come back by themselves.
+
+- Status: Live.
+- Upstream PR: No. Tooling for running a fork on this machine.
+
+## 4 to 5 December 2026
+
+### Fork updates instead of stock updates
+
+OpenBot's own updater is off, so a stock build never replaces the fork. A timer merges each upstream release into
+the fork and deploys it every 2 days.
+
+- Status: Live.
+- Upstream PR: No.
+
+## 1 to 2 December 2026
+
+### One Linux background service for the server and the desktop app
+
+On Linux, OpenBot runs as a background service that starts by itself, and the desktop app connects to it as a
+client with shared settings. Agents keep working when the window is closed.
+
+- Status: Live.
+- Upstream PR: Already submitted as [nightly-labs/openbot#20658](https://github.com/nightly-labs/openbot/pull/20658)
+  (open).
