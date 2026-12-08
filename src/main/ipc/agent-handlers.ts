@@ -20,6 +20,7 @@ import {
   decodeCreditsAskMuted,
   decodeSaveAgentProfileResult,
   decodeSaveSkillSuggestionResult,
+  decodeServerRecap,
   hostAnalyticsQuery,
   isAgentModelOption,
   LOCAL_SERVER_ID,
@@ -40,6 +41,7 @@ import {
   parseRespondToMediaApprovalInput,
   parseSaveAgentProfile,
   parseSaveSkillSuggestion,
+  parseServerRecapRequest,
   parseSetAgentHiddenInput,
   parseSetAgentNotificationLevelInput,
   parseSetAgentSessionSetting,
@@ -48,6 +50,7 @@ import {
   parseSetSidebarPinsInput,
   remoteBrowserSecretResponse,
   type SetSidebarPinsInput,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SidebarLayoutAction,
   type SidebarLayoutSnapshot,
   withFastServiceTiers,
@@ -205,6 +208,7 @@ import {
   PROVIDER_ACCOUNTS_CAPABILITY,
   PROVIDER_ACCOUNTS_ROUTES,
 } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { SERVER_RECAP_CAPABILITY, SERVER_RECAP_ROUTES } from "@openbot/contracts/team-protocol/server-recap-v1";
 import {
   decodeSideQuestionResponse,
   SIDE_QUESTION_CAPABILITY,
@@ -215,7 +219,11 @@ import {
   SIDEBAR_FOLDERS_CAPABILITY,
   SIDEBAR_FOLDERS_ROUTES,
 } from "@openbot/contracts/team-protocol/sidebar-folders-v1";
-import { SIDEBAR_PINS_CAPABILITY, SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
+import {
+  SIDEBAR_FOLDER_PINS_CAPABILITY,
+  SIDEBAR_PINS_CAPABILITY,
+  SIDEBAR_PINS_ROUTES,
+} from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import { WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/workspace-only-process-limit-v1";
@@ -380,6 +388,7 @@ export interface AgentIpcDependencies {
   modelVisibility: Pick<ModelVisibility, "picker">;
   closeChatNotifications: (serverId: string, chat: NotificationChat) => void;
   creditAsks: Pick<CreditAsksControl, "setMuted" | "mutedFor">;
+  recapTimeZone: () => string;
 }
 
 export function agentIpcHandlers({
@@ -396,6 +405,7 @@ export function agentIpcHandlers({
   modelVisibility,
   closeChatNotifications,
   creditAsks,
+  recapTimeZone,
 }: AgentIpcDependencies): Pick<IpcGroupHandlers, "agent"> {
   const remoteTaskRequest = <T>(serverId: string, path: string, decoder: ResponseDecoder<T>, body: RemoteTaskBody) => {
     if (!remoteServers.supportsCapability(serverId, AGENT_TASKS_CAPABILITY)) taskRemoteUnsupported();
@@ -408,7 +418,14 @@ export function agentIpcHandlers({
   const saveRemoteSidebarPins = (serverId: string, path: string, body: SetSidebarPinsInput) => {
     if (!remoteServers.supportsCapability(serverId, SIDEBAR_PINS_CAPABILITY))
       throw new Error(sourceText("error.team.sidebarPinsUnsupported"));
-    return runCauseEffect(remoteServers.request(serverId, path, decodeSidebarPinsFromHost, { method: "POST", body }));
+    const { folderItems, ...rest } = body;
+    const sent =
+      folderItems !== undefined && remoteServers.supportsCapability(serverId, SIDEBAR_FOLDER_PINS_CAPABILITY)
+        ? body
+        : rest;
+    return runCauseEffect(
+      remoteServers.request(serverId, path, decodeSidebarPinsFromHost, { method: "POST", body: sent }),
+    );
   };
   const remoteCompact = async (serverId: string, path: string, body: AgentTaskInput | { agentId: string }) => {
     if (!remoteServers.supportsCapability(serverId, CONTEXT_COMPACT_CAPABILITY))
@@ -504,6 +521,24 @@ export function agentIpcHandlers({
                 remoteServers.request(serverId, `${TEAM_API_ROUTES.analytics}?${hostAnalyticsQuery(input)}`, (value) =>
                   assertHostAnalyticsScope(decodeHostAnalyticsFromHost(value), input),
                 ),
+              )
+            : null,
+      }),
+      getServerRecap: scopedHandler(parseServerRecapRequest, {
+        local: () =>
+          runCauseEffect(
+            service.getServerRecap(recapTimeZone(), {
+              memberIds: [...new Set([host.channelActor().id, SIGNED_OUT_CHANNEL_MEMBER_ID])],
+              unsigned: true,
+            }),
+          ),
+        remote: (input, serverId) =>
+          remoteServers.supportsCapability(serverId, SERVER_RECAP_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, SERVER_RECAP_ROUTES.recap, decodeServerRecap, {
+                  method: "POST",
+                  body: { year: input.year },
+                }),
               )
             : null,
       }),
@@ -882,11 +917,13 @@ export function agentIpcHandlers({
         },
       }),
       setSidebarPins: scopedHandler(parseSetSidebarPinsInput, {
-        local: ({ items }) => runCauseEffect(sidebarPins.set(OWNER_PIN_KEY, items)),
+        local: ({ items, folderItems }) =>
+          runCauseEffect(sidebarPins.set(OWNER_PIN_KEY, items, new Set(), folderItems)),
         remote: (input, serverId) => saveRemoteSidebarPins(serverId, SIDEBAR_PINS_ROUTES.set, input),
       }),
       seedSidebarPins: scopedHandler(parseSetSidebarPinsInput, {
-        local: ({ items }) => runCauseEffect(sidebarPins.seed(OWNER_PIN_KEY, items)),
+        local: ({ items, folderItems }) =>
+          runCauseEffect(sidebarPins.seed(OWNER_PIN_KEY, items, new Set(), folderItems)),
         remote: (input, serverId) => saveRemoteSidebarPins(serverId, SIDEBAR_PINS_ROUTES.seed, input),
       }),
       generateProfile: scopedHandler(parseGenerateAgentProfile, {

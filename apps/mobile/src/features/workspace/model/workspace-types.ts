@@ -22,6 +22,7 @@ import type {
   AgentInstructionsFile,
   AgentMemory,
   AgentMemorySelectionState,
+  AgentMemorySourceSettings,
   AgentModelId,
   AgentModelOption,
   AgentNewChatSettings,
@@ -39,6 +40,7 @@ import type {
   AgentTasksSnapshot,
   AgentTemplatePreview,
   AgentTemplatePublication,
+  AgentVoiceEntry,
   AnswerWhatsAppRequestInput,
   ApplyAgentImportInput,
   ApplyInstanceTransferInput,
@@ -61,12 +63,15 @@ import type {
   ChannelFolderList,
   ClearableStorageCategory,
   ClearBrowserDataInput,
+  CodexLiveVoice,
   ConnectorMessagingPlatform,
   ConversationFileSearchPage,
   ConversationSearchPage,
   ConversationSnapshot,
   CreateRoutineInput,
   CreateWorkflowInput,
+  DashboardAction,
+  DashboardSnapshot,
   DecideWorkflowStepInput,
   DeleteBrowserProxyInput,
   DraftAttachment,
@@ -161,6 +166,7 @@ import type {
   SetNotificationDefaultsInput,
   SetNotificationExceptionInput,
   SetRoutineResultDestinationInput,
+  SetWhatsAppGroupEveryMessageInput,
   SetWhatsAppOwnNumberInput,
   SetWhatsAppSenderReadOnlyInput,
   SetWhatsAppStatusReactionsInput,
@@ -182,6 +188,7 @@ import type {
   UpdateAgentDefaultsInput,
   UpdateAgentHostSettingsInput,
   UpdateAgentInput,
+  UpdateAgentMemorySourceInput,
   UpdateAgentNewChatInput,
   UpdateAgentPlanCardInput,
   UpdateAgentSpeedInput,
@@ -231,6 +238,7 @@ import type { AttentionQueueSnapshot } from "@openbot/contracts/team-protocol/at
 import type { ServerAppearance } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { LiveVoiceSessionResponse, LiveVoiceStartRequest } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
+import type { RoutineCheckScriptEntry } from "@openbot/contracts/team-protocol/routine-check-scripts-v1";
 import type { RemoteConnectionFailure, RemoteRecoveryStatus, RemoteTeamDirectoryClient } from "@openbot/team-client";
 import type { PlanLimits } from "@openbot/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@openbot/team-client/remote-peer";
@@ -409,6 +417,8 @@ export interface MobileWorkspaceContextValue {
   toggleChannelPin: (channelId: string, serverId: string) => ToggleAgentPinResult;
   setChatPins: (serverId: string, items: readonly SidebarPin[]) => boolean;
   readChatPins: (serverId: string) => SidebarPin[];
+  folderPinsByServer: Readonly<Record<string, readonly SidebarPin[]>>;
+  toggleChatFolderPin: (serverId: string, pin: SidebarPin) => ToggleAgentPinResult;
   pinnedWorkflowIds: Readonly<Record<string, readonly string[]>>;
   toggleWorkflowPin: (workflowId: string, serverId: string) => ToggleAgentPinResult;
   reconcileWorkflowPins: (serverId: string, workflowIds: readonly string[]) => void;
@@ -604,6 +614,7 @@ export interface MobileWorkspaceContextValue {
   setWhatsAppWorkingMessage: (input: SetWhatsAppWorkingMessageInput, serverId: string) => Promise<void>;
   setWhatsAppStatusReactions: (input: SetWhatsAppStatusReactionsInput, serverId: string) => Promise<void>;
   setWhatsAppSenderReadOnly: (input: SetWhatsAppSenderReadOnlyInput, serverId: string) => Promise<void>;
+  setWhatsAppGroupEveryMessage: (input: SetWhatsAppGroupEveryMessageInput, serverId: string) => Promise<void>;
   serverUpdateAccess: (serverId: string) => ServerUpdateAccess | null;
   canReadServerRelease: (serverId: string) => boolean;
   canSetServerEarlyAccess: (serverId: string) => boolean;
@@ -659,6 +670,9 @@ export interface MobileWorkspaceContextValue {
   canManageMissedRuns: (serverId: string) => boolean;
   canUseOnceRoutines: (serverId: string) => boolean;
   canManageRoutineResults: (serverId: string) => boolean;
+  canManageRoutineCheckScripts: (serverId: string) => boolean;
+  loadRoutineCheckScripts: (agentId: string, serverId: string) => Promise<RoutineCheckScriptEntry[]>;
+  removeRoutineCheckScript: (agentId: string, routineId: string, serverId: string) => Promise<void>;
   canGiveWebhookSecretToAgent: (serverId: string) => boolean;
   loadRoutineResultOptions: (serverId: string) => Promise<RoutineResultConnectionOption[]>;
   loadRoutineResultDestination: (
@@ -700,6 +714,7 @@ export interface MobileWorkspaceContextValue {
   loadAgentStorage: (agentId: string, serverId: string, force?: boolean) => Promise<StorageUsage | null>;
   canReadServerStorage: (serverId: string) => boolean;
   canOrganizeLibrary: (serverId: string) => boolean;
+  canUseDashboard: (serverId: string) => boolean;
   canReadMachineMetrics: (serverId: string) => boolean;
   loadMachineMetrics: (serverId: string) => Promise<MachineMetrics>;
   canControlComputer: (serverId: string) => boolean;
@@ -707,6 +722,8 @@ export interface MobileWorkspaceContextValue {
   loadServerStorage: (serverId: string, force?: boolean) => Promise<StorageUsage>;
   loadLibraryFolders: (serverId: string) => Promise<LibraryFoldersSnapshot>;
   changeLibraryFolders: (action: LibraryFolderAction, serverId: string) => Promise<LibraryFoldersSnapshot>;
+  loadDashboard: (serverId: string) => Promise<DashboardSnapshot>;
+  changeDashboard: (action: DashboardAction, serverId: string) => Promise<DashboardSnapshot>;
   loadServerDisk: (serverId: string) => Promise<StorageDisk | null>;
   clearServerStorage: (category: ClearableStorageCategory, serverId: string) => Promise<void>;
   loadAgentAdminSettings: (agentId: string, serverId: string) => Promise<AgentAdminSettings | null>;
@@ -733,6 +750,12 @@ export interface MobileWorkspaceContextValue {
     input: UpdateAgentBuiltinMemoryInput,
     serverId: string,
   ) => Promise<AgentBuiltinMemorySettings>;
+  canManageAgentMemorySource: (serverId: string) => boolean;
+  loadAgentMemorySource: (agentId: string, serverId: string) => Promise<AgentMemorySourceSettings | null>;
+  updateAgentMemorySource: (
+    input: UpdateAgentMemorySourceInput,
+    serverId: string,
+  ) => Promise<AgentMemorySourceSettings>;
   canManageAgentDefaults: (serverId: string) => boolean;
   loadAgentDefaults: (serverId: string) => Promise<AgentDefaultsOverview | null>;
   updateAgentDefaults: (input: UpdateAgentDefaultsInput, serverId: string) => Promise<AgentDefaultsOverview>;
@@ -756,6 +779,7 @@ export interface MobileWorkspaceContextValue {
   resetAgentSessionSetting: (input: ResetAgentSessionSettingInput, serverId: string) => Promise<AgentSessionSettings>;
   canManageAgentFolders: (serverId: string) => boolean;
   canNestSidebarFolders: (serverId: string) => boolean;
+  canPinChatsInFolders: (serverId: string) => boolean;
   loadAgentFolders: (agentId: string, serverId: string) => Promise<AgentFolderList>;
   addAgentFolder: (input: AddAgentFolderInput, serverId: string) => Promise<AgentFolderChange>;
   removeAgentFolder: (input: AgentFolderInput, serverId: string) => Promise<AgentFolderChange>;
@@ -769,6 +793,9 @@ export interface MobileWorkspaceContextValue {
   browseChannelFolders: (channelId: string, path: string | null, serverId: string) => Promise<AgentFolderBrowse>;
   startNewChat: (agentId: string, serverId: string) => Promise<void>;
   canUseLiveVoice: (serverId: string) => boolean;
+  canUseAgentVoices: (serverId: string) => boolean;
+  loadAgentVoices: (serverId: string) => Promise<AgentVoiceEntry[]>;
+  setAgentLiveVoice: (agentId: string, live: CodexLiveVoice | null, serverId: string) => Promise<AgentVoiceEntry[]>;
   startLiveVoice: (input: LiveVoiceStartRequest, serverId: string) => Promise<LiveVoiceSessionResponse>;
   stopLiveVoice: (sessionId: string, serverId: string) => Promise<void>;
   canCompactContext: (serverId: string) => boolean;
@@ -925,6 +952,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canDeleteMessages"
   | "canMarkUnreadFrom"
   | "canUseLiveVoice"
+  | "canUseAgentVoices"
   | "attachmentSupport"
   | "canStartNewChat"
   | "canCompactContext"
@@ -950,6 +978,7 @@ export type MobileWorkspaceCapabilityCheck =
   | "canPauseWorkflows"
   | "canReadServerStorage"
   | "canOrganizeLibrary"
+  | "canUseDashboard"
   | "canControlComputer"
   | "canSetAgentNotificationLevel"
   | "canSetNotificationRules";
@@ -1017,12 +1046,14 @@ type ServerCheckKey =
   | "canManageMissedRuns"
   | "canUseOnceRoutines"
   | "canManageRoutineResults"
+  | "canManageRoutineCheckScripts"
   | "canGiveWebhookSecretToAgent"
   | "canManageAgentSkills"
   | "canManageSharedTables"
   | "canManageAgentFolders"
   | "canManageChannelFolders"
   | "canNestSidebarFolders"
+  | "canPinChatsInFolders"
   | "canManageAgentAccess"
   | "canManageAgentHostSettings"
   | "canManageAgentBackupModels"
@@ -1030,6 +1061,7 @@ type ServerCheckKey =
   | "canManageAgentNewChat"
   | "canManageAgentPlanCard"
   | "canManageAgentBuiltinMemory"
+  | "canManageAgentMemorySource"
   | "canManageAgentDefaults"
   | "canManageBackgroundProcesses"
   | "canManageAgentInstructions"
@@ -1053,6 +1085,7 @@ type MobileWorkspaceStateKey =
   | "hiddenAgents"
   | "pinnedAgentIds"
   | "pinnedChannelIds"
+  | "folderPinsByServer"
   | "pinnedWorkflowIds"
   | "collapsedSectionIds"
   | "hiddenChannelIds"

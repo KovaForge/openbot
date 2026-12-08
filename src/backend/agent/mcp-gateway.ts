@@ -27,6 +27,7 @@ import {
   type McpSignInOffer,
   type McpSignInOpener,
   mcpOAuthAccountKey,
+  normalizeResource,
 } from "../mcp-oauth-provider";
 import { McpOAuthProxy, type McpOAuthProxyTarget, mcpOAuthProxyAgentKey, mcpOAuthProxyRoute } from "../mcp-oauth-proxy";
 import {
@@ -46,7 +47,13 @@ import {
   mcpFingerprintValues,
   NO_MCP_TOOL_RUNTIMES,
 } from "../mcp-provider-shapes";
-import { mcpSecretValues, redactMcpValues } from "../mcp-redaction";
+import {
+  type ModelTextMask,
+  mcpSecretValues,
+  modelTextMask,
+  redactMcpModelText,
+  redactMcpValues,
+} from "../mcp-redaction";
 import { McpServerError, type McpServerStore } from "../mcp-server-store";
 import type { ProviderClientContext } from "../provider-drivers";
 import { providerLabel } from "./thread-items";
@@ -225,6 +232,21 @@ export class McpGateway {
       .accessToken(config.url)
       .pipe(Effect.map((token) => (token ? { url: config.url, headers: config.headers, token } : null)));
   }
+
+  readonly accountTokens = Effect.fn("McpGateway.accountTokens")(function* (this: McpGateway, url: string) {
+    const oauth = this.#oauth;
+    const server = normalizeResource(url);
+    if (!oauth || !server) return [];
+    const rows = this.#servers
+      .listEnabled()
+      .filter((row) => this.#proxied(row) && normalizeResource(withoutMcpAccountFragment(row.url)) === server);
+    const tokens: { name: string; token: string }[] = [];
+    for (const row of rows) {
+      const token = yield* oauth.accessToken(row.url);
+      if (token) tokens.push({ name: row.name, token });
+    }
+    return tokens;
+  });
 
   record(configs: readonly McpServerConfig[]): McpServerConfig[] {
     return this.#handoff.record(configs);
@@ -687,6 +709,14 @@ export class McpGateway {
 
   redactForAgent(text: string): string {
     return redactMcpValues(text, this.#secretValues(), redactSecrets);
+  }
+
+  redactModelText(text: string): string {
+    return redactMcpModelText(text, this.#secretValues());
+  }
+
+  modelTextMask(): ModelTextMask {
+    return modelTextMask(this.#secretValues());
   }
 
   #secretValues(): string[] {

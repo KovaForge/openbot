@@ -259,6 +259,7 @@ export interface WfnBoard {
   endScheduleEdit: () => void;
   rotateWebhookSecret?: ((id: string) => Promise<string>) | undefined;
   runStep: (id: string) => void;
+  waitsForEarlier: (id: string) => boolean;
   stopStep?: ((id: string) => void) | undefined;
   running: () => boolean;
   toolbarBelow: (id: string, bar: { width: number; height: number }) => boolean;
@@ -335,6 +336,7 @@ export interface BoardOptions {
   endScheduleEdit?: () => void;
   rotateWebhookSecret?: ((id: string) => Promise<string>) | undefined;
   runStep?: (id: string) => void;
+  waitsForEarlier?: (id: string) => boolean;
   stopStep?: (id: string) => void;
   running?: () => boolean;
   toolbarBelow?: (id: string, bar: { width: number; height: number }) => boolean;
@@ -1033,6 +1035,7 @@ export function createBoard(options: BoardOptions) {
       unpick(id);
       options.runStep?.(id);
     },
+    waitsForEarlier: (id) => options.waitsForEarlier?.(id) ?? false,
     stopStep: options.stopStep,
     running: () => options.running?.() ?? false,
     toolbarBelow: (id, bar) => options.toolbarBelow?.(id, bar) ?? false,

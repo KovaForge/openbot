@@ -394,7 +394,7 @@ function listedAccountId(
 ): string {
   if (provider !== "claude" || accountId !== CLAUDE_API_KEY_ACCOUNT_ID || !rows) return accountId;
   if (rows.some((account) => account.id === accountId)) return accountId;
-  return rows.find((account) => account.usesApiKey)?.id ?? accountId;
+  return rows.find((account) => account.id === DEFAULT_PROVIDER_ACCOUNT_ID && account.usesApiKey)?.id ?? accountId;
 }
 
 export function requestedBackupModels(
@@ -426,11 +426,18 @@ export function requestedBackupModels(
       );
     }
     const account = accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId };
-    const listed = requestedToolModel(
-      { provider, model, reasoningEffort },
-      modelsOf({ provider, ...account }),
-      statuses,
+    const unchanged = saved?.order.find(
+      (choice) =>
+        sameAgentModelChoice(choice, { provider, model, ...account }) && choice.reasoningEffort === reasoningEffort,
     );
+    let listed: AgentModelOption | null;
+    try {
+      listed = requestedToolModel({ provider, model, reasoningEffort }, modelsOf({ provider, ...account }), statuses);
+    } catch (error) {
+      if (!unchanged || !(error instanceof AgentSettingsRefused)) throw error;
+      add(unchanged);
+      continue;
+    }
     const choice: AgentBackupModelChoice = {
       provider,
       model: listed?.id ?? model,
@@ -530,7 +537,7 @@ function ownProviderFirst(models: AgentModelOption[], provider: AgentProvider): 
 }
 
 export function requestedRuntime(
-  target: Pick<AgentSummary, "provider" | "model" | "reasoningEffort">,
+  target: Pick<AgentSummary, "provider" | "model" | "reasoningEffort" | "pendingRuntime">,
   request: ModelRequest,
   models: AgentModelOption[],
   statuses: readonly ProviderStatusRow[],
@@ -544,8 +551,12 @@ export function requestedRuntime(
     statuses,
   );
   if (requested) {
-    const keptEffort = requested.supportedReasoningEfforts.includes(target.reasoningEffort)
-      ? target.reasoningEffort
+    const nextEffort =
+      target.pendingRuntime?.provider === requested.provider
+        ? target.pendingRuntime.reasoningEffort
+        : target.reasoningEffort;
+    const keptEffort = requested.supportedReasoningEfforts.includes(nextEffort)
+      ? nextEffort
       : requested.defaultReasoningEffort;
     return {
       provider: requested.provider,

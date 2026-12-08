@@ -33,6 +33,10 @@ also starts the D1 read. Production sets 50: with 150, 41 % of the reads on 2026
 the full 150 ms (`read.slow`), and a D1 replica read is faster for these users. The mode needs
 the `ACCOUNT_LIVE` binding. `env.preview` has no binding, so the copy is off there in all modes.
 
+Production sets `SESSION_TRUTH_COMPARE_SAMPLE` to 100 since 2026-12-08 (10 during the backfill). Each
+sampled compare and each sampled read check reads the D1 primary. With 10, these checks made about
+600 primary queries per minute.
+
 ## Parts
 
 | Part | File |
@@ -219,7 +223,7 @@ takes effect in at most 60 s, and the existing auth-event path tells the clients
 
 Run with `SESSION_TRUTH_SOURCE` `d1` and `SESSION_TRUTH_MODE` `read` until:
 
-1. With `SESSION_DIRECTORY_FILL` `on` (it is `off` in production), the `*/1` cron walks
+1. With `SESSION_DIRECTORY_FILL` `on` (production since 2026-12-05), the `*/1` cron walks
    `auth_sessions` and `watch_sessions` in pages of 500 IDs and fills the missing directory rows (`session_truth_progress` names `directory-auth` and `directory-watch`).
    A complete walk counts `directory.<kind>.walked`. A walk with `directory.<kind>.filled` 0 shows
    that the directory is complete. The walk starts again 7 days after its last start.

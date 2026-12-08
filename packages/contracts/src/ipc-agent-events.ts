@@ -118,7 +118,7 @@ export type AgentEvent =
       agents: AgentNotificationLevelEntry[];
     }
   | { type: "notification-rules-changed"; rules: NotificationRules }
-  | { type: "sidebar-pins-changed"; items: SidebarPin[]; updatedAt: string | null }
+  | { type: "sidebar-pins-changed"; items: SidebarPin[]; folderItems?: SidebarPin[]; updatedAt: string | null }
   | { type: "agent-access-changed"; revision: number }
   | { type: "conversation"; snapshot: ConversationSnapshot }
   | { type: "conversation-invalidated"; agentId: string; revision: number }
@@ -132,6 +132,7 @@ export type AgentEvent =
       delta: string;
       createdAt: string;
       revision: number;
+      itemType?: string;
     }
   | { type: "queue-invalidated"; agentId: string }
   | { type: "queue-changed"; snapshot: QueueSnapshot }
@@ -149,6 +150,7 @@ export type AgentEvent =
       delta: string;
       createdAt: string;
       revision: number;
+      itemType?: string;
     }
   | {
       type: "turn-progress";
@@ -292,7 +294,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "notification-rules-changed":
       return isNotificationRules(value.rules);
     case "sidebar-pins-changed":
-      return isSidebarPinsSnapshot({ items: value.items, updatedAt: value.updatedAt });
+      return isSidebarPinsSnapshot({ items: value.items, folderItems: value.folderItems, updatedAt: value.updatedAt });
     case "agent-access-changed":
       return isNumber(value.revision) && Number.isSafeInteger(value.revision) && value.revision >= 0;
     case "conversation":
@@ -329,7 +331,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
-        isNumber(value.revision)
+        isNumber(value.revision) &&
+        (value.itemType === undefined || isBoundedString(value.itemType, INPUT_LIMITS.identifier))
       );
     case "queue-invalidated":
       return isIdentifier(value.agentId);
@@ -352,7 +355,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         isString(value.messageId) &&
         isString(value.delta) &&
         isString(value.createdAt) &&
-        isNumber(value.revision)
+        isNumber(value.revision) &&
+        (value.itemType === undefined || isBoundedString(value.itemType, INPUT_LIMITS.identifier))
       );
     case "turn-progress":
       return (
