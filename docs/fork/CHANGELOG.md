@@ -22,10 +22,10 @@ Based on upstream v0.85.0.
 | [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | Merged | Maybe |
 | [Workflows survive a restart and retry by themselves](#workflows-survive-a-restart-and-retry-by-themselves) | Merged | Yes |
 | [Work cut off by a restart continues](#work-cut-off-by-a-restart-continues) | Merged | Yes |
-| [Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task) | Merged | Yes |
+| [Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task) | Merged | Maybe |
 | [Improvement proposals (OBIP001)](#improvement-proposals) | Merged | No |
 | [Desktop app reopens after an update](#desktop-app-reopens-after-an-update) | Merged | No |
-| [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself) | Live | Yes |
+| [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself) | Live | Maybe |
 | [MiniMax waits for its plan to reset](#minimax-waits-for-its-plan-to-reset) | Live | Yes |
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
@@ -42,7 +42,7 @@ A **Team** entry in the side rail, just above Usage. One card per agent shows:
 - whether it is working, idle, stopped at a usage limit (and until when), or running on a backup model (and
   which model it goes back to);
 - the model of its next turn when a change is waiting;
-- its backup models, and the quota left on each.
+- its backup models, and the quota left on each (shown when the viewer can administer the server).
 
 A row at the top counts members, working, on backup, at a limit, and under 10% quota left. Also in search.
 
@@ -67,8 +67,10 @@ a sandbox (bubblewrap on Linux, sandbox-exec on macOS). Channel tasks do not get
 
 ### Workflows survive a restart and retry by themselves
 
-A workflow step that was running when OpenBot restarted runs again. A step that failed for a passing reason
-(provider busy, offline, usage limit, time-out) tries again after 5, 20 and 80 minutes, at most 3 times.
+An AI or condition step that was running when OpenBot restarted runs again, and a running agent step continues
+through restart continuation. An AI or condition step that failed for a passing reason (provider busy, offline,
+usage limit, time-out), or an agent step whose hand-off failed, tries again after 5, 20 and 80 minutes, at most
+3 times. Image, output, and already-started agent steps are not repeated automatically.
 
 - Status: Merged.
 - Upstream PR: Yes.
@@ -89,7 +91,7 @@ reassigned. A model that just failed is skipped by other agents for 10 minutes, 
 chosen backup until the chain ends instead of jumping back.
 
 - Status: Merged.
-- Upstream PR: Yes, together with the next entry.
+- Upstream PR: Maybe, together with [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself).
 
 ### Improvement proposals
 
@@ -108,11 +110,13 @@ After a fork update switches builds, the desktop app opens again by itself if it
 
 ### A failed channel task continues or moves on by itself
 
-A new setting, "When a channel task fails" (Server settings): continue the task on the agent's backup models,
-then reassign it to another member, then ask.
+A new setting, "When a channel task fails" (Server settings): continue the task once automatically, then reassign
+it to another member, then ask ([Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task)
+extends the continue step to try the agent's backup models in order).
 
 - Status: Live.
-- Upstream PR: Yes. Upstream would need the setting in the phone app too.
+- Upstream PR: Maybe. Already wired on desktop and web, and an unmodified phone app safely ignores the optional
+  field; upstream would want the setting in the phone app too.
 
 ### MiniMax waits for its plan to reset
 
