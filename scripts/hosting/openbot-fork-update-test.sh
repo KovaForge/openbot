@@ -1,0 +1,295 @@
+#!/bin/bash
+set -uo pipefail
+
+HOSTING=$(cd "$(dirname "$0")" && pwd)
+UPDATE=$HOSTING/openbot-fork-update
+ROOT=$(mktemp -d)
+trap 'rm -rf "$ROOT"' EXIT
+passed=0
+failed=0
+
+check() {
+  local what=$1
+  shift
+  if "$@"; then passed=$((passed + 1)); else
+    failed=$((failed + 1))
+    echo "FAIL: $what" >&2
+  fi
+}
+
+export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.invalid
+export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.invalid
+export GIT_CONFIG_NOSYSTEM=1
+
+make_stubs() {
+  local bin=$1
+  mkdir -p "$bin"
+  cat >"$bin/systemctl" <<'EOF'
+#!/bin/bash
+exit 0
+EOF
+  cat >"$bin/mise" <<'EOF'
+#!/bin/bash
+while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+shift
+exec "$@"
+EOF
+  cat >"$bin/bun" <<'EOF'
+#!/bin/bash
+echo "bun $*" >>"$FAKE/bun.log"
+if [ "$1 $2" = "run dist:linux" ]; then
+  version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)
+  mkdir -p dist
+  printf '#!/bin/sh\n' >"dist/OpenBot-$version-x86_64.AppImage"
+  chmod +x "dist/OpenBot-$version-x86_64.AppImage"
+fi
+exit 0
+EOF
+  cat >"$bin/omarchy" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$FAKE/notify.log"
+EOF
+  cat >"$bin/resolver" <<'EOF'
+#!/bin/bash
+prompt=$1
+mode=$(cat "$FAKE/resolver-mode" 2>/dev/null)
+echo "$mode" >>"$FAKE/resolver.log"
+listed() { sed -n 's/^- //p' <<<"$prompt"; }
+case "$mode" in
+  resolve | extra)
+    for file in $(listed); do
+      awk '/^<<<<<<< /{next} /^\|\|\|\|\|\|\| /{skip=1; next} /^=======$/{skip=0; next} /^>>>>>>> /{next} !skip{print}' "$file" >"$file.new"
+      cat "$file.new" >"$file"
+      rm "$file.new"
+    done
+    [ "$mode" = extra ] && echo changed >>other.txt
+    ;;
+  newfile)
+    for file in $(listed); do sed -i '/^<<<<<<< \|^||||||| \|^=======$\|^>>>>>>> /d' "$file"; done
+    echo planted >planted.txt
+    ;;
+  typefix)
+    for file in $(listed); do sed -i 's/BROKEN/FIXED/' "$file"; done
+    ;;
+  markers | fail) [ "$mode" = fail ] && exit 1 ;;
+esac
+exit 0
+EOF
+  chmod +x "$bin"/*
+}
+
+commit_file() {
+  local repo=$1 file=$2 text=$3 message=$4
+  printf '%s\n' "$text" >"$repo/$file"
+  git -C "$repo" add "$file"
+  git -C "$repo" commit -q -m "$message"
+}
+
+setup() {
+  local name=$1
+  W=$ROOT/$name
+  export HOME=$W/home FAKE=$W/fake
+  unset XDG_CACHE_HOME
+  mkdir -p "$HOME" "$FAKE"
+  BIN=$W/bin
+  make_stubs "$BIN"
+  export PATH="$BIN:/usr/local/bin:/usr/bin:/bin"
+  export OPENBOT_FORK_RESOLVER=$BIN/resolver
+  export OPENBOT_FORK_TYPECHECK='! grep -q BROKEN lib.ts || { echo "lib.ts(1,1): error TS2304: BROKEN"; exit 1; }'
+  export OPENBOT_FORK_CHECKS='[ ! -f FAILCHECK ]'
+  UP=$W/upstream
+  git init -q -b main "$UP"
+  mkdir -p "$UP/scripts/hosting"
+  cp "$HOSTING"/openbot-fork-update*.service "$HOSTING"/openbot-fork-update.timer "$UP/scripts/hosting/"
+  cat >"$UP/scripts/hosting/openbot-fork-switch" <<'EOF'
+#!/bin/bash
+S=$HOME/.local/state/openbot-fork-update
+echo "$*" >>"$FAKE/switch.log"
+case "$1" in
+  stage) printf 'rev=%s\n' "$4" >"$S/staged" ;;
+  switch) sed -n 's/^rev=//p' "$S/staged" >"$S/deployed" ;;
+esac
+exit 0
+EOF
+  chmod +x "$UP/scripts/hosting/openbot-fork-switch"
+  printf '{\n  "version": "1.0.0",\n  "name": "fake"\n}\n' >"$UP/package.json"
+  printf 'line one\nshared line\nline three\n' >"$UP/app.ts"
+  printf 'export const value = 1;\n' >"$UP/lib.ts"
+  printf 'other\n' >"$UP/other.txt"
+  printf 'dist/\n' >"$UP/.gitignore"
+  git -C "$UP" add -A
+  git -C "$UP" commit -q -m base
+  git -C "$UP" tag v1.0.0
+  ORIGIN=$W/origin.git
+  git clone -q --bare "$UP" "$ORIGIN"
+  REPO=$W/repo
+  git clone -q "$ORIGIN" "$REPO"
+  git -C "$REPO" remote add upstream "$UP"
+  git -C "$REPO" config rerere.enabled true
+  commit_file "$REPO" app.ts $'line one\nfork line\nline three' "fork change"
+  git -C "$REPO" push -q origin main
+  export OPENBOT_FORK_DIR=$REPO
+}
+
+upstream_release() {
+  local tag=$1 file=$2 text=$3
+  commit_file "$UP" "$file" "$text" "upstream $tag"
+  git -C "$UP" tag "$tag"
+}
+
+run_update() {
+  "$UPDATE" "$@" >"$FAKE/out.log" 2>&1
+}
+
+head_of() { git -C "$1" rev-parse "${2:-HEAD}"; }
+origin_has() { git -C "$ORIGIN" rev-parse -q --verify "refs/heads/$1" >/dev/null; }
+contains() { grep -q -- "$2" "$1" 2>/dev/null; }
+no_file() { [ ! -e "$1" ]; }
+clean() { [ -z "$(git -C "$REPO" status --porcelain)" ]; }
+no_merge_dir() { [ ! -e "$HOME/.cache/openbot-fork-update/merge" ]; }
+equal() { [ "$1" = "$2" ]; }
+
+setup clean-merge
+upstream_release v1.1.0 other.txt 'upstream other'
+run_update
+status=$?
+check "clean merge exits 0" equal "$status" 0
+check "clean merge moves main to the release" git -C "$REPO" merge-base --is-ancestor v1.1.0 HEAD
+check "clean merge keeps the fork line" contains "$REPO/app.ts" "fork line"
+check "clean merge stages and switches" contains "$FAKE/switch.log" "^switch"
+check "clean merge pushes main" equal "$(head_of "$ORIGIN" main)" "$(head_of "$REPO")"
+check "clean merge needs no resolver" no_file "$FAKE/resolver.log"
+check "clean merge removes the merge folder" no_merge_dir
+run_update
+check "second run has nothing to do" contains "$FAKE/out.log" "Nothing to do"
+
+setup conflict-resolved
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+before=$(head_of "$REPO")
+echo resolve >"$FAKE/resolver-mode"
+run_update
+status=$?
+check "resolved conflict exits 0" equal "$status" 0
+check "resolved conflict leaves main as it was" equal "$(head_of "$REPO")" "$before"
+check "resolved conflict leaves the checkout clean" clean
+check "resolved conflict does not stage" eval '! contains "$FAKE/switch.log" "^stage"'
+check "resolved conflict pushes a review branch" origin_has fork-update/v1.1.0
+review=$(git -C "$ORIGIN" show fork-update/v1.1.0:app.ts)
+check "review branch keeps the fork line" grep -q "fork line" <<<"$review"
+check "review branch keeps the upstream line" grep -q "upstream line" <<<"$review"
+check "review branch has no markers" eval '! grep -q "^<<<<<<<" <<<"$review"'
+check "review branch merges the release" git -C "$ORIGIN" merge-base --is-ancestor "$(head_of "$UP" v1.1.0)" fork-update/v1.1.0
+check "review state is written" contains "$HOME/.local/state/openbot-fork-update/review" "checks=passed"
+check "resolved conflict tells a person" contains "$FAKE/notify.log" "waits for review"
+check "main is not pushed before review" equal "$(head_of "$ORIGIN" main)" "$before"
+rm -f "$FAKE/notify.log"
+run_update
+status=$?
+check "run with a pending review exits 0" equal "$status" 0
+check "run with a pending review does not merge again" equal "$(grep -c . "$FAKE/resolver.log")" 1
+check "run with a pending review tells a person" contains "$FAKE/notify.log" "waits for review"
+git -C "$REPO" fetch -q origin
+git -C "$REPO" merge -q --ff-only origin/fork-update/v1.1.0
+run_update
+status=$?
+check "reviewed merge deploys" equal "$status" 0
+check "reviewed merge is checked before the build" contains "$FAKE/out.log" "Merging v1.1.0"
+check "reviewed merge stages and switches" contains "$FAKE/switch.log" "^switch"
+check "reviewed merge pushes main" equal "$(head_of "$ORIGIN" main)" "$(head_of "$REPO")"
+
+setup conflict-markers
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+before=$(head_of "$REPO")
+echo markers >"$FAKE/resolver-mode"
+run_update
+status=$?
+check "markers left fail the run" equal "$status" 1
+check "markers left keep main" equal "$(head_of "$REPO")" "$before"
+check "markers left keep the checkout clean" clean
+check "markers left push no branch" eval '! origin_has fork-update/v1.1.0'
+check "markers left tell a person" contains "$FAKE/notify.log" "needs a person"
+check "markers left keep the merge for a person" test -d "$HOME/.cache/openbot-fork-update/merge"
+
+setup conflict-resolver-fails
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+echo fail >"$FAKE/resolver-mode"
+run_update
+check "failed resolver fails the run" equal "$?" 1
+check "failed resolver pushes no branch" eval '! origin_has fork-update/v1.1.0'
+
+setup conflict-extra-file
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+echo extra >"$FAKE/resolver-mode"
+run_update
+check "resolver that changes another file fails" equal "$?" 1
+check "resolver that changes another file pushes no branch" eval '! origin_has fork-update/v1.1.0'
+
+setup conflict-new-file
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+echo newfile >"$FAKE/resolver-mode"
+run_update
+check "resolver that makes a file fails" equal "$?" 1
+check "resolver that makes a file pushes no branch" eval '! origin_has fork-update/v1.1.0'
+
+setup conflict-no-rerere
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+mkdir -p "$REPO/.git/rr-cache"
+echo resolve >"$FAKE/resolver-mode"
+git -C "$REPO" fetch -q upstream tag v1.1.0
+git -C "$REPO" -c rerere.enabled=true merge -q v1.1.0 >/dev/null 2>&1
+printf 'line one\nwrong old resolution\nline three\n' >"$REPO/app.ts"
+git -C "$REPO" add app.ts
+git -C "$REPO" -c rerere.enabled=true commit -q --no-edit
+git -C "$REPO" reset -q --hard HEAD~1
+run_update
+check "recorded resolution run exits 0" equal "$?" 0
+review=$(git -C "$ORIGIN" show fork-update/v1.1.0:app.ts 2>/dev/null)
+check "recorded resolution is not used" eval '! grep -q "wrong old resolution" <<<"$review"'
+check "recorded resolution goes to the resolver" contains "$FAKE/resolver.log" resolve
+
+setup type-fix
+upstream_release v1.1.0 lib.ts 'export const value = BROKEN;'
+before=$(head_of "$REPO")
+echo typefix >"$FAKE/resolver-mode"
+run_update
+status=$?
+check "type fix exits 0" equal "$status" 0
+check "type fix keeps main" equal "$(head_of "$REPO")" "$before"
+check "type fix pushes a review branch" origin_has fork-update/v1.1.0
+check "type fix is on the review branch" grep -q FIXED <<<"$(git -C "$ORIGIN" show fork-update/v1.1.0:lib.ts)"
+check "type fix is its own commit" contains <(git -C "$ORIGIN" log -1 --format=%s fork-update/v1.1.0) "adapt fork code"
+check "type fix does not deploy" eval '! contains "$FAKE/switch.log" "^stage"'
+
+setup checks-fail
+upstream_release v1.1.0 FAILCHECK 'fails'
+before=$(head_of "$REPO")
+run_update
+status=$?
+check "failed checks fail the run" equal "$status" 1
+check "failed checks keep main" equal "$(head_of "$REPO")" "$before"
+check "failed checks push a review branch" origin_has fork-update/v1.1.0
+check "failed checks are in the review state" contains "$HOME/.local/state/openbot-fork-update/review" "checks=failed"
+check "failed checks do not deploy" eval '! contains "$FAKE/switch.log" "^stage"'
+check "failed checks tell a person" contains "$FAKE/notify.log" "needs a person"
+
+setup main-checks-fail
+upstream_release v1.1.0 other.txt 'upstream other'
+git -C "$REPO" fetch -q upstream tag v1.1.0
+git -C "$REPO" merge -q --no-edit v1.1.0
+commit_file "$REPO" FAILCHECK fails "fork change that fails"
+run_update
+check "failing main is not deployed" equal "$?" 1
+check "failing main does not stage" eval '! contains "$FAKE/switch.log" "^stage"'
+
+setup dirty-checkout
+upstream_release v1.1.0 other.txt 'upstream other'
+echo work >"$REPO/work-in-progress.txt"
+before=$(head_of "$REPO")
+run_update
+check "dirty checkout stops the run" equal "$?" 1
+check "dirty checkout keeps the work" test -f "$REPO/work-in-progress.txt"
+check "dirty checkout does not merge" equal "$(head_of "$REPO")" "$before"
+check "dirty checkout makes no merge folder" no_merge_dir
+
+echo "$passed passed, $failed failed"
+[ "$failed" = 0 ]
