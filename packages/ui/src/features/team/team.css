@@ -1,0 +1,177 @@
+.team-body {
+  gap: var(--openbot-space-6);
+}
+
+.team-empty {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.team-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-summary-item {
+  display: flex;
+  min-width: 7rem;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+  padding: var(--openbot-space-3) var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+}
+
+.team-summary-label {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.team-summary-value {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.team-summary-item[data-summary="limited"]:not([data-zero]) .team-summary-value,
+.team-summary-item[data-summary="lowQuota"]:not([data-zero]) .team-summary-value {
+  color: var(--openbot-danger);
+}
+
+.team-summary-item[data-summary="onBackup"]:not([data-zero]) .team-summary-value {
+  color: var(--openbot-warning);
+}
+
+.team-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: var(--openbot-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-member {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+}
+
+.team-member[data-state="limited"] {
+  border-color: color-mix(in srgb, var(--openbot-danger) 45%, var(--openbot-border));
+}
+
+.team-member[data-state="onBackup"] {
+  border-color: color-mix(in srgb, var(--openbot-warning) 45%, var(--openbot-border));
+}
+
+.team-member-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.team-member-avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: 0 0 auto;
+}
+
+.team-member-identity {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.team-member-name {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-member-title {
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-state {
+  flex: 0 0 auto;
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-surface-raised);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-semibold);
+  white-space: nowrap;
+}
+
+.team-state[data-state="working"] {
+  background: var(--openbot-success-soft);
+  color: var(--openbot-success);
+}
+
+.team-state[data-state="onBackup"] {
+  background: var(--openbot-warning-soft);
+  color: var(--openbot-warning);
+}
+
+.team-state[data-state="limited"] {
+  background: var(--openbot-danger-soft);
+  color: var(--openbot-danger-text);
+}
+
+.team-member-models {
+  row-gap: var(--openbot-space-2);
+}
+
+.team-model-note {
+  grid-column: 2 / -1;
+}
+
+.account-usage-provider-remaining[data-usage-tone="warning"] {
+  color: var(--openbot-warning);
+}
+
+.account-usage-provider-remaining[data-usage-tone="critical"] {
+  color: var(--openbot-danger);
+}
+
+.team-member-note {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.team-member-backups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  padding-block-start: var(--openbot-space-3);
+  border-block-start: 1px solid var(--openbot-border);
+}
+
+.team-member .team-member-backups-title {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-sm);
+}

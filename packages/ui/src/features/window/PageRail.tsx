@@ -26,6 +26,7 @@ import {
   Sparkles,
   Store,
   toast,
+  UsersRound,
   Waypoints,
 } from "@openbot/ui";
 import { AccountUsageDetails, AccountUsageWindowList } from "@openbot/ui/features/account/AccountUsageDetails";
@@ -502,6 +503,7 @@ export type PageRailPage =
   | "workflows"
   | "tasks"
   | "schedule"
+  | "team"
   | "usage"
   | "library"
   | "providers"
@@ -516,6 +518,7 @@ export const PAGE_RAIL_PINNABLE_PAGES = [
   "workflows",
   "tasks",
   "schedule",
+  "team",
   "usage",
   "library",
   "providers",
@@ -544,6 +547,7 @@ export interface PageRailProps {
   onPreloadWorkflows?: (() => void) | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
+  onTeam?: ((button: HTMLElement) => void) | undefined;
   onUsage: (button: HTMLElement) => void;
   onLibrary?: ((button: HTMLElement) => void) | undefined;
   onProviders?: ((button: HTMLElement) => void) | undefined;
@@ -794,6 +798,10 @@ export function PageRail(props: PageRailProps) {
         icon: CalendarClock,
         open: onSchedule,
       });
+    }
+    const onTeam = props.onTeam;
+    if (onTeam) {
+      list.push({ id: "team", label: t("team.rail"), icon: UsersRound, open: onTeam });
     }
     list.push({ id: "usage", label: t("app.rail.usage"), icon: ChartArea, open: props.onUsage });
     const onLibrary = props.onLibrary;

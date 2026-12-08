@@ -92,4 +92,12 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   or delete the worktree and branch go only when `git status` is clean and no commit of the branch is
   missing from every other branch, remote branch and tag (refs on stdin); removal never forces. No schema
   change. Channel tasks do not get worktrees yet. `scripts/task-worktrees-e2e.ts` checks this.
+- Team page (`packages/ui/src/features/team/`, `src/renderer/src/features/team/TeamPage.tsx`): a Team entry in
+  the side rail just above Usage, pinned by default, also in global search. It lists every agent of the
+  server with its model, provider account and effort, the quota left on that account for that model (the
+  model's own pool where a provider has several), whether it is working, idle, at a usage limit or on a backup
+  model (and the model it returns to), the model of its next turn, and its backup models with their quota.
+  Desktop only: the web client rail does not wire it yet, and the phone app's drawer is built into the App
+  Store app. No backend or schema change; it reads the agent list, provider accounts, account usage and turn
+  state the renderer already has. `bun run test:team-page` checks this.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

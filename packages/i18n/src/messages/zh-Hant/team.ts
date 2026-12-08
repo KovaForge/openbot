@@ -2,4 +2,26 @@
 import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/team";
 
-export const messages = {} as const satisfies PartialTranslation<typeof source>;
+export const messages = {
+  "team.rail": "團隊",
+  "team.page.title": "團隊",
+  "team.page.label": "團隊：每個智慧體的模型和配額",
+  "team.page.empty": "此伺服器還沒有智慧體。",
+  "team.summary.label": "團隊概覽",
+  "team.summary.members": "成員",
+  "team.summary.working": "工作中",
+  "team.summary.onBackup": "使用備用模型",
+  "team.summary.limited": "已達上限",
+  "team.summary.lowQuota": "剩餘不足 10%",
+  "team.state.working": "工作中",
+  "team.state.idle": "空閒",
+  "team.state.limited": "使用上限",
+  "team.state.limitedUntil": "使用上限，直到 {time}",
+  "team.state.onBackup": "使用備用模型",
+  "team.model.returnsTo": "配額重置後將切回 {model}",
+  "team.model.next": "下一輪：{model}",
+  "team.quota.apiKey": "API 金鑰，按用量付費",
+  "team.backups.automatic": "備用模型，自動切換",
+  "team.backups.asks": "備用模型，詢問後切換",
+  "team.backups.none": "沒有備用模型",
+} as const satisfies PartialTranslation<typeof source>;

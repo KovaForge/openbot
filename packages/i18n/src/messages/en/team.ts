@@ -1,3 +1,25 @@
 import { defineMessages } from "../../message";
 
-export const messages = defineMessages("team", {});
+export const messages = defineMessages("team", {
+  "team.rail": "Team",
+  "team.page.title": "Team",
+  "team.page.label": "Team: each agent's model and quota",
+  "team.page.empty": "This server has no agents yet.",
+  "team.summary.label": "Team summary",
+  "team.summary.members": "Members",
+  "team.summary.working": "Working",
+  "team.summary.onBackup": "On backup",
+  "team.summary.limited": "At a limit",
+  "team.summary.lowQuota": "Under 10% left",
+  "team.state.working": "Working",
+  "team.state.idle": "Idle",
+  "team.state.limited": "Usage limit",
+  "team.state.limitedUntil": "Usage limit until {time}",
+  "team.state.onBackup": "On backup",
+  "team.model.returnsTo": "Returns to {model} when its quota resets",
+  "team.model.next": "Next turn: {model}",
+  "team.quota.apiKey": "API key, paid per use",
+  "team.backups.automatic": "Backup models, used automatically",
+  "team.backups.asks": "Backup models, used after asking",
+  "team.backups.none": "No backup models",
+});

@@ -14,6 +14,7 @@ export type WindowPage =
   | "tasks"
   | "schedule"
   | "workflows"
+  | "team"
   | "usage"
   | "library"
   | "crm"
@@ -221,6 +222,11 @@ const context = createSimpleContext({
         leavePricing();
         const serverId = workflow?.serverId ?? activeServerId();
         if (serverId) usage.openWorkflows(serverId, source, workflow?.workflowId);
+      },
+      openTeam(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openTeam(serverId, source);
       },
       openUsage(source: HTMLElement | null) {
         leavePricing();

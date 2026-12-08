@@ -10,7 +10,7 @@ import { desktopEmailHost } from "../email/email-port";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPaneView = "team" | "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -71,6 +71,10 @@ const context = createSimpleContext({
       open("usage", serverId, source, agentId);
     }
 
+    function openTeam(serverId: string, source: HTMLElement | null) {
+      open("team", serverId, source);
+    }
+
     function openSchedule(serverId: string, source: HTMLElement | null) {
       open("schedule", serverId, source);
     }
@@ -124,6 +128,7 @@ const context = createSimpleContext({
 
     return {
       state,
+      openTeam,
       openUsage,
       openSchedule,
       openTasks,
