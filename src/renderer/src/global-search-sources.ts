@@ -37,7 +37,7 @@ export function useGlobalSearchSources(open: () => boolean) {
   const { activeServer } = useServers();
   const { openServerSettings } = useServerSettings();
   const { openAppSettings, setSkillsMarketplaceOpen } = useSettings();
-  const { openSchedule } = useUsage();
+  const { openSchedule, openTeam } = useUsage();
   const [routines, setRoutines] = createSignal<GlobalSearchRoutine[]>([]);
   const [routinesLoading, setRoutinesLoading] = createSignal(false);
   let routineRequest = 0;
@@ -147,6 +147,13 @@ export function useGlobalSearchSources(open: () => boolean) {
           group: "actions",
           icon: CalendarClock,
           run: () => openSchedule(server.id, globalSearchOpener()),
+        });
+        list.push({
+          id: "team",
+          label: t("team.page.title"),
+          group: "actions",
+          icon: UsersRound,
+          run: () => openTeam(server.id, globalSearchOpener()),
         });
       }
       for (const item of navItems) {

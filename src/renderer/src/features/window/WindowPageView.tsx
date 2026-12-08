@@ -4,6 +4,7 @@ import { AgentUsagePanel, CrmPage, DashboardPage, EmailPage, LibraryPanel, Workf
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
 import { SchedulePanel } from "../schedule/SchedulePanel";
 import { useServers } from "../servers/servers-context";
+import { TeamPage } from "../team/TeamPage";
 import { UsageMachine } from "../usage/UsageMachine";
 import { useUsage } from "../usage/usage-context";
 import { CreditsPage } from "./CreditsPage";
@@ -50,6 +51,9 @@ export function WindowPageView() {
                 </Loading>
               }
             >
+              <Match when={usage.state.view === "team"}>
+                <TeamPage hostName={hostName(serverId())} onBack={usage.closeUsage} />
+              </Match>
               <Match when={usage.state.view === "schedule"}>
                 <SchedulePanel serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />
               </Match>
