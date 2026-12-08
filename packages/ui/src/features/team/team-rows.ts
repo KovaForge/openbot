@@ -3,6 +3,7 @@ import {
   type AccountUsageLimit,
   type AgentProviderRef,
   type AgentReasoningEffort,
+  accountUsageCoversModel,
   agentProviderDescriptor,
   agentProviderName,
   DEFAULT_PROVIDER_ACCOUNT_ID,
@@ -59,6 +60,7 @@ export interface TeamRowsInput {
   modelOptions: readonly TeamModelOption[];
   activeTurns: Readonly<Record<string, string | null>>;
   usageLimits: Readonly<Record<string, number | null>>;
+  unknownBackups?: ReadonlySet<string> | undefined;
   text: TeamText;
 }
 
@@ -90,7 +92,7 @@ export interface TeamMemberRow {
   state: TeamMemberState;
   working: boolean;
   next: TeamModelLine | null;
-  backups: TeamModelLine[];
+  backups: TeamModelLine[] | null;
   automaticBackups: boolean;
 }
 
@@ -119,12 +121,18 @@ function findLimit(usage: AccountUsage | null, provider: string, account: string
   );
 }
 
+function accountsOf(provider: AgentProviderRef, input: TeamRowsInput): readonly ProviderAccountStatus[] {
+  return input.providers.find((candidate) => candidate.id === provider)?.accounts ?? [];
+}
+
 function quotaFor(choice: ModelChoice, input: TeamRowsInput): TeamQuota {
   const { provider } = choice;
   if (!isAgentProvider(provider)) return { kind: "unknown" };
   const account = accountId(choice);
-  if (isApiKeyAccount(account, provider)) return { kind: "apiKey" };
+  const status = accountsOf(provider, input).find((candidate) => candidate.id === account);
+  if (status?.usesApiKey === true || isApiKeyAccount(account, provider)) return { kind: "apiKey" };
   if (!agentProviderDescriptor(provider).reportsUsage) return { kind: "notReported" };
+  if (provider === "opencode" && !accountUsageCoversModel(provider, choice.model)) return { kind: "notReported" };
   const own = findLimit(input.usage, provider, account);
   const limit =
     own?.sharedQuotaWith && reportedUsageWindows(own).length === 0
@@ -132,6 +140,9 @@ function quotaFor(choice: ModelChoice, input: TeamRowsInput): TeamQuota {
       : own;
   if (!limit) return { kind: "unknown" };
   const quota = usageQuotaForModel(limit, choice.model);
+  if ((quota === limit || !quota) && !accountUsageCoversModel(provider, choice.model)) {
+    return limit.readFailed ? { kind: "readFailed" } : { kind: "notReported" };
+  }
   const windows = (quota ? reportedUsageWindows(quota) : []).map((window): AccountUsageWindowRow => {
     const remainingPercent = usageRemainingPercent(window.usedPercent);
     return {
@@ -152,7 +163,7 @@ function quotaFor(choice: ModelChoice, input: TeamRowsInput): TeamQuota {
 
 function modelLine(choice: ModelChoice, input: TeamRowsInput): TeamModelLine {
   const { provider } = choice;
-  const accounts = input.providers.find((candidate) => candidate.id === provider)?.accounts ?? [];
+  const accounts = accountsOf(provider, input);
   const account = accountId(choice);
   return {
     provider,
@@ -171,11 +182,12 @@ export function teamMemberRows(input: TeamRowsInput): TeamMemberRow[] {
   return input.agents.map((agent) => {
     const current = modelLine(agent, input);
     const working = Boolean(input.activeTurns[agent.id]);
+    const backupsKnown = !input.unknownBackups?.has(agent.id);
     const limitedAt = agent.id in input.usageLimits ? (input.usageLimits[agent.id] ?? null) : undefined;
     const state: TeamMemberState =
       limitedAt !== undefined
         ? { kind: "limited", resetsAtLabel: formatUsageReset(limitedAt, input.text) }
-        : agent.usageLimitReturn
+        : backupsKnown && agent.usageLimitReturn
           ? { kind: "onBackup", returnsTo: modelLine(agent.usageLimitReturn, input) }
           : { kind: working ? "working" : "idle" };
     return {
@@ -184,7 +196,7 @@ export function teamMemberRows(input: TeamRowsInput): TeamMemberRow[] {
       state,
       working,
       next: agent.pendingRuntime ? modelLine(agent.pendingRuntime, input) : null,
-      backups: (agent.backupModels?.order ?? []).map((choice) => modelLine(choice, input)),
+      backups: backupsKnown ? (agent.backupModels?.order ?? []).map((choice) => modelLine(choice, input)) : null,
       automaticBackups: agent.backupModels?.automatic === true,
     };
   });
