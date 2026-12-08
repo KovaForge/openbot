@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
+import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { NearWallet } from "../src/backend/near-wallet";
 
@@ -105,6 +106,11 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = process.pid + "-turn-" + (++turns);
       const text = inputText(params.input);
+      if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) {
+        write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
+        write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+        return setTimeout(() => finishTurn(params.threadId, turnId, '{"title":"Work"}'), 0);
+      }
       const held = (control().hold || []).some((marker) => text.includes(marker));
       log({ method: "turn/start", turnId, threadId: params.threadId, held, text });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });

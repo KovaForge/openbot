@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { THREAD_TITLE_MARKER } from "../src/backend/agent/thread-title";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { NearWallet } from "../src/backend/near-wallet";
 
@@ -90,6 +91,11 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = process.pid + "-turn-" + (++turns);
       const text = inputText(params.input);
+      if (text.includes(${JSON.stringify(THREAD_TITLE_MARKER)})) {
+        write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
+        write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+        return setTimeout(() => finishTurn(params.threadId, turnId, '{"title":"Work"}'), 0);
+      }
       log({ method: "turn/start", turnId, threadId: params.threadId, text });
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
@@ -379,6 +385,7 @@ try {
   await runCauseEffect(agents.sendMessage({ agentId: beta.id, text: "LAUNCH-INSIDE please." }));
   await waitFor("the inside task to start", () => startedTaskId("LAUNCH-INSIDE"));
   const insideTask = startedTaskId("LAUNCH-INSIDE") ?? "";
+  await waitFor("the inside task prompt", () => taskPrompt("TASKWORK-INSIDE"));
   const insidePath = taskWorktreePath(beta.workspacePath, insideTask);
   pass(
     "An agent limited to its folders, with an excluded folder reached through a link, gets a worktree of a repository in its workspace",
