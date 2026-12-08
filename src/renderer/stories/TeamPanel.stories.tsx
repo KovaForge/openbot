@@ -113,7 +113,7 @@ function TeamStory(props: { empty?: boolean; narrow?: boolean }) {
   return (
     <main
       style={{
-        width: props.narrow ? "390px" : "100%",
+        width: props.narrow ? "721px" : "100%",
         height: "1100px",
         overflow: "hidden",
         background: "var(--openbot-bg-canvas)",

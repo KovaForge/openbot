@@ -95,7 +95,8 @@
   flex: 1;
 }
 
-.team-member-name {
+.team-member .team-member-name {
+  margin: 0;
   overflow: hidden;
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);

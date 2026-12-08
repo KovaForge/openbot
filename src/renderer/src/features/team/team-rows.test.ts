@@ -101,15 +101,53 @@ describe("team member rows", () => {
       input({
         agents: [
           agent("key", { providerAccountId: CLAUDE_API_KEY_ACCOUNT_ID }),
+          agent("defaultKey", { provider: "codex", model: "gpt-6" }),
           agent("cline", { provider: "cline", model: "any" }),
+          agent("opencodeFree", { provider: "opencode", model: "opencode/big-pickle" }),
+          agent("antigravityThirdParty", { provider: "antigravity", model: "claude-opus-5-5" }),
           agent("failed"),
-          agent("unread", { provider: "codex", model: "gpt-6" }),
+          agent("unread", { provider: "grok", model: "grok-4.7" }),
         ],
-        usage: { limits: [{ id: "claude", primary: null, secondary: null, readFailed: true }] },
+        providers: [
+          {
+            id: "codex",
+            accounts: [{ ...account("default", "Default"), usesApiKey: true }],
+          },
+        ],
+        usage: {
+          limits: [
+            { id: "claude", primary: null, secondary: null, readFailed: true },
+            { id: "opencode", primary: window(25, 5 * HOUR), secondary: null },
+            { id: "antigravity", primary: window(20, 5 * HOUR), secondary: null },
+          ],
+        },
       }),
     );
-    expect(rows.map((row) => row.current.quota.kind)).toEqual(["apiKey", "notReported", "readFailed", "unknown"]);
-    expect(rows[3]?.current.modelName).toBe("gpt-6");
+    expect(rows.map((row) => row.current.quota.kind)).toEqual([
+      "apiKey",
+      "apiKey",
+      "notReported",
+      "notReported",
+      "notReported",
+      "readFailed",
+      "unknown",
+    ]);
+    expect(rows[6]?.current.modelName).toBe("grok-4.7");
+  });
+
+  it("leaves backups unknown until a joined server supplies them", () => {
+    const [row] = teamMemberRows(
+      input({
+        agents: [
+          agent("remote", {
+            usageLimitReturn: { provider: "claude", model: "claude-opus-5-5", reasoningEffort: "high" },
+          }),
+        ],
+        unknownBackups: new Set(["remote"]),
+      }),
+    );
+    expect(row?.backups).toBeNull();
+    expect(row?.state.kind).toBe("idle");
   });
 
   it("shows working, limited and backup states, the next model and the backup chain with its quota", () => {

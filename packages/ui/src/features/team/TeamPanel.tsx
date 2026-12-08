@@ -8,11 +8,9 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import { type TeamMemberRow, type TeamModelLine, type TeamSummary, teamSummary } from "./team-rows";
 
 function ModelMark(props: { provider: string }) {
+  const validProvider = () => (isAgentProvider(props.provider) ? props.provider : null);
   return (
-    <Show
-      when={isAgentProvider(props.provider) ? props.provider : null}
-      fallback={<span class="account-usage-provider-logo" aria-hidden="true" />}
-    >
+    <Show when={validProvider()} fallback={<span class="account-usage-provider-logo" aria-hidden="true" />}>
       {(provider) => <ProviderLogo provider={provider()} class="account-usage-provider-logo" />}
     </Show>
   );
@@ -92,12 +90,14 @@ function StatePill(props: { row: TeamMemberRow }) {
 
 function MemberCard(props: { row: TeamMemberRow; now: number }) {
   const { t } = useText();
+  const mood = () => (props.row.working ? "working" : "idle");
+  const backupState = () => (props.row.state.kind === "onBackup" ? props.row.state : null);
   return (
     <li class="team-member" aria-label={props.row.agent.name} data-state={props.row.state.kind}>
       <header class="team-member-header">
-        <AgentAvatar agent={props.row.agent} mood={props.row.working ? "working" : "idle"} class="team-member-avatar" />
+        <AgentAvatar agent={props.row.agent} mood={mood()} class="team-member-avatar" />
         <span class="team-member-identity">
-          <strong class="team-member-name">{props.row.agent.name}</strong>
+          <h2 class="team-member-name">{props.row.agent.name}</h2>
           <Show when={props.row.agent.title}>
             <span class="team-member-title">{props.row.agent.title}</span>
           </Show>
@@ -107,26 +107,30 @@ function MemberCard(props: { row: TeamMemberRow; now: number }) {
       <ul class="account-usage-providers team-member-models">
         <ModelQuota line={props.row.current} now={props.now} />
       </ul>
-      <Show when={props.row.state.kind === "onBackup" ? props.row.state : null}>
+      <Show when={backupState()}>
         {(state) => <p class="team-member-note">{t("team.model.returnsTo", { model: state().returnsTo.modelName })}</p>}
       </Show>
       <Show when={props.row.next}>
         {(next) => <p class="team-member-note">{t("team.model.next", { model: next().modelName })}</p>}
       </Show>
-      <section class="team-member-backups">
-        <h3 class="team-member-backups-title">
-          {props.row.backups.length === 0
-            ? t("team.backups.none")
-            : props.row.automaticBackups
-              ? t("team.backups.automatic")
-              : t("team.backups.asks")}
-        </h3>
-        <Show when={props.row.backups.length > 0}>
-          <ol class="account-usage-providers team-member-models">
-            <For each={props.row.backups}>{(line) => <ModelQuota line={line} now={props.now} />}</For>
-          </ol>
-        </Show>
-      </section>
+      <Show when={props.row.backups}>
+        {(backups) => (
+          <section class="team-member-backups">
+            <h3 class="team-member-backups-title">
+              {backups().length === 0
+                ? t("team.backups.none")
+                : props.row.automaticBackups
+                  ? t("team.backups.automatic")
+                  : t("team.backups.asks")}
+            </h3>
+            <Show when={backups().length > 0}>
+              <ol class="account-usage-providers team-member-models">
+                <For each={backups()}>{(line) => <ModelQuota line={line} now={props.now} />}</For>
+              </ol>
+            </Show>
+          </section>
+        )}
+      </Show>
     </li>
   );
 }
@@ -146,7 +150,7 @@ function SummaryBar(props: { summary: TeamSummary }) {
         {(item) => (
           <li
             class="team-summary-item"
-            aria-label={item.label}
+            aria-label={`${format.number(item.value)} ${item.label}`}
             data-summary={item.key}
             data-zero={item.value === 0 ? "" : undefined}
           >

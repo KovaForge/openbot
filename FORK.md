@@ -98,6 +98,8 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   model's own pool where a provider has several), whether it is working, idle, at a usage limit or on a backup
   model (and the model it returns to), the model of its next turn, and its backup models with their quota.
   Desktop only: the web client rail does not wire it yet, and the phone app's drawer is built into the App
-  Store app. No backend or schema change; it reads the agent list, provider accounts, account usage and turn
-  state the renderer already has. `bun run test:team-page` checks this.
+  Store app. No backend or schema change; it reads the agent list, provider accounts, account usage, turn
+  state, and per-agent backup settings on joined servers (`getAgentBackupModels`) when the viewer administers
+  the server, hiding backups and account quota when those admin reads are unavailable. `bun run test:team-page`
+  checks this.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.
