@@ -81,7 +81,7 @@ open_merge_dir() {
 }
 
 protected_path() {
-  grep -qE '(^|/)(package\.json|bun\.lock|bunfig\.toml|\.npmrc|tsconfig[^/]*\.json)$|^scripts/type-checker\.ts$|^\.githooks/|^\.claude/|^scripts/hosting/' <<<"$1"
+  grep -qE '(^|/)(package\.json|bun\.lock|bunfig\.toml|\.npmrc|tsconfig[^/]*\.json|\.tool-versions|\.?mise\.toml)$|(^|/)\.env(\..+)?$|^scripts/type-checker\.ts$|^\.githooks/|^\.claude/|^scripts/hosting/' <<<"$1"
 }
 
 resolver_may_edit() {
@@ -99,11 +99,21 @@ resolver_may_edit() {
 }
 
 sandboxed_claude() {
+  local path sub
   local args=(--ro-bind / / --tmpfs "$HOME" --tmpfs /mnt --tmpfs /run --ro-bind-try /run/systemd/resolve /run/systemd/resolve
-    --tmpfs /tmp --dev /dev --proc /proc)
-  case "$CLAUDE_BIN" in "$HOME"/*) args+=(--ro-bind "$CLAUDE_BIN" "$CLAUDE_BIN") ;; esac
-  args+=(--bind "$CLAUDE_HOME_DIR" "$CLAUDE_HOME_DIR" --bind "$MERGE_DIR" "$MERGE_DIR" --chdir "$MERGE_DIR"
-    --unshare-pid --unshare-ipc --die-with-parent --new-session --setenv HOME "$HOME"
+    --tmpfs /tmp --dev /dev --proc /proc --ro-bind "$CLAUDE_BIN" "$CLAUDE_BIN" --bind "$CLAUDE_HOME_DIR" "$CLAUDE_HOME_DIR")
+  for sub in projects sessions session-env shell-snapshots backups; do
+    if [ -d "$CLAUDE_HOME_DIR/$sub" ]; then args+=(--tmpfs "$CLAUDE_HOME_DIR/$sub"); fi
+  done
+  for sub in plugins skills; do
+    if [ -d "$CLAUDE_HOME_DIR/$sub" ]; then args+=(--ro-bind "$CLAUDE_HOME_DIR/$sub" "$CLAUDE_HOME_DIR/$sub"); fi
+  done
+  args+=(--bind "$MERGE_DIR" "$MERGE_DIR" --ro-bind "$MERGE_DIR/.git" "$MERGE_DIR/.git")
+  while IFS= read -r -d '' path; do
+    path=${path%/}
+    args+=(--ro-bind "$MERGE_DIR/$path" "$MERGE_DIR/$path")
+  done < <(git -C "$MERGE_DIR" ls-files -z --others --directory)
+  args+=(--chdir "$MERGE_DIR" --unshare-pid --unshare-ipc --die-with-parent --new-session --setenv HOME "$HOME"
     --setenv CLAUDE_CONFIG_DIR "$CLAUDE_HOME_DIR")
   timeout "$RESOLVER_TIME_LIMIT" bwrap "${args[@]}" "$CLAUDE_BIN" -p --restricted --safe-mode \
     --permission-prompts none --tools "Read,Edit,Write,Glob,Grep" --permission-mode acceptEdits \
@@ -116,12 +126,12 @@ run_resolver() {
     timeout "$RESOLVER_TIME_LIMIT" "$OPENBOT_FORK_RESOLVER" "$prompt"
     return
   fi
-  command -v bwrap >/dev/null 2>&1 || { echo "bwrap is not installed." >&2; return 1; }
-  [ -x "$CLAUDE_BIN" ] || { echo "No Claude CLI at $CLAUDE_BIN." >&2; return 1; }
   [ -d "$CLAUDE_HOME_DIR" ] || { echo "No Claude account folder at $CLAUDE_HOME_DIR." >&2; return 1; }
   [ "$(realpath -m "$CLAUDE_HOME_DIR")" != "$(realpath -m "$HOME/.claude")" ] ||
     { echo "The resolver does not use the default ~/.claude account. Set OPENBOT_FORK_CLAUDE_HOME." >&2; return 1; }
   [ -f "$CLAUDE_HOME_DIR/.credentials.json" ] || { echo "$CLAUDE_HOME_DIR is not signed in." >&2; return 1; }
+  command -v bwrap >/dev/null 2>&1 || { echo "bwrap is not installed." >&2; return 1; }
+  [ -x "$CLAUDE_BIN" ] || { echo "No Claude CLI at $CLAUDE_BIN." >&2; return 1; }
   sandboxed_claude "$prompt"
 }
 

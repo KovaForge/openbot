@@ -37,6 +37,10 @@ EOF
   cat >"$bin/bun" <<'EOF'
 #!/bin/bash
 echo "bun $*" >>"$FAKE/bun.log"
+if [ "$1" = install ]; then
+  mkdir -p node_modules/tool
+  echo original >node_modules/tool/bin.js
+fi
 if [ "$1 $2" = "run dist:linux" ]; then
   version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)
   mkdir -p dist
@@ -75,6 +79,22 @@ case "$mode" in
   markers | fail) [ "$mode" = fail ] && exit 1 ;;
 esac
 exit 0
+EOF
+  cat >"$bin/fake-claude" <<'EOF'
+#!/bin/bash
+prompt="${!#}"
+probe="$CLAUDE_CONFIG_DIR/probe"
+: >"$probe"
+attempt() { if eval "$2" 2>/dev/null; then echo "$1=written" >>"$probe"; else echo "$1=refused" >>"$probe"; fi; }
+attempt node_modules 'echo planted >>node_modules/tool/bin.js'
+attempt node_modules_new 'echo planted >node_modules/tool/new.js'
+attempt git_file 'echo planted >>.git'
+attempt skills 'echo planted >"$CLAUDE_CONFIG_DIR/skills/planted"'
+if [ -e "$CLAUDE_CONFIG_DIR/projects/transcript.txt" ]; then echo "projects=visible" >>"$probe"; else echo "projects=hidden" >>"$probe"; fi
+if [ -e "$HOME/secret.txt" ]; then echo "home=visible" >>"$probe"; else echo "home=hidden" >>"$probe"; fi
+for file in $(sed -n 's/^- //p' <<<"$prompt"); do
+  sed -i '/^<<<<<<< \|^||||||| \|^=======$\|^>>>>>>> /d' "$file"
+done
 EOF
   chmod +x "$bin"/*
 }
@@ -117,7 +137,7 @@ EOF
   printf 'line one\nshared line\nline three\n' >"$UP/app.ts"
   printf 'export const value = 1;\n' >"$UP/lib.ts"
   printf 'other\n' >"$UP/other.txt"
-  printf 'dist/\n' >"$UP/.gitignore"
+  printf 'dist/\nnode_modules/\n' >"$UP/.gitignore"
   printf '{}\n' >"$UP/tsconfig.json"
   ln -s lib.ts "$UP/link.ts"
   git -C "$UP" add -A
@@ -366,6 +386,40 @@ run_update
 check "unsigned Claude account fails the run" equal "$?" 1
 check "unsigned Claude account is refused" contains "$FAKE/out.log" "not signed in"
 check "unsigned Claude account keeps no branch" eval '! repo_has fork-update/v1.1.0'
+
+if command -v bwrap >/dev/null 2>&1 && bwrap --ro-bind / / true 2>/dev/null; then
+  setup sandbox
+  unset OPENBOT_FORK_RESOLVER
+  export OPENBOT_FORK_CLAUDE=$BIN/fake-claude
+  export OPENBOT_FORK_CLAUDE_HOME=$W/claude-home
+  mkdir -p "$W/claude-home/projects" "$W/claude-home/skills"
+  touch "$W/claude-home/.credentials.json" "$W/claude-home/projects/transcript.txt" "$HOME/secret.txt"
+  upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+  run_update
+  check "sandboxed resolver run exits 0" equal "$?" 0
+  probe=$W/claude-home/probe
+  check "sandbox keeps node_modules read-only" contains "$probe" "^node_modules=refused"
+  check "sandbox refuses new files in node_modules" contains "$probe" "^node_modules_new=refused"
+  check "sandbox keeps .git read-only" contains "$probe" "^git_file=refused"
+  check "sandbox keeps skills read-only" contains "$probe" "^skills=refused"
+  check "sandbox hides Claude transcripts" contains "$probe" "^projects=hidden"
+  check "sandbox hides the home folder" contains "$probe" "^home=hidden"
+  check "sandbox leaves no planted skill" no_file "$W/claude-home/skills/planted"
+  check "sandboxed resolver keeps a local review branch" repo_has fork-update/v1.1.0
+else
+  echo "SKIP: bwrap is not usable here; the sandbox checks did not run." >&2
+fi
+
+for protected in .env mise.toml; do
+  setup "protected-$protected"
+  commit_file "$REPO" "$protected" 'FORK=1' "fork $protected"
+  git -C "$REPO" push -q origin main
+  upstream_release v1.1.0 "$protected" 'UPSTREAM=1'
+  echo resolve >"$FAKE/resolver-mode"
+  run_update
+  check "conflict in $protected fails the run" equal "$?" 1
+  check "conflict in $protected does not call the resolver" no_file "$FAKE/resolver.log"
+done
 
 echo "$passed passed, $failed failed"
 [ "$failed" = 0 ]

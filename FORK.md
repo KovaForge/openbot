@@ -47,11 +47,14 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   --permission-prompts none`, only the Read, Edit, Write, Glob and Grep tools, no MCP servers, a 1 h
   limit, inside `bwrap`: the home folder, `/mnt`, `/run` and `/tmp` are empty, and only the merge worktree
   and the Claude account folder (`~/.config/OpenBot/claude-home`, `OPENBOT_FORK_CLAUDE_HOME`) are
-  writable. The network stays open for the Claude API. That folder holds the one Claude account of this
+  writable. In the worktree, `.git` and every untracked or ignored path that was there before the run
+  (such as each `node_modules/`) are read-only. In the account folder, `projects`, `sessions`,
+  `session-env`, `shell-snapshots` and `backups` are empty, and `plugins` and `skills` are read-only. The network stays open for the Claude API. That folder holds the one Claude account of this
   machine; the script refuses the default `~/.claude` account and a folder that is not signed in. `OPENBOT_FORK_RESOLVER` replaces the whole command (tests). Recorded resolutions (rerere) are
   not used. `bun install` runs before the resolver. The resolver may not change files that the checks
   run or read as configuration (`package.json`, `bun.lock`, `bunfig.toml`, `.npmrc`, `tsconfig*.json`,
-  `scripts/type-checker.ts`, `.githooks/`, `.claude/`, `scripts/hosting/`) or links: a conflict there
+  `.env*`, `mise.toml`, `.tool-versions`, `scripts/type-checker.ts`, `.githooks/`, `.claude/`,
+  `scripts/hosting/`) or links: a conflict there
   needs a person. The script refuses the result when a marker stays, another file changed or a new file
   appeared. When a type check fails after a merge, the resolver gets one try at the files that the
   errors name, in a separate commit.
