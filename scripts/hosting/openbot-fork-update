@@ -119,6 +119,9 @@ run_resolver() {
   command -v bwrap >/dev/null 2>&1 || { echo "bwrap is not installed." >&2; return 1; }
   [ -x "$CLAUDE_BIN" ] || { echo "No Claude CLI at $CLAUDE_BIN." >&2; return 1; }
   [ -d "$CLAUDE_HOME_DIR" ] || { echo "No Claude account folder at $CLAUDE_HOME_DIR." >&2; return 1; }
+  [ "$(realpath -m "$CLAUDE_HOME_DIR")" != "$(realpath -m "$HOME/.claude")" ] ||
+    { echo "The resolver does not use the default ~/.claude account. Set OPENBOT_FORK_CLAUDE_HOME." >&2; return 1; }
+  [ -f "$CLAUDE_HOME_DIR/.credentials.json" ] || { echo "$CLAUDE_HOME_DIR is not signed in." >&2; return 1; }
   sandboxed_claude "$prompt"
 }
 

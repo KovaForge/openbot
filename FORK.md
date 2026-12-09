@@ -47,7 +47,8 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   --permission-prompts none`, only the Read, Edit, Write, Glob and Grep tools, no MCP servers, a 1 h
   limit, inside `bwrap`: the home folder, `/mnt`, `/run` and `/tmp` are empty, and only the merge worktree
   and the Claude account folder (`~/.config/OpenBot/claude-home`, `OPENBOT_FORK_CLAUDE_HOME`) are
-  writable. `OPENBOT_FORK_RESOLVER` replaces the whole command (tests). Recorded resolutions (rerere) are
+  writable. The network stays open for the Claude API. That folder holds the one Claude account of this
+  machine; the script refuses the default `~/.claude` account and a folder that is not signed in. `OPENBOT_FORK_RESOLVER` replaces the whole command (tests). Recorded resolutions (rerere) are
   not used. `bun install` runs before the resolver. The resolver may not change files that the checks
   run or read as configuration (`package.json`, `bun.lock`, `bunfig.toml`, `.npmrc`, `tsconfig*.json`,
   `scripts/type-checker.ts`, `.githooks/`, `.claude/`, `scripts/hosting/`) or links: a conflict there

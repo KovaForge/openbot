@@ -346,5 +346,26 @@ check "diverged main is not changed" equal "$(head_of "$REPO")" "$before"
 check "diverged main tells a person" contains "$FAKE/notify.log" "diverged"
 check "diverged main does not stage" eval '! contains "$FAKE/switch.log" "^stage"'
 
+setup default-claude-account
+unset OPENBOT_FORK_RESOLVER
+mkdir -p "$HOME/.claude"
+touch "$HOME/.claude/.credentials.json"
+export OPENBOT_FORK_CLAUDE_HOME="$HOME/.claude"
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+run_update
+check "default Claude account fails the run" equal "$?" 1
+check "default Claude account is refused" contains "$FAKE/out.log" "default ~/.claude"
+check "default Claude account keeps no branch" eval '! repo_has fork-update/v1.1.0'
+
+setup unsigned-claude-account
+unset OPENBOT_FORK_RESOLVER
+mkdir -p "$W/empty-home"
+export OPENBOT_FORK_CLAUDE_HOME="$W/empty-home"
+upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
+run_update
+check "unsigned Claude account fails the run" equal "$?" 1
+check "unsigned Claude account is refused" contains "$FAKE/out.log" "not signed in"
+check "unsigned Claude account keeps no branch" eval '! repo_has fork-update/v1.1.0'
+
 echo "$passed passed, $failed failed"
 [ "$failed" = 0 ]
