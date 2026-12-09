@@ -5,6 +5,7 @@
 | Status | Draft |
 | Author | Declan Murphy (advisor and code review) |
 | Date | 2026-12-08 |
+| Revised | 2026-12-10: run failures, one model per run, and results that expire, in phase A. From the [OBIP003](OBIP003-quota-pool-backups.md) review. |
 | Compared | [microsoft/FreeHand](https://github.com/microsoft/FreeHand) `main` at `67dfee3` (2026-12-07) with this fork's `main` at `e9768ae1f` |
 | License | Freehand is MIT (`LICENSE:1-3, 12-13`). We can use its ideas, and its code with its copyright and permission notice. This proposal copies no code. |
 
@@ -65,6 +66,15 @@ has no live harness today. This runner is most of phase A's work.
   the evaluated repository (git, `gh` or the web) is counted as failed and reported.
 - **Measured per run:** pass or fail, input, cached and output tokens, estimated cost, wall time, turns and tool
   calls, from the usage records the backend writes.
+- **Run failures:** a run that ends with a provider or OpenBot failure is not a task failure. These are the cause codes
+  `authentication`, `rate_limit`, `usage_limit`, `billing`, `network`, `timeout`, `stalled`, `provider_unavailable`,
+  `provider_internal_error` and `provider_exited` (`packages/telemetry/src/events.ts:5-32` at `748a59445`). The runner
+  starts the run again, up to 2 times, and then reports it as not run. Not-run results are shown per model and do not
+  count as fails. An `empty_answer` run counts as a fail, because the agent stopped without a result. Not checked: which
+  backend event gives the runner the cause code.
+- **One model per run:** the evaluation agents have no backup models, so a usage limit cannot move a run to another
+  model (`src/backend/agent-service.ts:5287-5291` at `748a59445`). The runner reads the model of each usage record and
+  reports a run that used another model as not run.
 - **Variants** (2 by 2, so C2 is measured in the same runs):
 
   | Variant | Instructions | Meter |
@@ -89,6 +99,16 @@ A variant ships for a model only when, over the 20 tasks and 3 repeats, paired t
 - it loses no tasks in total (the sum of passes over all tasks is not lower), and
 - either it passes more, or it passes the same and its median wall time or estimated cost per task falls by at least
   15%. Prompt tokens alone do not count, because a shorter prompt lowers them by construction.
+
+The first condition comes first. model-orchestrator's test of its own routing shows why: list-price cost fell, tokens
+rose by 50%, and passes fell from 6 of 6 to 5 of 6 (`proof/README.md` at
+[aunysillyme/model-orchestrator](https://github.com/aunysillyme/model-orchestrator) `c602e80`, 6 tasks).
+
+A model with more than 10% of its runs not run gets no decision until those runs are complete.
+
+Results expire. Each decision records the model ID and the date of its runs. When the monthly model check changes a
+model, or 3 months after the runs, the evaluation runs again for that model before the model keeps the profile or the
+meter.
 
 The baselines are sequential:
 
