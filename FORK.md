@@ -35,24 +35,33 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 - Test the switch with `scripts/hosting/openbot-fork-switch-test.sh` (fake OpenBot, touches nothing real).
 - The saved data copies hold the saved logins. Keep `~/.local/state/openbot-fork-update` at mode 0700.
 - `openbot-fork-update.timer` (user unit, every 2 days at 04:30 on odd days of the month) runs the script.
+- Before the merge, the script fetches `origin main` and fast-forwards the local `main` to it. When the two
+  have diverged, it stops and asks a person.
 - The merge runs in its own worktree (`~/.cache/openbot-fork-update/merge`, detached), never in the
   shared checkout. A clean merge whose checks pass moves `main` forward (fast-forward only) and deploys.
   Checks: `typecheck:node`, `typecheck:renderer`, `typecheck:storybook`, the fork e2e scripts
   (backup-model-failover, restart-continuation, workflow-resume-retry, task-worktrees,
   channel-task-recovery; each gets one second try) and `test:team-page`. A commit on `main` that the
-  script did not merge itself is checked the same way before its build.
-- A merge with conflicts goes to the resolver: `claude -p` in the merge worktree with only the Read, Edit,
-  Write, Glob and Grep tools, no MCP servers, edits accepted only inside the worktree, and a 1 h limit
-  (`OPENBOT_FORK_RESOLVER` replaces the command). Recorded resolutions (rerere) are not used. The script
-  refuses the result when a marker stays, a file outside the conflicted ones changed, or a new file
-  appeared. When a type check fails after a merge, the resolver gets one try to correct the files that
-  the errors name, in a separate commit. A merge that the resolver touched, or whose checks fail, is
-  pushed to `fork-update/<tag>` and is not deployed: `main` stays as it was, `~/.local/state/openbot-fork-update/review`
-  has the tag, the branch, the commit and the check result, and a notification asks for a review.
-  Review it like any fork change (Declan; Nadia too when it touches security), then merge the branch into
-  `main`. The next run checks and deploys it. While `fork-update/<tag>` exists and the tag is not in
-  `main`, runs only remind. When the resolver cannot finish, the run fails and the merge waits in the
-  merge worktree for a person; the shared checkout does not change.
+  script did not merge itself gets the same checks before its build.
+- A merge with conflicts goes to the resolver: `/usr/bin/claude -p --restricted --safe-mode
+  --permission-prompts none`, only the Read, Edit, Write, Glob and Grep tools, no MCP servers, a 1 h
+  limit, inside `bwrap`: the home folder, `/mnt`, `/run` and `/tmp` are empty, and only the merge worktree
+  and the Claude account folder (`~/.config/OpenBot/claude-home`, `OPENBOT_FORK_CLAUDE_HOME`) are
+  writable. `OPENBOT_FORK_RESOLVER` replaces the whole command (tests). Recorded resolutions (rerere) are
+  not used. `bun install` runs before the resolver. The resolver may not change files that the checks
+  run or read as configuration (`package.json`, `bun.lock`, `bunfig.toml`, `.npmrc`, `tsconfig*.json`,
+  `scripts/type-checker.ts`, `.githooks/`, `.claude/`, `scripts/hosting/`) or links: a conflict there
+  needs a person. The script refuses the result when a marker stays, another file changed or a new file
+  appeared. When a type check fails after a merge, the resolver gets one try at the files that the
+  errors name, in a separate commit.
+- Code that the resolver changed does not run before a review: only the static type checks run. The
+  merge goes to the local branch `fork-update/<tag>` in the shared repository (not pushed), and
+  `~/.local/state/openbot-fork-update/review` has the tag, the branch, the commit and the check result
+  (`types-passed` or `failed`). A clean merge whose checks fail goes there too. A notification asks for
+  a review; while the branch exists and the tag is not in `main`, runs only remind. Review it like any
+  fork change (Declan; Nadia too when it touches security), then merge the branch into `main`. The next
+  run runs all checks on `main`, then deploys and pushes. When the resolver cannot finish, the run fails
+  and the merge waits in the merge worktree for a person; the shared checkout does not change.
 - If the script fails, find the cause with `journalctl --user -u openbot-fork-update`. Correct it, then
   run the script again. Resolve merge conflicts so that the fork behaviour stays.
 - Test the update script with `scripts/hosting/openbot-fork-update-test.sh` (fake repositories, resolver

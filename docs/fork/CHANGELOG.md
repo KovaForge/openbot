@@ -36,11 +36,12 @@ Based on upstream v0.85.0.
 
 ### Fork updates resolve merge conflicts, then wait for review
 
-When an upstream release conflicts with the fork, the update no longer stops. It merges in a separate folder, lets
-Claude resolve the conflicts (keeping upstream and fork behavior, editing only the conflicted files), runs the type
-checks and the fork's tests, and pushes the result to a `fork-update/<release>` branch for review. Nothing is
-deployed until a reviewer merges that branch; the next update then deploys it. A clean merge is now also checked
-before it is built, and the merge never touches the shared working copy.
+When an upstream release conflicts with the fork, the update no longer stops. It merges in a separate folder and
+lets Claude resolve the conflicts in a sandbox that sees only that folder (keeping upstream and fork behavior,
+editing only the conflicted files). It runs the type checks and keeps the result on a local `fork-update/<release>`
+branch for review. Nothing is pushed, tested or deployed until a reviewer merges that branch; the next update then
+runs the fork's tests and deploys it. A clean merge is now also checked before it is built, and the merge never
+touches the shared working copy.
 
 - Status: In review.
 - Upstream PR: No. Tooling for running a fork on this machine.
