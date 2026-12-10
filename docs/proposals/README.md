@@ -19,3 +19,4 @@ the order of the work. It is not a plan of record until the owner accepts it.
 | [OBIP001](OBIP001-t3code-gap-analysis.md) | Orchestration and delegation features from t3code | Draft |
 | [OBIP002](OBIP002-coding-prompt-and-meter.md) | A measured coding prompt and a context meter, from Freehand | Draft |
 | [OBIP003](OBIP003-quota-pool-backups.md) | Backup models that skip a spent quota group, from model-orchestrator | Draft |
+| [OBIP004](OBIP004-agent-rule-checks.md) | Checks that real agents follow the safety rules, from Orca | Draft |

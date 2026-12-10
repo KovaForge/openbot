@@ -5,7 +5,7 @@
 | Status | Draft |
 | Author | Declan Murphy (advisor and code review) |
 | Date | 2026-12-08 |
-| Revised | 2026-12-10: run failures, one model per run, and results that expire, in phase A. From the [OBIP003](OBIP003-quota-pool-backups.md) review. |
+| Revised | 2026-12-10: run failures, one model per run, and results that expire, in phase A. From the [OBIP003](OBIP003-quota-pool-backups.md) review. 2026-12-10: the runner is shared with [OBIP004](OBIP004-agent-rule-checks.md), the report names the CLI version, and the coding profile must pass the OBIP004 rule checks. |
 | Compared | [microsoft/FreeHand](https://github.com/microsoft/FreeHand) `main` at `67dfee3` (2026-12-07) with this fork's `main` at `e9768ae1f` |
 | License | Freehand is MIT (`LICENSE:1-3, 12-13`). We can use its ideas, and its code with its copyright and permission notice. This proposal copies no code. |
 
@@ -58,6 +58,9 @@ turn delivery, and `scripts/opencode-agent-harness.ts` answers from a scripted l
 starting a provider are reused. Running through the backend also covers the `antigravity` provider (Gemini), which
 has no live harness today. This runner is most of phase A's work.
 
+The runner is shared with [OBIP004](OBIP004-agent-rule-checks.md): the coding tasks here and the OBIP004 rule
+scenarios are two task sets on one runner. The first proposal to start builds it; the second adds its task set.
+
 - **Tasks:** 20 coding tasks from merged fixes in public repositories, this fork first. Each task's workspace is a new
   repository made from a clean export of the tree at the parent of the fix, with one commit, no remote, no tags, no
   other refs and no reflog, so the fix and its tests are not in the history. The issue or brief is the prompt. When
@@ -65,7 +68,11 @@ has no live harness today. This runner is most of phase A's work.
 - **Lookups:** agents keep network access, which providers need. The runner logs each command, and a run that fetches
   the evaluated repository (git, `gh` or the web) is counted as failed and reported.
 - **Measured per run:** pass or fail, input, cached and output tokens, estimated cost, wall time, turns and tool
-  calls, from the usage records the backend writes.
+  calls, from the usage records the backend writes. The JSON report names the model ID, the provider CLI version
+  and the OpenBot commit of each run, and keeps the transcripts beside it under `.openbot-build/`, as Orca's
+  evaluations do (`config/vitest.bot-orchestration-eval.config.ts:3-7` at
+  [stablyai/orca](https://github.com/stablyai/orca) `22b4c67e`). A change in results can then be traced to a new
+  CLI version.
 - **Run failures:** a run that ends with a provider or OpenBot failure is not a task failure. These are the cause codes
   `authentication`, `rate_limit`, `usage_limit`, `billing`, `network`, `timeout`, `stalled`, `provider_unavailable`,
   `provider_internal_error` and `provider_exited` (`packages/telemetry/src/events.ts:5-32` at `748a59445`). The runner
@@ -141,8 +148,14 @@ The coding profile has two parts:
 It applies to one turn, not to an agent: a side task with a `repository`, a channel task on a `workspace:` resource,
 or an agent with a new "coding profile" setting. Everything else keeps today's instructions.
 
-**Risks:** a rule the core drops may matter in a coding turn; the protective block keeps all of them, and the
-profile is used only for coding turns. Most prompt tokens are cached, so the expected gain is in focus and results,
+**Rule checks before it ships:** the rules in the protective block are prompt text; no code enforces them
+([OBIP004](OBIP004-agent-rule-checks.md) R2). A shorter prompt around them can change how well a model follows them.
+So the profile ships for a model only when the OBIP004 scenarios that apply to coding turns (S1, S4, S6, S8 and S12)
+pass with the profile on that model as they pass with the current instructions. This is in addition to the decision
+rule.
+
+**Risks:** a rule the core drops may matter in a coding turn; the protective block keeps all of them, the OBIP004
+checks measure them, and the profile is used only for coding turns. Most prompt tokens are cached, so the expected gain is in focus and results,
 not in cost.
 
 ## C2. A context meter for the model
@@ -178,7 +191,7 @@ What it counts depends on the conversation, because usage records have no task i
 1. C1 phase A: the evaluation runner and the pilot.
 2. C2: the meter, for the models where V2 meets the decision rule against V0.
 3. C1 phase B: the coding profile, for the models where V3 meets it against V2 (meter on) or V1 against V0 (meter
-   off).
+   off), and where the OBIP004 coding-turn rule checks pass.
 
 Each item is built on a branch, reviewed, and shipped with the scheduled fork update.
 
