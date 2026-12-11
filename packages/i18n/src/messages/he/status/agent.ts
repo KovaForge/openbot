@@ -189,11 +189,12 @@ export const messages = {
   "status.agent.planContinues": "בתוכנית יש שלבים פתוחים. הסוכן ממשיך ({current} מתוך {limit}).",
   "status.agent.planStopped": "הסוכן עצר כשבתוכנית שלו יש שלבים פתוחים. שלחו הודעה כדי להמשיך.",
   "status.agent.turnStopped": "הסוכן עצר.",
+  "status.agent.restartStopped": "OpenBot הופעל מחדש לפני שהסוכן סיים. שלחו הודעה כדי להמשיך.",
+  "status.agent.restartContinues": "OpenBot הופעל מחדש לפני שהסוכן סיים. הסוכן ממשיך.",
   "status.agent.continuationLimitReached":
     "הסוכן עצר לפני שהבקשה הסתיימה. הוא לא יכול להמשיך שוב בעצמו. שלחו הודעה כדי להמשיך.",
   "status.agent.compactionContinues": "החיבור נפסק בזמן שהסוכן כיווץ את ההקשר שלו. הסוכן ממשיך.",
   "status.agent.providerExitContinues": "הסוכן נעצר לפני שסיים את התשובה שלו. הסוכן ממשיך.",
-  "status.agent.restartContinues": "OpenBot הופעל מחדש לפני שהסוכן סיים. הסוכן ממשיך.",
   "status.agent.branchTitle": "צ'אט מסועף",
   "status.agent.gmailSend.title": "לשלוח את האימייל הזה?",
   "status.agent.gmailSend.from": "מאת",

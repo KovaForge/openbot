@@ -151,6 +151,9 @@ export const messages = {
     "Memorie: {saved} salvate, {updated} aggiornate, {forgotten} dimenticate, {notChanged} non modificate perché un altro thread le ha modificate prima.",
   "status.agent.mcpToolCall": "Eseguire lo strumento {tool} del server MCP {name}.",
   "status.agent.uiBlockClosedByMessage": "Chiuso da un nuovo messaggio",
+  "status.agent.apiKeyScope.label": "Salva per",
+  "status.agent.apiKeyScope.vault": "Tutti gli agenti (Vault)",
+  "status.agent.apiKeyScope.agent": "Solo questo agente",
   "status.agent.location.field": "La tua posizione",
   "status.agent.location.placeholder": "Città, indirizzo o luogo",
   "status.agent.location.submit": "Condividi",
@@ -166,12 +169,14 @@ export const messages = {
   "status.agent.planContinues": "Il piano ha passaggi aperti. L'agente continua ({current} di {limit}).",
   "status.agent.planStopped": "L'agente si è fermato con passaggi aperti nel piano. Invia un messaggio per continuare.",
   "status.agent.turnStopped": "L'agente si è fermato.",
+  "status.agent.restartStopped":
+    "OpenBot si è riavviato prima che l'agente finisse. Invia un messaggio per continuare.",
+  "status.agent.restartContinues": "OpenBot si è riavviato prima che l'agente finisse. L'agente continua.",
   "status.agent.continuationLimitReached":
     "L'agente si è fermato prima di finire la richiesta. Non può più continuare da solo. Invia un messaggio per continuare.",
   "status.agent.compactionContinues":
     "La connessione si è interrotta mentre l'agente compattava il contesto. L'agente continua.",
   "status.agent.providerExitContinues": "L'agente si è fermato prima di finire la risposta. L'agente continua.",
-  "status.agent.restartContinues": "OpenBot si è riavviato prima che l'agente finisse. L'agente continua.",
   "status.agent.branchTitle": "Chat ramificata",
   "status.agent.gmailSend.title": "Inviare questa email?",
   "status.agent.gmailSend.from": "Da",
