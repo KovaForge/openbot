@@ -9,6 +9,7 @@ import { type InviteLinkOptions, type InviteLinkPayload, parseInviteUrl } from "
 import type {
   AgentEvent,
   AgentImportPreview,
+  AgentReportingChanges,
   AgentRuntimeSnapshot,
   AgentVoiceChanges,
   AttachmentDownloadProgress,
@@ -89,6 +90,12 @@ import {
   AGENT_NOTIFICATION_LEVELS_CAPABILITY,
   AGENT_NOTIFICATION_LEVELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
+import {
+  AGENT_REPORTING_CAPABILITY,
+  AGENT_REPORTING_ROUTES,
+  decodeAgentReportingLines,
+  decodeAgentReportingResult,
+} from "@openbot/contracts/team-protocol/agent-reporting-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import {
   AGENT_VOICES_CAPABILITY,
@@ -1027,6 +1034,30 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       body: { agents: input.agents.map(agentVoiceChangeBody) },
     });
     this.#refresh.rememberAgentVoices(serverId, voices);
+  }).bind(this);
+
+  readonly readReportingLines = Effect.fn("RemoteManager.readReportingLines")(function* (
+    this: RemoteServerManager,
+    serverId: string,
+  ) {
+    if (!this.supportsCapability(serverId, AGENT_REPORTING_CAPABILITY)) return { lines: [] };
+    return yield* this.request(serverId, AGENT_REPORTING_ROUTES.read, decodeAgentReportingLines, {
+      method: "POST",
+      body: {},
+    });
+  }).bind(this);
+
+  readonly saveReportingLines = Effect.fn("RemoteManager.saveReportingLines")(function* (
+    this: RemoteServerManager,
+    serverId: string,
+    input: AgentReportingChanges,
+  ) {
+    if (!this.supportsCapability(serverId, AGENT_REPORTING_CAPABILITY))
+      return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.agent.reportingUnsupported")) });
+    return yield* this.request(serverId, AGENT_REPORTING_ROUTES.save, decodeAgentReportingResult, {
+      method: "POST",
+      body: input,
+    });
   }).bind(this);
 
   readonly readChatColors = Effect.fn("RemoteManager.readChatColors")(function* (

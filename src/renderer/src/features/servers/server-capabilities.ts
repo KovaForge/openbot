@@ -197,6 +197,7 @@ export function serverSupportsCapability(
       capability === "provider-detection-v1" ||
       capability === "workspace-directory-v1" ||
       capability === "agent-voices-v1" ||
+      capability === "agent-reporting" ||
       capability === "host-update-early-access-v1" ||
       capability === "dashboard-v1" ||
       capability === "provider-accounts-events-v1") &&

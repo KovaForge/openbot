@@ -239,6 +239,8 @@ const fakeAgents: TeamApiAgents = {
   getAnalytics: unused("getAnalytics"),
   getHostAnalytics: unused("getHostAnalytics"),
   getServerRecap: unused("getServerRecap"),
+  readReportingLines: unused("readReportingLines"),
+  saveReportingLines: unused("saveReportingLines"),
   listModels: unused("listModels"),
   listAgents: () => [],
   sidebarChatIds: unused("sidebarChatIds"),

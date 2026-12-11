@@ -10,6 +10,9 @@ import type {
   AgentColors,
   AgentEvent,
   AgentNotificationLevelsSnapshot,
+  AgentReportingChanges,
+  AgentReportingLines,
+  AgentReportingResult,
   AgentRuntimePrompt,
   AgentStatus,
   AgentVoiceChanges,
@@ -143,6 +146,7 @@ import {
   AGENT_PENDING_RUNTIME_ROUTES,
   pendingRuntimeUpdateBody,
 } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
+import { AGENT_REPORTING_CAPABILITY } from "@openbot/contracts/team-protocol/agent-reporting-v1";
 import { AGENT_SPEED_CAPABILITY, AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import {
   AGENT_USAGE_LIMIT_CAPABILITY,
@@ -312,11 +316,13 @@ import {
   listAgentNotificationLevels,
   listHiddenAgents,
   readAgentColors,
+  readAgentReportingLines,
   readAgentVoices,
   readChatColors,
   readNotificationRules,
   readSidebarPins,
   removeNotificationException,
+  saveAgentReportingLines,
   seedSidebarPins,
   setAgentChatColor,
   setAgentColor,
@@ -506,6 +512,8 @@ export interface WebWorkspaceRuntime {
   listAgentColors?: () => Promise<AgentColors>;
   listAgentVoices?: () => Promise<AgentVoices>;
   setAgentVoices?: (input: AgentVoiceChanges) => Promise<AgentVoices>;
+  readReportingLines?: () => Promise<AgentReportingLines>;
+  saveReportingLines?: (input: AgentReportingChanges) => Promise<AgentReportingResult>;
   listChatColors?: () => Promise<ChatColors>;
   sidebarPins?: {
     read: () => Promise<SidebarPinsSnapshot>;
@@ -1039,6 +1047,11 @@ export function createWebWorkspaceRuntime(
     if (!capabilities.includes(AGENT_VOICES_CAPABILITY))
       throw new Error(currentText().t("error.team.agentVoicesUnsupported"));
     return runTeamEffect(setAgentVoices(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
+  }
+  async function writeReportingLines(input: AgentReportingChanges): Promise<AgentReportingResult> {
+    if (!capabilities.includes(AGENT_REPORTING_CAPABILITY))
+      throw new Error(currentText().t("error.agent.reportingUnsupported"));
+    return runTeamEffect(saveAgentReportingLines(teamApi, input).pipe(Effect.mapError((error) => error.cause)));
   }
   async function listChatColors(): Promise<ChatColors> {
     if (!capabilities.includes(CHAT_COLORS_CAPABILITY)) return { agents: [], members: [] };
@@ -1926,6 +1939,11 @@ export function createWebWorkspaceRuntime(
       return runTeamEffect(readAgentVoices(teamApi).pipe(Effect.mapError((error) => error.cause)));
     },
     setAgentVoices: writeAgentVoices,
+    async readReportingLines() {
+      if (!capabilities.includes(AGENT_REPORTING_CAPABILITY)) return { lines: [] };
+      return runTeamEffect(readAgentReportingLines(teamApi).pipe(Effect.mapError((error) => error.cause)));
+    },
+    saveReportingLines: writeReportingLines,
     listChatColors,
     sidebarPins: {
       read: async () =>

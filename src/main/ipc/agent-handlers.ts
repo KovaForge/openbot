@@ -768,7 +768,7 @@ export function agentIpcHandlers({
       }),
       readReportingLines: scopedQueryHandler({
         local: () => service.readReportingLines(),
-        remote: () => ({ lines: [] }),
+        remote: (serverId) => runCauseEffect(remoteServers.readReportingLines(serverId)),
       }),
       listInstalledSkills: scopedHandler(parseAgentId, {
         local: (agentId) => runCauseEffect(skills.listInstalledForChatTags(agentId, { problems: true })),
@@ -1193,9 +1193,7 @@ export function agentIpcHandlers({
       }),
       saveReportingLines: scopedHandler(parseAgentReportingChanges, {
         local: (input) => service.saveReportingLines(input),
-        remote: () => {
-          throw new Error(sourceText("error.agent.reportingUnsupported"));
-        },
+        remote: (input, serverId) => runCauseEffect(remoteServers.saveReportingLines(serverId, input)),
       }),
       setAvatar: scopedHandler(parseSetAgentAvatar, {
         local: (parsed) => runCauseEffect(service.setAvatar(parsed.agentId, parsed.image)),

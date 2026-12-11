@@ -323,6 +323,8 @@ const fakeAgents: TeamApiAgents = {
     counters.listAgents += 1;
     return agents;
   },
+  readReportingLines: unused("readReportingLines"),
+  saveReportingLines: unused("saveReportingLines"),
   sidebarChatIds: unused("sidebarChatIds"),
   listConversationReads: unused("listConversationReads"),
   generateProfile: unused("generateProfile"),

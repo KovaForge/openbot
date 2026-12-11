@@ -137,6 +137,8 @@ type TeamApiAgentMethods = Pick<
   | "getServerRecap"
   | "listModels"
   | "listAgents"
+  | "readReportingLines"
+  | "saveReportingLines"
   | "sidebarChatIds"
   | "listConversationReads"
   | "generateProfile"

@@ -23,7 +23,11 @@ import {
   type AgentMemorySourceSettings,
   type AgentModelId,
   type AgentNotificationLevelsSnapshot,
+  type AgentPlacement,
   type AgentProviderId,
+  type AgentReportingChanges,
+  type AgentReportingLines,
+  type AgentReportingResult,
   type AgentSessionSettings,
   type AgentStatus,
   type AgentTemplatePreview,
@@ -354,6 +358,11 @@ import { AGENT_MEMORY_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agen
 import { AGENT_MEMORY_SOURCE_ROUTES } from "@openbot/contracts/team-protocol/agent-memory-source-v1";
 import { AGENT_NOTIFICATION_LEVELS_ROUTES } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PUBLISH_IMAGE_BYTES, AGENT_PUBLISH_ROUTES } from "@openbot/contracts/team-protocol/agent-publish-v1";
+import {
+  AGENT_REPORTING_ROUTES,
+  decodeAgentReportingLines,
+  decodeAgentReportingResult,
+} from "@openbot/contracts/team-protocol/agent-reporting-v1";
 import { AGENT_SESSION_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/agent-session-settings-v1";
 import { AGENT_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/agent-update-v1";
 import { AGENT_VOICES_ROUTES, decodeAgentVoicesSnapshot } from "@openbot/contracts/team-protocol/agent-voices-v1";
@@ -2380,6 +2389,29 @@ export function setAgentVoices(
       agents: input.agents.map(agentVoiceChangeBody),
     }),
   );
+}
+
+export function readAgentReportingLines(
+  request: TeamApiRequest,
+): Effect.Effect<AgentReportingLines, TeamAdminRequestError> {
+  return adminCall(() => request("POST", AGENT_REPORTING_ROUTES.read, decodeAgentReportingLines, {}));
+}
+export function saveAgentReportingLines(
+  request: TeamApiRequest,
+  input: AgentReportingChanges,
+): Effect.Effect<AgentReportingResult, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", AGENT_REPORTING_ROUTES.save, decodeAgentReportingResult, {
+      changes: input.changes.map((change) => ({
+        agentId: change.agentId,
+        expected: reportingPlacementBody(change.expected),
+        next: reportingPlacementBody(change.next),
+      })),
+    }),
+  );
+}
+function reportingPlacementBody(placement: AgentPlacement): { kind: string; managerId?: string } {
+  return placement.kind === "under" ? { kind: "under", managerId: placement.managerId } : { kind: placement.kind };
 }
 
 function decodeChatColors(value: unknown): ChatColors {

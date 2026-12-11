@@ -1758,6 +1758,8 @@ const fakeAgents: TeamApiAgents = {
     throw new Error(`The status backend failed with ${FAKE_SECRET}.`);
   },
   listAgents: () => agents,
+  readReportingLines: unused("readReportingLines"),
+  saveReportingLines: unused("saveReportingLines"),
   listWaits: (agentId) => {
     record("listWaits", agentId);
     return {

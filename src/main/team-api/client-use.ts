@@ -20,6 +20,7 @@ import { AGENT_NEW_CHAT_ROUTES } from "@openbot/contracts/team-protocol/agent-ne
 import { AGENT_NOTIFICATION_LEVELS_ROUTES } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { AGENT_PLAN_CARD_ROUTES } from "@openbot/contracts/team-protocol/agent-plan-card-v1";
 import { AGENT_PUBLISH_ROUTES } from "@openbot/contracts/team-protocol/agent-publish-v1";
+import { AGENT_REPORTING_ROUTES } from "@openbot/contracts/team-protocol/agent-reporting-v1";
 import { AGENT_SPEED_ROUTES } from "@openbot/contracts/team-protocol/agent-speed-v1";
 import { AGENT_TASK_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent-task-limit-v1";
 import { AGENT_TASKS_ROUTES } from "@openbot/contracts/team-protocol/agent-tasks-v1";
@@ -215,6 +216,7 @@ const PASSIVE_ROUTES: ReadonlySet<string> = new Set([
   SIDEBAR_PINS_ROUTES.read,
   AGENT_COLORS_ROUTES.read,
   AGENT_VOICES_ROUTES.read,
+  AGENT_REPORTING_ROUTES.read,
   CHAT_COLORS_ROUTES.read,
   SERVER_AUDIT_ROUTES.read,
   SERVER_RECAP_ROUTES.recap,
