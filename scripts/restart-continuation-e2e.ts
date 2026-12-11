@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -113,6 +113,7 @@ const answer = (message) => {
       }
       const held = (control().hold || []).some((marker) => text.includes(marker));
       log({ method: "turn/start", turnId, threadId: params.threadId, held, text });
+      if ((control().noTurnId || []).some((marker) => text.includes(marker))) return;
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (text.includes("ASK-TEAMMATE") && !text.includes("TEAMMATE-REQUEST")) return askTeammate(params.threadId, turnId);
@@ -170,6 +171,9 @@ const ASK_CARD = "ASK-CARD-WORK";
 const NEAR_PAYMENT = "NEAR-PAYMENT-WORK";
 const WORKFLOW_STEP = "WORKFLOW-STEP-WORK";
 const STOPPED_WORKFLOW_STEP = "STOPPED-WORKFLOW-WORK";
+const BATCH_GATE = "GATE-WORK";
+const BATCH_ONE = "BATCH-ONE-WORK";
+const BATCH_TWO = "BATCH-TWO-WORK";
 const RESTART_NOTE = "OpenBot restarted while you worked on this task";
 const STATE_CHECK = "check whether it already ran";
 const RESTART_FAILURE_NOTE = "turn stopped when OpenBot or its provider restarted";
@@ -245,7 +249,7 @@ function isTurnStart(value: unknown): value is TurnEntry {
   );
 }
 
-function setControl(value: { hold: string[]; recipient?: string }) {
+function setControl(value: { hold: string[]; recipient?: string; noTurnId?: string[] }) {
   writeFileSync(controlPath, JSON.stringify(value));
 }
 
@@ -261,10 +265,10 @@ const nearWallet: NearWallet = {
   drop: () => {},
 };
 
-function open() {
-  const database = new OpenBotDatabase(userData);
-  const store = new AgentStore(userData, home, database);
-  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+function open(dataPath = userData) {
+  const database = new OpenBotDatabase(dataPath);
+  const store = new AgentStore(dataPath, home, database);
+  const mailbox = new MailboxStore(dataPath, store.sharedRoot, store.database);
   const agents = new AgentService({
     store,
     mailbox,
@@ -327,7 +331,8 @@ try {
   const iota = await createAgent("Iota");
   const kappa = await createAgent("Kappa");
   const lambda = await createAgent("Lambda");
-  const all = [alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota, kappa, lambda];
+  const mu = await createAgent("Mu");
+  const all = [alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota, kappa, lambda, mu];
   await waitFor("the first chat turns to end", () => all.every((agent) => idle(service, agent.id)));
 
   setControl({
@@ -594,6 +599,63 @@ try {
   await new Promise((done) => setTimeout(done, 1_000));
   pass("A delivery continues at most 3 times in 5 minutes", turns(LOOP).length === 4, String(turns(LOOP).length));
   pass("After the limit, the delivery stays interrupted", status(service, loopDelivery) === "interrupted");
+  pass(
+    "After the limit, the one-time person requeue does not run the own-chat message again",
+    turns(LOOP).length === 4 && idle(service, delta.id),
+    `${turns(LOOP).length} ${status(service, loopDelivery)}`,
+  );
+
+  setControl({ hold: [BATCH_GATE], noTurnId: [BATCH_ONE] });
+  await runCauseEffect(service.agents.sendMessage({ agentId: mu.id, text: `${BATCH_GATE} wait.` }));
+  const gateTurn = await waitFor("the gate turn to hold", () => turns(BATCH_GATE)[0]);
+  const batchOne = await runCauseEffect(service.agents.sendMessage({ agentId: mu.id, text: `${BATCH_ONE} first.` }));
+  const batchTwo = await runCauseEffect(service.agents.sendMessage({ agentId: mu.id, text: `${BATCH_TWO} second.` }));
+  const batchDeliveries = [batchOne.deliveries[0]?.id ?? "", batchTwo.deliveries[0]?.id ?? ""];
+  await runCauseEffect(service.agents.interrupt(mu.id, gateTurn.turnId));
+  const batchStart = await waitFor("the two-message batch to start without a turn id", () => turns(BATCH_ONE)[0]);
+  pass(
+    "The two messages start as one batch",
+    batchStart.text.includes(`${BATCH_TWO} second.`) && turns(BATCH_TWO).length === 1,
+    batchStart.text,
+  );
+  await waitFor("both batch deliveries to wait for a turn id", () =>
+    batchDeliveries.every((id) => {
+      const delivery = service.mailbox.getDelivery(id)?.delivery;
+      return delivery?.status === "starting" && !delivery.turnId;
+    }),
+  );
+
+  setControl({ hold: [] });
+  const crashImage = join(root, "crash-user-data");
+  cpSync(userData, crashImage, { recursive: true, filter: (source) => !/openbot\.db(-wal|-shm)?$/.test(source) });
+  service.database.connection.exec(`VACUUM INTO '${join(crashImage, "openbot.db")}'`);
+  await close(service);
+  service = open(crashImage);
+  await runCauseEffect(service.agents.initialize());
+
+  await waitFor("the batch to continue", () => turns(BATCH_ONE).length === 2);
+  await waitFor("the batch deliveries to end", () =>
+    batchDeliveries.every((id) => status(service, id) === "completed"),
+  );
+  const resumedBatch = turns(BATCH_ONE)[1]?.text ?? "";
+  pass(
+    "A batch stopped before a turn id continues as one turn",
+    turns(BATCH_TWO).length === 2 && turns(BATCH_TWO)[1]?.turnId === turns(BATCH_ONE)[1]?.turnId,
+    `${turns(BATCH_ONE).length} ${turns(BATCH_TWO).length}`,
+  );
+  pass(
+    "The continued batch includes each message once",
+    resumedBatch.split(`${BATCH_ONE} first.`).length === 2 && resumedBatch.split(`${BATCH_TWO} second.`).length === 2,
+    resumedBatch,
+  );
+  pass("The continued batch has the restart note", resumedBatch.includes(RESTART_NOTE), resumedBatch);
+  const muChat = await runCauseEffect(service.agents.readConversation(mu.id));
+  pass(
+    "The chat shows one restart notice for the batch",
+    muChat.messages.filter((message) => message.id.endsWith(":restart-continuation")).length === 1,
+    muChat.messages.map((message) => message.id).join(","),
+  );
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

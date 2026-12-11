@@ -16,6 +16,7 @@ jobs:
   moderate:
     name: Check an outside comment
     if: >-
+      github.repository == 'nightly-labs/openbot' &&
       github.event.comment.user.type != 'Bot' &&
       contains(fromJSON('["NONE", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER"]'), github.event.comment.author_association)
     concurrency:

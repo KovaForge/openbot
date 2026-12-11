@@ -228,8 +228,6 @@ export class BootRecovery {
     );
   }
 
-  // Fork restart continuation (FORK.md) owns these: it carries work steps and allows 3 in 5 minutes,
-  // so upstream's one-time person requeue must not take them first.
   #continuesWithWorkSteps(deliveryId: string, routineRetries: ReadonlySet<string>): boolean {
     return (
       this.#lostToRestart.has(deliveryId) &&
@@ -492,11 +490,11 @@ export class BootRecovery {
         : "";
     const restartWork = restartCandidate
       ? {
-          turnId: restartCandidate.target.turnId ?? delivery.id,
+          turnId: restartCandidate.target.turnId ?? firstDeliveryId(delivery.id, batchIds),
           previousTurnIds: restartCandidate.target.turnId ? [restartCandidate.target.turnId] : [],
-          workSteps: (this.#hooks.redact ?? ((text: string) => text))(
-            mergeRestartWorkSteps(capturedSteps, restartCandidate.traceSteps),
-          ),
+          workSteps: this.#hooks.redact
+            ? this.#hooks.redact(mergeRestartWorkSteps(capturedSteps, restartCandidate.traceSteps))
+            : "",
           cause: "restart" as const,
         }
       : null;
@@ -591,25 +589,26 @@ export class BootRecovery {
             }
           : null;
         if (continuationLine) changedMessages.push(continuationLine);
+        const stoppedWorkId = target.turnId ?? firstDeliveryId(delivery.id, batchIds);
+        const continuationNoticeId = `${stoppedWorkId}:restart-continuation`;
         const restartLine: ConversationMessage | null =
           !continuationLine && continuedAfterRestart.size > 0
-            ? {
-                id: `${target.turnId ?? delivery.id}:restart-continuation`,
-                author: "system",
-                source: "system",
-                status: "completed",
-                createdAt: new Date().toISOString(),
-                itemType: PLAN_CONTINUATION_ITEM_TYPE,
-                text: sourceText("status.agent.restartContinues"),
-              }
+            ? this.#restartNoticeThreads.has(threadId) ||
+              this.#conversation
+                .ensureSnapshot(agent.id, threadId)
+                .messages.some((message) => message.id === continuationNoticeId)
+              ? null
+              : {
+                  id: continuationNoticeId,
+                  author: "system",
+                  source: "system",
+                  status: "completed",
+                  createdAt: new Date().toISOString(),
+                  itemType: PLAN_CONTINUATION_ITEM_TYPE,
+                  text: sourceText("status.agent.restartContinues"),
+                }
             : !continuation && terminal === "interrupted" && !stoppedByProviderExit
-              ? this.#restartLine(
-                  delivery,
-                  agent,
-                  threadId,
-                  target.turnId ?? firstDeliveryId(delivery.id, batchIds),
-                  requeued.has(delivery.id),
-                )
+              ? this.#restartLine(delivery, agent, threadId, stoppedWorkId, requeued.has(delivery.id))
               : null;
         if (restartLine) changedMessages.push(restartLine);
         const revision = this.#store.database.persistConversationChanges({
