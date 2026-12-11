@@ -43,7 +43,10 @@ import {
   type AgentMemoryLimitPreference,
   type AgentMemorySelection,
   type AgentMemorySelectionState,
+  type AgentPlacement,
   type AgentProviderId,
+  type AgentReportingChanges,
+  type AgentReportingLines,
   type AgentRuntimeSnapshot,
   type AgentStatus,
   type AgentSubmission,
@@ -217,6 +220,7 @@ import {
   type SkillLearningPreference,
   type SteerQueuedMessageInput,
   sameCustomProviderOrigin,
+  samePlacement,
   savedCustomModelId,
   type TeamPresenceSnapshot,
   type TerminalOutput,
@@ -649,6 +653,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     return agentStatus;
   };
   let agents = clone(options.agents ?? STORY_AGENT_SUMMARIES);
+  const reportingPlacements = new Map<string, AgentPlacement>();
+  const reportingLines = (): AgentReportingLines => ({
+    lines: agents.map((agent) => ({
+      agentId: agent.id,
+      placement: reportingPlacements.get(agent.id) ?? { kind: "unplaced" },
+    })),
+  });
   const agentNotificationLevels = new Map<string, Map<string, ServerNotificationLevel>>();
   const notificationLevelsOf = (serverId: string | undefined) => {
     const key = serverId ?? LOCAL_SERVER_ID;
@@ -2372,6 +2383,17 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         ]),
       listAgents: async (serverId) =>
         clone(serverId === storyForeignServerId ? [...agents, STORY_FOREIGN_AGENT] : agents),
+      readReportingLines: async () => clone(reportingLines()),
+      saveReportingLines: async (input: AgentReportingChanges) => {
+        const current = new Map(reportingLines().lines.map((line) => [line.agentId, line.placement]));
+        const stale = input.changes.some((change) => {
+          const placement = current.get(change.agentId);
+          return !placement || !samePlacement(placement, change.expected);
+        });
+        if (stale) return { status: "conflict" as const, lines: clone(reportingLines().lines) };
+        for (const change of input.changes) reportingPlacements.set(change.agentId, change.next);
+        return { status: "saved" as const, lines: clone(reportingLines().lines) };
+      },
       listHiddenAgents: async () => hiddenAgents(),
       setAgentHidden: async ({ agentId, hidden }) => {
         const current = agents.find((agent) => agent.id === agentId);

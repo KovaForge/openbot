@@ -26,6 +26,7 @@ import {
   LOCAL_SERVER_ID,
   type NotificationScope,
   parseAgentAnalyticsInput,
+  parseAgentReportingChanges,
   parseAgentVoiceChanges,
   parseAskSideQuestion,
   parseChannelCommand,
@@ -765,6 +766,10 @@ export function agentIpcHandlers({
             ).pipe(Effect.map(([agents]) => remoteServers.withAgentColors(serverId, agents))),
           ),
       }),
+      readReportingLines: scopedQueryHandler({
+        local: () => service.readReportingLines(),
+        remote: () => ({ lines: [] }),
+      }),
       listInstalledSkills: scopedHandler(parseAgentId, {
         local: (agentId) => runCauseEffect(skills.listInstalledForChatTags(agentId, { problems: true })),
         remote: (agentId, serverId) =>
@@ -1185,6 +1190,12 @@ export function agentIpcHandlers({
             Effect.forEach(input.agents, (entry) => service.updateAgent(agentVoiceUpdateOf(entry)), { discard: true }),
           ),
         remote: (input, serverId) => runCauseEffect(remoteServers.setAgentVoices(serverId, input)),
+      }),
+      saveReportingLines: scopedHandler(parseAgentReportingChanges, {
+        local: (input) => service.saveReportingLines(input),
+        remote: () => {
+          throw new Error(sourceText("error.agent.reportingUnsupported"));
+        },
       }),
       setAvatar: scopedHandler(parseSetAgentAvatar, {
         local: (parsed) => runCauseEffect(service.setAvatar(parsed.agentId, parsed.image)),

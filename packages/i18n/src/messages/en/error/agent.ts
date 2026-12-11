@@ -240,5 +240,9 @@ export const messages = defineMessages("error.agent", {
   "error.agent.terminalFailed": "The terminal could not start.",
   "error.agent.retryUnavailable": "This turn cannot be retried now.",
   "error.agent.retryModelUnavailable": "This model is not available for this agent now.",
+  "error.agent.reportingUnknown": "This agent cannot be found.",
+  "error.agent.reportingInvalid":
+    "The reporting line cannot be saved. It would point an agent at itself or make a loop.",
+  "error.agent.reportingUnsupported": "This server does not support the org chart yet.",
   "error.agent.memorySourceAccount": "Sign in to the memory app for this agent first.",
 });

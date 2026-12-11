@@ -25,6 +25,9 @@ import type {
   AgentModelOption,
   AgentPendingRuntime,
   AgentReasoningEffort,
+  AgentReportingChanges,
+  AgentReportingLines,
+  AgentReportingResult,
   AgentRuntimePrompt,
   AgentRuntimeSnapshot,
   AgentSessionSettings,
@@ -350,6 +353,7 @@ import {
 } from "./agent/provider-runtime";
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
+import { planReportingSave, reportingLinesOf, resolvePlacements } from "./agent/reporting-lines";
 import { runRoutineCheckScript } from "./agent/routine-check-script";
 import {
   type FollowsUpOwnAnswer,
@@ -2784,6 +2788,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   listAgents(): AgentSummary[] {
     return this.#duplication.visibleAgents(this.#store.list());
+  }
+
+  #reportingIds(hidden?: ReadonlySet<string>): string[] {
+    return withoutWorkflowBuilder(this.listAgents())
+      .map((agent) => agent.id)
+      .filter((id) => !hidden?.has(id));
+  }
+
+  readReportingLines(hidden?: ReadonlySet<string>): AgentReportingLines {
+    const placements = resolvePlacements(this.#reportingIds(hidden), this.#store.reportingLinks());
+    return { lines: reportingLinesOf(placements) };
+  }
+
+  saveReportingLines(input: AgentReportingChanges, hidden?: ReadonlySet<string>): AgentReportingResult {
+    const ids = this.#reportingIds(hidden);
+    const plan = planReportingSave(ids, this.#store.reportingLinks(), input.changes);
+    if (plan.kind === "unknown") throw new Error(sourceText("error.agent.reportingUnknown"));
+    if (plan.kind === "invalid") throw new Error(sourceText("error.agent.reportingInvalid"));
+    if (plan.kind === "write") this.#store.setReportingLinks(plan.writes);
+    const lines = reportingLinesOf(resolvePlacements(ids, this.#store.reportingLinks()));
+    return { status: plan.kind === "conflict" ? "conflict" : "saved", lines };
   }
 
   get sharedRoot(): string {

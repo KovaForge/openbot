@@ -4,6 +4,8 @@ import {
   type AgentMemorySelectionState,
   type AgentNotificationLevelsSnapshot,
   type AgentProviderId,
+  type AgentReportingLines,
+  type AgentReportingResult,
   type AgentRuntimeSnapshot,
   type AgentSessionSettings,
   type AgentStatus,
@@ -24,6 +26,8 @@ import {
   isAgentModel,
   isAgentNotificationLevelsSnapshot,
   isAgentProvider,
+  isAgentReportingLines,
+  isAgentReportingResult,
   isAgentRuntimeSnapshot,
   isAgentSessionSettings,
   isAgentStatus,
@@ -178,6 +182,16 @@ export function decodeAgentModels(value: unknown): ClientAgentModelOption[] {
 
 export function decodeAgent(value: unknown): ClientAgentSummary {
   if (!isClientAgentSummary(value)) throw new Error("Invalid agent response.");
+  return value;
+}
+
+export function decodeAgentReportingLines(value: unknown): AgentReportingLines {
+  if (!isAgentReportingLines(value)) throw new Error("Invalid reporting lines response.");
+  return value;
+}
+
+export function decodeAgentReportingResult(value: unknown): AgentReportingResult {
+  if (!isAgentReportingResult(value)) throw new Error("Invalid reporting result response.");
   return value;
 }
 

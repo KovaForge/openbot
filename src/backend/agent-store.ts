@@ -217,6 +217,7 @@ export class AgentStore {
   readonly #profileCreationRecovery: ProfileCreationRecovery;
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
+  readonly #reportingLinks = new Map<string, string | null>();
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
   readonly #creationQueue = Semaphore.makeUnsafe(1);
 
@@ -303,10 +304,12 @@ export class AgentStore {
       if (persisted.length > 0 || this.#database.hasAggregateEvents("agents", "agents")) {
         const agents: StoredAgent[] = [];
         const repairs: string[] = [];
+        this.#reportingLinks.clear();
         for (const stored of persisted) {
           const read = readStoredAgent(stored);
           if ("unreadable" in read) throw new Error(unreadableProfileMessage(read));
           agents.push(normalizeStoredAgent(read.agent));
+          this.#readReportingLink(read.agent.id, stored);
           if (read.repaired.length > 0) repairs.push(`${read.agent.id}: ${read.repaired.join(", ")}`);
         }
         this.#state = { version: 2, examplesInitialized: true, agents };
@@ -1083,8 +1086,16 @@ export class AgentStore {
       }
       for (const path of legacyPaths) yield* storedIO(() => removeAgentFiles(path));
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
-      this.#database.hardDeleteAgent(`agents:hard-delete:${randomUUID()}`, id, agent?.threadId ?? null, remaining);
+      const links = new Map(this.#reportingLinks);
+      links.delete(id);
+      this.#database.hardDeleteAgent(
+        `agents:hard-delete:${randomUUID()}`,
+        id,
+        agent?.threadId ?? null,
+        withReportingLinks(remaining, links),
+      );
       this.#state.agents = remaining;
+      this.#reportingLinks.delete(id);
       return agent ? { ...agent } : null;
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
@@ -1127,6 +1138,9 @@ export class AgentStore {
       if (existing) {
         yield* storedIO(() => mkdir(existing.workspacePath, { recursive: true, mode: 0o700 }));
         return { ...existing };
+      }
+      if (isGeneratedAgentId(id) && this.#agentByEitherSpelling(id) === undefined) {
+        throw new Error(sourceText("error.agent.unknown", { id }));
       }
       if (!isWorkflowBuilderAgentId(id)) this.#requireRoomForAgent();
 
@@ -1355,11 +1369,12 @@ export class AgentStore {
         }
         if (agent) {
           this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== agentId);
+          this.#reportingLinks.delete(agentId);
           this.#database.hardDeleteAgent(
             `agents:duplicate-recovery:${randomUUID()}`,
             agentId,
             agent.threadId,
-            this.#state.agents,
+            withReportingLinks(this.#state.agents, this.#reportingLinks),
           );
         }
         const names = agentId === id ? [id] : [id, agentId];
@@ -1588,14 +1603,17 @@ export class AgentStore {
     const replayed = this.#database.latestRosterAgents();
     if (replayed.length === 0) return;
     const readable: StoredAgent[] = [];
+    const restoredLinks = new Map<string, unknown>();
     for (const value of replayed) {
       const read = readStoredAgent(value);
       if ("unreadable" in read) continue;
       readable.push(normalizeStoredAgent(read.agent));
+      restoredLinks.set(read.agent.id, value);
     }
     const present = new Set(this.#state.agents.map((agent) => agent.id));
     const restored = readable.filter((agent) => !present.has(agent.id));
     if (restored.length === 0) return;
+    for (const agent of restored) this.#readReportingLink(agent.id, restoredLinks.get(agent.id));
     const dropped = replayed.length - readable.length;
     if (dropped > 0) logger.warn("Agent profiles in the roster event log cannot be read.", dropped);
     this.#state = { ...this.#state, agents: [...this.#state.agents, ...restored] };
@@ -1637,7 +1655,43 @@ export class AgentStore {
   }
 
   #persist(eventType: string, modelChange?: AgentModelChange): void {
-    this.#database.replaceAgents(`agents:${eventType}:${randomUUID()}`, this.#state.agents, eventType, modelChange);
+    this.#database.replaceAgents(
+      `agents:${eventType}:${randomUUID()}`,
+      withReportingLinks(this.#state.agents, this.#reportingLinks),
+      eventType,
+      modelChange,
+    );
+  }
+
+  #readReportingLink(agentId: string, stored: unknown): void {
+    const link = isRecord(stored) ? storedReportingLink(stored.reportsToAgentId) : undefined;
+    if (link === undefined) this.#reportingLinks.delete(agentId);
+    else this.#reportingLinks.set(agentId, link);
+  }
+
+  reportingLinks(): ReadonlyMap<string, string | null> {
+    return new Map(this.#reportingLinks);
+  }
+
+  setReportingLinks(writes: ReadonlyMap<string, string | null | undefined>): void {
+    const previous = new Map<string, string | null | undefined>();
+    for (const agentId of writes.keys()) previous.set(agentId, this.#reportingLinks.get(agentId));
+    const restore = () => {
+      for (const [agentId, link] of previous) {
+        if (link === undefined) this.#reportingLinks.delete(agentId);
+        else this.#reportingLinks.set(agentId, link);
+      }
+    };
+    for (const [agentId, link] of writes) {
+      if (link === undefined) this.#reportingLinks.delete(agentId);
+      else this.#reportingLinks.set(agentId, link);
+    }
+    try {
+      this.#persist("agents.reporting-set");
+    } catch (cause) {
+      restore();
+      throw cause;
+    }
   }
 
   #createRecord(id: string, name: string, title: string, description = ""): StoredAgent {
@@ -1983,6 +2037,23 @@ interface ReadStoredAgent {
 interface UnreadableStoredAgent {
   unreadable: string;
   id: string | null;
+}
+
+function storedReportingLink(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return isString(value) && value.length > 0 && value.length <= INPUT_LIMITS.identifier ? value : undefined;
+}
+
+interface LinkedStoredAgent extends StoredAgent {
+  reportsToAgentId?: string | null;
+}
+
+function withReportingLinks(agents: readonly StoredAgent[], links: ReadonlyMap<string, string | null>): StoredAgent[] {
+  return agents.map((agent) => {
+    const { reportsToAgentId: _stray, ...rest }: LinkedStoredAgent = agent;
+    const link = links.get(agent.id);
+    return link === undefined ? rest : { ...rest, reportsToAgentId: link };
+  });
 }
 
 function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgent {
