@@ -1,0 +1,59 @@
+# OBIP006: A Kanban board for scheduled channel tasks
+
+| Field | Value |
+| --- | --- |
+| Status | Draft |
+| Author | KovaForge |
+| Date | 2026-12-13 |
+| Compared | [OpenBot](https://github.com/KovaForge/openbot/tree/f272c06681215776e1b3ebaca26b1e84a60db2bd) at `f272c0668`; [Hermes Agent](https://github.com/NousResearch/hermes-agent/tree/bebda65f463ba881ae09d5a7445a2ef803ad9cc9) at `bebda65f4` |
+| Method | Source review only. No runtime tests or code copied. |
+
+## Problem
+
+Planning future work in a channel means either sending the request now or remembering to send it later.
+Threads let the user start and track work with a specific agent, but the desktop composer requires an
+agent when it submits the task (`src/renderer/src/features/tasks/TasksView.tsx:447-484`).
+The board should let the user plan and prioritise work without choosing an agent or reposting the brief.
+The channel stays the place where the work happens and the conversation lives.
+
+## What Hermes does
+
+| Pattern | Proposal for OpenBot |
+| --- | --- |
+| Hermes parks a card until a saved time, then rechecks whether it can run. Its scheduler wakes due cards in a transaction. See [schedule command](https://github.com/NousResearch/hermes-agent/blob/bebda65f463ba881ae09d5a7445a2ef803ad9cc9/hermes_cli/kanban.py#L1009-L1025) and [wake logic](https://github.com/NousResearch/hermes-agent/blob/bebda65f463ba881ae09d5a7445a2ef803ad9cc9/hermes_cli/kanban_db_schedule.py#L129-L149). | Use durable cards and a separate start and due date. A start date controls eligibility. A due date tracks the deadline and does not start a run. |
+| The [Hermes dispatcher](https://hermesagent.com/docs/user-guide/features/kanban#concepts) claims eligible cards and starts assigned profiles. | Dispatch to a channel, not to a Hermes profile. Reuse OpenBot's channel lead and routing, and leave execution with the existing agent scheduler. |
+
+## What the user can do
+
+- Open **Board** and see one list of cards across the server's channels. Filter it by channel without creating another board.
+- Create a card with a title, description, existing channel, required **Start date** and separate **Due date**. Both dates can take a time. Use the board's displayed time zone; a date without a time starts at the beginning of that day or is due at the end of that day, respectively. Reject a due date earlier than the start.
+- Save as **Backlog** if the brief is not ready. Choose **Schedule** to release it when the start date arrives. A card with a past start becomes **Ready** only after the user releases it. At its start time a scheduled card becomes eligible, not guaranteed to run immediately.
+- Add actionable **subtasks** inside a parent card. By default they inherit the parent's channel and dates; any may be overridden. Each has its own state and quota wait. It cannot start before either its own start or the parent's start. With subtasks, the parent is a roll-up rather than a second copy of the work. It stays open until its subtasks are done. An already running card cannot become a roll-up in v1.
+- Drag to **reorder** pending cards and reorder subtasks within their parent. Provide **Move up** and **Move down** as keyboard-accessible alternatives. The higher ranked eligible board item goes first if contenders are waiting for the same agent. Persist the order across clients. Reordering does not change dates, start a card early, bypass quota or interrupt work already running. Use explicit actions, not the reorder gesture, to change a card's state.
+
+## Dispatch, quota and status
+
+1. Store board cards and their rank on the host. Derive **Backlog**, **Scheduled**, **Ready**, **In progress**, **Needs you** and **Done** from release, timing and execution. Keep **Overdue** and **At risk** as flags, not columns. Show blocked or failed cards in **Needs you** with a reason.
+2. At or after the effective start, create one linked channel request per executable card. Preserve a stable submission ID across restarts and retries so a crash does not repost the brief or create a duplicate run. Recheck that the channel still exists and that the submitting user can use it. If not, ask for a new channel or user action; do not silently reroute.
+3. Use existing channel routing to assign work and update the card from linked task events. Channel execution already has distinct execution threads and the agent drain scheduler controls turns (`docs/architecture/channels-and-messaging.md:321-353`). Keep rank effective up to run start, including when already routed tasks are waiting on the same agent. Do not change the ordering of ordinary channel messages. Show the owner, channel link and result on the card.
+4. Use the existing quota gate and permitted model backups, not a second quota tracker. The gate already checks the provider, model and account and rechecks a held window (`src/backend/agent/usage-limit-gate.ts:611-638`; see also [OBIP003](OBIP003-quota-pool-backups.md)). When no eligible route can run, show **Waiting for quota** with the reset time if known. Resume automatically when the gate clears. Flag **At risk** if the known reset is later than the due date. If reset is unknown, say so rather than guessing. Do not move the due date or silently switch agent, account or quota policy.
+5. If the host was offline, pick up eligible work after restart. An overdue card still runs unless the user has stopped it. Deduplicate dispatch and let OpenBot's existing approval and permission checks continue to apply.
+
+## Order of work
+
+1. Add host-side card storage, dates, subtask relationships, ordering and a Board view with create, edit, schedule, filters and reorder controls.
+2. Connect release to the existing channel path, with restart recovery, duplicate protection and run status on the card.
+3. Wire board order into eligible dispatch and project quota holds. Test through a real channel on one host before making the board available to joined clients. Older hosts should keep their existing Threads and channel views.
+
+## Acceptance checks
+
+- Schedule a task in a channel. It never posts or starts before its start date. Closing the UI does not stop a running host from dispatching it. Restarting the host after the start date catches up without duplicates.
+- A spent quota window leaves an eligible card waiting. A reset later than the deadline marks it at risk, and an unknown reset is shown as unknown. When quota returns, the card can start without an edit.
+- Reorder two pending cards routed to the same agent while quota is held. The higher one starts first when quota is available, provided both are eligible. Moving a future card to the top does not start it early.
+- Two subtasks can be scheduled or held separately. Their parent does not run as a duplicate and cannot close while either remains open.
+- A deleted or inaccessible channel blocks dispatch rather than posting in another room. A linked run that needs approval shows **Needs you** and the link opens the right channel request.
+
+## Out of scope for v1
+
+Recurring cards, arbitrary dependencies between cards, automatic deadline changes, changes to quota
+policy, and migrating existing Threads or channel history onto the board.
