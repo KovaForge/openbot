@@ -76,6 +76,15 @@ async function step(label: string, action: () => Promise<void>): Promise<void> {
   report.steps.push(label);
 }
 
+async function useColorScheme(scheme: "light" | "dark"): Promise<void> {
+  await page.evaluate((value) => {
+    document.documentElement.dataset.openbotColorScheme = value;
+  }, scheme);
+  await page.waitForFunction((value) => document.documentElement.dataset.openbotColorScheme === value, scheme, {
+    timeout: UI_WAIT_MS,
+  });
+}
+
 async function screenshot(name: string): Promise<void> {
   const path = resolve(OUT, `${name}.png`);
   await page.screenshot({ path });
@@ -449,9 +458,10 @@ try {
   });
 
   await step("screenshots: dark colours and a 360 pixel wide window", async () => {
-    await page.emulateMedia({ colorScheme: "dark" });
+    await useColorScheme("dark");
     await screenshot("07-chart-dark");
-    await page.emulateMedia({ colorScheme: "light" });
+    await useColorScheme("light");
+    await screenshot("07-chart-light");
     const resized = await setViewport(360, 800);
     if (resized) {
       await node("vladislava").waitFor({ timeout: UI_WAIT_MS });
