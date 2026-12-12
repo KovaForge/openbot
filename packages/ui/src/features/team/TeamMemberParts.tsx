@@ -81,7 +81,7 @@ export function StatePill(props: { row: TeamMemberRow }) {
     }
   };
   return (
-    <span class="team-state" data-state={props.row.state.kind}>
+    <span class="team-state" data-state={props.row.state.kind} title={label()}>
       {label()}
     </span>
   );

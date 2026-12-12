@@ -1,8 +1,9 @@
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { Button } from "../../button";
+import { ChevronDown } from "../../icons";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { ModelQuota, StatePill } from "./TeamMemberParts";
+import { StatePill } from "./TeamMemberParts";
 import { buildTeamChart, type TeamChartNode, type TeamChartSource } from "./team-chart";
 import type { TeamMemberRow } from "./team-rows";
 
@@ -12,12 +13,11 @@ const INDENT_STEPS = 2;
 
 function ChartCard(props: {
   node: TeamChartNode;
-  now: number;
   folded: boolean;
   branchId: string;
   onFold: (button: HTMLButtonElement) => void;
 }) {
-  const { t } = useText();
+  const { t, format } = useText();
   const row = (): TeamMemberRow => props.node.row;
   const count = () => props.node.reports.length;
   return (
@@ -25,44 +25,44 @@ function ChartCard(props: {
       <div class="team-member-header">
         <AgentAvatar agent={row().agent} mood={row().working ? "working" : "idle"} class="team-member-avatar" />
         <span class="team-member-identity">
-          <h3 class="team-member-name">{row().agent.name}</h3>
-          <span class="team-member-title">{row().agent.title || t("team.chart.titleNotSet")}</span>
+          <h3 class="team-member-name" title={row().agent.name}>
+            {row().agent.name}
+          </h3>
+          <span class="team-member-title" title={row().agent.title || undefined}>
+            {row().agent.title || t("team.chart.titleNotSet")}
+          </span>
         </span>
-        <StatePill row={row()} />
       </div>
       <Show when={props.node.managerName}>
         {(name) => <span class="team-chart-reports-to">{t("team.chart.reportsTo", { name: name() })}</span>}
       </Show>
-      <ul class="account-usage-providers team-member-models">
-        <ModelQuota line={row().current} now={props.now} />
-      </ul>
-      <Show when={count() > 0}>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          class="team-chart-fold"
-          aria-expanded={props.folded ? "false" : "true"}
-          aria-controls={props.folded ? undefined : props.branchId}
-          aria-label={t(props.folded ? "team.chart.fold.show" : "team.chart.fold.hide", {
-            count: count(),
-            name: row().agent.name,
-          })}
-          onClick={(event) => props.onFold(event.currentTarget)}
-        >
-          {t("team.chart.reports", { count: count() })}
-        </Button>
-      </Show>
+      <div class="team-chart-status">
+        <StatePill row={row()} />
+        <Show when={count() > 0}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            class="team-chart-fold"
+            aria-expanded={props.folded ? "false" : "true"}
+            aria-controls={props.folded ? undefined : props.branchId}
+            aria-label={t(props.folded ? "team.chart.fold.show" : "team.chart.fold.hide", {
+              count: count(),
+              name: row().agent.name,
+            })}
+            onClick={(event) => props.onFold(event.currentTarget)}
+          >
+            <span class="team-chart-count">{format.number(count())}</span>
+            <span class="team-chart-reports">{t("team.chart.reports", { count: count() })}</span>
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </Show>
+      </div>
     </div>
   );
 }
 
-function ChartNode(props: {
-  node: TeamChartNode;
-  now: number;
-  folded: ReadonlySet<string>;
-  toggle: (agentId: string) => void;
-}) {
+function ChartNode(props: { node: TeamChartNode; folded: ReadonlySet<string>; toggle: (agentId: string) => void }) {
   const branchId = createUniqueId();
   const id = () => props.node.row.agent.id;
   const isFolded = () => props.folded.has(id());
@@ -76,13 +76,14 @@ function ChartNode(props: {
     <li
       class="team-chart-node"
       aria-label={props.node.row.agent.name}
+      style={{ "--team-columns": String(props.node.columns) }}
       data-indent={Math.min(props.node.depth, INDENT_STEPS)}
     >
-      <ChartCard node={props.node} now={props.now} folded={isFolded()} branchId={branchId} onFold={fold} />
+      <ChartCard node={props.node} folded={isFolded()} branchId={branchId} onFold={fold} />
       <Show when={props.node.reports.length > 0 && !isFolded()}>
         <ul class="team-chart-branch" id={branchId} ref={branch}>
           <For each={props.node.reports} keyed={(report) => report.row.agent.id}>
-            {(report) => <ChartNode node={report()} now={props.now} folded={props.folded} toggle={props.toggle} />}
+            {(report) => <ChartNode node={report()} folded={props.folded} toggle={props.toggle} />}
           </For>
         </ul>
       </Show>
@@ -90,10 +91,10 @@ function ChartNode(props: {
   );
 }
 
-export function TeamChart(props: { rows: readonly TeamMemberRow[]; chart: ReadyChart; now: number }) {
+export function TeamChart(props: { rows: readonly TeamMemberRow[]; chart: ReadyChart }) {
   const { t } = useText();
   const [folded, setFolded] = createSignal<ReadonlySet<string>>(new Set());
-  const tree = createMemo(() => buildTeamChart(props.rows, props.chart.lines));
+  const tree = createMemo(() => buildTeamChart(props.rows, props.chart.lines, folded()));
   const toggle = (agentId: string) =>
     setFolded((current) => {
       const next = new Set(current);
@@ -106,7 +107,7 @@ export function TeamChart(props: { rows: readonly TeamMemberRow[]; chart: ReadyC
       <Show when={tree().tops.length > 0}>
         <ul class="team-chart" aria-label={t("team.chart.label")}>
           <For each={tree().tops} keyed={(node) => node.row.agent.id}>
-            {(node) => <ChartNode node={node()} now={props.now} folded={folded()} toggle={toggle} />}
+            {(node) => <ChartNode node={node()} folded={folded()} toggle={toggle} />}
           </For>
         </ul>
       </Show>
@@ -117,7 +118,7 @@ export function TeamChart(props: { rows: readonly TeamMemberRow[]; chart: ReadyC
           </h2>
           <ul class="team-chart">
             <For each={tree().unplaced} keyed={(node) => node.row.agent.id}>
-              {(node) => <ChartNode node={node()} now={props.now} folded={folded()} toggle={toggle} />}
+              {(node) => <ChartNode node={node()} folded={folded()} toggle={toggle} />}
             </For>
           </ul>
         </section>

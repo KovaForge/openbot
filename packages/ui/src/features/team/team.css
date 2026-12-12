@@ -203,38 +203,144 @@
   color: var(--openbot-danger);
 }
 
+.team-body:has(.team-chart) {
+  max-width: none;
+  container: team / inline-size;
+  gap: var(--openbot-space-4);
+}
+
 .team-chart,
 .team-chart-branch {
   display: flex;
   min-width: 0;
-  flex-direction: column;
-  gap: var(--openbot-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.team-chart-branch {
-  margin-block-start: var(--openbot-space-3);
-  margin-inline-start: var(--openbot-space-6);
-  padding-inline-start: var(--openbot-space-4);
-  border-inline-start: 1px solid var(--openbot-border);
+.team-chart {
+  --team-line: var(--openbot-text-muted);
+  --team-stem: clamp(var(--openbot-space-4), 2cqi, var(--openbot-space-8));
+  flex: none;
+  flex-wrap: wrap;
+  row-gap: var(--openbot-space-4);
+  overflow-x: auto;
 }
 
 .team-chart-node {
+  position: relative;
+  flex: var(--team-columns) 0 0;
   min-width: 0;
 }
 
+.team-chart > .team-chart-node {
+  --team-card-width: clamp(7.25rem, 100cqi / var(--team-columns) - var(--openbot-space-3), 14rem);
+  flex-basis: calc(var(--team-columns) * 8rem);
+}
+
+.team-chart-branch {
+  position: relative;
+  padding-block-start: var(--team-stem);
+}
+
+.team-chart-branch > .team-chart-node {
+  padding-block-start: var(--team-stem);
+}
+
+.team-chart-branch::before,
+.team-chart-branch > .team-chart-node::before,
+.team-chart-branch > .team-chart-node:not(:first-child)::after {
+  position: absolute;
+  inset-block-start: 0;
+  height: var(--team-stem);
+  content: "";
+  pointer-events: none;
+}
+
+.team-chart-branch::before {
+  inset-inline-start: 50%;
+  border-inline-start: 1px solid var(--team-line);
+}
+
+/* The drop falls on the node centre, which is where the arrow head of the card sits. */
+.team-chart-branch > .team-chart-node::before {
+  inset-inline-start: 50%;
+  width: 50%;
+  border-inline-start: 1px solid var(--team-line);
+}
+
+.team-chart-branch > .team-chart-node:not(:last-child)::before {
+  /* One extra pixel overlaps the next sibling's bar, so the two never show a seam. */
+  width: calc(50% + 1px);
+  border-block-start: 1px solid var(--team-line);
+}
+
+.team-chart-branch > .team-chart-node:not(:first-child)::after {
+  inset-inline-end: 50%;
+  width: 50%;
+  border-block-start: 1px solid var(--team-line);
+}
+
+/* The last child meets the bar from the inline-start side, so it carries the drop on
+   its trailing corner and rounds it the way the first child rounds its leading one. */
+.team-chart-branch > .team-chart-node:last-child:not(:only-child)::before {
+  display: none;
+}
+
+.team-chart-branch > .team-chart-node:last-child:not(:only-child)::after {
+  inset-inline-end: calc(50% - 1px);
+  width: calc(50% + 1px);
+  border-inline-end: 1px solid var(--team-line);
+  border-start-end-radius: var(--openbot-radius-sm);
+}
+
+.team-chart-branch > .team-chart-node:first-child:not(:only-child)::before {
+  border-start-start-radius: var(--openbot-radius-sm);
+}
+
 .team-chart-card {
+  position: relative;
   display: flex;
-  min-width: 0;
-  max-width: 30rem;
+  container: person / inline-size;
+  width: min(var(--team-card-width), 100% - var(--openbot-space-3));
+  margin-inline: auto;
   flex-direction: column;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-4);
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-3);
   border: 1px solid var(--openbot-border);
   border-radius: var(--openbot-radius-lg);
   background: var(--openbot-bg-surface);
+}
+
+.team-chart-branch > .team-chart-node > .team-chart-card::before {
+  position: absolute;
+  inset-inline-start: calc(50% - var(--openbot-space-1-5));
+  inset-block-end: 100%;
+  border-inline: var(--openbot-space-1-5) solid transparent;
+  border-block-start: var(--openbot-space-2) solid var(--team-line);
+  content: "";
+}
+
+.team-chart-card .team-member-header {
+  gap: var(--openbot-space-2);
+}
+
+.team-chart-card .team-member-avatar {
+  width: var(--openbot-space-8);
+  height: var(--openbot-space-8);
+}
+
+.team-chart-card .team-member-title {
+  line-height: var(--openbot-leading-sm);
+}
+
+.team-chart-status {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-1);
+  min-height: var(--openbot-space-6);
 }
 
 .team-chart-card[data-state="limited"] {
@@ -247,6 +353,7 @@
 
 .team-chart-card .team-member-name {
   margin: 0;
+  line-height: var(--openbot-leading-md);
   overflow: hidden;
   color: var(--openbot-text-primary);
   font-size: var(--openbot-text-md);
@@ -256,28 +363,43 @@
 }
 
 .team-chart-card .team-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--openbot-space-1);
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
 }
 
 .team-chart-card .team-state::before {
-  width: 0.5rem;
-  height: 0.5rem;
-  flex: 0 0 auto;
+  display: inline-block;
+  width: var(--openbot-space-2);
+  height: var(--openbot-space-2);
+  margin-inline-end: var(--openbot-space-1);
   border-radius: var(--openbot-radius-pill);
   background: currentColor;
   content: "";
 }
 
 .team-chart-reports-to {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
 }
 
 .team-chart-fold {
-  align-self: flex-start;
+  flex: none;
+}
+
+.team-chart-fold[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.team-chart-count {
+  display: none;
 }
 
 .team-chart-unplaced {
@@ -362,19 +484,57 @@
   gap: var(--openbot-space-3);
 }
 
-@media (max-width: 40rem) {
-  .team-chart-reports-to {
-    display: block;
+@container person (max-width: 11rem) {
+  .team-member-avatar,
+  .team-chart-reports {
+    display: none;
   }
 
+  .team-chart-count {
+    display: inline;
+  }
+}
+
+@container team (max-width: 60rem) {
   .team-chart-card {
-    max-width: none;
+    padding: var(--openbot-space-2);
+  }
+}
+
+@container team (max-width: 40rem) {
+  .team-chart,
+  .team-chart-branch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--openbot-space-3);
   }
 
   .team-chart-branch {
-    margin-inline-start: 0;
-    padding-inline-start: 0;
-    border-inline-start: 0;
+    margin-block-start: var(--openbot-space-3);
+    padding: 0;
+  }
+
+  .team-chart-branch > .team-chart-node {
+    padding: 0;
+  }
+
+  .team-chart-branch::before,
+  .team-chart-branch > .team-chart-node::before,
+  .team-chart-branch > .team-chart-node:not(:first-child)::after,
+  .team-chart-branch > .team-chart-node > .team-chart-card::before {
+    display: none;
+  }
+
+  .team-chart-reports-to {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    overflow-wrap: anywhere;
+  }
+
+  .team-chart-card {
+    width: auto;
   }
 
   .team-chart-node[data-indent="1"] > .team-chart-card {
@@ -384,7 +544,9 @@
   .team-chart-node[data-indent="2"] > .team-chart-card {
     margin-inline-start: var(--openbot-space-8);
   }
+}
 
+@media (max-width: 40rem) {
   .team-chart-editor-picker {
     width: 100%;
   }

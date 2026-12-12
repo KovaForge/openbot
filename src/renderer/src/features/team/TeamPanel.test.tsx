@@ -1,11 +1,18 @@
-import type { AgentBackupModelSettings, ServerSummary } from "@openbot/contracts/ipc";
+import type {
+  AgentBackupModelSettings,
+  AgentReportingLine,
+  AgentReportingResult,
+  ServerSummary,
+} from "@openbot/contracts/ipc";
 import { AGENT_BACKUP_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import type { AgentProfile } from "@openbot/ui/data";
+import { TeamChart } from "@openbot/ui/features/team/TeamChart";
 import { TeamPanel } from "@openbot/ui/features/team/TeamPanel";
-import { type TeamAgent, teamMemberRows } from "@openbot/ui/features/team/team-rows";
+import { buildTeamChart, type TeamChartNode, type TeamChartSource } from "@openbot/ui/features/team/team-chart";
+import { type TeamAgent, type TeamMemberRow, teamMemberRows } from "@openbot/ui/features/team/team-rows";
 import { PageRail } from "@openbot/ui/features/window/PageRail";
 import { currentText } from "@openbot/ui/text";
-import { render, screen, within } from "@solidjs/testing-library";
+import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { createRoot, createSignal } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
 import { createTeamBackups } from "./team-backups";
@@ -201,5 +208,107 @@ describe("Team backup loading on joined servers", () => {
     } finally {
       dispose();
     }
+  });
+});
+
+describe("Team chart layout", () => {
+  const CHART_NAMES = ["Viktor", "Aoife", "Bruno", "Chen", "Nadia", "Dara", "Emil"];
+
+  const CHART_LINES: AgentReportingLine[] = [
+    { agentId: "viktor", placement: { kind: "top" } },
+    { agentId: "aoife", placement: { kind: "under", managerId: "viktor" } },
+    { agentId: "nadia", placement: { kind: "under", managerId: "viktor" } },
+    { agentId: "bruno", placement: { kind: "under", managerId: "aoife" } },
+    { agentId: "chen", placement: { kind: "under", managerId: "aoife" } },
+    { agentId: "dara", placement: { kind: "under", managerId: "nadia" } },
+    { agentId: "emil", placement: { kind: "under", managerId: "nadia" } },
+  ];
+
+  function chartRows(): TeamMemberRow[] {
+    return teamMemberRows({
+      agents: CHART_NAMES.map((name) => agent(name.toLowerCase(), { name })),
+      usage: null,
+      providers: [],
+      modelOptions: [],
+      activeTurns: {},
+      usageLimits: {},
+      text: currentText(),
+    });
+  }
+
+  function findNode(node: TeamChartNode, agentId: string): TeamChartNode | undefined {
+    if (node.row.agent.id === agentId) return node;
+    for (const report of node.reports) {
+      const found = findNode(report, agentId);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  function chartNode(tree: ReturnType<typeof buildTeamChart>, agentId: string): TeamChartNode | undefined {
+    for (const root of [...tree.tops, ...tree.unplaced]) {
+      const found = findNode(root, agentId);
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  it("gives a leaf one column and a manager the sum of the columns of its reports", () => {
+    const tree = buildTeamChart(chartRows(), CHART_LINES);
+    expect(chartNode(tree, "bruno")?.columns).toBe(1);
+    expect(chartNode(tree, "chen")?.columns).toBe(1);
+    expect(chartNode(tree, "emil")?.columns).toBe(1);
+    expect(chartNode(tree, "aoife")?.columns).toBe(2);
+    expect(chartNode(tree, "nadia")?.columns).toBe(2);
+    expect(chartNode(tree, "viktor")?.columns).toBe(4);
+  });
+
+  it("shrinks a folded manager to one column and takes that room from its parent", () => {
+    const tree = buildTeamChart(chartRows(), CHART_LINES, new Set(["aoife"]));
+    expect(chartNode(tree, "aoife")?.columns).toBe(1);
+    expect(chartNode(tree, "nadia")?.columns).toBe(2);
+    expect(chartNode(tree, "viktor")?.columns).toBe(3);
+  });
+
+  it("folds nested managers one level at a time", () => {
+    const leafFolded = buildTeamChart(chartRows(), CHART_LINES, new Set(["dara"]));
+    expect(chartNode(leafFolded, "dara")?.columns).toBe(1);
+    expect(chartNode(leafFolded, "nadia")?.columns).toBe(2);
+    expect(chartNode(leafFolded, "viktor")?.columns).toBe(4);
+
+    const bothFolded = buildTeamChart(chartRows(), CHART_LINES, new Set(["aoife", "nadia"]));
+    expect(chartNode(bothFolded, "viktor")?.columns).toBe(2);
+
+    const rootFolded = buildTeamChart(chartRows(), CHART_LINES, new Set(["viktor", "aoife"]));
+    expect(chartNode(rootFolded, "viktor")?.columns).toBe(1);
+    expect(chartNode(rootFolded, "aoife")?.columns).toBe(1);
+  });
+
+  it("puts the column count on every node and folds a branch away", async () => {
+    const chart: Extract<TeamChartSource, { kind: "ready" }> = {
+      kind: "ready",
+      lines: CHART_LINES,
+      canEdit: true,
+      view: "chart",
+      setView: vi.fn(),
+      save: vi.fn(async (): Promise<AgentReportingResult> => ({ status: "saved", lines: CHART_LINES })),
+    };
+    render(() => <TeamChart rows={chartRows()} chart={chart} />);
+
+    const columnsOf = (name: string): string =>
+      screen.getByRole("listitem", { name }).style.getPropertyValue("--team-columns");
+    expect(columnsOf("Viktor")).toBe("4");
+    expect(columnsOf("Aoife")).toBe("2");
+    expect(columnsOf("Bruno")).toBe("1");
+
+    screen.getByRole("button", { name: "Hide 2 reports of Aoife" }).click();
+
+    await waitFor(() => {
+      expect(columnsOf("Viktor")).toBe("3");
+      expect(columnsOf("Aoife")).toBe("1");
+    });
+    expect(screen.queryByRole("listitem", { name: "Bruno" })).toBeNull();
+    expect(screen.queryByRole("listitem", { name: "Chen" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show 2 reports of Aoife" })).toBeTruthy();
   });
 });

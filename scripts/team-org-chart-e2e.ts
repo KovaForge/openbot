@@ -213,6 +213,61 @@ try {
     await screenshot("02-chart-wide");
   });
 
+  await step("the full eight-person chart fits in three rows on a desktop", async () => {
+    for (const [width, height] of [
+      [960, 640],
+      [1280, 720],
+      [1366, 768],
+      [1920, 1080],
+    ] as const) {
+      assert.ok(await setViewport(width, height));
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const layout = await chartList.evaluate((chart) => {
+        const cards = Array.from(chart.querySelectorAll(".team-chart-card"), (card) => {
+          const { left, right, top, bottom } = card.getBoundingClientRect();
+          return { left, right, top: Math.round(top), bottom };
+        });
+        const arrows = Array.from(chart.querySelectorAll(".team-chart-branch > li > .team-chart-card")).filter(
+          (card) =>
+            getComputedStyle(card, "::before").content !== "none" &&
+            getComputedStyle(card, "::before").display !== "none",
+        );
+        return { cards, arrows: arrows.length, overflow: chart.scrollWidth - chart.clientWidth };
+      });
+      const { cards } = layout;
+      const levels = [...new Set(cards.map((card) => card.top))].sort((a, b) => a - b);
+      assert.deepEqual(
+        levels.map((y) => cards.filter((card) => card.top === y).length),
+        [1, 2, 5],
+      );
+      assert.equal(layout.arrows, 7);
+      assert.equal(layout.overflow, 0);
+      assert.equal(await teamPage.locator(".team-body").evaluate((body) => body.scrollHeight - body.clientHeight), 0);
+      for (const [index, card] of cards.entries()) {
+        assert.ok(card.left >= 0 && card.right <= width && card.top >= 0 && card.bottom <= height);
+        for (const other of cards.slice(index + 1)) {
+          assert.ok(
+            card.right <= other.left ||
+              other.right <= card.left ||
+              card.bottom <= other.top ||
+              other.bottom <= card.top,
+          );
+        }
+      }
+      if (width === 1280 || width === 960) await screenshot(`02-chart-${width}`);
+      if (width === 1280) {
+        const path = resolve(OUT, "02-chart-detail.png");
+        await chartList.screenshot({ path });
+        report.screenshots.push(path);
+      }
+    }
+    assert.ok(await setViewport(721, 720));
+    const manager = node("viktor").getByText(english("team.chart.reportsTo", { name: nameOf("aoife") }));
+    assert.equal(await manager.evaluate((label) => getComputedStyle(label).clipPath), "none");
+    assert.equal(await chartList.evaluate((chart) => chart.scrollWidth - chart.clientWidth), 0);
+    await setViewport(1280, 800);
+  });
+
   await step("a card shows the title and who it reports to, and the chart is a labelled list", async () => {
     const card = node("viktor").locator(":scope > .team-chart-card");
     await card.getByText("Operations", { exact: true }).waitFor({ timeout: UI_WAIT_MS });
