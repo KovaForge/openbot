@@ -33,7 +33,7 @@ Chart or List. The chart uses the current agent names and titles. See
 
 **Demotion can take effect later for account sessions.** The server can keep the previous role until
 the next directory sync closes the session. Local membership changes take effect on the next request.
-See `src/main/team-store.ts:897-912` and `scripts/agent-reporting-api-e2e.ts:675-702`.
+See `src/main/team-store.ts:897-912` and `scripts/agent-reporting-api-e2e.ts:679-703`.
 
 **Restore can reconnect both sides of a link.** When a manager disappears, direct reports show as
 Unplaced. The server keeps their links. Restoring the same ID with its saved placement reconnects

@@ -148,6 +148,7 @@ whether it could go upstream as a pull request). Update its status when it merge
   next directory sync. A missing manager leaves direct reports in Unplaced. Restoring the same agent
   with its saved link reconnects it to its former manager. Reports that still point to its ID reappear
   under it. A new agent with the same name has a different ID.
-  Run `bun run test:agent-reporting`, `bun run test:agent-reporting-api` and
-  `bun run test:team-org-chart` (empty, isolated desktop development profile with fake Codex).
+  Run `bun run test:agent-reporting`, `bun run test:agent-reporting-api`,
+  `bun run test:team-org-chart` (empty, isolated desktop development profile with fake Codex), and
+  `bun run test:team-org-chart-joined` (host plus joined `test-client` desktop across restart).
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.
