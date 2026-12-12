@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { chmod, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -313,6 +314,10 @@ process.stdin.on("data", (chunk) => {
 });
 process.stdin.on("end", () => process.exit(0));
 `;
+
+export function matchesFakeCodex(path: string): boolean {
+  return readFileSync(path, "utf8") === FAKE_CODEX;
+}
 
 export async function writeFakeCodex(directory: string, options: FakeCodexOptions): Promise<FakeCodex> {
   await rm(directory, { recursive: true, force: true });

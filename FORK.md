@@ -148,7 +148,42 @@ whether it could go upstream as a pull request). Update its status when it merge
   next directory sync. A missing manager leaves direct reports in Unplaced. Restoring the same agent
   with its saved link reconnects it to its former manager. Reports that still point to its ID reappear
   under it. A new agent with the same name has a different ID.
-  Run `bun run test:agent-reporting`, `bun run test:agent-reporting-api`,
-  `bun run test:team-org-chart` (empty, isolated desktop development profile with fake Codex), and
-  `bun run test:team-org-chart-joined` (host plus joined `test-client` desktop across restart).
+  Run `bun run test:agent-reporting` and `bun run test:agent-reporting-api` for the host checks.
+  Run the desktop checks on Linux. Choose unused instance IDs (the examples use 8153 and 8154).
+  The fixture launcher prepares a local account database and separate desktop profiles. It uses the
+  repository's fake Codex.
+  In one terminal, prepare and start the standalone fixture:
+
+  ```sh
+  bun scripts/team-org-chart-e2e-support.ts --instance=8153 --prepare
+  bun scripts/team-org-chart-e2e-support.ts --instance=8153 --launch=app
+  ```
+
+  When the desktop opens, run `bun run test:team-org-chart --instance=8153 --allow-mutations`
+  in another terminal. Stop the fixture launcher with Ctrl+C when the check finishes.
+
+  For the joined check, prepare a different fixture in the first terminal and start both desktops:
+
+  ```sh
+  bun scripts/team-org-chart-e2e-support.ts --instance=8154 --prepare
+  bun scripts/team-org-chart-e2e-support.ts --instance=8154 --launch=test-client
+  ```
+
+  Run the sync phase when both windows open:
+
+  ```sh
+  bun run test:team-org-chart-joined --host=8154 --client=8154 --phase=sync --allow-mutations
+  ```
+
+  Stop the launcher with Ctrl+C and wait for it to exit. Start it again with the same
+  `--instance=8154 --launch=test-client` arguments and wait for both windows. Keep the same fixture
+  data. Then run the second phase:
+
+  ```sh
+  bun run test:team-org-chart-joined --host=8154 --client=8154 --phase=after-restart --allow-mutations
+  ```
+
+  The second phase checks both fresh desktop processes, reads the saved chart and removes the eight
+  synthetic agents. Stop the launcher after it finishes. The two phase reports are in separate
+  directories under `.openbot-build/obip005/slice4/8154/`.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

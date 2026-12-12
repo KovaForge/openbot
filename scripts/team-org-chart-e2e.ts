@@ -4,10 +4,12 @@ import { resolve } from "node:path";
 import type { AgentPlacement, AgentReportingChange, AgentReportingLine } from "@openbot/contracts/ipc";
 import { translateFor } from "@openbot/i18n";
 import { createOpenBotLogger } from "@openbot/logging";
-import { connectChannelE2e, waitFor, writeReport } from "./channel-e2e-support";
+import { waitFor, writeReport } from "./channel-e2e-support";
+import { connectChartFixture, fixtureId, routeChartRead } from "./team-org-chart-e2e-support";
 
 const NAME = "team-org-chart-e2e";
-const REPORT = "obip005/slice3";
+const instanceId = fixtureId("instance");
+const REPORT = `obip005/slice3/${instanceId}`;
 const OUT = resolve(import.meta.dirname, `../.openbot-build/${REPORT}`);
 mkdirSync(OUT, { recursive: true });
 const english = translateFor("en");
@@ -48,7 +50,7 @@ interface Report {
 }
 
 const report: Report = { tag, steps: [], screenshots: [], pageErrors: [], passed: false };
-const session = await connectChannelE2e(NAME);
+const session = await connectChartFixture(NAME, "app", instanceId, false);
 const { page } = session;
 page.on("pageerror", (error) => report.pageErrors.push(error.stack ?? error.message));
 
@@ -94,6 +96,29 @@ async function directReports(key: Key): Promise<string[]> {
     .evaluateAll((items) => items.map((item) => item.getAttribute("aria-label") ?? ""));
 }
 
+async function verifyLocalFixture(): Promise<void> {
+  const servers = await page.evaluate(() => window.openbot.servers.list());
+  assert.equal(servers.length, 1, "The fixture must have only its local server.");
+  assert.ok(servers[0]?.kind === "local" && servers[0].active);
+}
+
+async function deleteSyntheticAgents(keys: readonly Key[]): Promise<void> {
+  await verifyLocalFixture();
+  const agents = await page.evaluate(() => window.openbot.agent.listAgents());
+  const selected = keys.map((key) => {
+    const id = idOf(key);
+    assert.ok(
+      agents.some((agent) => agent.id === id && agent.name === nameOf(key)),
+      `Agent ${key} no longer matches.`,
+    );
+    return { key, id };
+  });
+  for (const { key, id } of selected) {
+    await page.evaluate((agentId) => window.openbot.agent.deleteAgent(agentId), id);
+    ids.delete(key);
+  }
+}
+
 async function openTeamPage(): Promise<void> {
   const whatsNew = page.getByRole("dialog", { name: english("update.whatsNew.title") });
   if (await whatsNew.isVisible().catch(() => false)) await page.keyboard.press("Escape");
@@ -112,7 +137,13 @@ async function setViewport(width: number, height: number): Promise<boolean> {
 
 try {
   await page.bringToFront();
-  assert.equal((await readLines()).length, 0, "Use an empty development profile with fake Codex.");
+  await page.reload();
+  await verifyLocalFixture();
+  assert.equal(
+    await page.evaluate(async () => (await window.openbot.agent.listAgents()).length),
+    0,
+    "The verified fixture must start without agents.",
+  );
 
   await step("seed eight synthetic agents with titles", async () => {
     for (const entry of CHART) {
@@ -176,6 +207,9 @@ try {
   await step("a card shows the title and who it reports to, and the chart is a labelled list", async () => {
     const card = node("viktor").locator(":scope > .team-chart-card");
     await card.getByText("Operations", { exact: true }).waitFor({ timeout: UI_WAIT_MS });
+    await card.getByText(english("team.state.idle"), { exact: true }).waitFor({ timeout: UI_WAIT_MS });
+    await page.evaluate((agentId) => window.openbot.agent.updateAgent({ agentId, title: "" }), idOf("viktor"));
+    await card.getByText(english("team.chart.titleNotSet"), { exact: true }).waitFor({ timeout: UI_WAIT_MS });
     await card
       .getByText(english("team.chart.reportsTo", { name: nameOf("aoife") }), { exact: true })
       .waitFor({ state: "attached", timeout: UI_WAIT_MS });
@@ -204,10 +238,26 @@ try {
     assert.equal(await show.getAttribute("aria-controls"), null);
     await page.keyboard.press("Enter");
     await node("mikhail").waitFor({ timeout: UI_WAIT_MS });
+    const nadiaFold = chartList.getByRole("button", { name: hide("nadia", 1), exact: true });
+    const topFold = chartList.getByRole("button", { name: hide("vladislava", 2), exact: true });
+    await nadiaFold.focus();
+    await topFold.dispatchEvent("click");
+    await nadiaFold.waitFor({ state: "detached", timeout: UI_WAIT_MS });
+    assert.ok(
+      await chartList
+        .getByRole("button", {
+          name: english("team.chart.fold.show", { name: nameOf("vladislava"), count: 2 }),
+          exact: true,
+        })
+        .evaluate((button) => button === document.activeElement),
+    );
+    await page.keyboard.press("Space");
+    await nadiaFold.waitFor({ timeout: UI_WAIT_MS });
   });
 
   await step("the List button shows the old view and the choice stays after a reload", async () => {
     await button(english("team.chart.view.list")).click();
+    assert.equal(await button(english("team.chart.view.list")).getAttribute("aria-pressed"), "true");
     await chartList.waitFor({ state: "detached", timeout: UI_WAIT_MS });
     await teamPage.getByRole("heading", { name: nameOf("viktor"), exact: true }).waitFor({ timeout: UI_WAIT_MS });
     await screenshot("03-list-view");
@@ -216,6 +266,65 @@ try {
     await teamPage.getByRole("heading", { name: nameOf("viktor"), exact: true }).waitFor({ timeout: UI_WAIT_MS });
     assert.equal(await chartList.count(), 0);
     await button(english("team.chart.view.chart")).click();
+    assert.equal(await button(english("team.chart.view.chart")).getAttribute("aria-pressed"), "true");
+    await node("vladislava").waitFor({ timeout: UI_WAIT_MS });
+  });
+
+  await step("a failed chart read shows the list and Retry restores the chart", async () => {
+    const stopRouting = await routeChartRead(
+      page,
+      "let failFirstChartRead = true;",
+      'failFirstChartRead ? (failFirstChartRead = false, Promise.reject(new Error("Fixture read failure"))) : READ_CHART',
+    );
+    try {
+      await page.reload();
+      await openTeamPage();
+      await teamPage.getByText(english("team.chart.loadFailed")).waitFor({ timeout: UI_WAIT_MS });
+      await teamPage.getByRole("heading", { name: nameOf("viktor"), exact: true }).waitFor({ timeout: UI_WAIT_MS });
+      assert.equal(await chartList.count(), 0);
+      await button(english("team.chart.retry")).click();
+      await node("vladislava").waitFor({ timeout: UI_WAIT_MS });
+    } finally {
+      await stopRouting();
+    }
+    await page.reload();
+    await openTeamPage();
+    await node("vladislava").waitFor({ timeout: UI_WAIT_MS });
+  });
+
+  await step("legacy and offline remote server views show List without trying a chart read", async () => {
+    const stopRouting = await routeChartRead(
+      page,
+      `function fixtureServer() {
+  const state = sessionStorage.getItem("fixture-remote-state");
+  return {
+    id: "fixture-remote",
+    kind: "remote",
+    role: "admin",
+    state,
+    compatibility: { capabilities: state === "online" ? [] : ["agent-reporting"] },
+  };
+}`,
+      'Promise.reject(new Error(document.documentElement.dataset.chartRead = "unexpected read"))',
+      "fixtureServer",
+    );
+    try {
+      for (const state of ["online", "offline"]) {
+        await page.evaluate((value) => sessionStorage.setItem("fixture-remote-state", value), state);
+        await page.reload();
+        await openTeamPage();
+        await teamPage.getByRole("heading", { name: nameOf("viktor"), exact: true }).waitFor({ timeout: UI_WAIT_MS });
+        assert.equal(await button(english("team.chart.edit")).count(), 0);
+        assert.equal(await button(english("team.chart.view.chart")).count(), 0);
+        assert.equal(await button(english("team.chart.retry")).count(), 0);
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.chartRead), undefined);
+      }
+    } finally {
+      await page.evaluate(() => sessionStorage.removeItem("fixture-remote-state"));
+      await stopRouting();
+    }
+    await page.reload();
+    await openTeamPage();
     await node("vladislava").waitFor({ timeout: UI_WAIT_MS });
   });
 
@@ -320,9 +429,17 @@ try {
     });
   });
 
-  await step("deleting a manager shows its reports as Unplaced, with no error", async () => {
-    await page.evaluate((agentId) => window.openbot.agent.deleteAgent(agentId), idOf("nadia"));
-    ids.delete("nadia");
+  await step("a deleted manager leaves Unplaced reports and a stale save displays an error", async () => {
+    await button(english("team.chart.edit")).click();
+    await picker("viktor").selectOption({ label: english("team.chart.place.top") });
+    await deleteSyntheticAgents(["nadia"]);
+    await button(english("team.chart.save")).click();
+    await editor()
+      .getByRole("alert")
+      .filter({ hasText: english("team.chart.saveFailed") })
+      .waitFor({ timeout: UI_WAIT_MS });
+    await page.keyboard.press("Escape");
+    await editor().waitFor({ state: "detached", timeout: UI_WAIT_MS });
     const unplaced = teamPage.getByRole("region", { name: english("team.chart.unplaced"), exact: true });
     await unplaced.waitFor({ timeout: UI_WAIT_MS });
     await unplaced.getByRole("listitem", { name: nameOf("declan"), exact: true }).waitFor({ timeout: UI_WAIT_MS });
@@ -349,10 +466,7 @@ try {
   });
 
   await step("three agents show one branch with one direct report at each level", async () => {
-    for (const key of ["declan", "milena", "sofia", "viktor"] as const) {
-      await page.evaluate((agentId) => window.openbot.agent.deleteAgent(agentId), idOf(key));
-      ids.delete(key);
-    }
+    await deleteSyntheticAgents(["declan", "milena", "sofia", "viktor"]);
     await page.reload();
     await openTeamPage();
     await node("mikhail").waitFor({ timeout: UI_WAIT_MS });
@@ -362,10 +476,7 @@ try {
   });
 
   await step("the empty server shows the empty message after the last agent leaves", async () => {
-    for (const [key, agentId] of ids) {
-      await page.evaluate((id) => window.openbot.agent.deleteAgent(id), agentId);
-      ids.delete(key);
-    }
+    await deleteSyntheticAgents([...ids.keys()]);
     assert.equal((await readLines()).length, 0, "Run this check in an empty, isolated development profile.");
     await teamPage.getByText(english("team.page.empty")).waitFor({ timeout: UI_WAIT_MS });
     await screenshot("10-chart-empty");
@@ -377,8 +488,10 @@ try {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);
   await screenshot("failure").catch(() => undefined);
 } finally {
-  for (const id of ids.values()) {
-    await page.evaluate((agentId) => window.openbot.agent.deleteAgent(agentId), id).catch(() => undefined);
+  if (ids.size) {
+    await deleteSyntheticAgents([...ids.keys()]).catch((error) => {
+      logger.error("Could not clean up the synthetic fixture roster.", error);
+    });
   }
   logger.info(`Report: ${writeReport(REPORT, report)}`);
   await session.close();

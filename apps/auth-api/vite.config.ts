@@ -13,6 +13,7 @@ import { readLocalRuntimeVars } from "./src/server/runtime-env";
 
 export default defineConfig(({ command }) => {
   const port = readApiPort(process.env.OPENBOT_API_PORT);
+  const authStateDirectory = command === "serve" ? process.env.OPENBOT_DEV_AUTH_STATE_DIR?.trim() : undefined;
   const localRuntimeVars: Record<string, string> =
     command === "serve"
       ? { CF_ACCESS_TEAM_DOMAIN: "", CF_ACCESS_ADMIN_AUD: "", ...readLocalRuntimeVars(process.env) }
@@ -50,6 +51,7 @@ export default defineConfig(({ command }) => {
       developmentApnsProxy(),
       cloudflare({
         viteEnvironment: { name: "ssr" },
+        ...(authStateDirectory ? { persistState: { path: authStateDirectory } } : {}),
         config(config) {
           if (command === "serve") {
             config.services = config.services?.filter((service) => service.binding !== "EMAIL_RELAY");
