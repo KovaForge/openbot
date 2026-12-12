@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,8 +12,10 @@ import {
   type AgentReportingLine,
   parseAgentReportingChanges,
 } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { plugin } from "bun";
 import { Effect } from "effect";
+import { strToU8, zipSync } from "fflate";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { OpenBotDatabase as OpenBotDatabaseType } from "../src/backend/openbot-database";
@@ -44,6 +46,7 @@ const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", f
 let buffer = "";
 let threads = 0;
 let turns = 0;
+const pending = new Map();
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
@@ -59,6 +62,7 @@ const answer = (message) => {
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
+    case "thread/name/set": return write({ id: message.id, result: {} });
     case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
     case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
@@ -68,14 +72,25 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = "turn-" + process.pid + "-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      appendFileSync(LOG, JSON.stringify({ turnId, text }) + "\\n");
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      return setTimeout(() => {
+      const finish = () => {
         const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
         write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-      }, 20);
+      };
+      const match = /<<PROFILE(.*?)PROFILE>>/.exec(text);
+      if (!match) return setTimeout(finish, 20);
+      const id = "tool-" + turnId;
+      pending.set(id, finish);
+      return write({
+        id, method: "item/tool/call",
+        params: {
+          threadId: params.threadId, turnId, callId: "call-" + turnId,
+          namespace: "openbot", tool: "tool_call",
+          arguments: { name: "openbot.update_profile", arguments: JSON.parse(match[1]) },
+        },
+      });
     }
     case "turn/interrupt": {
       write({ id: message.id, result: {} });
@@ -95,6 +110,11 @@ process.stdin.on("data", (chunk) => {
     if (line) {
       const message = JSON.parse(line);
       if (message.method && message.id !== undefined) answer(message);
+      else if (!message.method && pending.has(message.id)) {
+        appendFileSync(LOG, JSON.stringify({ id: message.id, result: message.result }) + "\\n");
+        pending.get(message.id)();
+        pending.delete(message.id);
+      }
     }
     newline = buffer.indexOf("\\n");
   }
@@ -138,6 +158,9 @@ plugin({
   },
 });
 
+const { AgentImportService } = await import("../src/main/agent-import-service");
+const { AgentMarketplaceService } = await import("../src/main/agent-marketplace-service");
+
 interface Step {
   name: string;
   passed: boolean;
@@ -151,7 +174,7 @@ const report: { passed: boolean; findings: string[]; unverified: string[]; steps
   unverified: [
     "A real provider. A fake Codex app-server answers each turn.",
     "The Team API. Part B of this check, in slice 2, covers the joined-server routes.",
-    "The import of an agent archive. It creates its agent through createAgentProfile, which this check covers.",
+    "The marketplace upload stops at a local capture of the request body.",
   ],
   steps: [],
 };
@@ -203,6 +226,7 @@ const agentBrowser: AgentBrowserHost = {
 };
 
 interface Host {
+  mailbox: InstanceType<typeof MailboxStore>;
   database: OpenBotDatabaseType;
   agents: AgentServiceType;
   sidebar: InstanceType<typeof SidebarLayoutStore>;
@@ -231,7 +255,7 @@ async function startHost(): Promise<Host> {
   const events: AgentEvent[] = [];
   agents.on("event", (event) => events.push(event));
   await runCauseEffect(agents.initialize());
-  const started: Host = { database, agents, sidebar, store, events, saves: 0 };
+  const started: Host = { mailbox, database, agents, sidebar, store, events, saves: 0 };
   const write = store.setReportingLinks.bind(store);
   store.setReportingLinks = (writes) => {
     started.saves += 1;
@@ -292,6 +316,58 @@ async function refuses(run: () => unknown, label: string): Promise<string> {
     return error instanceof Error ? error.message : String(error);
   }
   throw new Error(`${label} did not refuse.`);
+}
+
+function unchangedProfiles(caller?: string) {
+  const { agents, store, database } = current();
+  const links = store.reportingLinks();
+  const summaries = structuredClone(agents.listAgents().filter((agent) => agent.id !== caller));
+  return () => {
+    assert.deepEqual(store.reportingLinks(), links, "The stored reporting links changed.");
+    const rows = database.listAgents();
+    assert.ok(rows.every((row) => !("reports_to_agent_id" in row)));
+    const persisted = new Map(
+      rows.flatMap((row) => ("reportsToAgentId" in row ? [[row.id, row.reportsToAgentId] as const] : [])),
+    );
+    assert.deepEqual(persisted, links, "The saved reporting links changed.");
+    const listed = agents.listAgents();
+    assert.doesNotMatch(JSON.stringify(listed), /reportsTo|reports_to|managerId|manager_id/i);
+    for (const agent of summaries) {
+      assert.deepEqual(
+        listed.find((entry) => entry.id === agent.id),
+        agent,
+        "An existing agent summary changed.",
+      );
+    }
+  };
+}
+
+async function profileProbe(caller: string, fields: Record<string, string>) {
+  const { agents, mailbox } = current();
+  const receipt = await runCauseEffect(
+    agents.sendMessage({
+      agentId: caller,
+      text: `<<PROFILE${JSON.stringify(fields)}PROFILE>>`,
+    }),
+  );
+  const deliveryId = receipt.deliveries[0]?.id;
+  assert.ok(deliveryId);
+  const deadline = Date.now() + 10000;
+  for (;;) {
+    const delivery = mailbox.getDelivery(deliveryId)?.delivery;
+    assert.ok(delivery);
+    if (delivery.status === "completed") {
+      const replies: unknown[] = readFileSync(fakeLog, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const reply = replies.find((entry) => isDynamicRecord(entry) && entry.id === `tool-${delivery.turnId}`);
+      assert.ok(isDynamicRecord(reply) && isDynamicRecord(reply.result));
+      return reply.result;
+    }
+    assert.ok(Date.now() < deadline && delivery.status !== "failed", `The profile probe ended in ${delivery.status}`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
 }
 
 const NAMES = ["Vladislava", "Aoife", "Nadia", "Mikhail", "Milena", "Sofia", "Viktor", "Declan"] as const;
@@ -427,6 +503,118 @@ try {
       "A draft with the field moved the link.",
     );
     return { kept: true };
+  });
+
+  await step("injection: update_profile rejects reporting fields without changing the target", async () => {
+    const caller = id("Viktor");
+    const agentId = id("Declan");
+    assert.deepEqual(placements().get(agentId), under(id("Nadia")));
+    const control = await profileProbe(caller, { agentId, title: "Control" });
+    assert.equal(control.success, true);
+    assert.deepEqual(placements().get(agentId), under(id("Nadia")));
+    assert.equal(
+      current()
+        .agents.listAgents()
+        .find((agent) => agent.id === agentId)?.title,
+      "Control",
+    );
+    const check = unchangedProfiles(caller);
+    for (const field of ["reportsToAgentId", "reports_to_agent_id"]) {
+      const result = await profileProbe(caller, { agentId, title: "Unexpected", [field]: id("Aoife") });
+      check();
+      assert.equal(result.success, false);
+      assert.match(JSON.stringify(result.contentItems), /unsupported profile fields/i);
+    }
+  });
+
+  await step("injection: an imported archive cannot place the new agent or change existing profiles", async () => {
+    const check = unchangedProfiles();
+    const key = "visitor";
+    const manifest = {
+      format: "openbot-agent-import",
+      version: 1,
+      source: { app: "grok-bot", exportedAt: new Date().toISOString() },
+      agents: [
+        {
+          key,
+          name: "Visitor",
+          title: "Scout",
+          description: "Test import.",
+          avatar: null,
+          skills: [],
+          routines: [],
+          memories: [],
+          files: "agents/visitor/files",
+          ...hostile(id("Aoife")),
+        },
+      ],
+    };
+    const archive = join(root, "visitor.zip");
+    await writeFile(archive, zipSync({ "openbot-import.json": strToU8(JSON.stringify(manifest)) }));
+    const importer = new AgentImportService(
+      current().agents,
+      {
+        library: () => {
+          throw new Error("No skills in this archive.");
+        },
+        installLocal: unused,
+      },
+      () => ({ id: "local", name: "Local" }),
+      () => "UTC",
+    );
+    const preview = await runCauseEffect(importer.stage(archive));
+    const result = await runCauseEffect(importer.apply({ token: preview.token, keys: [key], channelKeys: [] }));
+    check();
+    assert.equal(result.agents.length, 1);
+    const imported = result.agents[0];
+    assert.ok(imported);
+    assert.equal(imported.name, "Visitor");
+    assert.deepEqual(placements().get(imported.id), NONE);
+    assert.doesNotMatch(JSON.stringify([preview, result]), /reportsTo|reports_to/);
+    const row = current()
+      .database.listAgents()
+      .find((entry) => entry.id === imported.id);
+    assert.ok(row && !("reportsToAgentId" in row) && !("reports_to_agent_id" in row));
+  });
+
+  await step("export: marketplace preview and submission omit the link and preserve the agent", async () => {
+    const check = unchangedProfiles();
+    const agentId = id("Declan");
+    assert.deepEqual(placements().get(agentId), under(id("Nadia")));
+    const uploads: FormData[] = [];
+    const marketplace = new AgentMarketplaceService(
+      {
+        requestAuthorized: (path, init) => {
+          assert.equal(path, "/v1/marketplace/agents/");
+          assert.ok(init.body instanceof FormData);
+          uploads.push(init.body);
+          return Effect.die(new Error("Captured locally."));
+        },
+        downloadAuthorized: unused,
+        resolveApiUrl: () => "https://example.invalid/",
+      },
+      current().agents,
+      {
+        listPublishable: () => Effect.succeed([]),
+        listInstalled: unused,
+        installVersion: unused,
+        uninstall: unused,
+      },
+    );
+    const preview = await runCauseEffect(marketplace.preview(agentId));
+    assert.equal(preview.agentId, agentId);
+    check();
+    await assert.rejects(runCauseEffect(marketplace.submit({ agentId })), /Captured locally/);
+    check();
+    assert.equal(uploads.length, 1);
+    const body = uploads[0];
+    assert.ok(body);
+    const snapshot = body.get("snapshot");
+    assert.ok(typeof snapshot === "string");
+    assert.equal(JSON.parse(snapshot).botId, agentId);
+    const exported = JSON.stringify([preview, Array.from(body.entries())]);
+    assert.doesNotMatch(exported, /reportsTo|reports_to|managerId|manager_id/i);
+    assert.ok(!exported.includes(id("Nadia")), "The manager id was exported.");
   });
 
   await step("rejects: self link, loop, unknown manager and unknown agent change nothing", async () => {

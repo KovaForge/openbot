@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -21,9 +21,12 @@ import {
   TEAM_CURRENT_CAPABILITIES,
   TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
 } from "@openbot/contracts/team-protocol/current";
+import { AGENTS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
+import { decodeSyncServerMessage, SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   TEAM_APP_VERSION_HEADER,
   TEAM_CAPABILITIES_HEADER,
+  TEAM_PROTOCOL_V1_WEBSOCKET,
   TEAM_PROTOCOL_VERSION_HEADER,
 } from "@openbot/contracts/team-protocol/v1";
 import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
@@ -80,7 +83,10 @@ const answer = (message) => {
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
+    case "thread/name/set": return write({ id: message.id, result: {} });
+    case "thread/start":
+      appendFileSync(LOG, JSON.stringify({ method: message.method, base: params.baseInstructions, developer: params.developerInstructions }) + "\\n");
+      return write({ id: message.id, result: { thread: { id: "thread-" + (++threads), turns: [] } } });
     case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
     case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
     case "thread/turns/list":
@@ -157,6 +163,8 @@ plugin({
     }));
   },
 });
+const { AgentMarketplaceService } = await import("../src/main/agent-marketplace-service");
+const { RemoteServerManager } = await import("../src/main/remote-server-manager");
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 
@@ -172,7 +180,8 @@ const report: { passed: boolean; findings: string[]; unverified: string[]; steps
   findings: [],
   unverified: [
     "A real provider. A fake Codex app-server answers each turn.",
-    "A second computer. One host process and plain HTTP calls stand in for joined clients.",
+    "A second computer. The host and clients communicate over loopback.",
+    "A real marketplace upload. The request body is captured locally.",
     "The renderer and the Team page. Slice 3 covers them.",
   ],
   steps: [],
@@ -395,6 +404,142 @@ function token(name: string): string {
   const value = tokens[name];
   assert.ok(value, `No session for ${name}.`);
   return value;
+}
+
+function assertNoLink(text: string, surface: string) {
+  assert.ok(!/reportsTo|reports_to|managerId|manager_id/i.test(text), `${surface} carries a reporting field.`);
+}
+
+async function syncedAgentRows() {
+  const collection = AGENTS_SYNC_COLLECTION.name;
+  const socket = new WebSocket(base.replace("http:", "ws:") + TEAM_API_ROUTES.events, [
+    TEAM_PROTOCOL_V1_WEBSOCKET,
+    `openbot-token.${token("owner")}`,
+  ]);
+  const seen = new Set<string>();
+  try {
+    await new Promise<void>((resolveSync, reject) => {
+      socket.addEventListener("error", () => reject(new Error("Agent sync failed.")));
+      socket.addEventListener("close", () => reject(new Error("Agent sync closed early.")));
+      socket.addEventListener("open", () => {
+        socket.send(
+          JSON.stringify({
+            type: "agent-event-scope",
+            includeConversations: false,
+            capabilities: TEAM_CURRENT_CAPABILITIES,
+          }),
+        );
+        socket.send(JSON.stringify({ type: "sync-subscribe", collection, have: [], more: false }));
+      });
+      socket.addEventListener("message", (event) => {
+        try {
+          const raw = String(event.data);
+          const frame = decodeSyncServerMessage(JSON.parse(raw));
+          if (frame?.type === "sync-unavailable") throw new Error("Agent sync unavailable.");
+          if (frame?.type !== "sync-changes" || frame.collection !== collection) return;
+          assertNoLink(raw, "Agent sync");
+          for (const row of frame.upserts) seen.add(row.key);
+          if (frame.synced) resolveSync();
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+  } finally {
+    socket.close();
+  }
+  for (const name of NAMES) assert.ok(seen.has(id(name)), `Missing linked agent in sync: ${name}`);
+  return seen.size;
+}
+
+async function checkMarketplaceExport(agentId: string, managerId: string) {
+  const uploads: FormData[] = [];
+  const marketplace = new AgentMarketplaceService(
+    {
+      requestAuthorized: (path, init) => {
+        assert.equal(path, "/v1/marketplace/agents/");
+        assert.ok(init.body instanceof FormData);
+        uploads.push(init.body);
+        return Effect.die(new Error("Captured locally."));
+      },
+      downloadAuthorized: fail,
+      resolveApiUrl: () => "https://example.invalid/",
+    },
+    service(),
+    {
+      listPublishable: () => Effect.succeed([]),
+      listInstalled: fail,
+      installVersion: fail,
+      uninstall: fail,
+    },
+  );
+  await assert.rejects(runCauseEffect(marketplace.submit({ agentId })), /Captured locally/);
+  assert.equal(uploads.length, 1);
+  const body = uploads[0];
+  assert.ok(body);
+  const snapshot = body.get("snapshot");
+  assert.ok(typeof snapshot === "string");
+  assert.equal(JSON.parse(snapshot).botId, agentId);
+  const exported = JSON.stringify(Array.from(body.entries()));
+  assertNoLink(exported, "Marketplace export");
+  assert.ok(!exported.includes(managerId), "The marketplace export contains the manager id.");
+}
+
+async function legacyHostRead() {
+  const identity = teamStore().getIdentity();
+  assert.ok(identity);
+  let negotiations = 0;
+  let reads = 0;
+  const legacy = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+      if (url.pathname === AGENT_REPORTING_ROUTES.read) {
+        reads++;
+        return new Response(null, { status: 404 });
+      }
+      const response = await fetch(base + url.pathname + url.search, request);
+      if (url.pathname !== TEAM_API_ROUTES.compatibility) return response;
+      const support = await response.json();
+      assert.ok(isDynamicRecord(support) && Array.isArray(support.capabilities));
+      if (!support.capabilities.includes(AGENT_REPORTING_CAPABILITY)) return Response.json(support);
+      negotiations++;
+      return Response.json({
+        ...support,
+        capabilities: support.capabilities.filter((cap) => cap !== AGENT_REPORTING_CAPABILITY),
+      });
+    },
+  });
+  const manager = new RemoteServerManager(
+    join(root, "legacy.json"),
+    { encrypt: (text) => Buffer.from(text), decrypt: (value) => value.toString("utf8") },
+    { createTeamAuthTicket: fail, getEmail: () => "owner@example.invalid" },
+    { appVersion: APP_VERSION },
+  );
+  try {
+    await runCauseEffect(manager.initialize());
+    await runCauseEffect(
+      manager.connectDevelopmentServer({
+        serverId: identity.serverId,
+        serverName: identity.serverName,
+        apiUrl: `http://127.0.0.1:${legacy.port}`,
+        fingerprint: identity.fingerprint,
+        publicKey: identity.publicKey,
+        username: "owner",
+        sessionToken: token("owner"),
+        role: "owner",
+      }),
+    );
+    assert.ok(negotiations > 0);
+    assert.equal(manager.supportsCapability(identity.serverId, SYNC_CAPABILITY), true);
+    assert.equal(manager.supportsCapability(identity.serverId, AGENT_REPORTING_CAPABILITY), false);
+    assert.deepEqual(await runCauseEffect(manager.readReportingLines(identity.serverId)), { lines: [] });
+    assert.equal(reads, 0, "The client tried to read the unsupported route.");
+    return { negotiations, reads };
+  } finally {
+    await runCauseEffect(manager.stop()).finally(() => legacy.stop(true));
+  }
 }
 
 try {
@@ -671,20 +816,65 @@ try {
     return { statuses: replies, unknownKey: unknownKey.status };
   });
 
-  await step("no leak: no other route, event, agent list or context carries the link", async () => {
+  await step("no leak: lists, events, sync, agent context, prompt and marketplace export omit the link", async () => {
+    const agentId = id("Declan");
+    const managerId = id("Nadia");
+    assert.deepEqual(placementOf(service().readReportingLines().lines, "Declan"), under(managerId));
     const listed = await call("GET", TEAM_API_ROUTES.agents.all, { token: token("owner") });
     assert.equal(listed.status, 200, listed.text);
-    assert.ok(!listed.text.includes("reportsTo"), "The agent list carries the link.");
-    assert.ok(!listed.text.includes("reports_to"), "The agent list carries the link.");
-    const one = await call("GET", `/v1/agents/${id("Aoife")}`, { token: token("owner") });
-    assert.ok(!one.text.includes("reportsTo"), "An agent read carries the link.");
-    assert.ok(!JSON.stringify(events).includes("reportsTo"), "An agent event carries the link.");
+    assertNoLink(listed.text, "Agent list");
+    assert.ok(listed.text.includes(agentId));
     const tabs = await call("GET", TEAM_API_ROUTES.agents.all, { token: token("mia"), protocol: 7, capabilities: [] });
-    assert.ok(!tabs.text.includes("reportsTo"), "An older peer gets the link.");
-    assert.ok(!logged.join("\n").includes("reportsTo"), "The host log carries the link.");
+    assert.equal(tabs.status, 200);
+    assert.ok(tabs.text.includes(agentId));
+    assertNoLink(tabs.text, "Older peer");
+    const synced = await syncedAgentRows();
+    const marker = `Prompt check ${randomUUID()}`;
+    const receipt = await runCauseEffect(service().sendMessage({ agentId, text: marker }));
+    const deliveryId = receipt.deliveries[0]?.id;
+    assert.ok(deliveryId);
+    const deadline = Date.now() + 10000;
+    while (mailbox.getDelivery(deliveryId)?.delivery.status !== "completed") {
+      assert.ok(Date.now() < deadline, "The prompt check did not finish.");
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    const conversation = await call("GET", TEAM_API_ROUTES.agent.conversation(agentId), { token: token("owner") });
+    assert.equal(conversation.status, 200);
+    assert.ok(conversation.text.includes(marker), "Missing prompt in the conversation.");
+    assertNoLink(conversation.text, "Agent conversation");
+    const captured = readFileSync(fakeLog, "utf8");
+    assert.ok(captured.includes(marker), "The fake provider did not receive the test prompt.");
+    assert.ok(
+      captured.includes("<agent_profile>") && captured.includes("Declan test agent."),
+      "Missing agent context.",
+    );
+    assertNoLink(captured, "Agent context or prompt");
+    const before = structuredClone(
+      service()
+        .listAgents()
+        .find((agent) => agent.id === agentId),
+    );
+    assert.ok(before);
+    await checkMarketplaceExport(agentId, managerId);
+    assert.deepEqual(
+      service()
+        .listAgents()
+        .find((agent) => agent.id === agentId),
+      before,
+    );
+    const stored = database?.listAgents().find((row) => row.id === agentId);
+    assert.ok(stored && "reportsToAgentId" in stored && stored.reportsToAgentId === managerId);
+    assertNoLink(JSON.stringify(events), "Agent events");
+    assertNoLink(logged.join("\n"), "Host log");
     assert.ok(storedLinkCount() >= NAMES.length, "The stored rows lack the links.");
-    return { agentListBytes: listed.text.length, events: events.length };
+    assert.deepEqual(store.reportingLinks().get(agentId), managerId);
+    return { agentListBytes: listed.text.length, events: events.length, synced };
   });
+
+  await step(
+    "legacy host: the joined client reads an empty chart without requesting the missing route",
+    legacyHostRead,
+  );
 
   report.passed = true;
 } finally {
