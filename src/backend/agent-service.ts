@@ -353,7 +353,7 @@ import {
 } from "./agent/provider-runtime";
 import { ProviderSignInWaits } from "./agent/provider-sign-in-waits";
 import { QueueControls } from "./agent/queue-controls";
-import { planReportingSave, reportingLinesOf, resolvePlacements } from "./agent/reporting-lines";
+import { planReportingSave, ReportingSaveError, reportingLinesOf, resolvePlacements } from "./agent/reporting-lines";
 import { runRoutineCheckScript } from "./agent/routine-check-script";
 import {
   type FollowsUpOwnAnswer,
@@ -2804,8 +2804,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   saveReportingLines(input: AgentReportingChanges, hidden?: ReadonlySet<string>): AgentReportingResult {
     const ids = this.#reportingIds(hidden);
     const plan = planReportingSave(ids, this.#store.reportingLinks(), input.changes);
-    if (plan.kind === "unknown") throw new Error(sourceText("error.agent.reportingUnknown"));
-    if (plan.kind === "invalid") throw new Error(sourceText("error.agent.reportingInvalid"));
+    if (plan.kind === "unknown" || plan.kind === "invalid") throw new ReportingSaveError(plan.kind);
     if (plan.kind === "write") this.#store.setReportingLinks(plan.writes);
     const lines = reportingLinesOf(resolvePlacements(ids, this.#store.reportingLinks()));
     return { status: plan.kind === "conflict" ? "conflict" : "saved", lines };

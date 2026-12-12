@@ -45,7 +45,13 @@ export function createTeamReporting(source: TeamReportingSource): () => TeamChar
     const current = target();
     if (!current) return null;
     const server = source.server();
-    return JSON.stringify([current.key, server?.connectionSequence ?? 0, source.agentIds(), reload()]);
+    return JSON.stringify([
+      current.key,
+      server?.connectionSequence ?? 0,
+      server?.role,
+      source.agentIds().toSorted(),
+      reload(),
+    ]);
   });
   let generation = 0;
   onCleanup(() => {

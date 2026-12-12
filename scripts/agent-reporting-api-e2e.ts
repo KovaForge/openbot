@@ -168,6 +168,16 @@ const { RemoteServerManager } = await import("../src/main/remote-server-manager"
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
 
+class ReportingTestServer extends TeamApiServer {
+  readonly omitted = new Set<string>();
+
+  override hiddenAgentIds(...args: Parameters<TeamApiServerType["hiddenAgentIds"]>): Set<string> {
+    const hidden = super.hiddenAgentIds(...args);
+    for (const id of this.omitted) hidden.add(id);
+    return hidden;
+  }
+}
+
 interface Step {
   name: string;
   passed: boolean;
@@ -563,7 +573,7 @@ try {
   team = new TeamStore(join(root, "team.json"));
   await runCauseEffect(team.initialize());
   await runCauseEffect(team.configure("Reporting Server", "owner", "owner-password-e2e-1"));
-  server = new TeamApiServer({
+  const host = new ReportingTestServer({
     appVersion: APP_VERSION,
     store: team,
     agents,
@@ -573,6 +583,7 @@ try {
     sidebarLayout: sidebar,
     logger: createOpenBotLogger("agent-reporting-api-e2e", (line) => logged.push(line)),
   });
+  server = host;
   base = `http://127.0.0.1:${await Effect.runPromise(server.start())}`;
 
   await step("setup: eight synthetic agents, an owner, an admin and a plain member", async () => {
@@ -790,6 +801,36 @@ try {
     },
   );
 
+  await step("filtered admin view: hidden and unknown ids match and a conflict omits the hidden manager", async () => {
+    const before = service().readReportingLines();
+    const hidden = id("Aoife");
+    host.omitted.add(hidden);
+    try {
+      const valid = { agentId: id("Declan"), expected: under(id("Nadia")), next: TOP };
+      const submit = (change: AgentReportingChange) =>
+        call("POST", AGENT_REPORTING_ROUTES.save, { token: token("owner"), json: { changes: [valid, change] } });
+      const missing = await submit({ agentId: "unknown-id", expected: NONE, next: TOP });
+      assert.equal(missing.status, 404, missing.text);
+      for (const change of [
+        { agentId: hidden, expected: NONE, next: TOP },
+        { agentId: id("Viktor"), expected: NONE, next: under(hidden) },
+        { agentId: id("Viktor"), expected: under(hidden), next: TOP },
+      ]) {
+        const reply = await submit(change);
+        assert.equal(reply.status, missing.status);
+        assert.equal(reply.text, missing.text);
+      }
+      const conflict = await submit({ agentId: id("Viktor"), expected: TOP, next: under(id("Nadia")) });
+      assert.equal(statusOf(conflict), "conflict");
+      assert.ok(!conflict.text.includes(hidden));
+      assert.deepEqual(placementOf(linesOf(conflict), "Viktor"), NONE);
+      assert.deepEqual(service().readReportingLines(), before);
+      return { missing: missing.status, hiddenCases: 3, conflict: statusOf(conflict) };
+    } finally {
+      host.omitted.clear();
+    }
+  });
+
   await step("errors: bodies echo no agent id and no field value", async () => {
     const probes = [
       { agentId: id("Viktor"), expected: under(id("Aoife")), next: under(id("Viktor")) },
@@ -803,10 +844,10 @@ try {
         json: { changes: [change] },
       });
       replies.push(reply.status);
-      assert.ok(reply.status >= 400, reply.text);
       assert.ok(!reply.text.includes("zzz-unknown"), `The error repeats an id: ${reply.text}`);
       assert.ok(!reply.text.includes(id("Viktor")), `The error repeats an agent id: ${reply.text}`);
     }
+    assert.deepEqual(replies, [400, 404, 404]);
     const unknownKey = await call("POST", AGENT_REPORTING_ROUTES.save, {
       token: token("owner"),
       json: { changes: [], extra: "zzz-extra" },

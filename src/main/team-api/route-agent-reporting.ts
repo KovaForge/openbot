@@ -4,6 +4,7 @@ import {
   AGENT_REPORTING_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-reporting-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { ReportingSaveError } from "../../backend/agent/reporting-lines";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
@@ -34,10 +35,8 @@ export async function routeAgentReporting(
   try {
     return json(200, agents.saveReportingLines(input, hiddenAgentIds));
   } catch (error) {
-    if (error instanceof Error && error.message === sourceText("error.agent.reportingUnknown"))
-      throw new HttpError(404, sourceText("error.team.agentNotFound"));
-    if (error instanceof Error && error.message === sourceText("error.agent.reportingInvalid"))
-      throw new HttpError(400, sourceText("error.agent.reportingInvalid"));
-    throw error;
+    if (!(error instanceof ReportingSaveError)) throw error;
+    if (error.kind === "unknown") throw new HttpError(404, sourceText("error.team.agentNotFound"));
+    throw new HttpError(400, sourceText("error.agent.reportingInvalid"));
   }
 }

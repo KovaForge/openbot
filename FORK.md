@@ -135,8 +135,19 @@ whether it could go upstream as a pull request). Update its status when it merge
   model's own pool where a provider has several), whether it is working, idle, at a usage limit or on a backup
   model (and the model it returns to), the model of its next turn, and its backup models with their quota.
   Desktop only: the web client rail does not wire it yet, and the phone app's drawer is built into the App
-  Store app. No backend or schema change; it reads the agent list, provider accounts, account usage, turn
+  Store app. The list reads the agent list, provider accounts, account usage, turn
   state, and per-agent backup settings on joined servers (`getAgentBackupModels`) when the viewer administers
   the server, hiding backups and account quota when those admin reads are unavailable. `bun run test:team-page`
   checks this.
+- [Team org chart](docs/proposals/OBIP005-team-org-chart.md) (in review). Each server stores its own
+  chart in the existing agent records. Owners and admins can edit it. Reporting lines grant no access.
+  A desktop on a joined server uses the fork-only, optional V10 capability `agent-reporting`. Without
+  it, the Team page keeps the list. With it, the chart refreshes on open, focus, reconnect and server
+  changes. Each desktop keeps its own Chart or List choice.
+  Two accepted limits apply. After demotion, an account session can retain its former role until the
+  next directory sync. A missing manager leaves direct reports in Unplaced. Restoring the same agent
+  with its saved link reconnects it to its former manager. Reports that still point to its ID reappear
+  under it. A new agent with the same name has a different ID.
+  Run `bun run test:agent-reporting`, `bun run test:agent-reporting-api` and
+  `bun run test:team-org-chart` (empty, isolated desktop development profile with fake Codex).
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

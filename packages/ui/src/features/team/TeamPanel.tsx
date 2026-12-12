@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { Button } from "../../button";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
@@ -96,23 +96,30 @@ function MemberList(props: { rows: readonly TeamMemberRow[]; now: number }) {
 export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; chart?: TeamChartSource }) {
   const { t } = useText();
   const [editing, setEditing] = createSignal(false);
+  const editorId = createUniqueId();
   let editButton: HTMLButtonElement | undefined;
   const ready = createMemo(() => (props.chart?.kind === "ready" ? props.chart : null));
   const failed = createMemo(() => (props.chart?.kind === "failed" ? props.chart : null));
   createEffect(ready, (chart) => {
-    if (!chart) setEditing(false);
+    if (!chart?.canEdit) setEditing(false);
+  });
+  const rows = createMemo(() => {
+    const chart = ready();
+    if (!chart) return props.rows;
+    const visible = new Set(chart.lines.map((line) => line.agentId));
+    return props.rows.filter((row) => visible.has(row.agent.id));
   });
   const linked = createMemo(() => {
     const chart = ready();
-    return chart !== null && hasTeamChartLinks(props.rows, chart.lines);
+    return chart !== null && hasTeamChartLinks(rows(), chart.lines);
   });
   const closeEditor = () => {
     setEditing(false);
     queueMicrotask(() => editButton?.focus());
   };
   return (
-    <Show when={props.rows.length > 0} fallback={<p class="team-empty">{t("team.page.empty")}</p>}>
-      <SummaryBar summary={teamSummary(props.rows)} />
+    <Show when={rows().length > 0} fallback={<p class="team-empty">{t("team.page.empty")}</p>}>
+      <SummaryBar summary={teamSummary(rows())} />
       <Show when={ready()}>
         {(chart) => (
           <div class="team-chart-toolbar">
@@ -142,6 +149,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                 size="sm"
                 variant="outline"
                 aria-expanded={editing() ? "true" : "false"}
+                aria-controls={editing() ? editorId : undefined}
                 ref={(element: HTMLButtonElement) => {
                   editButton = element;
                 }}
@@ -166,7 +174,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
         )}
       </Show>
       <Show
-        when={editing() ? ready() : null}
+        when={editing() && ready()?.canEdit ? ready() : null}
         fallback={
           <Show
             when={linked() && ready()?.view === "chart" ? ready() : null}
@@ -177,16 +185,22 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                     {ready()?.canEdit ? t("team.chart.noLinesEdit") : t("team.chart.noLines")}
                   </p>
                 </Show>
-                <MemberList rows={props.rows} now={props.now} />
+                <MemberList rows={rows()} now={props.now} />
               </>
             }
           >
-            {(chart) => <TeamChart rows={props.rows} chart={chart()} now={props.now} />}
+            {(chart) => <TeamChart rows={rows()} chart={chart()} now={props.now} />}
           </Show>
         }
       >
         {(chart) => (
-          <TeamChartEditor rows={props.rows} lines={chart().lines} save={chart().save} onClose={closeEditor} />
+          <TeamChartEditor
+            id={editorId}
+            rows={rows()}
+            lines={chart().lines}
+            save={chart().save}
+            onClose={closeEditor}
+          />
         )}
       </Show>
     </Show>

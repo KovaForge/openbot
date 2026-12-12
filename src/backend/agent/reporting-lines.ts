@@ -5,6 +5,13 @@ import {
   type AgentReportingLine,
   samePlacement,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
+
+export class ReportingSaveError extends Error {
+  constructor(readonly kind: "unknown" | "invalid") {
+    super(kind === "unknown" ? sourceText("error.agent.reportingUnknown") : sourceText("error.agent.reportingInvalid"));
+  }
+}
 
 export type ReportingLinks = ReadonlyMap<string, string | null>;
 export type ReportingWrites = ReadonlyMap<string, string | null | undefined>;
@@ -74,7 +81,8 @@ export function planReportingSave(
   const visible = new Set(visibleIds);
   const current = resolvePlacements(visibleIds, links);
   for (const change of changes) {
-    if (!visible.has(change.agentId) || !isKnown(change.next, visible)) return { kind: "unknown" };
+    if (!visible.has(change.agentId) || !isKnown(change.expected, visible) || !isKnown(change.next, visible))
+      return { kind: "unknown" };
   }
   const differing = changes.filter((change) => {
     const placement = current.get(change.agentId) ?? UNPLACED;

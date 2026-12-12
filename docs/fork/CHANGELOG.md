@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [One Team chart across desktops](#one-team-chart-across-desktops) | In review | Maybe |
 | [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | In review | No |
 | [Team page](#team-page) | Merged | Maybe |
 | [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | Merged | Maybe |
@@ -31,6 +32,17 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 12 December 2026
+
+### One Team chart across desktops
+
+The Team page shows who reports to whom. Owners and admins can preview and save changes for
+everyone on the server. Bring the other desktop to the front to see the latest chart. Use List
+to see the full model and quota details.
+
+- Status is in review.
+- An upstream proposal could follow adoption of the Team page and its optional server capability.
 
 ## 9 December 2026
 

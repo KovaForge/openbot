@@ -112,6 +112,7 @@ async function setViewport(width: number, height: number): Promise<boolean> {
 
 try {
   await page.bringToFront();
+  assert.equal((await readLines()).length, 0, "Use an empty development profile with fake Codex.");
 
   await step("seed eight synthetic agents with titles", async () => {
     for (const entry of CHART) {
@@ -185,13 +186,22 @@ try {
     const aoifeFold = node("aoife")
       .locator(":scope > .team-chart-card")
       .getByRole("button", { name: hide("aoife", 4), exact: true });
-    await aoifeFold.focus();
+    await chartList.getByRole("button", { name: hide("vladislava", 2), exact: true }).focus();
+    await page.keyboard.press("Tab");
+    assert.ok(await aoifeFold.evaluate((button) => button === document.activeElement));
+    assert.ok(
+      await aoifeFold.evaluate(
+        (button, name) => button.ariaControlsElements?.[0]?.textContent?.includes(name),
+        nameOf("mikhail"),
+      ),
+    );
     await page.keyboard.press("Enter");
     await node("mikhail").waitFor({ state: "detached", timeout: UI_WAIT_MS });
     const show = node("aoife")
       .locator(":scope > .team-chart-card")
       .getByRole("button", { name: english("team.chart.fold.show", { name: nameOf("aoife"), count: 4 }), exact: true });
     assert.equal(await show.getAttribute("aria-expanded"), "false");
+    assert.equal(await show.getAttribute("aria-controls"), null);
     await page.keyboard.press("Enter");
     await node("mikhail").waitFor({ timeout: UI_WAIT_MS });
   });
@@ -212,6 +222,11 @@ try {
   await step("Edit: move Viktor under Nadia, see one preview row, Save, and the chart and host agree", async () => {
     await button(english("team.chart.edit")).click();
     await editor().waitFor({ timeout: UI_WAIT_MS });
+    assert.ok(await button(english("team.chart.edit")).evaluate((button) => button.ariaControlsElements?.length === 1));
+    assert.equal(
+      await button(english("team.chart.edit")).getAttribute("aria-controls"),
+      await editor().getAttribute("id"),
+    );
     assert.ok(await button(english("team.chart.save")).isDisabled());
     await picker("viktor").selectOption({ label: english("team.chart.place.under", { name: nameOf("nadia") }) });
     const preview = editor().getByRole("region", { name: english("team.chart.preview.title") });
@@ -333,6 +348,30 @@ try {
     report.steps.push(resized ? "narrow viewport checked" : "narrow viewport not available");
   });
 
+  await step("three agents show one branch with one direct report at each level", async () => {
+    for (const key of ["declan", "milena", "sofia", "viktor"] as const) {
+      await page.evaluate((agentId) => window.openbot.agent.deleteAgent(agentId), idOf(key));
+      ids.delete(key);
+    }
+    await page.reload();
+    await openTeamPage();
+    await node("mikhail").waitFor({ timeout: UI_WAIT_MS });
+    assert.deepEqual(await directReports("vladislava"), [nameOf("aoife")]);
+    assert.deepEqual(await directReports("aoife"), [nameOf("mikhail")]);
+    await screenshot("09-chart-three");
+  });
+
+  await step("the empty server shows the empty message after the last agent leaves", async () => {
+    for (const [key, agentId] of ids) {
+      await page.evaluate((id) => window.openbot.agent.deleteAgent(id), agentId);
+      ids.delete(key);
+    }
+    assert.equal((await readLines()).length, 0, "Run this check in an empty, isolated development profile.");
+    await teamPage.getByText(english("team.page.empty")).waitFor({ timeout: UI_WAIT_MS });
+    await screenshot("10-chart-empty");
+  });
+
+  assert.deepEqual(report.pageErrors, []);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

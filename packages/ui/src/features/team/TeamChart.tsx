@@ -43,7 +43,7 @@ function ChartCard(props: {
           size="xs"
           class="team-chart-fold"
           aria-expanded={props.folded ? "false" : "true"}
-          aria-controls={props.branchId}
+          aria-controls={props.folded ? undefined : props.branchId}
           aria-label={t(props.folded ? "team.chart.fold.show" : "team.chart.fold.hide", {
             count: count(),
             name: row().agent.name,

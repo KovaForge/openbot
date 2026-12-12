@@ -33,6 +33,7 @@ function placementFromValue(value: string): AgentPlacement {
 }
 
 export function TeamChartEditor(props: {
+  id: string;
   rows: readonly TeamMemberRow[];
   lines: readonly AgentReportingLine[];
   save: (changes: AgentReportingChange[]) => Promise<TeamChartSaveResult>;
@@ -94,6 +95,7 @@ export function TeamChartEditor(props: {
   );
   return (
     <fieldset
+      id={props.id}
       class="team-chart-editor"
       aria-label={t("team.chart.editor.label")}
       onKeyDown={(event) => {
