@@ -1,12 +1,43 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 import { Button } from "../../button";
+import { NativeSelect } from "../../form";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { TeamChart } from "./TeamChart";
 import { TeamChartEditor } from "./TeamChartEditor";
 import { ModelQuota, StatePill } from "./TeamMemberParts";
-import { hasTeamChartLinks, type TeamChartSource } from "./team-chart";
+import { hasTeamChartLinks, orderTeamRows, type TeamChartSource, type TeamListSort } from "./team-chart";
 import { type TeamMemberRow, type TeamSummary, teamSummary } from "./team-rows";
+
+type TeamListColumns = "auto" | 2 | 3 | 4;
+
+const LIST_SORT_STORAGE_KEY = "openbot:team-list-sort";
+const LIST_COLUMNS_STORAGE_KEY = "openbot:team-list-columns";
+const LIST_SORT_OPTIONS: readonly TeamListSort[] = ["hierarchy", "name", "status", "model"];
+const LIST_COLUMN_OPTIONS: readonly TeamListColumns[] = ["auto", 2, 3, 4];
+
+function readListSort(): TeamListSort {
+  try {
+    const saved = window.localStorage.getItem(LIST_SORT_STORAGE_KEY);
+    if (saved === "hierarchy" || saved === "name" || saved === "status" || saved === "model") return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return "hierarchy";
+}
+
+function readListColumns(): TeamListColumns {
+  try {
+    const saved = window.localStorage.getItem(LIST_COLUMNS_STORAGE_KEY);
+    if (saved === "auto") return "auto";
+    if (saved === "2") return 2;
+    if (saved === "3") return 3;
+    if (saved === "4") return 4;
+  } catch {
+    // Ignore storage errors
+  }
+  return 4;
+}
 
 function MemberCard(props: { row: TeamMemberRow; now: number }) {
   const { t } = useText();
@@ -83,9 +114,13 @@ function SummaryBar(props: { summary: TeamSummary }) {
   );
 }
 
-function MemberList(props: { rows: readonly TeamMemberRow[]; now: number }) {
+function MemberList(props: { rows: readonly TeamMemberRow[]; now: number; columns: TeamListColumns }) {
   return (
-    <ul class="team-members">
+    <ul
+      class="team-members"
+      data-columns={String(props.columns)}
+      style={props.columns === "auto" ? undefined : { "--team-list-columns": String(props.columns) }}
+    >
       <For each={props.rows} keyed={(row) => row.agent.id}>
         {(row) => <MemberCard row={row()} now={props.now} />}
       </For>
@@ -94,15 +129,34 @@ function MemberList(props: { rows: readonly TeamMemberRow[]; now: number }) {
 }
 
 export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; chart?: TeamChartSource }) {
-  const { t } = useText();
+  const { t, format } = useText();
   const [editing, setEditing] = createSignal(false);
+  const [listSort, setListSortSignal] = createSignal<TeamListSort>(readListSort());
+  const [listColumns, setListColumnsSignal] = createSignal<TeamListColumns>(readListColumns());
   const editorId = createUniqueId();
+  const sortId = createUniqueId();
   let editButton: HTMLButtonElement | undefined;
   const ready = createMemo(() => (props.chart?.kind === "ready" ? props.chart : null));
   const failed = createMemo(() => (props.chart?.kind === "failed" ? props.chart : null));
   createEffect(ready, (chart) => {
     if (!chart?.canEdit) setEditing(false);
   });
+  const setListSort = (next: TeamListSort) => {
+    setListSortSignal(next);
+    try {
+      window.localStorage.setItem(LIST_SORT_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  const setListColumns = (next: TeamListColumns) => {
+    setListColumnsSignal(next);
+    try {
+      window.localStorage.setItem(LIST_COLUMNS_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
   const rows = createMemo(() => {
     const chart = ready();
     if (!chart) return props.rows;
@@ -113,6 +167,21 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
     const chart = ready();
     return chart !== null && hasTeamChartLinks(rows(), chart.lines);
   });
+  const showingChart = createMemo(() => !editing() && linked() && ready()?.view === "chart");
+  const showingList = createMemo(() => !editing() && !showingChart());
+  const orderedRows = createMemo(() => orderTeamRows(rows(), listSort(), ready()?.lines));
+  const sortLabel = (sort: TeamListSort) => {
+    switch (sort) {
+      case "hierarchy":
+        return t("team.list.sort.hierarchy");
+      case "name":
+        return t("team.list.sort.name");
+      case "status":
+        return t("team.list.sort.status");
+      case "model":
+        return t("team.list.sort.model");
+    }
+  };
   const closeEditor = () => {
     setEditing(false);
     queueMicrotask(() => editButton?.focus());
@@ -158,8 +227,84 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                 {t("team.chart.edit")}
               </Button>
             </Show>
+            <Show when={showingList()}>
+              <div class="team-list-controls">
+                <label class="team-list-control" for={sortId}>
+                  <span class="team-list-control-label">{t("team.list.sort.label")}</span>
+                  <NativeSelect
+                    id={sortId}
+                    size="sm"
+                    class="team-list-sort"
+                    aria-label={t("team.list.sort.label")}
+                    value={listSort()}
+                    onChange={(event) => {
+                      const next = event.currentTarget.value;
+                      if (next === "hierarchy" || next === "name" || next === "status" || next === "model") {
+                        setListSort(next);
+                      }
+                    }}
+                  >
+                    <For each={LIST_SORT_OPTIONS}>{(opt) => <option value={opt}>{sortLabel(opt)}</option>}</For>
+                  </NativeSelect>
+                </label>
+                <fieldset class="team-chart-views team-list-columns" aria-label={t("team.list.columns.label")}>
+                  <For each={LIST_COLUMN_OPTIONS}>
+                    {(col) => (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={listColumns() === col ? "secondary" : "outline"}
+                        aria-pressed={listColumns() === col ? "true" : "false"}
+                        onClick={() => setListColumns(col)}
+                      >
+                        {col === "auto" ? t("team.list.columns.auto") : format.number(col)}
+                      </Button>
+                    )}
+                  </For>
+                </fieldset>
+              </div>
+            </Show>
           </div>
         )}
+      </Show>
+      <Show when={!ready() && showingList()}>
+        <div class="team-chart-toolbar">
+          <div class="team-list-controls">
+            <label class="team-list-control" for={sortId}>
+              <span class="team-list-control-label">{t("team.list.sort.label")}</span>
+              <NativeSelect
+                id={sortId}
+                size="sm"
+                class="team-list-sort"
+                aria-label={t("team.list.sort.label")}
+                value={listSort()}
+                onChange={(event) => {
+                  const next = event.currentTarget.value;
+                  if (next === "hierarchy" || next === "name" || next === "status" || next === "model") {
+                    setListSort(next);
+                  }
+                }}
+              >
+                <For each={LIST_SORT_OPTIONS}>{(opt) => <option value={opt}>{sortLabel(opt)}</option>}</For>
+              </NativeSelect>
+            </label>
+            <fieldset class="team-chart-views team-list-columns" aria-label={t("team.list.columns.label")}>
+              <For each={LIST_COLUMN_OPTIONS}>
+                {(col) => (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={listColumns() === col ? "secondary" : "outline"}
+                    aria-pressed={listColumns() === col ? "true" : "false"}
+                    onClick={() => setListColumns(col)}
+                  >
+                    {col === "auto" ? t("team.list.columns.auto") : format.number(col)}
+                  </Button>
+                )}
+              </For>
+            </fieldset>
+          </div>
+        </div>
       </Show>
       <Show when={failed()}>
         {(chart) => (
@@ -185,7 +330,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                     {ready()?.canEdit ? t("team.chart.noLinesEdit") : t("team.chart.noLines")}
                   </p>
                 </Show>
-                <MemberList rows={rows()} now={props.now} />
+                <MemberList rows={orderedRows()} now={props.now} columns={listColumns()} />
               </>
             }
           >

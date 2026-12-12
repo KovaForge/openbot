@@ -98,8 +98,51 @@ export function hasTeamChartLinks(rows: readonly TeamMemberRow[], lines: readonl
   return buildTeamChart(rows, lines).linked > 0;
 }
 
+export type TeamListSort = "hierarchy" | "name" | "status" | "model";
+
+const STATE_ORDER: Readonly<Record<TeamMemberRow["state"]["kind"], number>> = {
+  working: 0,
+  limited: 1,
+  onBackup: 2,
+  idle: 3,
+};
+
 export function sortedRows(rows: readonly TeamMemberRow[]): TeamMemberRow[] {
   return rows.toSorted(compareRows);
+}
+
+export function orderTeamRows(
+  rows: readonly TeamMemberRow[],
+  sort: TeamListSort,
+  lines?: readonly AgentReportingLine[],
+): TeamMemberRow[] {
+  if (sort === "name") return sortedRows(rows);
+  if (sort === "status") {
+    return rows.toSorted(
+      (left, right) => STATE_ORDER[left.state.kind] - STATE_ORDER[right.state.kind] || compareRows(left, right),
+    );
+  }
+  if (sort === "model") {
+    return rows.toSorted(
+      (left, right) =>
+        left.current.providerName.localeCompare(right.current.providerName, "en") ||
+        left.current.modelName.localeCompare(right.current.modelName, "en") ||
+        compareRows(left, right),
+    );
+  }
+  if (!lines || lines.length === 0) return sortedRows(rows);
+  const tree = buildTeamChart(rows, lines);
+  if (tree.linked === 0) return sortedRows(rows);
+  const ordered: TeamMemberRow[] = [];
+  const queue = [...tree.tops];
+  while (queue.length > 0) {
+    const next = queue.shift();
+    if (!next) continue;
+    ordered.push(next.row);
+    queue.push(...next.reports);
+  }
+  for (const node of tree.unplaced) ordered.push(node.row);
+  return ordered;
 }
 
 export function placementOf(placements: ReadonlyMap<string, AgentPlacement>, agentId: string): AgentPlacement {

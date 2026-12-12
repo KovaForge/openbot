@@ -20,6 +20,16 @@ function ChartCard(props: {
   const { t, format } = useText();
   const row = (): TeamMemberRow => props.node.row;
   const count = () => props.node.reports.length;
+  const quota = () => {
+    const q = row().current.quota;
+    return q.kind === "windows" ? q : null;
+  };
+  const returnsTo = () => {
+    const s = row().state;
+    return s.kind === "onBackup" ? s.returnsTo.modelName : null;
+  };
+  const backupNames = () => (row().backups ?? []).map((line) => line.modelName);
+  const backupChain = () => backupNames().join(" → ");
   return (
     <div class="team-chart-card" data-state={row().state.kind}>
       <div class="team-member-header">
@@ -36,6 +46,32 @@ function ChartCard(props: {
       <Show when={props.node.managerName}>
         {(name) => <span class="team-chart-reports-to">{t("team.chart.reportsTo", { name: name() })}</span>}
       </Show>
+      <div class="team-chart-models">
+        <div class="team-chart-model-row">
+          <span class="team-chart-model-active" title={`${row().current.modelName} (${row().current.providerName})`}>
+            {row().current.modelName}
+          </span>
+          <Show when={quota()}>
+            {(item) => (
+              <span class="team-chart-model-quota" data-usage-tone={item().tone}>
+                {format.number(Math.round(item().remainingPercent))}%
+              </span>
+            )}
+          </Show>
+        </div>
+        <Show when={returnsTo()}>
+          {(model) => (
+            <span class="team-chart-model-return" title={t("team.model.returnsTo", { model: model() })}>
+              ↩ {model()}
+            </span>
+          )}
+        </Show>
+        <Show when={backupNames().length > 0}>
+          <span class="team-chart-model-backups" title={backupChain()}>
+            {backupChain()}
+          </span>
+        </Show>
+      </div>
       <div class="team-chart-status">
         <StatePill row={row()} />
         <Show when={count() > 0}>
