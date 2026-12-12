@@ -21,3 +21,4 @@ the order of the work. It is not a plan of record until the owner accepts it.
 | [OBIP003](OBIP003-quota-pool-backups.md) | Backup models that skip a spent quota group, from model-orchestrator | Draft |
 | [OBIP004](OBIP004-agent-rule-checks.md) | Checks that real agents follow the safety rules, from Orca | Draft |
 | [OBIP005](OBIP005-team-org-chart.md) | One Team chart across desktops | Accepted |
+| [OBIP006](OBIP006-channel-kanban-board.md) | A Kanban board for scheduled channel tasks | Draft |
