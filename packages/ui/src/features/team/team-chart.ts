@@ -29,6 +29,7 @@ export interface TeamChartNode {
   row: TeamMemberRow;
   managerName: string | null;
   depth: number;
+  columns: number;
   reports: TeamChartNode[];
 }
 
@@ -46,7 +47,11 @@ export function placementMap(lines: readonly AgentReportingLine[]): Map<string, 
   return new Map(lines.map((line) => [line.agentId, line.placement]));
 }
 
-export function buildTeamChart(rows: readonly TeamMemberRow[], lines: readonly AgentReportingLine[]): TeamChartTree {
+export function buildTeamChart(
+  rows: readonly TeamMemberRow[],
+  lines: readonly AgentReportingLine[],
+  folded?: ReadonlySet<string>,
+): TeamChartTree {
   const placements = placementMap(lines);
   const present = new Map(rows.map((row) => [row.agent.id, row]));
   const reportsOf = new Map<string, TeamMemberRow[]>();
@@ -72,7 +77,13 @@ export function buildTeamChart(rows: readonly TeamMemberRow[], lines: readonly A
       .toSorted(compareRows)
       .filter((report) => !seen.has(report.agent.id))
       .map((report) => node(report, depth + 1, row));
-    return { row, managerName: manager?.agent.name ?? null, depth, reports };
+    const columns = folded?.has(row.agent.id)
+      ? 1
+      : Math.max(
+          1,
+          reports.reduce((sum, child) => sum + child.columns, 0),
+        );
+    return { row, managerName: manager?.agent.name ?? null, depth, columns, reports };
   };
   const tops = topRows.toSorted(compareRows).map((row) => node(row, 0, null));
   const unplaced = unplacedRows.toSorted(compareRows).map((row) => node(row, 0, null));

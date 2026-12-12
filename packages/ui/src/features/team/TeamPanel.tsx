@@ -189,7 +189,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
               </>
             }
           >
-            {(chart) => <TeamChart rows={rows()} chart={chart()} now={props.now} />}
+            {(chart) => <TeamChart rows={rows()} chart={chart()} />}
           </Show>
         }
       >

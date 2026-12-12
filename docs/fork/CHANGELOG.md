@@ -18,7 +18,8 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
-| [One Team chart across desktops](#one-team-chart-across-desktops) | In review | Maybe |
+| [Team chart in rows](#team-chart-in-rows) | In review | Maybe |
+| [One Team chart across desktops](#one-team-chart-across-desktops) | Live | Maybe |
 | [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | In review | No |
 | [Team page](#team-page) | Merged | Maybe |
 | [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | Merged | Maybe |
@@ -35,13 +36,22 @@ Based on upstream v0.85.0.
 
 ## 12 December 2026
 
+### Team chart in rows
+
+The Team chart puts managers above their direct reports. Arrows show who reports to whom.
+Fold a branch to make more space. A narrow pane shows an indented list with manager names.
+The List view keeps model and quota details.
+
+- Status is in review.
+- An upstream proposal depends on the Team chart.
+
 ### One Team chart across desktops
 
 The Team page shows who reports to whom. Owners and admins can preview and save changes for
 everyone on the server. Bring the other desktop to the front to see the latest chart. Use List
 to see the full model and quota details.
 
-- Status is in review.
+- Status is live.
 - An upstream proposal could follow adoption of the Team page and its optional server capability.
 
 ## 9 December 2026
