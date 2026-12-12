@@ -52,6 +52,18 @@ root. This borrows interaction patterns only. No code, task data or account sett
 4. Use the existing quota gate and permitted model backups, not a second quota tracker. The gate already checks the provider, model and account and rechecks a held window (`src/backend/agent/usage-limit-gate.ts:611-638`; see also [OBIP003](OBIP003-quota-pool-backups.md)). When no eligible route can run, show **Waiting for quota** with the reset time if known. Resume automatically when the gate clears. Flag **At risk** if the known reset is later than the due date. If reset is unknown, say so rather than guessing. Do not move the due date or silently switch agent, account or quota policy.
 5. If the host was offline, pick up eligible work after restart. An overdue card still runs unless the user has stopped it. Deduplicate dispatch and let OpenBot's existing approval and permission checks continue to apply.
 
+### When the board wakes
+
+Dispatch is event-driven. Keep one one-shot timer per host for the earliest future start among
+released cards. Re-arm it when scheduling edits change that start. When the timer fires, recheck the
+current time and eligibility before dispatch; a card never starts early. If nothing is scheduled,
+there is no timer.
+
+Recheck affected cards when they are released, edited, cancelled or reordered, when the existing
+quota gate reports a release, or when agent capacity becomes available. On host startup, reconcile
+persisted cards and requests once and arm the next timer. Use the existing quota gate for any
+provider rechecks; the board adds no recurring scan or model call just to check for work.
+
 ## Order of work
 
 1. Add host-side card storage, dates, subtask relationships, ordering and a Board view with create, edit, schedule, filters, reorder controls and the per-user My Day view.
@@ -61,6 +73,7 @@ root. This borrows interaction patterns only. No code, task data or account sett
 ## Acceptance checks
 
 - Schedule a task in a channel. It never posts or starts before its start date. Closing the UI does not stop a running host from dispatching it. Restarting the host after the start date catches up without duplicates.
+- With no future starts and no changes, the board stays idle. Changing or cancelling the earliest scheduled start re-arms or removes the single timer. A quota or capacity release wakes waiting work without a periodic board scan.
 - A spent quota window leaves an eligible card waiting. A reset later than the deadline marks it at risk, and an unknown reset is shown as unknown. When quota returns, the card can start without an edit.
 - Reorder two pending cards routed to the same agent while quota is held. The higher one starts first when quota is available, provided both are eligible. Moving a future card to the top does not start it early.
 - Two subtasks can be scheduled or held separately. Their parent shows a completed count, does not run as a duplicate and cannot close while either remains open.
