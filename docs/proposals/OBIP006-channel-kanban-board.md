@@ -31,6 +31,17 @@ The channel stays the place where the work happens and the conversation lives.
 - Add actionable **subtasks** inside a parent card. By default they inherit the parent's channel and dates; any may be overridden. Each has its own state and quota wait. It cannot start before either its own start or the parent's start. With subtasks, the parent is a roll-up rather than a second copy of the work. It stays open until its subtasks are done. An already running card cannot become a roll-up in v1.
 - Drag to **reorder** pending cards and reorder subtasks within their parent. Provide **Move up** and **Move down** as keyboard-accessible alternatives. The higher ranked eligible board item goes first if contenders are waiting for the same agent. Persist the order across clients. Reordering does not change dates, start a card early, bypass quota or interrupt work already running. Use explicit actions, not the reorder gesture, to change a card's state.
 
+## What the personal to-do app gets right
+
+Checked against the archived predecessor source, not the current deployed app. This borrows
+interaction patterns only. No code, task data or account settings move between apps.
+
+| Pattern from the to-do app | Adapt it for agent work |
+| --- | --- |
+| **My Day** is a deliberately selected shortlist. Unfinished items stay selected after midnight (`src/server/repo.ts:127-131,165-181` in the predecessor). | Add a **My Day** view and **Add to My Day** to the card menu. Store the selection per user. Carry unfinished cards forward until removed or done, even when they wait on quota or approvals. Pinning is a display choice: it does not release a card or change its start, deadline or dispatch rank. |
+| **All Tasks** keeps normal work separate from completed work, and My Day calls out overdue tasks that were not selected (`src/App.tsx:144-175,200-215`). | Keep the full Board available. Show an **Overdue outside My Day** count or filter so focusing on a shortlist cannot hide missed deadlines. Add **Show completed** to the full Board and show **Completed today** in My Day without crowding tomorrow's list. |
+| Completion time is recorded quietly and several tags can belong to one task (`db/schema.sql:28-47`; `src/server/repo.ts:125-150`). | Record when the linked work actually completes, separately from its due date. The run result sets the default completion state; pinning, hiding or viewing a card never completes it. Allow multiple lightweight tags for filtering across channels. Tags do not route work or override priority. |
+
 ## Dispatch, quota and status
 
 1. Store board cards and their rank on the host. Derive **Backlog**, **Scheduled**, **Ready**, **In progress**, **Needs you** and **Done** from release, timing and execution. Keep **Overdue** and **At risk** as flags, not columns. Show blocked or failed cards in **Needs you** with a reason.
@@ -41,7 +52,7 @@ The channel stays the place where the work happens and the conversation lives.
 
 ## Order of work
 
-1. Add host-side card storage, dates, subtask relationships, ordering and a Board view with create, edit, schedule, filters and reorder controls.
+1. Add host-side card storage, dates, subtask relationships, ordering and a Board view with create, edit, schedule, filters, reorder controls and the per-user My Day view.
 2. Connect release to the existing channel path, with restart recovery, duplicate protection and run status on the card.
 3. Wire board order into eligible dispatch and project quota holds. Test through a real channel on one host before making the board available to joined clients. Older hosts should keep their existing Threads and channel views.
 
@@ -52,6 +63,8 @@ The channel stays the place where the work happens and the conversation lives.
 - Reorder two pending cards routed to the same agent while quota is held. The higher one starts first when quota is available, provided both are eligible. Moving a future card to the top does not start it early.
 - Two subtasks can be scheduled or held separately. Their parent does not run as a duplicate and cannot close while either remains open.
 - A deleted or inaccessible channel blocks dispatch rather than posting in another room. A linked run that needs approval shows **Needs you** and the link opens the right channel request.
+
+- Add a scheduled card to My Day and roll the clock past midnight. It stays selected until removed or done, still cannot run before its start, and keeps its dispatch rank. An overdue card outside My Day remains discoverable. Completing a run records its completion time without changing its due date.
 
 ## Out of scope for v1
 
