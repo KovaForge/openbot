@@ -590,6 +590,7 @@
     "test:agent-create-retry": "bun scripts/agent-create-retry-e2e.ts",
     "test:agent-hide-restore": "bun scripts/agent-hide-restore-e2e.ts",
     "test:agent-reporting": "bun scripts/agent-reporting-e2e.ts",
+    "test:team-org-chart": "bun scripts/team-org-chart-e2e.ts --allow-mutations",
     "test:agent-reporting-api": "bun scripts/agent-reporting-api-e2e.ts",
     "test:memory-review": "bun scripts/memory-review-e2e.ts",
     "test:skill-revision": "bun scripts/skill-revision-e2e.ts",

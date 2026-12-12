@@ -1,0 +1,124 @@
+import {
+  type AgentPlacement,
+  type AgentReportingChange,
+  type AgentReportingLine,
+  type AgentReportingResult,
+  samePlacement,
+  UNPLACED,
+} from "@openbot/contracts/ipc";
+import type { TeamMemberRow } from "./team-rows";
+
+export type TeamChartView = "chart" | "list";
+
+export type TeamChartSaveResult = AgentReportingResult | { status: "failed" };
+
+export type TeamChartSource =
+  | { kind: "unavailable" }
+  | { kind: "loading" }
+  | { kind: "failed"; retry: () => void }
+  | {
+      kind: "ready";
+      lines: readonly AgentReportingLine[];
+      canEdit: boolean;
+      view: TeamChartView;
+      setView: (view: TeamChartView) => void;
+      save: (changes: AgentReportingChange[]) => Promise<TeamChartSaveResult>;
+    };
+
+export interface TeamChartNode {
+  row: TeamMemberRow;
+  managerName: string | null;
+  depth: number;
+  reports: TeamChartNode[];
+}
+
+export interface TeamChartTree {
+  tops: TeamChartNode[];
+  unplaced: TeamChartNode[];
+  linked: number;
+}
+
+function compareRows(left: TeamMemberRow, right: TeamMemberRow): number {
+  return left.agent.name.localeCompare(right.agent.name, "en") || left.agent.id.localeCompare(right.agent.id, "en");
+}
+
+export function placementMap(lines: readonly AgentReportingLine[]): Map<string, AgentPlacement> {
+  return new Map(lines.map((line) => [line.agentId, line.placement]));
+}
+
+export function buildTeamChart(rows: readonly TeamMemberRow[], lines: readonly AgentReportingLine[]): TeamChartTree {
+  const placements = placementMap(lines);
+  const present = new Map(rows.map((row) => [row.agent.id, row]));
+  const reportsOf = new Map<string, TeamMemberRow[]>();
+  const topRows: TeamMemberRow[] = [];
+  const unplacedRows: TeamMemberRow[] = [];
+  let linked = 0;
+  for (const row of rows) {
+    const placement = placements.get(row.agent.id) ?? UNPLACED;
+    if (placement.kind === "top") {
+      topRows.push(row);
+      linked++;
+    } else if (placement.kind === "under" && placement.managerId !== row.agent.id && present.has(placement.managerId)) {
+      reportsOf.set(placement.managerId, [...(reportsOf.get(placement.managerId) ?? []), row]);
+      linked++;
+    } else {
+      unplacedRows.push(row);
+    }
+  }
+  const seen = new Set<string>();
+  const node = (row: TeamMemberRow, depth: number, manager: TeamMemberRow | null): TeamChartNode => {
+    seen.add(row.agent.id);
+    const reports = (reportsOf.get(row.agent.id) ?? [])
+      .toSorted(compareRows)
+      .filter((report) => !seen.has(report.agent.id))
+      .map((report) => node(report, depth + 1, row));
+    return { row, managerName: manager?.agent.name ?? null, depth, reports };
+  };
+  const tops = topRows.toSorted(compareRows).map((row) => node(row, 0, null));
+  const unplaced = unplacedRows.toSorted(compareRows).map((row) => node(row, 0, null));
+  const stranded: TeamChartNode[] = [];
+  for (const row of rows.toSorted(compareRows)) {
+    if (!seen.has(row.agent.id)) stranded.push(node(row, 0, null));
+  }
+  return { tops, unplaced: [...unplaced, ...stranded], linked };
+}
+
+export function hasTeamChartLinks(rows: readonly TeamMemberRow[], lines: readonly AgentReportingLine[]): boolean {
+  return buildTeamChart(rows, lines).linked > 0;
+}
+
+export function sortedRows(rows: readonly TeamMemberRow[]): TeamMemberRow[] {
+  return rows.toSorted(compareRows);
+}
+
+export function placementOf(placements: ReadonlyMap<string, AgentPlacement>, agentId: string): AgentPlacement {
+  return placements.get(agentId) ?? UNPLACED;
+}
+
+export function reportsUnder(placements: ReadonlyMap<string, AgentPlacement>, agentId: string): ReadonlySet<string> {
+  const found = new Set<string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [id, placement] of placements) {
+      if (found.has(id) || id === agentId || placement.kind !== "under") continue;
+      if (placement.managerId === agentId || found.has(placement.managerId)) {
+        found.add(id);
+        grew = true;
+      }
+    }
+  }
+  return found;
+}
+
+export function changedPlacements(
+  base: ReadonlyMap<string, AgentPlacement>,
+  draft: ReadonlyMap<string, AgentPlacement>,
+  ids: readonly string[],
+): AgentReportingChange[] {
+  return ids.flatMap((agentId) => {
+    const expected = placementOf(base, agentId);
+    const next = placementOf(draft, agentId);
+    return samePlacement(expected, next) ? [] : [{ agentId, expected, next }];
+  });
+}

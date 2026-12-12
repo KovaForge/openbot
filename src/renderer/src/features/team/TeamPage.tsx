@@ -13,6 +13,7 @@ import { remoteAdminServer } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
 import { createTeamBackups } from "./team-backups";
+import { createTeamReporting } from "./team-reporting";
 
 const CLOCK_TICK_MS = 30_000;
 
@@ -49,6 +50,12 @@ export function TeamPage(props: { hostName: string; onBack: () => void }) {
       text,
     }),
   );
+  const chart = createTeamReporting({
+    server: activeServer,
+    agentIds: () => agentList().map((agent) => agent.id),
+    read: (serverId) => agentsPort().agent.readReportingLines(serverId),
+    save: (changes, serverId) => agentsPort().agent.saveReportingLines({ changes }, serverId),
+  });
   const headerFrame = createPageHeaderFrame();
   return (
     <section class="agent-usage team-page" aria-label={text.t("team.page.label")}>
@@ -60,7 +67,7 @@ export function TeamPage(props: { hostName: string; onBack: () => void }) {
         frame={headerFrame()}
       />
       <div class="agent-usage-body team-body">
-        <TeamPanel rows={rows()} now={now()} />
+        <TeamPanel rows={rows()} now={now()} chart={chart()} />
       </div>
     </section>
   );

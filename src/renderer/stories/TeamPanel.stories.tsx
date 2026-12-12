@@ -1,5 +1,6 @@
-import type { AccountUsage, AccountUsageWindow } from "@openbot/contracts/ipc";
+import type { AccountUsage, AccountUsageWindow, AgentReportingLine } from "@openbot/contracts/ipc";
 import { TeamPanel } from "@openbot/ui/features/team/TeamPanel";
+import type { TeamChartSource } from "@openbot/ui/features/team/team-chart";
 import { type TeamAgent, teamMemberRows } from "@openbot/ui/features/team/team-rows";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
 import { currentText } from "@openbot/ui/text";
@@ -80,7 +81,26 @@ const USAGE: AccountUsage = {
   ],
 };
 
-function TeamStory(props: { empty?: boolean; narrow?: boolean }) {
+const LINES: AgentReportingLine[] = [
+  { agentId: "lead", placement: { kind: "top" } },
+  { agentId: "review", placement: { kind: "under", managerId: "lead" } },
+  { agentId: "ops", placement: { kind: "under", managerId: "lead" } },
+  { agentId: "search", placement: { kind: "under", managerId: "ops" } },
+  { agentId: "helper", placement: { kind: "unplaced" } },
+];
+
+function chartSource(editable: boolean): TeamChartSource {
+  return {
+    kind: "ready",
+    lines: LINES,
+    canEdit: editable,
+    view: "chart",
+    setView: fn(),
+    save: async () => ({ status: "saved", lines: LINES }),
+  };
+}
+
+function TeamStory(props: { empty?: boolean; narrow?: boolean; chart?: "view" | "edit" }) {
   const text = currentText();
   const rows = () =>
     props.empty
@@ -122,7 +142,7 @@ function TeamStory(props: { empty?: boolean; narrow?: boolean }) {
       <section class="agent-usage team-page" aria-label={text.t("team.page.label")}>
         <PageHeader class="agent-usage-header" title={text.t("team.page.title")} hostName="Local host" onBack={fn()} />
         <div class="agent-usage-body team-body">
-          <TeamPanel rows={rows()} now={NOW} />
+          <TeamPanel rows={rows()} now={NOW} chart={props.chart ? chartSource(props.chart === "edit") : undefined} />
         </div>
       </section>
     </main>
@@ -141,3 +161,6 @@ type Story = StoryObj<typeof meta>;
 export const Team: Story = {};
 export const Narrow: Story = { args: { narrow: true } };
 export const Empty: Story = { args: { empty: true } };
+export const Chart: Story = { args: { chart: "view" } };
+export const ChartAdmin: Story = { args: { chart: "edit" } };
+export const ChartNarrow: Story = { args: { chart: "view", narrow: true } };

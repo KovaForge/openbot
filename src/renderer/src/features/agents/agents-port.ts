@@ -22,6 +22,8 @@ export interface AgentsPort {
     | "listAgents"
     | "listConversationReads"
     | "listHiddenAgents"
+    | "readReportingLines"
+    | "saveReportingLines"
     | "listAgentNotificationLevels"
     | "getSidebarLayout"
     | "getSidebarPins"

@@ -176,3 +176,216 @@
   font-weight: var(--openbot-weight-semibold);
   line-height: var(--openbot-leading-sm);
 }
+
+.team-chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.team-chart-views {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: var(--openbot-space-1);
+}
+
+.team-chart-note {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.team-chart-note[data-tone="error"] {
+  color: var(--openbot-danger);
+}
+
+.team-chart,
+.team-chart-branch {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-chart-branch {
+  margin-block-start: var(--openbot-space-3);
+  margin-inline-start: var(--openbot-space-6);
+  padding-inline-start: var(--openbot-space-4);
+  border-inline-start: 1px solid var(--openbot-border);
+}
+
+.team-chart-node {
+  min-width: 0;
+}
+
+.team-chart-card {
+  display: flex;
+  min-width: 0;
+  max-width: 30rem;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+}
+
+.team-chart-card[data-state="limited"] {
+  border-color: color-mix(in srgb, var(--openbot-danger) 45%, var(--openbot-border));
+}
+
+.team-chart-card[data-state="onBackup"] {
+  border-color: color-mix(in srgb, var(--openbot-warning) 45%, var(--openbot-border));
+}
+
+.team-chart-card .team-member-name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-chart-card .team-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.team-chart-card .team-state::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  border-radius: var(--openbot-radius-pill);
+  background: currentColor;
+  content: "";
+}
+
+.team-chart-reports-to {
+  display: none;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.team-chart-fold {
+  align-self: flex-start;
+}
+
+.team-chart-unplaced {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+}
+
+.team-chart-unplaced-title {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.team-chart-editor {
+  display: flex;
+  margin: 0;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  padding: var(--openbot-space-4);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+}
+
+.team-chart-editor-title,
+.team-chart-preview-title {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.team-chart-editor-rows,
+.team-chart-preview-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.team-chart-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+}
+
+.team-chart-editor-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-chart-editor-picker {
+  width: 14rem;
+  max-width: 100%;
+}
+
+.team-chart-preview,
+.team-chart-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+
+.team-chart-preview-row {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.team-chart-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-3);
+}
+
+@media (max-width: 40rem) {
+  .team-chart-reports-to {
+    display: block;
+  }
+
+  .team-chart-card {
+    max-width: none;
+  }
+
+  .team-chart-branch {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+
+  .team-chart-node[data-indent="1"] > .team-chart-card {
+    margin-inline-start: var(--openbot-space-4);
+  }
+
+  .team-chart-node[data-indent="2"] > .team-chart-card {
+    margin-inline-start: var(--openbot-space-8);
+  }
+
+  .team-chart-editor-picker {
+    width: 100%;
+  }
+}
