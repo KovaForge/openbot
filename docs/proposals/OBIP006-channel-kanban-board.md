@@ -23,9 +23,23 @@ The channel stays the place where the work happens and the conversation lives.
 | Hermes parks a card until a saved time, then rechecks whether it can run. Its scheduler wakes due cards in a transaction. See [schedule command](https://github.com/NousResearch/hermes-agent/blob/bebda65f463ba881ae09d5a7445a2ef803ad9cc9/hermes_cli/kanban.py#L1009-L1025) and [wake logic](https://github.com/NousResearch/hermes-agent/blob/bebda65f463ba881ae09d5a7445a2ef803ad9cc9/hermes_cli/kanban_db_schedule.py#L129-L149). | Use durable cards and a separate start and due date. A start date controls eligibility. A due date tracks the deadline and does not start a run. |
 | The [Hermes dispatcher](https://hermesagent.com/docs/user-guide/features/kanban#concepts) claims eligible cards and starts assigned profiles. | Dispatch to a channel, not to a Hermes profile. Reuse OpenBot's channel lead and routing, and leave execution with the existing agent scheduler. |
 
+## Related upstream requests
+
+| Upstream request | How OBIP006 addresses it |
+| --- | --- |
+| [#10120](https://github.com/nightly-labs/openbot/issues/10120): a persistent board with draggable cards that people and agents can both update. | Keep one board across channels. People create and order cards; linked agent work updates their status. Direct card editing by agents is a follow-up, not required for agents to pick up released work. |
+| [#21726](https://github.com/nightly-labs/openbot/issues/21726) and its [agent pickup follow-up](https://github.com/nightly-labs/openbot/issues/21726#issuecomment-7602076982): live cross-agent status, a link to the original work and agents taking work from the board. | Show the assigned agent, filter by agent and open the linked request from the card. Releasing a card sends it through its channel once it is eligible. The board is not just another view of Threads. |
+| [#8264](https://github.com/nightly-labs/openbot/issues/8264): named owners, deadlines, approval states and evidence. A [follow-up](https://github.com/nightly-labs/openbot/issues/8264#issuecomment-7374648449) asks for a personal to-do view linked to agent status. | Keep My Day as the user's shortlist. Show why a card needs attention, the last meaningful update and any result or evidence links already attached to the request. Reuse the channel's approval and feedback flows. |
+| [#22127](https://github.com/nightly-labs/openbot/issues/22127): prevent two agents from accidentally taking the same job. | Keep dispatch idempotent. Reuse channel routing and explicit delegation rather than letting agents compete to claim any card. |
+
+The existing board requests establish the need for visibility and collaboration. OBIP006 adds a
+required start date distinct from the due date, channel-based routing, quota-aware priority and
+event-driven dispatch. Human assignees, a separate review queue and general dependency graphs
+are outside v1.
+
 ## What the user can do
 
-- Open **Board** and see one list of cards across the server's channels. Filter it by channel without creating another board.
+- Open **Board** and see one list of cards across the server's channels. Filter it by channel, assigned agent or **Needs you** without creating another board.
 - Create a card with a title, description, existing channel, required **Start date** and separate **Due date**. Both dates can take a time. Use the board's displayed time zone; a date without a time starts at the beginning of that day or is due at the end of that day, respectively. Reject a due date earlier than the start.
 - Save as **Backlog** if the brief is not ready. Choose **Schedule** to release it when the start date arrives. A card with a past start becomes **Ready** only after the user releases it. At its start time a scheduled card becomes eligible, not guaranteed to run immediately.
 - Add actionable **subtasks** inside a parent card. By default they inherit the parent's channel and dates; any may be overridden. Each has its own state and quota wait. It cannot start before either its own start or the parent's start. With subtasks, the parent is a roll-up rather than a second copy of the work. It stays open until its subtasks are done. An already running card cannot become a roll-up in v1.
@@ -48,7 +62,7 @@ root. This borrows interaction patterns only. No code, task data or account sett
 
 1. Store board cards and their rank on the host. Derive **Backlog**, **Scheduled**, **Ready**, **In progress**, **Needs you** and **Done** from release, timing and execution. Keep **Overdue** and **At risk** as flags, not columns. Show blocked or failed cards in **Needs you** with a reason.
 2. At or after the effective start, create one linked channel request per executable card. Preserve a stable submission ID across restarts and retries so a crash does not repost the brief or create a duplicate run. Recheck that the channel still exists and that the submitting user can use it. If not, ask for a new channel or user action; do not silently reroute.
-3. Use existing channel routing to assign work and update the card from linked task events. Channel execution already has distinct execution threads and the agent drain scheduler controls turns (`docs/architecture/channels-and-messaging.md:321-353`). Keep rank effective up to run start, including when already routed tasks are waiting on the same agent. Do not change the ordering of ordinary channel messages. Show the owner, channel link and result on the card.
+3. Use existing channel routing to assign work and update the card from linked task events. Channel execution already has distinct execution threads and the agent drain scheduler controls turns (`docs/architecture/channels-and-messaging.md:321-353`). Keep rank effective up to run start, including when already routed tasks are waiting on the same agent. Do not change the ordering of ordinary channel messages. Show the assigned agent or agents, the last meaningful update, the channel link, and the result or evidence links already available to the viewer. Before routing, show that the card has no assigned agent yet. If it needs the user, distinguish an approval from a question or a failure and link to the existing action or conversation. Feedback goes to the linked channel request, not a second comment feed.
 4. Use the existing quota gate and permitted model backups, not a second quota tracker. The gate already checks the provider, model and account and rechecks a held window (`src/backend/agent/usage-limit-gate.ts:611-638`; see also [OBIP003](OBIP003-quota-pool-backups.md)). When no eligible route can run, show **Waiting for quota** with the reset time if known. Resume automatically when the gate clears. Flag **At risk** if the known reset is later than the due date. If reset is unknown, say so rather than guessing. Do not move the due date or silently switch agent, account or quota policy.
 5. If the host was offline, pick up eligible work after restart. An overdue card still runs unless the user has stopped it. Deduplicate dispatch and let OpenBot's existing approval and permission checks continue to apply.
 
@@ -77,12 +91,13 @@ provider rechecks; the board adds no recurring scan or model call just to check 
 - A spent quota window leaves an eligible card waiting. A reset later than the deadline marks it at risk, and an unknown reset is shown as unknown. When quota returns, the card can start without an edit.
 - Reorder two pending cards routed to the same agent while quota is held. The higher one starts first when quota is available, provided both are eligible. Moving a future card to the top does not start it early.
 - Two subtasks can be scheduled or held separately. Their parent shows a completed count, does not run as a duplicate and cannot close while either remains open.
-- A deleted or inaccessible channel blocks dispatch rather than posting in another room. A linked run that needs approval shows **Needs you** and the link opens the right channel request.
+- A deleted or inaccessible channel blocks dispatch rather than posting in another room. A linked run that needs approval shows **Needs you** with the reason. Its link opens the right channel request for the user to approve or reply. The board updates after the resulting channel event without needing a separate comment or approval store.
 
 - Add a scheduled card to My Day and roll the clock past midnight. It stays selected until removed or done, still cannot run before its start, and keeps its dispatch rank. An overdue card outside My Day remains discoverable. Completing a run records its completion time without changing its due date.
 
 ## Out of scope for v1
 
-A separate Focus Sprint, checklist editing, recurring cards, location reminders, arbitrary dependencies
-between cards, automatic deadline changes, changes to quota policy, and migrating existing Threads or
-channel history onto the board.
+A separate Focus Sprint, checklist editing, recurring cards, location reminders, direct agent editing
+of board cards, human assignees, a separate review queue, arbitrary dependencies between cards,
+automatic deadline changes, changes to quota policy, and migrating existing Threads or channel history
+onto the board.
