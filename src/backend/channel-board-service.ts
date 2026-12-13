@@ -1,0 +1,1004 @@
+import { randomUUID } from "node:crypto";
+import type {
+  BoardActiveSubtask,
+  BoardCard,
+  BoardCardPart,
+  BoardCardStatus,
+  BoardEvidenceLink,
+  BoardNeedsYouKind,
+  BoardSnapshot,
+  CancelBoardCardInput,
+  CancelBoardCardResult,
+  ChannelMessage,
+  ChannelTask,
+  CreateBoardCardInput,
+  ReorderBoardCardsInput,
+  RetryBoardCardInput,
+  SetBoardCardMyDayInput,
+  StopBoardCardInput,
+  UpdateBoardCardInput,
+} from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
+import { Effect, Result, Schema } from "effect";
+import { type BoardCardRow, ChannelBoardStore } from "./channel-board-store";
+import type { ChannelService } from "./channel-service";
+import { causeHelpers } from "./effect-boundary";
+import { recordRestartActivity } from "./restart-activity";
+import type { RoutineDueSource } from "./routine-timer";
+
+export interface BoardActor {
+  personId: string;
+  name: string;
+}
+
+export interface BoardQuotaHold {
+  waiting: boolean;
+  resetsAt: string | null;
+}
+
+export interface BoardPendingAttention {
+  kind: "approval" | "question";
+  reason: string;
+  agentId: string;
+}
+
+export interface ChannelBoardHooks {
+  changed(revision: number): void;
+  emitError(code: string, error: unknown): void;
+  timeZone(): string;
+  canAccessChannel(personId: string, channelId: string): boolean;
+  quotaHold(channelId: string, agentIds: readonly string[]): BoardQuotaHold;
+  pendingAttention?(channelId: string, agentIds: readonly string[]): BoardPendingAttention | null;
+  now?: () => Date;
+}
+
+export interface ChannelBoardServiceOptions {
+  channels: ChannelService;
+  hooks: ChannelBoardHooks;
+}
+
+class ChannelBoardFailed extends Schema.TaggedError<ChannelBoardFailed>()("ChannelBoardFailed", {
+  cause: Schema.Defect(),
+}) {}
+
+const { sync: boardStep, rewrap: toBoardFailed } = causeHelpers(ChannelBoardFailed);
+
+const MARKDOWN_LINK_PATTERN = /\[([^\]\n]{1,120})\]\((https?:\/\/[^\s)]+)\)/gu;
+const BARE_URL_PATTERN = /\bhttps?:\/\/[^\s<>()]+/gu;
+
+function normalizeTags(tags: readonly string[] | undefined): string[] {
+  if (!tags) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of tags) {
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function validateDateRange(startAt: string, dueAt: string | null): void {
+  const startMs = Date.parse(startAt);
+  if (Number.isNaN(startMs)) throw new Error(sourceText("error.backend.boardStartRequired"));
+  if (dueAt !== null) {
+    const dueMs = Date.parse(dueAt);
+    if (Number.isNaN(dueMs) || dueMs < startMs) throw new Error(sourceText("error.backend.boardDueBeforeStart"));
+  }
+}
+
+function maxIso(a: string, b: string): string {
+  return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+function formatCardPrompt(card: BoardCardRow, parent: BoardCardRow | null): string {
+  const header = parent ? `${parent.title} — ${card.title}` : card.title;
+  const body = card.description.trim();
+  return body ? `${header}\n\n${body}` : header;
+}
+
+function extractEvidenceLinks(messages: readonly ChannelMessage[]): BoardEvidenceLink[] {
+  const seen = new Set<string>();
+  const links: BoardEvidenceLink[] = [];
+  for (const message of messages) {
+    if (message.author.kind !== "agent") continue;
+    const text = message.message.text;
+    for (const match of text.matchAll(MARKDOWN_LINK_PATTERN)) {
+      const label = match[1]?.trim();
+      const url = match[2]?.trim();
+      if (!label || !url || seen.has(url)) continue;
+      seen.add(url);
+      links.push({ label, url });
+      if (links.length >= 16) return links;
+    }
+    for (const match of text.matchAll(BARE_URL_PATTERN)) {
+      const url = match[0]?.replace(/[.,;:!?]+$/u, "");
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      links.push({ label: url, url });
+      if (links.length >= 16) return links;
+    }
+  }
+  return links;
+}
+
+function lastMeaningfulUpdate(
+  messages: readonly ChannelMessage[],
+  tasks: readonly ChannelTask[],
+  fallback: string | null,
+): string | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (!message || message.author.kind !== "agent") continue;
+    const text = message.message.text.trim();
+    if (text) return text.slice(0, 400);
+  }
+  for (let index = tasks.length - 1; index >= 0; index -= 1) {
+    const task = tasks[index];
+    if (task?.error) return task.error.slice(0, 400);
+  }
+  return fallback;
+}
+
+export class ChannelBoardService implements RoutineDueSource {
+  readonly #channels: ChannelService;
+  readonly #hooks: ChannelBoardHooks;
+  readonly #store: ChannelBoardStore;
+  #revision = 0;
+
+  constructor(options: ChannelBoardServiceOptions) {
+    this.#channels = options.channels;
+    this.#hooks = options.hooks;
+    this.#store = new ChannelBoardStore(options.channels.store.database);
+  }
+
+  #now(): Date {
+    return this.#hooks.now ? this.#hooks.now() : new Date();
+  }
+
+  #bump(): number {
+    this.#revision += 1;
+    this.#hooks.changed(this.#revision);
+    return this.#revision;
+  }
+
+  boardTaskRank(requestMessageId: string): number | undefined {
+    return this.#store.rankByRequestMessageId().get(requestMessageId);
+  }
+
+  snapshot(actor: BoardActor): BoardSnapshot {
+    const now = this.#now();
+    const nowMs = now.getTime();
+    const rows = this.#store.listCards();
+    const myDay = this.#store.listMyDay(actor.personId);
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const subtasksByParent = new Map<string, BoardCardRow[]>();
+    for (const row of rows) {
+      if (!row.parentId) continue;
+      const list = subtasksByParent.get(row.parentId) ?? [];
+      list.push(row);
+      subtasksByParent.set(row.parentId, list);
+    }
+
+    const projectedSubtasks = new Map<string, BoardCard[]>();
+    const cards: BoardCard[] = [];
+
+    for (const row of rows) {
+      if (!row.parentId) continue;
+      const parent = byId.get(row.parentId) ?? null;
+      const card = this.#projectExecutableCard(row, parent, myDay, actor.personId, nowMs);
+      const list = projectedSubtasks.get(row.parentId) ?? [];
+      list.push(card);
+      projectedSubtasks.set(row.parentId, list);
+    }
+
+    for (const row of rows) {
+      if (row.parentId) continue;
+      const subs = projectedSubtasks.get(row.id) ?? [];
+      const card =
+        subs.length > 0
+          ? this.#projectRollupCard(row, subs, myDay, actor.personId, nowMs)
+          : this.#projectExecutableCard(row, null, myDay, actor.personId, nowMs);
+      cards.push(card);
+    }
+
+    for (const row of rows) {
+      if (!row.parentId) continue;
+      const subs = projectedSubtasks.get(row.parentId);
+      const match = subs?.find((item) => item.id === row.id);
+      if (match) cards.push(match);
+    }
+
+    const overdueOutsideMyDayCount = cards.filter(
+      (card) => card.overdue && !card.inMyDay && card.status !== "done" && card.status !== "cancelled",
+    ).length;
+
+    return {
+      revision: this.#revision,
+      timeZone: this.#hooks.timeZone(),
+      overdueOutsideMyDayCount,
+      cards,
+    };
+  }
+
+  readonly create = Effect.fn("ChannelBoardService.create")(function* (
+    this: ChannelBoardService,
+    input: CreateBoardCardInput,
+    actor: BoardActor,
+  ) {
+    const now = this.#now();
+    const nowIso = now.toISOString();
+    const created = yield* boardStep(() => {
+      let parent: BoardCardRow | null = null;
+      if (input.parentId) {
+        parent = this.#store.getCard(input.parentId);
+        if (!parent) throw new Error(sourceText("error.backend.boardParentNotFound"));
+        if (parent.parentId !== null) throw new Error(sourceText("error.backend.boardSubtaskDepth"));
+        if (parent.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+        if (parent.requestMessageId !== null) throw new Error(sourceText("error.backend.boardParentDispatched"));
+      }
+      const channelId = input.channelId ?? parent?.channelId;
+      if (!channelId) throw new Error(sourceText("error.backend.boardChannelRequired"));
+      if (!this.#hooks.canAccessChannel(actor.personId, channelId)) {
+        throw new Error(sourceText("error.backend.boardChannelUnavailable"));
+      }
+      const startAt = input.startAt ?? parent?.startAt;
+      if (!startAt) throw new Error(sourceText("error.backend.boardStartRequired"));
+      const dueAt = input.dueAt !== undefined ? input.dueAt : (parent?.dueAt ?? null);
+      validateDateRange(startAt, dueAt);
+      const released = input.released ?? (parent ? parent.released : false);
+      return this.#store.createCard({
+        parentId: parent?.id ?? null,
+        title: input.title.trim(),
+        description: input.description,
+        channelId,
+        startAt,
+        dueAt,
+        tags: normalizeTags(input.tags),
+        released,
+        createdByPersonId: actor.personId,
+        createdByName: actor.name,
+        nowIso,
+        addToMyDay: input.addToMyDay,
+      });
+    });
+    this.#bump();
+    if (created.released) {
+      yield* this.processDue(this.#now(), () => true);
+    }
+    const card = this.snapshot(actor).cards.find((item) => item.id === created.id);
+    if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
+    return card;
+  });
+
+  readonly update = Effect.fn("ChannelBoardService.update")(function* (
+    this: ChannelBoardService,
+    input: UpdateBoardCardInput,
+    actor: BoardActor,
+  ) {
+    const nowIso = this.#now().toISOString();
+    const updated = yield* boardStep(() => {
+      const existing = this.#store.getCard(input.cardId);
+      if (!existing) throw new Error(sourceText("error.backend.boardCardNotFound"));
+      if (existing.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+      if (existing.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
+      const nextChannelId = input.channelId ?? existing.channelId;
+      if (input.channelId !== undefined && !this.#hooks.canAccessChannel(actor.personId, nextChannelId)) {
+        throw new Error(sourceText("error.backend.boardChannelUnavailable"));
+      }
+      const nextStartAt = input.startAt ?? existing.startAt;
+      const nextDueAt = input.dueAt !== undefined ? input.dueAt : existing.dueAt;
+      validateDateRange(nextStartAt, nextDueAt);
+      return this.#store.updateCard(existing.id, {
+        title: input.title !== undefined ? input.title.trim() : undefined,
+        description: input.description,
+        channelId: input.channelId,
+        startAt: input.startAt,
+        dueAt: input.dueAt,
+        tags: input.tags !== undefined ? normalizeTags(input.tags) : undefined,
+        released: input.released,
+        dispatchError: null,
+        dispatchErrorKind: null,
+        nowIso,
+      });
+    });
+    this.#bump();
+    if (updated.released) {
+      yield* this.processDue(this.#now(), () => true);
+    }
+    const card = this.snapshot(actor).cards.find((item) => item.id === updated.id);
+    if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
+    return card;
+  });
+
+  readonly reorder = Effect.fn("ChannelBoardService.reorder")(function* (
+    this: ChannelBoardService,
+    input: ReorderBoardCardsInput,
+    actor: BoardActor,
+  ) {
+    const nowIso = this.#now().toISOString();
+    yield* boardStep(() => this.#store.reorderCards(input.parentId, input.cardIds, nowIso));
+    this.#bump();
+    yield* this.#channels.wake().pipe(toBoardFailed);
+    return this.snapshot(actor);
+  });
+
+  readonly setMyDay = Effect.fn("ChannelBoardService.setMyDay")(function* (
+    this: ChannelBoardService,
+    input: SetBoardCardMyDayInput,
+    actor: BoardActor,
+  ) {
+    const nowIso = this.#now().toISOString();
+    yield* boardStep(() => {
+      const card = this.#store.getCard(input.cardId);
+      if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
+      this.#store.setMyDay(actor.personId, card.id, input.inMyDay, nowIso);
+    });
+    this.#bump();
+    const card = this.snapshot(actor).cards.find((item) => item.id === input.cardId);
+    if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
+    return card;
+  });
+
+  readonly cancel = Effect.fn("ChannelBoardService.cancel")(function* (
+    this: ChannelBoardService,
+    input: CancelBoardCardInput,
+    actor: BoardActor,
+  ): Effect.fn.Return<CancelBoardCardResult, ChannelBoardFailed> {
+    const nowIso = this.#now().toISOString();
+    const target = yield* boardStep(() => {
+      const card = this.#store.getCard(input.cardId);
+      if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
+      return card;
+    });
+    const subtasks = yield* boardStep(() => this.#store.listSubtasks(target.id));
+    if (subtasks.length > 0) {
+      const activeSubtasks: BoardActiveSubtask[] = [];
+      for (const sub of subtasks) {
+        if (sub.cancelledAt !== null || sub.completedAt !== null) continue;
+        if (this.#hasRunningWork(sub)) {
+          activeSubtasks.push({ cardId: sub.id, title: sub.title, channelId: sub.channelId });
+        }
+      }
+      if (activeSubtasks.length > 0 && !input.confirmStopRunning) {
+        return {
+          cancelled: false,
+          requiresConfirmation: true,
+          activeSubtasks,
+          snapshot: this.snapshot(actor),
+        };
+      }
+      for (const sub of subtasks) {
+        if (sub.cancelledAt !== null || sub.completedAt !== null) continue;
+        if (this.#hasRunningWork(sub)) {
+          yield* this.#stopCardTasks(sub, actor);
+        }
+      }
+      const toCancel = [target.id, ...subtasks.filter((sub) => sub.completedAt === null).map((sub) => sub.id)];
+      yield* boardStep(() => this.#store.markCancelled(toCancel, nowIso));
+      this.#bump();
+      return {
+        cancelled: true,
+        requiresConfirmation: false,
+        activeSubtasks: [],
+        snapshot: this.snapshot(actor),
+      };
+    }
+
+    if (target.requestMessageId !== null && this.#hasRunningWork(target)) {
+      if (!input.confirmStopRunning) {
+        return {
+          cancelled: false,
+          requiresConfirmation: true,
+          activeSubtasks: [{ cardId: target.id, title: target.title, channelId: target.channelId }],
+          snapshot: this.snapshot(actor),
+        };
+      }
+      yield* this.#stopCardTasks(target, actor);
+    }
+
+    yield* boardStep(() => this.#store.markCancelled([target.id], nowIso));
+    this.#bump();
+    return {
+      cancelled: true,
+      requiresConfirmation: false,
+      activeSubtasks: [],
+      snapshot: this.snapshot(actor),
+    };
+  });
+
+  readonly stop = Effect.fn("ChannelBoardService.stop")(function* (
+    this: ChannelBoardService,
+    input: StopBoardCardInput,
+    actor: BoardActor,
+  ) {
+    const card = yield* boardStep(() => {
+      const existing = this.#store.getCard(input.cardId);
+      if (!existing) throw new Error(sourceText("error.backend.boardCardNotFound"));
+      if (!existing.requestMessageId) throw new Error(sourceText("error.backend.boardCardCannotStop"));
+      return existing;
+    });
+    const stopped = yield* this.#stopCardTasks(card, actor, input.taskId);
+    if (!stopped)
+      return yield* boardStep(() => {
+        throw new Error(sourceText("error.backend.boardCardNoActiveWork"));
+      });
+    this.#bump();
+    const next = this.snapshot(actor).cards.find((item) => item.id === card.id);
+    if (!next) throw new Error(sourceText("error.backend.boardCardNotFound"));
+    return next;
+  });
+
+  readonly retry = Effect.fn("ChannelBoardService.retry")(function* (
+    this: ChannelBoardService,
+    input: RetryBoardCardInput,
+    actor: BoardActor,
+  ) {
+    const now = this.#now();
+    const nowIso = now.toISOString();
+    const card = yield* boardStep(() => {
+      const existing = this.#store.getCard(input.cardId);
+      if (!existing) throw new Error(sourceText("error.backend.boardCardNotFound"));
+      if (existing.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+      return existing;
+    });
+    const parent = card.parentId ? this.#store.getCard(card.parentId) : null;
+    if (!card.released || (parent && !parent.released)) {
+      return yield* boardStep(() => {
+        throw new Error(sourceText("error.backend.boardCardCannotRetry"));
+      });
+    }
+    const effectiveStart = parent ? maxIso(card.startAt, parent.startAt) : card.startAt;
+    if (Date.parse(effectiveStart) > now.getTime()) {
+      return yield* boardStep(() => {
+        throw new Error(sourceText("error.backend.boardCardCannotRetry"));
+      });
+    }
+    if (!this.#hooks.canAccessChannel(actor.personId, card.channelId)) {
+      yield* boardStep(() =>
+        this.#store.setDispatchError(
+          card.id,
+          "channel_unavailable",
+          sourceText("error.backend.boardChannelUnavailable"),
+          nowIso,
+        ),
+      );
+      this.#bump();
+      throw new Error(sourceText("error.backend.boardChannelUnavailable"));
+    }
+
+    if (card.requestMessageId === null) {
+      yield* boardStep(() => this.#store.setDispatchError(card.id, null, null, nowIso));
+      this.#bump();
+      yield* this.processDue(now, () => true);
+      const next = this.snapshot(actor).cards.find((item) => item.id === card.id);
+      if (!next) throw new Error(sourceText("error.backend.boardCardNotFound"));
+      return next;
+    }
+
+    const tasks = this.#linkedTasks(card);
+    const retryable = tasks.filter(
+      (task) =>
+        (task.state === "paused" || task.state === "failed") &&
+        (input.taskId === undefined || task.id === input.taskId),
+    );
+    if (retryable.length === 0) {
+      return yield* boardStep(() => {
+        throw new Error(sourceText("error.backend.boardCardCannotRetry"));
+      });
+    }
+    for (const task of retryable) {
+      yield* this.#channels
+        .command(
+          { type: "board-retry", channelId: card.channelId, taskId: task.id },
+          { id: actor.personId, name: actor.name },
+        )
+        .pipe(toBoardFailed);
+    }
+    yield* boardStep(() => this.#store.setDispatchError(card.id, null, null, nowIso));
+    this.#bump();
+    const next = this.snapshot(actor).cards.find((item) => item.id === card.id);
+    if (!next) throw new Error(sourceText("error.backend.boardCardNotFound"));
+    return next;
+  });
+
+  nextDueAt(): string | null {
+    const rows = this.#store.listCards();
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const parentsWithSubtasks = new Set<string>();
+    for (const row of rows) {
+      if (row.parentId) parentsWithSubtasks.add(row.parentId);
+    }
+    let earliest: string | null = null;
+    for (const row of rows) {
+      if (parentsWithSubtasks.has(row.id)) continue;
+      if (row.cancelledAt !== null || row.requestMessageId !== null || !row.released) continue;
+      if (row.dispatchErrorKind !== null) continue;
+      const parent = row.parentId ? byId.get(row.parentId) : null;
+      if (parent && (!parent.released || parent.cancelledAt !== null)) continue;
+      const effective = parent ? maxIso(row.startAt, parent.startAt) : row.startAt;
+      if (!earliest || Date.parse(effective) < Date.parse(earliest)) earliest = effective;
+    }
+    return earliest;
+  }
+
+  readonly processDue = Effect.fn("ChannelBoardService.processDue")(function* (
+    this: ChannelBoardService,
+    now: Date,
+    active: () => boolean,
+  ): Effect.fn.Return<void, { readonly cause: unknown }> {
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
+    const dueCards = yield* boardStep(() => {
+      const rows = this.#store.listCards();
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      const parentsWithSubtasks = new Set<string>();
+      for (const row of rows) {
+        if (row.parentId) parentsWithSubtasks.add(row.parentId);
+      }
+      const candidates: { row: BoardCardRow; parent: BoardCardRow | null; order: number }[] = [];
+      for (const row of rows) {
+        if (parentsWithSubtasks.has(row.id)) continue;
+        if (row.cancelledAt !== null || row.requestMessageId !== null || !row.released) continue;
+        if (row.dispatchErrorKind !== null) continue;
+        const parent = row.parentId ? (byId.get(row.parentId) ?? null) : null;
+        if (parent && (!parent.released || parent.cancelledAt !== null)) continue;
+        const effective = parent ? maxIso(row.startAt, parent.startAt) : row.startAt;
+        if (Date.parse(effective) > nowMs) continue;
+        const order = parent ? parent.rank * 1_000_000 + row.rank + 1 : row.rank * 1_000_000;
+        candidates.push({ row, parent, order });
+      }
+      candidates.sort((a, b) => a.order - b.order);
+      return candidates;
+    });
+
+    for (const candidate of dueCards) {
+      if (!active()) break;
+      yield* this.#dispatchCard(candidate.row, candidate.parent, nowIso);
+    }
+  });
+
+  readonly reconcileAll = Effect.fn("ChannelBoardService.reconcileAll")(function* (this: ChannelBoardService) {
+    const now = this.#now();
+    const nowIso = now.toISOString();
+    const rows = yield* boardStep(() => this.#store.listCards());
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const row of rows) {
+      if (!row.requestMessageId || !row.submissionId) continue;
+      if (row.cancelledAt !== null) continue;
+      const committed =
+        this.#channels.store.exists(row.channelId) && this.#channels.committed(row.createdByPersonId, row.submissionId);
+      if (!committed) {
+        const parent = row.parentId ? (byId.get(row.parentId) ?? null) : null;
+        if (row.released && (!parent || (parent.released && parent.cancelledAt === null))) {
+          yield* this.#issueReservedCard(row, parent, nowIso);
+        }
+      }
+    }
+    this.reconcileCompletions();
+    yield* this.processDue(now, () => true).pipe(
+      Effect.catch((failure) => Effect.sync(() => this.#hooks.emitError("board_process_due_failed", failure.cause))),
+    );
+  });
+
+  reconcileCompletions(channelId?: string): void {
+    const nowIso = this.#now().toISOString();
+    const rows = this.#store.listCards();
+    const byParent = new Map<string, BoardCardRow[]>();
+    for (const row of rows) {
+      if (row.parentId) {
+        const list = byParent.get(row.parentId) ?? [];
+        list.push(row);
+        byParent.set(row.parentId, list);
+      }
+    }
+    let changed = false;
+    for (const row of rows) {
+      if (byParent.has(row.id)) continue;
+      if (channelId && row.channelId !== channelId) continue;
+      if (!row.requestMessageId || row.cancelledAt !== null) continue;
+      const tasks = this.#linkedTasks(row);
+      const allDone = tasks.length > 0 && tasks.every((task) => task.state === "completed");
+      if (allDone && row.completedAt === null) {
+        this.#store.markCompleted(row.id, nowIso, nowIso);
+        changed = true;
+      } else if (!allDone && row.completedAt !== null) {
+        this.#store.markCompleted(row.id, null, nowIso);
+        changed = true;
+      }
+    }
+    const refreshed = changed ? this.#store.listCards() : rows;
+    const refreshedByParent = new Map<string, BoardCardRow[]>();
+    for (const row of refreshed) {
+      if (row.parentId) {
+        const list = refreshedByParent.get(row.parentId) ?? [];
+        list.push(row);
+        refreshedByParent.set(row.parentId, list);
+      }
+    }
+    for (const row of refreshed) {
+      const subs = refreshedByParent.get(row.id);
+      if (!subs || subs.length === 0 || row.cancelledAt !== null) continue;
+      const required = subs.filter((sub) => sub.cancelledAt === null);
+      const allDone = required.length > 0 && required.every((sub) => sub.completedAt !== null);
+      if (allDone && row.completedAt === null) {
+        this.#store.markCompleted(row.id, nowIso, nowIso);
+        changed = true;
+      } else if (!allDone && row.completedAt !== null) {
+        this.#store.markCompleted(row.id, null, nowIso);
+        changed = true;
+      }
+    }
+    if (changed) this.#bump();
+  }
+
+  readonly #dispatchCard = Effect.fn("ChannelBoardService.dispatchCard")(function* (
+    this: ChannelBoardService,
+    card: BoardCardRow,
+    parent: BoardCardRow | null,
+    nowIso: string,
+  ) {
+    if (!this.#hooks.canAccessChannel(card.createdByPersonId, card.channelId)) {
+      yield* boardStep(() =>
+        this.#store.setDispatchError(
+          card.id,
+          "channel_unavailable",
+          sourceText("error.backend.boardChannelUnavailable"),
+          nowIso,
+        ),
+      );
+      this.#bump();
+      return;
+    }
+    const reserved = yield* boardStep(() => this.#store.reserveDispatch(card.id, nowIso));
+    if (!reserved) return;
+    yield* this.#issueReservedCard(reserved, parent, nowIso);
+  }, Effect.uninterruptible);
+
+  readonly #issueReservedCard = Effect.fn("ChannelBoardService.issueReservedCard")(function* (
+    this: ChannelBoardService,
+    card: BoardCardRow,
+    parent: BoardCardRow | null,
+    nowIso: string,
+  ) {
+    if (!card.requestMessageId || !card.submissionId) return;
+    recordRestartActivity();
+    const requestMessageId = card.requestMessageId;
+    const submissionId = card.submissionId;
+    const promptText = formatCardPrompt(card, parent);
+    const issued = yield* Effect.result(
+      this.#channels
+        .command(
+          {
+            type: "board-request",
+            operationId: submissionId,
+            channelId: card.channelId,
+            text: promptText,
+            requestMessageId,
+            cardId: card.id,
+            author: { id: card.createdByPersonId, name: card.createdByName },
+          },
+          { id: card.createdByPersonId, name: card.createdByName },
+          (queued) => {
+            const current = this.#store.getCard(card.id);
+            if (!current || !current.released || current.cancelledAt !== null) return null;
+            if (current.channelId !== card.channelId) return null;
+            if (!this.#hooks.canAccessChannel(current.createdByPersonId, current.channelId)) return null;
+            const currentParent = current.parentId ? this.#store.getCard(current.parentId) : null;
+            if (currentParent && (!currentParent.released || currentParent.cancelledAt !== null)) return null;
+            return queued;
+          },
+        )
+        .pipe(toBoardFailed),
+    );
+    const committed =
+      this.#channels.store.exists(card.channelId) && this.#channels.committed(card.createdByPersonId, submissionId);
+    if (Result.isFailure(issued) && !committed) {
+      const reason =
+        issued.failure.cause instanceof Error ? issued.failure.cause.message : String(issued.failure.cause);
+      yield* boardStep(() => this.#store.clearUncommittedDispatch(card.id, "failure", reason, nowIso));
+      this.#hooks.emitError("board_dispatch_failed", issued.failure.cause);
+    } else if (!committed) {
+      yield* boardStep(() => this.#store.clearUncommittedDispatch(card.id, null, null, nowIso));
+    }
+    this.#bump();
+  }, Effect.uninterruptible);
+
+  readonly #stopCardTasks = Effect.fn("ChannelBoardService.stopCardTasks")(function* (
+    this: ChannelBoardService,
+    card: BoardCardRow,
+    actor: BoardActor,
+    taskId?: string,
+  ) {
+    const tasks = this.#linkedTasks(card).filter(
+      (task) => (task.state === "queued" || task.state === "running") && (taskId === undefined || task.id === taskId),
+    );
+    if (tasks.length === 0) return false;
+    for (const task of tasks) {
+      yield* this.#channels
+        .command(
+          {
+            type: "stop",
+            operationId: randomUUID(),
+            channelId: card.channelId,
+            taskId: task.id,
+            recipientAgentId: null,
+          },
+          { id: actor.personId, name: actor.name },
+        )
+        .pipe(toBoardFailed);
+    }
+    return true;
+  });
+
+  #hasRunningWork(card: BoardCardRow): boolean {
+    if (!card.requestMessageId) return false;
+    return this.#linkedTasks(card).some((task) => task.state === "queued" || task.state === "running");
+  }
+
+  #linkedTasks(card: BoardCardRow): ChannelTask[] {
+    if (!card.requestMessageId || !this.#channels.store.exists(card.channelId)) return [];
+    return this.#channels.store.tasks(card.channelId).filter((task) => task.requestMessageId === card.requestMessageId);
+  }
+
+  #linkedMessages(card: BoardCardRow, tasks: readonly ChannelTask[]): ChannelMessage[] {
+    if (!card.requestMessageId || !this.#channels.store.exists(card.channelId)) return [];
+    const taskIds = new Set(tasks.map((task) => task.id));
+    return this.#channels.store
+      .messages(card.channelId)
+      .filter(
+        (message) => message.id === card.requestMessageId || (message.taskId !== null && taskIds.has(message.taskId)),
+      );
+  }
+
+  #channelInfo(channelId: string, viewerPersonId: string): { title: string | null; accessible: boolean } {
+    if (!this.#channels.store.exists(channelId)) return { title: null, accessible: false };
+    const channel = this.#channels.store.get(channelId);
+    const accessible = !channel.archived && this.#hooks.canAccessChannel(viewerPersonId, channelId);
+    return { title: channel.title, accessible };
+  }
+
+  #projectExecutableCard(
+    row: BoardCardRow,
+    parent: BoardCardRow | null,
+    myDay: ReadonlyMap<string, string>,
+    viewerPersonId: string,
+    nowMs: number,
+  ): BoardCard {
+    const channelInfo = this.#channelInfo(row.channelId, viewerPersonId);
+    const effectiveStartAt = parent ? maxIso(row.startAt, parent.startAt) : row.startAt;
+    const effectiveReleased = row.released && (!parent || (parent.released && parent.cancelledAt === null));
+    const tasks = this.#linkedTasks(row);
+    const messages = this.#linkedMessages(row, tasks);
+    const assignedAgentIds = [
+      ...new Set(tasks.map((task) => task.ownerAgentId).filter((id): id is string => Boolean(id))),
+    ];
+
+    const attention =
+      row.requestMessageId && channelInfo.accessible
+        ? (this.#hooks.pendingAttention?.(row.channelId, assignedAgentIds) ?? null)
+        : null;
+
+    const parts: BoardCardPart[] = tasks.map((task) => {
+      let partNeeds: BoardNeedsYouKind | null = null;
+      if (attention && task.ownerAgentId === attention.agentId) partNeeds = attention.kind;
+      else if (task.state === "failed") partNeeds = "failure";
+      else if (task.state === "paused") partNeeds = "stopped";
+      return {
+        taskId: task.id,
+        agentId: task.ownerAgentId,
+        state: task.state,
+        error: task.error,
+        needsYouKind: partNeeds,
+      };
+    });
+
+    let status: BoardCardStatus;
+    let needsYouKind: BoardNeedsYouKind | null = null;
+    let needsYouReason: string | null = null;
+    let waitingForQuota = false;
+    let quotaResetAt: string | null = null;
+
+    if (row.cancelledAt !== null) {
+      status = "cancelled";
+    } else if (!effectiveReleased) {
+      status = "backlog";
+    } else if (row.dispatchErrorKind !== null) {
+      status = "needs_you";
+      needsYouKind = row.dispatchErrorKind;
+      needsYouReason = row.dispatchError;
+    } else if (row.requestMessageId === null) {
+      if (Date.parse(effectiveStartAt) > nowMs) {
+        status = "scheduled";
+      } else if (!channelInfo.accessible) {
+        status = "needs_you";
+        needsYouKind = "channel_unavailable";
+        needsYouReason = sourceText("error.backend.boardChannelUnavailable");
+      } else {
+        status = "ready";
+      }
+    } else if (tasks.length > 0 && tasks.every((task) => task.state === "completed")) {
+      status = "done";
+    } else if (attention) {
+      status = "needs_you";
+      needsYouKind = attention.kind;
+      needsYouReason = attention.reason;
+    } else if (tasks.some((task) => task.state === "failed")) {
+      const failed = tasks.find((task) => task.state === "failed");
+      status = "needs_you";
+      needsYouKind = "failure";
+      needsYouReason = failed?.error ?? null;
+    } else if (tasks.some((task) => task.state === "paused")) {
+      const paused = tasks.find((task) => task.state === "paused");
+      status = "needs_you";
+      needsYouKind = "stopped";
+      needsYouReason = paused?.error ?? null;
+    } else if (tasks.some((task) => task.state === "running")) {
+      status = "in_progress";
+    } else {
+      status = "ready";
+    }
+
+    if (status === "ready" && channelInfo.accessible) {
+      const hold = this.#hooks.quotaHold(row.channelId, assignedAgentIds);
+      waitingForQuota = hold.waiting;
+      quotaResetAt = hold.resetsAt;
+    }
+
+    const overdue = row.dueAt !== null && status !== "done" && status !== "cancelled" && nowMs > Date.parse(row.dueAt);
+    const atRisk =
+      waitingForQuota &&
+      quotaResetAt !== null &&
+      row.dueAt !== null &&
+      Date.parse(quotaResetAt) > Date.parse(row.dueAt);
+
+    const canStop =
+      row.requestMessageId !== null && tasks.some((task) => task.state === "queued" || task.state === "running");
+    const canRetry =
+      row.cancelledAt === null &&
+      effectiveReleased &&
+      Date.parse(effectiveStartAt) <= nowMs &&
+      ((row.requestMessageId === null && row.dispatchErrorKind !== null) ||
+        tasks.some((task) => task.state === "paused" || task.state === "failed"));
+
+    const myDayAddedAt = myDay.get(row.id) ?? null;
+
+    return {
+      id: row.id,
+      parentId: row.parentId,
+      title: row.title,
+      description: row.description,
+      channelId: row.channelId,
+      channelTitle: channelInfo.title,
+      channelAccessible: channelInfo.accessible,
+      startAt: row.startAt,
+      dueAt: row.dueAt,
+      effectiveStartAt,
+      tags: [...row.tags],
+      rank: row.rank,
+      released: row.released,
+      cancelledAt: row.cancelledAt,
+      completedAt: row.completedAt,
+      requestMessageId: row.requestMessageId,
+      submissionId: row.submissionId,
+      createdByPersonId: row.createdByPersonId,
+      createdByName: row.createdByName,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      status,
+      overdue,
+      atRisk,
+      waitingForQuota,
+      quotaResetAt,
+      quotaResetUnknown: waitingForQuota && quotaResetAt === null,
+      needsYouKind,
+      needsYouReason,
+      assignedAgentIds,
+      lastUpdate: lastMeaningfulUpdate(messages, tasks, row.dispatchError),
+      evidenceLinks: extractEvidenceLinks(messages),
+      parts,
+      subtaskCount: 0,
+      completedSubtaskCount: 0,
+      inMyDay: myDayAddedAt !== null,
+      myDayAddedAt,
+      isRollup: false,
+      canEdit: row.requestMessageId === null && row.cancelledAt === null && status !== "done",
+      canStop,
+      canRetry,
+    };
+  }
+
+  #projectRollupCard(
+    row: BoardCardRow,
+    subtasks: readonly BoardCard[],
+    myDay: ReadonlyMap<string, string>,
+    viewerPersonId: string,
+    nowMs: number,
+  ): BoardCard {
+    const channelInfo = this.#channelInfo(row.channelId, viewerPersonId);
+    const required = subtasks.filter((sub) => sub.status !== "cancelled");
+    const completedSubtaskCount = required.filter((sub) => sub.status === "done").length;
+    const assignedAgentIds = [...new Set(required.flatMap((sub) => sub.assignedAgentIds))];
+    const needsSub = required.find((sub) => sub.status === "needs_you") ?? null;
+    const waitingSub = required.find((sub) => sub.waitingForQuota) ?? null;
+
+    let status: BoardCardStatus;
+    if (row.cancelledAt !== null) {
+      status = "cancelled";
+    } else if (!row.released) {
+      status = "backlog";
+    } else if (required.length > 0 && completedSubtaskCount === required.length) {
+      status = "done";
+    } else if (needsSub) {
+      status = "needs_you";
+    } else if (required.some((sub) => sub.status === "in_progress")) {
+      status = "in_progress";
+    } else if (required.some((sub) => sub.status === "ready")) {
+      status = "ready";
+    } else {
+      status = "scheduled";
+    }
+
+    const waitingForQuota = required.some((sub) => sub.waitingForQuota);
+    const quotaResetAt = waitingSub?.quotaResetAt ?? null;
+    const quotaResetUnknown = required.some((sub) => sub.quotaResetUnknown);
+    const overdue =
+      (row.dueAt !== null && status !== "done" && status !== "cancelled" && nowMs > Date.parse(row.dueAt)) ||
+      required.some((sub) => sub.overdue);
+    const atRisk =
+      required.some((sub) => sub.atRisk) ||
+      (waitingForQuota &&
+        quotaResetAt !== null &&
+        row.dueAt !== null &&
+        Date.parse(quotaResetAt) > Date.parse(row.dueAt));
+
+    const myDayAddedAt = myDay.get(row.id) ?? null;
+    const evidenceLinks = required.flatMap((sub) => sub.evidenceLinks).slice(0, 16);
+    const lastUpdate = required.find((sub) => sub.lastUpdate !== null)?.lastUpdate ?? null;
+
+    return {
+      id: row.id,
+      parentId: null,
+      title: row.title,
+      description: row.description,
+      channelId: row.channelId,
+      channelTitle: channelInfo.title,
+      channelAccessible: channelInfo.accessible,
+      startAt: row.startAt,
+      dueAt: row.dueAt,
+      effectiveStartAt: row.startAt,
+      tags: [...row.tags],
+      rank: row.rank,
+      released: row.released,
+      cancelledAt: row.cancelledAt,
+      completedAt: row.completedAt,
+      requestMessageId: null,
+      submissionId: null,
+      createdByPersonId: row.createdByPersonId,
+      createdByName: row.createdByName,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      status,
+      overdue,
+      atRisk,
+      waitingForQuota,
+      quotaResetAt,
+      quotaResetUnknown,
+      needsYouKind: needsSub?.needsYouKind ?? null,
+      needsYouReason: needsSub?.needsYouReason ?? null,
+      assignedAgentIds,
+      lastUpdate,
+      evidenceLinks,
+      parts: [],
+      subtaskCount: required.length,
+      completedSubtaskCount,
+      inMyDay: myDayAddedAt !== null,
+      myDayAddedAt,
+      isRollup: true,
+      canEdit: row.cancelledAt === null && status !== "done",
+      canStop: false,
+      canRetry: false,
+    };
+  }
+}

@@ -103,6 +103,7 @@ import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/br
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
+import { CHANNEL_BOARD_CAPABILITY } from "@openbot/contracts/team-protocol/channel-board-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-task-starts-v1";
@@ -570,6 +571,7 @@ import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
 import { routeCacheExpiryCompaction } from "./team-api/route-cache-expiry-compaction";
+import { routeChannelBoard } from "./team-api/route-channel-board";
 import { routeChannelFolders } from "./team-api/route-channel-folders";
 import { routeChannels, visiblePeerChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
@@ -1747,6 +1749,7 @@ export class TeamApiServer {
         )) === "handled"
       )
         return;
+      if ((await routeChannelBoard(context, this.#options.board, this.#options.channels, hidden)) === "handled") return;
       if (
         (await routeAgentNotificationLevels(
           context,
@@ -3771,6 +3774,7 @@ export class TeamApiServer {
         if (capability === LIBRARY_FOLDERS_CAPABILITY || capability === LIBRARY_FOLDERS_EVENTS_CAPABILITY)
           return this.#options.libraryFolders !== undefined;
         if (capability === DASHBOARD_CAPABILITY) return this.#options.dashboard !== undefined;
+        if (capability === CHANNEL_BOARD_CAPABILITY) return this.#options.board !== undefined;
         if (capability === STORAGE_CHANNEL_CAPABILITY)
           return this.#options.storage !== undefined && this.#options.channels !== undefined;
         if (capability === MACHINE_RESOURCES_CAPABILITY) return this.#options.machine !== undefined;
@@ -4336,6 +4340,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "provider-accounts-changed") return PROVIDER_ACCOUNTS_EVENTS_CAPABILITY;
   if (event.type === "library-folders-changed") return LIBRARY_FOLDERS_EVENTS_CAPABILITY;
   if (event.type === "dashboard-changed") return DASHBOARD_CAPABILITY;
+  if (event.type === "board-changed") return CHANNEL_BOARD_CAPABILITY;
   if (event.type === "usage-credits-changed") return USAGE_CREDITS_CAPABILITY;
   if (event.type === "openbot-credits-changed") return OPENBOT_CREDITS_EVENTS_CAPABILITY;
   if (event.type === "turn-progress") return TEAM_AGENT_ACTIVITY_CAPABILITY;

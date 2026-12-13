@@ -610,4 +610,17 @@ export const messages = defineMessages("error.backend", {
     "OpenBot could not reach https://{domain}. Check the DNS record and the TLS certificate, then try again.",
   "error.backend.webhookDomainNotForwarded":
     "{domain} does not send webhook requests unchanged to hooks.openbot.run. Check the proxy, then try again.",
+  "error.backend.boardCardNotFound": "This board card was not found.",
+  "error.backend.boardParentNotFound": "The parent card was not found.",
+  "error.backend.boardSubtaskDepth": "Subtasks cannot contain nested subtasks.",
+  "error.backend.boardParentDispatched": "A card that already dispatched a channel request cannot become a roll-up.",
+  "error.backend.boardDueBeforeStart": "The due date cannot be earlier than the start date.",
+  "error.backend.boardStartRequired": "Choose a valid start date.",
+  "error.backend.boardChannelRequired": "Choose a channel for this card.",
+  "error.backend.boardChannelUnavailable": "The channel is unavailable or you do not have access to it.",
+  "error.backend.boardCardDispatched": "This card was already posted to its channel and cannot be edited here.",
+  "error.backend.boardCardCancelled": "This card was cancelled.",
+  "error.backend.boardCardCannotRetry": "This card cannot be retried right now.",
+  "error.backend.boardCardCannotStop": "This card has not dispatched a channel request yet.",
+  "error.backend.boardCardNoActiveWork": "This card has no queued or running work to stop.",
 });

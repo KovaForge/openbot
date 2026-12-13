@@ -168,6 +168,11 @@ export function createRendererForwarders({
     }
     void notifyAgentEvent(serverId, event).catch(() => undefined);
     if (event.type === "channels-changed") refreshChannels(serverId);
+    if (event.type === "board-changed") {
+      for (const target of appWindows()) {
+        sendToRenderer(target, IPC_ENDPOINTS.board.changed, { serverId, revision: event.revision });
+      }
+    }
   }
 
   const channelLists = new Map<string, ChannelSummary[]>();

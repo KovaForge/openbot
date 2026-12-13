@@ -4223,6 +4223,87 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       onUploadProgress: () => () => undefined,
     },
     remoteDesktop: mockTeam.remoteDesktop,
+    board: {
+      list: async () => ({
+        revision: 0,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        overdueOutsideMyDayCount: 0,
+        cards: [],
+      }),
+      create: async (input) => ({
+        id: "mock-board-card",
+        parentId: input.parentId ?? null,
+        title: input.title,
+        description: input.description,
+        channelId: input.channelId ?? "general",
+        channelTitle: "General",
+        channelAccessible: true,
+        startAt: input.startAt ?? new Date().toISOString(),
+        dueAt: input.dueAt ?? null,
+        effectiveStartAt: input.startAt ?? new Date().toISOString(),
+        tags: input.tags ?? [],
+        rank: 0,
+        released: input.released ?? false,
+        cancelledAt: null,
+        completedAt: null,
+        requestMessageId: null,
+        submissionId: null,
+        createdByPersonId: "local",
+        createdByName: "You",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        status: input.released ? "scheduled" : "backlog",
+        overdue: false,
+        atRisk: false,
+        waitingForQuota: false,
+        quotaResetAt: null,
+        quotaResetUnknown: false,
+        needsYouKind: null,
+        needsYouReason: null,
+        assignedAgentIds: [],
+        lastUpdate: null,
+        evidenceLinks: [],
+        parts: [],
+        subtaskCount: 0,
+        completedSubtaskCount: 0,
+        inMyDay: Boolean(input.addToMyDay),
+        myDayAddedAt: input.addToMyDay ? new Date().toISOString() : null,
+        isRollup: false,
+        canEdit: true,
+        canStop: false,
+        canRetry: false,
+      }),
+      update: async () => {
+        throw new Error("Board mock card not found.");
+      },
+      reorder: async () => ({
+        revision: 0,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        overdueOutsideMyDayCount: 0,
+        cards: [],
+      }),
+      setMyDay: async () => {
+        throw new Error("Board mock card not found.");
+      },
+      cancel: async () => ({
+        cancelled: true,
+        requiresConfirmation: false,
+        activeSubtasks: [],
+        snapshot: {
+          revision: 0,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+          overdueOutsideMyDayCount: 0,
+          cards: [],
+        },
+      }),
+      stop: async () => {
+        throw new Error("Board mock card not found.");
+      },
+      retry: async () => {
+        throw new Error("Board mock card not found.");
+      },
+      onChanged: () => () => undefined,
+    },
   };
 
   return {

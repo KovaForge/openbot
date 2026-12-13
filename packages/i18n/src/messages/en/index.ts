@@ -6,6 +6,7 @@ import { messages as agentTemplate } from "./agentTemplate";
 import { messages as app } from "./app";
 import { messages as attachment } from "./attachment";
 import { messages as billing } from "./billing";
+import { messages as board } from "./board";
 import { messages as browser } from "./browser";
 import { messages as channel } from "./channel";
 import { messages as chart } from "./chart";
@@ -110,6 +111,7 @@ export const en = {
   ...uiBlock,
   ...sitePage,
   ...crm,
+  ...board,
   ...dashboard,
   ...email,
   ...wrapped,

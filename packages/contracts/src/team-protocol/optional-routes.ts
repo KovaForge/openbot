@@ -60,6 +60,7 @@ import { BROWSER_TEACH_CODECS } from "./browser-teach-v1";
 import { BROWSER_USER_CONTROL_CODECS } from "./browser-user-control-v1";
 import { BROWSING_MEMORY_CODECS } from "./browsing-memory-v1";
 import { CACHE_EXPIRY_COMPACTION_CODECS } from "./cache-expiry-compaction-v1";
+import { CHANNEL_BOARD_CODECS } from "./channel-board-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CODECS } from "./channel-compact-availability-v1";
 import { CHANNEL_FOLDERS_CODECS } from "./channel-folders-v1";
 import { CHAT_COLORS_CODECS } from "./chat-colors-v1";
@@ -233,6 +234,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...SKILLS_ADMIN_CODECS,
   ...SKILL_LIBRARY_CODECS,
   ...SHARED_TABLES_CODECS,
+  ...CHANNEL_BOARD_CODECS,
   ...AGENT_INSTALL_CODECS,
   ...AGENT_UPDATE_CODECS,
   ...PROVIDERS_ADMIN_CODECS,

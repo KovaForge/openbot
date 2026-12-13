@@ -16,6 +16,7 @@ export function recordAgentRestartActivity(event: AgentEvent): void {
     case "turn-completed":
     case "queue-changed":
     case "queue-invalidated":
+    case "board-changed":
     case "channels-changed":
     case "browser-control-changed":
       recordRestartActivity();

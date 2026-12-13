@@ -13,6 +13,7 @@ import { type BrowserPageStateEvent, browserPageStateEvent } from "./browser-pag
 import { type BrowserPermissionsEvent, browserPermissionsEvent } from "./browser-permissions-v1";
 import { type BrowserProfilesEvent, browserProfilesEvent } from "./browser-profiles-events-v1";
 import { type BrowserUserControlEvent, browserUserControlEvent } from "./browser-user-control-v1";
+import { type ChannelBoardEvent, channelBoardEvent } from "./channel-board-v1";
 import { type ChannelEvent, channelEvent } from "./channels-v1";
 import { type ChatColorsEvent, chatColorsEvent } from "./chat-colors-v1";
 import { type ClientBrowserCommandEvent, clientBrowserCommandEvent } from "./client-browser-v1";
@@ -78,6 +79,7 @@ export type OptionalTeamEvent =
   | BrowserProfilesEvent
   | BrowserUserControlEvent
   | AgentTasksEvent
+  | ChannelBoardEvent
   | ChannelEvent
   | DashboardEvent
   | HostAppearanceEvent
@@ -135,6 +137,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     browserProfilesEvent(value) ??
     browserUserControlEvent(value) ??
     agentTasksEvent(value) ??
+    channelBoardEvent(value) ??
     channelEvent(value) ??
     dashboardEvent(value) ??
     hostAppearanceEvent(value) ??

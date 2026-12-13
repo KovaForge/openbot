@@ -294,6 +294,19 @@ import type {
 import type { LocalBrowserSecretResponse } from "./ipc-browser-secret";
 import type { CacheExpiryCompactionSetting } from "./ipc-cache-expiry-compaction";
 import type {
+  BoardCard,
+  BoardChangedEvent,
+  BoardSnapshot,
+  CancelBoardCardInput,
+  CancelBoardCardResult,
+  CreateBoardCardInput,
+  ReorderBoardCardsInput,
+  RetryBoardCardInput,
+  SetBoardCardMyDayInput,
+  StopBoardCardInput,
+  UpdateBoardCardInput,
+} from "./ipc-channel-board";
+import type {
   BrowseChannelFoldersInput,
   ChannelFolderChange,
   ChannelFolderInput,
@@ -2361,6 +2374,18 @@ export const IPC_ENDPOINTS = {
     disconnect: request<string, void>()("remote-desktop:disconnect"),
     event: event<RemoteDesktopSession[]>()("remote-desktop:event"),
   },
+
+  board: {
+    list: scopedQuery<BoardSnapshot>()("board:list"),
+    create: scopedRequest<CreateBoardCardInput, BoardCard>()("board:create"),
+    update: scopedRequest<UpdateBoardCardInput, BoardCard>()("board:update"),
+    reorder: scopedRequest<ReorderBoardCardsInput, BoardSnapshot>()("board:reorder"),
+    setMyDay: scopedRequest<SetBoardCardMyDayInput, BoardCard>()("board:set-my-day"),
+    cancel: scopedRequest<CancelBoardCardInput, CancelBoardCardResult>()("board:cancel"),
+    stop: scopedRequest<StopBoardCardInput, BoardCard>()("board:stop"),
+    retry: scopedRequest<RetryBoardCardInput, BoardCard>()("board:retry"),
+    changed: event<BoardChangedEvent>()("board:changed"),
+  },
 } as const;
 
 export type IpcEndpoints = typeof IPC_ENDPOINTS;
@@ -2434,6 +2459,7 @@ export const IPC_GROUP_PATHS = {
   host: "host",
   events: "events",
   remoteDesktop: "remoteDesktop",
+  board: "board",
 } as const satisfies { readonly [Group in keyof IpcEndpoints]: string | null };
 
 export type IpcGroupName = keyof IpcEndpoints;

@@ -1,5 +1,6 @@
 import { isUpdateActivePhase } from "@openbot/contracts/ipc";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
+import { CHANNEL_BOARD_CAPABILITY } from "@openbot/contracts/team-protocol/channel-board-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { creditsRailWallet } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
@@ -93,6 +94,9 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   function dashboardRailAction(): ((button: HTMLElement) => void) | undefined {
     return serverHasDashboard(activeServer()) ? windowPage.openDashboard : undefined;
   }
+  function boardRailAction(): ((button: HTMLElement) => void) | undefined {
+    return serverSupportsCapability(activeServer(), CHANNEL_BOARD_CAPABILITY) ? windowPage.openBoard : undefined;
+  }
   function dashboardWindowAction(): (() => void) | undefined {
     const server = activeServer();
     if (!server || !dashboardRailAction() || !platform.appInfo() || platform.secondaryWindow) return undefined;
@@ -162,6 +166,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       }}
       onDashboard={dashboardRailAction()}
       onDashboardWindow={dashboardWindowAction()}
+      onBoard={boardRailAction()}
       onWorkflows={() => windowPage.openWorkflows(null)}
       onPreloadWorkflows={() => void WorkflowsPage.preload()}
       onSchedule={windowPage.openSchedule}

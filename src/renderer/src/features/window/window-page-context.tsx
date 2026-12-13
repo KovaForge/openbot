@@ -20,6 +20,7 @@ export type WindowPage =
   | "crm"
   | "email"
   | "dashboard"
+  | "board"
   | "marketplace"
   | "settings"
   | "server-settings"
@@ -255,6 +256,11 @@ const context = createSimpleContext({
         leavePricing();
         const serverId = activeServerId();
         if (serverId) usage.openDashboard(serverId, source);
+      },
+      openBoard(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openBoard(serverId, source);
       },
       openSettings(source: HTMLElement | null) {
         leavePricing();

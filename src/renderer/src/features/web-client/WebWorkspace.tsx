@@ -65,6 +65,7 @@ import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
 import { TEAM_BROWSER_VIEW_CAPABILITY } from "@openbot/contracts/team-protocol/browser-view-v1";
+import { CHANNEL_BOARD_CAPABILITY } from "@openbot/contracts/team-protocol/channel-board-v1";
 import { CHANNEL_BROWSER_CAPABILITY } from "@openbot/contracts/team-protocol/channel-browser-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
 import { CHANNEL_ISOLATION_CAPABILITY } from "@openbot/contracts/team-protocol/channel-isolation-v1";
@@ -279,6 +280,7 @@ import { ProviderSignInDialogs } from "../../components/ProviderSignInDialogs";
 import { LayoutProvider, useLayout } from "../../layout";
 import {
   AgentUsagePanel,
+  BoardView,
   CrmScreen,
   DashboardScreen,
   EmailScreen,
@@ -460,6 +462,7 @@ import {
   type WebAppStart,
 } from "./web-billing";
 import { webBitwardenConnectorPort } from "./web-bitwarden-connector";
+import { webBoardPort } from "./web-board";
 import { createWebChannelsPort } from "./web-channels-runtime";
 import { createWebChatHistory, type WebChatHistoryEntry } from "./web-chat-history";
 import { createWebWorkspace, type WebRuntimeFactory } from "./web-client-context";
@@ -523,7 +526,7 @@ async function reportedFailure(send: () => Promise<unknown>, options: PromptAnsw
   }
 }
 
-type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPageView = "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard" | "board";
 
 type WebWorkspaceProps = {
   accountId: string;
@@ -1610,6 +1613,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (id) void openHostPage(id, "email", button);
     };
   }
+  const boardAllowed = () => workspace.state.capabilities.includes(CHANNEL_BOARD_CAPABILITY);
+  createEffect(
+    () => page() === "board" && workspace.state.status === "online" && !boardAllowed(),
+    (unsupported) => {
+      if (unsupported) setHostPage(null);
+    },
+  );
+  function boardRailAction(): ((button: HTMLElement) => void) | undefined {
+    if (!boardAllowed()) return undefined;
+    return (button) => {
+      const id = server()?.id;
+      if (id) void openHostPage(id, "board", button);
+    };
+  }
+  const boardSource = webBoardPort(workspace, hostRequest);
   const dashboardAllowed = () => workspace.state.capabilities.includes(DASHBOARD_CAPABILITY);
   createEffect(
     () => page() === "dashboard" && workspace.state.status === "online" && !dashboardAllowed(),
@@ -3456,6 +3474,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onCrmConnectors={crmConnectorsAction()}
               onEmail={emailRailAction()}
               onDashboard={dashboardRailAction()}
+              onBoard={boardRailAction()}
               onUsage={(button) => {
                 const id = server()?.id;
                 if (id) void openHostPage(id, "usage", button);
@@ -3568,7 +3587,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     page() === "library" ||
                     page() === "crm" ||
                     page() === "email" ||
-                    page() === "dashboard"
+                    page() === "dashboard" ||
+                    page() === "board"
                       ? server()
                       : undefined
                   }
@@ -3770,6 +3790,26 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 agentName={dashboardAgentName}
                                 onAskUpdate={(card) => askDashboardUpdate(serverId, card)}
                                 onOpenLink={(url) => void openWebLink(url)}
+                              />
+                            </Loading>
+                          )}
+                        </Show>
+                      </Match>
+                      <Match when={page() === "board"}>
+                        <Show when={target().id} keyed>
+                          {(serverId) => (
+                            <Loading>
+                              <BoardView
+                                serverId={serverId}
+                                port={boardSource}
+                                channels={channels.state.channels
+                                  .filter((channel) => !channel.archived)
+                                  .map((channel) => ({ id: channel.id, title: channel.title }))}
+                                agents={workspace.profiles().map((profile) => ({ id: profile.id, name: profile.name }))}
+                                onOpenChannel={(channelId) => {
+                                  setHostPage(null);
+                                  openChannel(channelId);
+                                }}
                               />
                             </Loading>
                           )}
