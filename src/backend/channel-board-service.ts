@@ -756,7 +756,7 @@ export class ChannelBoardService implements RoutineDueSource {
     if (!this.#channels.store.exists(channelId)) return { title: null, accessible: false };
     const channel = this.#channels.store.get(channelId);
     const accessible = !channel.archived && this.#hooks.canAccessChannel(viewerPersonId, channelId);
-    return { title: channel.title, accessible };
+    return { title: channel.name.trim() || channel.title.trim() || channel.id, accessible };
   }
 
   #projectExecutableCard(

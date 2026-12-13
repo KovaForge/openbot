@@ -14,7 +14,7 @@ export function BoardPanel(props: { serverId: string }) {
   const channelOptions = createMemo(() =>
     channels.state.channels
       .filter((channel) => !channel.archived)
-      .map((channel) => ({ id: channel.id, title: channel.title })),
+      .map((channel) => ({ id: channel.id, title: channel.name.trim() || channel.title.trim() || channel.id })),
   );
 
   const agentOptions = createMemo(() => agentList().map((agent) => ({ id: agent.id, name: agent.name })));

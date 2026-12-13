@@ -3804,7 +3804,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 port={boardSource}
                                 channels={channels.state.channels
                                   .filter((channel) => !channel.archived)
-                                  .map((channel) => ({ id: channel.id, title: channel.title }))}
+                                  .map((channel) => ({
+                                    id: channel.id,
+                                    title: channel.name.trim() || channel.title.trim() || channel.id,
+                                  }))}
                                 agents={workspace.profiles().map((profile) => ({ id: profile.id, name: profile.name }))}
                                 onOpenChannel={(channelId) => {
                                   setHostPage(null);
