@@ -22,6 +22,7 @@ import { causeHelpers } from "../backend/effect-boundary";
 import { startOutsideOwnMount } from "./linux-appimage-relaunch";
 import { type NotInstalledUpdate, writeUpdateHandover, writeUpdateInstallRecord } from "./update-install-guard";
 import type { OpenBotSiblingInstance, SiblingScanFailed } from "./update-sibling-instances";
+import { FORK_CACHE, windowsForkPin } from "./windows-fork";
 import { verifyWindowsUpdateSignature } from "./windows-update-signature";
 
 const logger = createOpenBotLogger("update");
@@ -49,6 +50,7 @@ export type UpdateAdapter = {
   on(event: "download-progress", listener: (progress: ProgressInfo) => void): unknown;
   on(event: "update-downloaded", listener: (info: UpdateInfo) => void): unknown;
   on(event: "error", listener: (error: Error) => void): unknown;
+  verifyBeforeInstall?: (version: string | null) => Promise<void>;
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void;
   isUserWithinRollout?: (info: UpdateInfo) => boolean | Promise<boolean>;
 };
@@ -84,8 +86,13 @@ let appImageUpdater: AppImageUpdater | null = null;
 export async function loadElectronUpdater(): Promise<UpdateAdapter | null> {
   try {
     const updaterModule = await import("electron-updater");
-    const adapter = updaterModule.autoUpdater ?? updaterModule.default?.autoUpdater ?? updaterModule.default;
     const NsisUpdater = updaterModule.NsisUpdater ?? updaterModule.default?.NsisUpdater;
+    if (windowsForkPin) {
+      const metadata = await readFile(join(process.resourcesPath, "app-update.yml"), "utf8");
+      const { createForkUpdater } = await import("./windows-fork-updater");
+      return createForkUpdater(NsisUpdater, windowsForkPin, metadata, electronUpdaterCacheDirectory());
+    }
+    const adapter = updaterModule.autoUpdater ?? updaterModule.default?.autoUpdater ?? updaterModule.default;
     if (NsisUpdater && adapter instanceof NsisUpdater) {
       adapter.verifyUpdateCodeSignature = (publisherNames, file) =>
         Effect.runPromise(verifyWindowsUpdateSignature(publisherNames, file));
@@ -101,7 +108,11 @@ export async function loadElectronUpdater(): Promise<UpdateAdapter | null> {
     if (adapter) return adapter;
     logger.warn("OpenBot updates are disabled: electron-updater did not export autoUpdater");
   } catch {
-    logger.warn("OpenBot updates are disabled: electron-updater failed to load");
+    logger.warn(
+      windowsForkPin
+        ? "KovaForge Windows updates are disabled: failed to initialise the pinned updater."
+        : "OpenBot updates are disabled: electron-updater failed to load",
+    );
   }
   return null;
 }
@@ -113,7 +124,7 @@ export function electronUpdaterCacheDirectory(): string {
       : process.platform === "darwin"
         ? join(homedir(), "Library", "Caches")
         : process.env.XDG_CACHE_HOME || join(homedir(), ".cache");
-  return join(root, "openbot-updater");
+  return join(root, windowsForkPin ? FORK_CACHE : "openbot-updater");
 }
 
 type UpdateOperation = "check" | "download" | "install";
@@ -760,6 +771,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       this.#armPhaseTimer();
       const installed = yield* Effect.result(
         Effect.gen({ self: this }, function* () {
+          const verify = this.#updater.verifyBeforeInstall;
+          if (verify) yield* updateIO(() => verify.call(this.#updater, this.#downloadedVersion));
+          if (this.#installGeneration !== generation) return;
           this.#teardownCommitted = true;
           if (this.#options.platform === "darwin" && this.#options.handoverPath) {
             yield* writeUpdateHandover(this.#options.handoverPath, this.#options.currentVersion, Date.now()).pipe(
@@ -792,6 +806,11 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       );
       if (Result.isFailure(installed) && this.#installGeneration === generation) {
         logUpdateFailure("OpenBot update install failed.", installed.failure.cause);
+        if (!this.#teardownCommitted) {
+          this.#installStarted = false;
+          this.#activeInstall = null;
+          this.#downloadedVersion = null;
+        }
         this.#setError("install_failed", INSTALL_FAILED_MESSAGE);
         return yield* new UpdateOperationFailure({ cause: new Error(sourceText("error.update.restartFailed")) });
       }

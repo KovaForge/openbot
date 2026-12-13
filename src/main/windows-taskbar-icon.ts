@@ -5,6 +5,7 @@ import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { type BrowserWindow, type NativeImage, shell } from "electron";
 import { causeHelpers } from "../backend/effect-boundary";
+import { FORK_PRODUCT, windowsForkPin } from "./windows-fork";
 
 const logger = createOpenBotLogger("windows-taskbar-icon");
 
@@ -174,7 +175,7 @@ export function setWindowTaskbarIdentity(window: BrowserWindow, identity: Window
       appIconPath: identity.iconPath,
       appIconIndex: 0,
       relaunchCommand: `"${identity.executablePath}"`,
-      relaunchDisplayName: "OpenBot",
+      relaunchDisplayName: windowsForkPin ? FORK_PRODUCT : "OpenBot",
     });
     window.setAppDetails({ appId: identity.appId });
   } catch (error) {

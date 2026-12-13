@@ -223,6 +223,7 @@ import { macShipItDirectory, shipItInstallInProgress } from "./update-install-gu
 import { UPDATE_INSTALL_TIMEOUT_MS } from "./update-service";
 import { setInitialNativeFrameTheme, setInitialWindowGlass, setWindowAppearance } from "./window-appearance";
 import { placeWindowButtons } from "./window-buttons";
+import { FORK_PRODUCT, windowsForkPin } from "./windows-fork";
 import { configureWindowsGpu, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { clearWindowsNotifications } from "./windows-notification-history";
 import { restartOutsideWindowsPackage } from "./windows-package-restart";
@@ -343,6 +344,8 @@ if (configureLinuxPasswordStore())
   logger.info(`No Chromium keyring for "${process.env.XDG_CURRENT_DESKTOP ?? ""}"; using gnome-libsecret.`);
 if (commandLineUserDataDirectory) {
   app.setPath("userData", resolve(commandLineUserDataDirectory));
+} else if (windowsForkPin) {
+  app.setPath("userData", join(app.getPath("appData"), FORK_PRODUCT));
 } else if (!app.isPackaged) {
   app.setPath(
     "userData",
@@ -355,7 +358,7 @@ if (commandLineUserDataDirectory) {
     ),
   );
 }
-app.setName("OpenBot");
+app.setName(windowsForkPin ? FORK_PRODUCT : "OpenBot");
 const explicitDaemonClient = app.commandLine.hasSwitch("connect-daemon") || process.env.OPENBOT_DAEMON_CLIENT === "1";
 const localDaemonClient: LocalDaemonClientEnvironment | null =
   serverMode || hostedServer || localServerChild
@@ -374,7 +377,11 @@ const systemTimezone =
     ? applyServerTimezone(join(app.getPath("userData"), SERVER_TIMEZONE_PREFERENCE_FILE), process.env)
     : localTimezone;
 app.enableSandbox();
-const WINDOWS_APP_USER_MODEL_ID = app.isPackaged ? "app.openbot.desktop" : "app.openbot.desktop.dev";
+const WINDOWS_APP_USER_MODEL_ID = windowsForkPin
+  ? "com.kovaforge.openbot"
+  : app.isPackaged
+    ? "app.openbot.desktop"
+    : "app.openbot.desktop.dev";
 if (process.platform === "win32") app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 if (
   app.isPackaged &&
@@ -1381,7 +1388,7 @@ async function presentApplication(): Promise<void> {
       executablePath: process.execPath,
     }),
   );
-  if ((process.platform === "darwin" || process.platform === "win32") && app.isPackaged) {
+  if (!windowsForkPin && (process.platform === "darwin" || process.platform === "win32") && app.isPackaged) {
     if (!app.setAsDefaultProtocolClient("openbot")) {
       logger.warn("Unable to register the openbot:// scheme. Invitation links will not open OpenBot.");
     }

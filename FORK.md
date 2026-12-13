@@ -77,6 +77,44 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   desktop app connects as a client.
 - Push without a per-agent wrapper as McoreD over HTTPS.
 
+## Optional Windows client
+
+Use a dedicated Windows x64 signing host. Keep the non-exportable private key only in
+`Cert:\CurrentUser\My` on that host. Use a TPM key provider if available. Keep the key out of
+Git, environment files, cloud storage and clients.
+
+- Use a self-signed end-entity certificate with subject `CN=KovaForge`, CA set to false,
+  RSA of at least 3072 bits, SHA-256 and a lifetime of 2 to 3 years. Permit digital signature
+  only. Do not permit certificate or revocation-list signing. The only extended key usage must
+  be Code Signing (`1.3.6.1.5.5.7.3.3`). Check these settings on the signing host. Leave
+  `ELECTRON_BUILDER_OFFLINE` unset and verify the RFC 3161 timestamp on the signed files.
+- Set `KOVAFORGE_PUBLIC_CERT` to the public certificate file. The packager and verifier check
+  its subject, CA flag, extended key usage and validity dates. The app stores its SHA-256
+  fingerprint. Compare it with the fingerprint from the signing host through a separate channel.
+- Test trust on a separate disposable Windows VM. With approval, install only the public
+  `.cer` in `Cert:\CurrentUser\Root` on the test machine or client. Never use
+  `Cert:\LocalMachine\Root`. The signing tool searches certificate stores and can select
+  a public copy before the one with the private key. Avoid a second copy on the signing host.
+  Verify the store and key selection if that host also has a public copy.
+- For rotation, verify the new public certificate and the first installer signed with it
+  independently. Install both manually with approval, then remove the old trust entry.
+  The existing app refuses a new signer. If the key is compromised, stop releases, remove the
+  compromised certificate from each user's trusted roots and withdraw affected releases.
+  Create a new key on a clean host and repeat the verified manual installation.
+- Build from a reviewed release tree with an increased numeric `package.json` version.
+  Run `bun run dist:win --config electron-builder.kovaforge.cjs` then
+  `bun run verify:package:win --kovaforge`. Neither command publishes a release.
+- Run `bun scripts/kovaforge-windows-update-e2e.ts` for the offline feed and refusal tests.
+  On disposable Windows, check coexistence, rejected signatures, a signed upgrade, reconnection
+  and recovery with a profile backup before rollout. Windows must report a valid signature.
+- The stable tag is `kf-win-X.Y.Z`. The KovaForge/openbot latest release needs
+  `OpenBot-KovaForge-X.Y.Z-x64.exe`, its `.blockmap` and `latest.yml` from the same build.
+  Do not mark unrelated releases as latest. A feed failure must leave the existing client installed.
+- The installer and taskbar use `com.kovaforge.openbot`. The default profile is
+  `%APPDATA%\OpenBot KovaForge` and the cache is `%LOCALAPPDATA%\openbot-kovaforge-updater`.
+  It does not claim `openbot://` links or copy credentials. Pair once and enable automatic
+  installation in the new profile. Keep the host updater and default packaging unchanged.
+
 ## Fork features
 
 Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (what it does, status, and

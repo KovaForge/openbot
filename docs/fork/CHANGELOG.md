@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Separate Windows client](#separate-windows-client) | In review | No |
 | [Team chart in rows](#team-chart-in-rows) | Live | Maybe |
 | [One Team chart across desktops](#one-team-chart-across-desktops) | Live | Maybe |
 | [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | In review | No |
@@ -33,6 +34,14 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 13 December 2026
+
+### Separate Windows client
+
+The optional OpenBot KovaForge installer uses a separate profile, shortcuts and update cache.
+It checks KovaForge releases and verifies the installer against the signing certificate in the app.
+The first installation and Windows trust setup are separate steps. No release is live.
 
 ## 12 December 2026
 

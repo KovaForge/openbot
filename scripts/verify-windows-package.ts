@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash, X509Certificate } from "node:crypto";
+import { createReadStream, existsSync } from "node:fs";
 import { access, lstat, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,8 +8,21 @@ import { setTimeout as delay } from "node:timers/promises";
 import { FuseV1Options, getCurrentFuseWire } from "@electron/fuses";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Effect } from "effect";
 import { parse as parseYaml } from "yaml";
 import { isMissingFileError } from "../src/backend/file-errors";
+import {
+  checkForkFeed,
+  checkForkRelease,
+  FORK_PRODUCT,
+  FORK_PUBLISHER,
+  FORK_TAG,
+  forkInstaller,
+  forkPin,
+} from "../src/main/windows-fork";
+import { matchesWindowsCertificate, verifyWindowsUpdateSignature } from "../src/main/windows-update-signature";
+
+import { checkSigningCertificate } from "./kovaforge-certificate.cjs";
 
 const logger = createOpenBotLogger("verify-windows-package");
 
@@ -21,11 +35,13 @@ if (process.platform !== "win32") {
   throw new Error("The Windows package verifier must run on Windows.");
 }
 
-const requireUpdateMetadata = process.argv.includes("--require-update-metadata");
-const requireSignature = process.argv.includes("--require-signature");
+const fork = process.argv.includes("--kovaforge");
+const product = fork ? FORK_PRODUCT : "OpenBot";
+const requireUpdateMetadata = fork || process.argv.includes("--require-update-metadata");
+const requireSignature = fork || process.argv.includes("--require-signature");
 const appPathArgument = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
 const appPath = resolve(appPathArgument ?? "dist/win-unpacked");
-const executablePath = resolve(appPath, "OpenBot.exe");
+const executablePath = resolve(appPath, `${product}.exe`);
 const resourcesPath = resolve(appPath, "resources");
 const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
 const voiceRuntimeFiles = [
@@ -144,8 +160,8 @@ const versionInfo = JSON.parse(
   ),
 );
 if (!isDynamicRecord(versionInfo)) throw new Error("Windows version metadata is invalid.");
-expectEqual(versionInfo.ProductName, "OpenBot", "product name");
-expectEqual(versionInfo.FileDescription, "OpenBot", "file description");
+expectEqual(versionInfo.ProductName, product, "product name");
+expectEqual(versionInfo.FileDescription, product, "file description");
 if (!String(versionInfo.ProductVersion).startsWith(packageJson.version)) {
   throw new Error(
     `Unexpected product version: ${String(versionInfo.ProductVersion)} (expected ${packageJson.version})`,
@@ -163,6 +179,34 @@ if (updateMetadata !== null && !updateMetadata.includes("provider: github")) {
   throw new Error("The packaged update provider is not GitHub.");
 }
 
+let pin: string | undefined;
+if (fork) {
+  checkForkFeed(updateMetadata ?? "");
+  const path = process.env.KOVAFORGE_PUBLIC_CERT;
+  if (!path) throw new Error("Missing KOVAFORGE_PUBLIC_CERT.");
+  const cert = new X509Certificate(await readFile(path));
+  checkSigningCertificate(cert);
+  pin = cert.fingerprint256.replaceAll(":", "");
+  const { extractFile } = await import("@electron/asar");
+  const packed = JSON.parse(extractFile(resolve(resourcesPath, "app.asar"), "package.json").toString("utf8"));
+  if (forkPin(packed) !== pin || packed.version !== packageJson.version)
+    throw new Error("Incorrect packaged KovaForge signing pin or version.");
+  const version = packageJson.version;
+  const dist = resolve(appPath, "..");
+  const manifest = parseYaml(await readFile(join(dist, "latest.yml"), "utf8"));
+  if (!isDynamicRecord(manifest) || manifest.version !== version || "tag" in manifest)
+    throw new Error("Invalid Windows update manifest.");
+  checkForkRelease({ ...manifest, tag: FORK_TAG + version });
+  const installer = join(dist, forkInstaller(version));
+  await access(`${installer}.blockmap`);
+  const hash = createHash("sha512");
+  for await (const chunk of createReadStream(installer)) hash.update(chunk);
+  if (!Array.isArray(manifest.files) || manifest.files[0]?.sha512 !== hash.digest("base64"))
+    throw new Error("KovaForge installer checksum mismatch.");
+  const reason = await Effect.runPromise(verifyWindowsUpdateSignature([FORK_PUBLISHER], installer, { pin, version }));
+  if (reason) throw new Error(reason);
+}
+
 const ownExecutables = [
   executablePath,
   ...["sunshine.exe", "web-server.exe", "streamer.exe"].map((name) =>
@@ -177,7 +221,7 @@ if (requireSignature) {
   }
   const publisherName = publisherNames[0];
   for (const path of [...ownExecutables, resolve(resourcesPath, "cua-driver/win32/x64/cua-driver.exe")]) {
-    verifyAuthenticode(path, "Valid", publisherName);
+    verifyAuthenticode(path, "Valid", publisherName, pin);
   }
 } else {
   for (const path of ownExecutables) verifyAuthenticode(path, "NotSigned");
@@ -235,12 +279,20 @@ function runWindowsPowerShell(command: string): string {
   }).trim();
 }
 
-function verifyAuthenticode(path: string, expectedStatus: "NotSigned" | "Valid", publisherName?: string): void {
+function verifyAuthenticode(
+  path: string,
+  expectedStatus: "NotSigned" | "Valid",
+  publisherName?: string,
+  pin?: string,
+): void {
   const signature = JSON.parse(
     runWindowsPowerShell(
-      "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " +
+      (pin ? "$ErrorActionPreference = 'Stop'; " : "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ") +
         `$value = Get-AuthenticodeSignature -LiteralPath '${powerShellLiteral(path)}'; ` +
-        "[pscustomobject]@{ Status = $value.Status.ToString(); Subject = $value.SignerCertificate.Subject } | ConvertTo-Json -Compress",
+        (pin
+          ? "$cert = if ($value.SignerCertificate) { -join ($value.SignerCertificate.RawData | ForEach-Object { '{0:X2}' -f $_ }) } else { $null }; " +
+            "@{ Status = [string]$value.Status; Subject = $value.SignerCertificate.Subject; Certificate = $cert } | ConvertTo-Json -Compress"
+          : "[pscustomobject]@{ Status = $value.Status.ToString(); Subject = $value.SignerCertificate.Subject } | ConvertTo-Json -Compress"),
     ),
   );
   if (!isDynamicRecord(signature)) throw new Error(`Signature metadata is invalid for ${path}.`);
@@ -249,7 +301,12 @@ function verifyAuthenticode(path: string, expectedStatus: "NotSigned" | "Valid",
       `Unexpected signature status for ${path}: ${String(signature.Status)} (expected ${expectedStatus})`,
     );
   }
-  if (publisherName !== undefined && !String(signature.Subject).startsWith(`CN=${publisherName},`)) {
+  if (pin && !matchesWindowsCertificate(signature.Certificate, pin))
+    throw new Error(`Unexpected signing certificate for ${path}.`);
+  if (
+    publisherName !== undefined &&
+    (pin ? signature.Subject !== `CN=${publisherName}` : !String(signature.Subject).startsWith(`CN=${publisherName},`))
+  ) {
     throw new Error(`Unexpected signer for ${path}: ${String(signature.Subject)} (expected CN=${publisherName})`);
   }
 }

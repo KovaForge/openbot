@@ -1,6 +1,6 @@
 import { resolveLocale, translateFor } from "@openbot/i18n";
 import { app, dialog, shell } from "electron";
-import { DOWNLOAD_URL } from "./download-url";
+import { startupDownloadUrl } from "./windows-fork-identity";
 
 function isDamagedInstallation(error: unknown): boolean {
   if (!app.isPackaged || !(error instanceof Error)) return false;
@@ -29,7 +29,7 @@ async function showDamagedInstallation(): Promise<void> {
     defaultId: 0,
     cancelId: 1,
   });
-  if (response === 0) await shell.openExternal(DOWNLOAD_URL);
+  if (response === 0) await shell.openExternal(startupDownloadUrl());
 }
 
 if (__OPENBOT_PERF_PROBES__ && !app.isPackaged && process.env.OPENBOT_PERF_PROBES === "1") {
