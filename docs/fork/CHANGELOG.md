@@ -18,7 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
-| [Separate Windows client](#separate-windows-client) | In review | No |
+| [Separate Windows client](#separate-windows-client) | Live | No |
 | [Team chart in rows](#team-chart-in-rows) | Live | Maybe |
 | [One Team chart across desktops](#one-team-chart-across-desktops) | Live | Maybe |
 | [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | In review | No |
@@ -41,7 +41,7 @@ Based on upstream v0.85.0.
 
 The optional OpenBot KovaForge installer uses a separate profile, shortcuts and update cache.
 It checks KovaForge releases and verifies the installer against the signing certificate in the app.
-The first installation and Windows trust setup are separate steps. No release is live.
+First signed release `kf-win-0.88.0` is live on `KovaForge/openbot` and deployed on `SHAREX-NB1`.
 
 ## 12 December 2026
 

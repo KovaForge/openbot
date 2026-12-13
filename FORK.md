@@ -79,14 +79,44 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 
 ## Optional Windows client
 
-Use a dedicated Windows x64 signing host. Keep the non-exportable private key only in
-`Cert:\CurrentUser\My` on that host. Use a TPM key provider if available. Keep the key out of
-Git, environment files, cloud storage and clients.
+For external users or a wider fleet, use a dedicated Windows x64 signing host and a separate
+disposable Windows VM. Keep the non-exportable private key only in `Cert:\CurrentUser\My` on
+the signing host. Use a TPM key provider if available. Keep the key out of Git, environment
+files, cloud storage and clients.
 
+- **SHAREX-NB1 personal-rollout exception (approved 2026-12-13):** For Mike's single personal
+  Windows 11 Pro ARM64 laptop (`SHAREX-NB1`), signing and isolated verification run under two
+  separate standard (non-admin, `Users`-only) local accounts:
+  - `KovaForgeSign` holds the non-exportable TPM-backed (`Microsoft Platform Crypto Provider`)
+    `CN=KovaForge` certificate in `Cert:\CurrentUser\My` only (never `CurrentUser\Root` or
+    `LocalMachine`). It runs Windows x64 Bun under ARM64 x64 emulation because
+    `scripts/prepare-voice.ts` requires `win32-x64`.
+  - Actual TPM key algorithm used: TPM-backed ECDSA P-384, SHA-256, `CA=false`, Key Usage
+    `DigitalSignature` only, exclusive Code Signing EKU (`1.3.6.1.5.5.7.3.3`), valid
+    2026-12-13 to 2029-12-13, SHA-256 fingerprint
+    `06D2D92F21E367289E62AC21926AE3DB66CC3DBA0CC3B26C30419E67F5E4C64F`, thumbprint
+    `DC18345BBD873392EF659BD2100B1EFED521E627`, with online DigiCert RFC 3161 timestamping.
+  - Disposable `kovaforge-test` (zero private keys; public `.cer` in its own `CurrentUser\Root`
+    only) runs `verify:package:win --kovaforge` and the full non-elevated install, refusal,
+    coexistence, live signature rejection, signed `v1 -> v2` upgrade, locked-file recovery,
+    uninstall, and rollback suite, and is deleted with its profile after testing.
+  - Accepted residual risk: co-residency signing-oracle risk on `SHAREX-NB1` (any local
+    Administrator, SYSTEM, or kernel compromise on `SHAREX-NB1` could invoke the TPM key even
+    though raw key export is blocked). Blast radius is limited to accounts trusting this `.cer`.
+    If `SHAREX-NB1` is ever suspected compromised, halt releases, remove `CN=KovaForge` from
+    every user's `Cert:\CurrentUser\Root`, withdraw affected releases, and rekey on a clean host.
+  - External-rollout trigger: distributing to external users or a wider fleet requires moving
+    signing to a dedicated Windows x64 signing host and testing in a separate disposable Windows VM.
+  - Narrow single-host test gaps: live `HKLM` install-detection refusal and elevated `UAC_IsAdmin`
+    refusal are not mutated against host `HKLM` or run elevated under Mike's daily account; they
+    rely on reviewed NSIS code, `makensis -WX`, a read-only `HKLM` check confirming no
+    `OpenBot KovaForge` key exists, and live non-elevated flag/path/junction refusal checks in
+    `kovaforge-test`.
 - Use a self-signed end-entity certificate with subject `CN=KovaForge`, CA set to false,
-  RSA of at least 3072 bits, SHA-256 and a lifetime of 2 to 3 years. Permit digital signature
-  only. Do not permit certificate or revocation-list signing. The only extended key usage must
-  be Code Signing (`1.3.6.1.5.5.7.3.3`). Check these settings on the signing host. Leave
+  RSA of at least 3072 bits or verified TPM-backed ECDSA (P-256 or P-384), SHA-256 and a
+  lifetime of 2 to 3 years. Permit digital signature only. Do not permit certificate or
+  revocation-list signing. The only extended key usage must be Code Signing
+  (`1.3.6.1.5.5.7.3.3`). Check these settings on the signing host. Leave
   `ELECTRON_BUILDER_OFFLINE` unset and verify the RFC 3161 timestamp on the signed files.
 - Set `KOVAFORGE_PUBLIC_CERT` to the public certificate file. The packager and verifier check
   its subject, CA flag, extended key usage and validity dates. The app stores its SHA-256
