@@ -773,6 +773,7 @@ export interface TeamApiOptions {
   storage?: TeamApiStorage;
   libraryFolders?: TeamApiLibraryFolders;
   dashboard?: TeamApiDashboard;
+  board?: import("../../backend/channel-board-service").ChannelBoardService;
   workflowFolders?: TeamApiWorkflowFolders;
   machine?: TeamApiMachine;
   backgroundProcesses?: TeamApiBackgroundProcesses;

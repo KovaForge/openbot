@@ -3840,6 +3840,7 @@ export async function createApplicationServices({
     storage: storageUsage,
     libraryFolders: libraryFoldersService,
     dashboard: dashboardService,
+    board: service.board,
     workflowFolders: workflowFoldersService,
     machine: machineAlerts,
     backgroundProcesses: {

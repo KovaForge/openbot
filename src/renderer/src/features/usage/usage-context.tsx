@@ -10,7 +10,17 @@ import { desktopEmailHost } from "../email/email-port";
 import { serverCanAdminister } from "../servers/server-capabilities";
 import { useServers } from "../servers/servers-context";
 
-type HostPaneView = "team" | "usage" | "schedule" | "tasks" | "workflows" | "library" | "crm" | "email" | "dashboard";
+type HostPaneView =
+  | "team"
+  | "usage"
+  | "schedule"
+  | "tasks"
+  | "workflows"
+  | "library"
+  | "crm"
+  | "email"
+  | "dashboard"
+  | "board";
 
 const context = createSimpleContext({
   name: "UsageProvider",
@@ -105,6 +115,10 @@ const context = createSimpleContext({
       open("dashboard", serverId, source);
     }
 
+    function openBoard(serverId: string, source: HTMLElement | null) {
+      open("board", serverId, source);
+    }
+
     let previousServer = untrack(activeServerId);
     createEffect(activeServerId, (serverId) => {
       if (serverId !== previousServer && untrack(() => state.serverId))
@@ -139,6 +153,7 @@ const context = createSimpleContext({
       openCrm,
       openEmail,
       openDashboard,
+      openBoard,
       crmEnabled: crm.enabled,
       emailEnabled: email.enabled,
       crmConnectorsRequest,

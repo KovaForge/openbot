@@ -422,6 +422,7 @@ import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
+import { ChannelBoardService } from "./channel-board-service";
 import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
@@ -747,6 +748,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #routines: RoutineScheduler;
   readonly #routineTimer: RoutineTimer;
   readonly #channelRoutines: ChannelRoutineScheduler;
+  readonly board: ChannelBoardService;
   readonly #channelRequestReturns: ChannelRequestReturns;
   readonly routineRecords: RoutineRecords;
   readonly #mcp: McpGateway;
@@ -1054,7 +1056,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       cursors: new MemoryReviewCursors(join(store.database.userDataPath, "memory-review-cursors.json")),
     });
     this.#routineTimer = new RoutineTimer(
-      () => [this.#routines, this.#channelRoutines, ...(options.extraRoutineSources?.() ?? [])],
+      () => [this.#routines, this.#channelRoutines, this.board, ...(options.extraRoutineSources?.() ?? [])],
       () => this.#initialized && !this.#stopping,
       (code, error) => this.#emitError(code, error),
     );
@@ -2014,11 +2016,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       changed: (channelId, revision, messagesOnly) => {
         if (!messagesOnly) {
           this.#channelRoutines.reconcile(channelId);
+          this.board.reconcileCompletions(channelId);
           this.#returnChannelResults(channelId);
           this.#routineTimer.arm();
         }
         this.#emit({ type: "channels-changed", channelId, revision });
       },
+      boardTaskRank: (requestMessageId) => this.board.boardTaskRank(requestMessageId),
       memoriesChanged: (channelId) => this.#emit({ type: "channel-memories-changed", channelId }),
       ...(options.channelPersonAgentLevel ? { personAgentLevel: options.channelPersonAgentLevel } : {}),
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
@@ -2068,6 +2072,82 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         usageLimited: (channelId) => {
           const lead = this.channels.store.get(channelId).leadAgentId;
           return lead !== null && !this.#usageLimits.mayDrain(lead);
+        },
+      },
+    });
+    this.board = new ChannelBoardService({
+      channels: this.channels,
+      hooks: {
+        changed: (revision) => {
+          this.#emit({ type: "board-changed", revision });
+          this.#routineTimer.arm();
+        },
+        emitError: (code, error) => this.#emitError(code, error),
+        timeZone: () => (options.timezone ?? localTimezone)(),
+        canAccessChannel: (personId, channelId) => {
+          if (!this.channels.store.exists(channelId)) return false;
+          const channel = this.channels.store.get(channelId);
+          if (channel.archived) return false;
+          if (!options.channelRemotePerson?.(personId)) return true;
+          if (channel.members.length === 0) return true;
+          return channel.members.some(
+            (member) => (options.channelPersonAgentLevel?.(personId, member.agentId) ?? "manage") !== "none",
+          );
+        },
+        quotaHold: (channelId, agentIds) => {
+          const targets =
+            agentIds.length > 0
+              ? [...agentIds]
+              : (() => {
+                  if (!this.channels.store.exists(channelId)) return [];
+                  const channel = this.channels.store.get(channelId);
+                  if (channel.leadAgentId) return [channel.leadAgentId];
+                  return channel.members.map((member) => member.agentId);
+                })();
+          if (targets.length === 0) return { waiting: false, resetsAt: null };
+          const allLimited = targets.every((agentId) => !this.#usageLimits.mayDrain(agentId));
+          if (!allLimited) return { waiting: false, resetsAt: null };
+          const limited = this.#usageLimits.limitedAgents();
+          let earliest: number | null = null;
+          for (const entry of limited) {
+            if (!targets.includes(entry.agentId)) continue;
+            if (entry.resetsAt === null) continue;
+            const ms = entry.resetsAt * 1000;
+            if (earliest === null || ms < earliest) earliest = ms;
+          }
+          return { waiting: true, resetsAt: earliest !== null ? new Date(earliest).toISOString() : null };
+        },
+        pendingAttention: (channelId, agentIds) => {
+          if (agentIds.length === 0 || !this.channels.store.exists(channelId)) return null;
+          const threadIds = new Set<string>();
+          for (const agentId of agentIds) {
+            const context = this.channels.store.context(channelId, agentId);
+            if (context?.threadId) threadIds.add(context.threadId);
+          }
+          if (threadIds.size === 0) return null;
+          const pending = this.#attention.pendingAttention();
+          const approval = pending.approvals.find(
+            (item) => agentIds.includes(item.agentId) && threadIds.has(item.threadId),
+          );
+          if (approval) {
+            return {
+              kind: "approval",
+              reason: approval.reason ?? approval.command ?? approval.kind,
+              agentId: approval.agentId,
+            };
+          }
+          const prompt = pending.prompts.find(
+            (item) => agentIds.includes(item.agentId) && threadIds.has(item.threadId),
+          );
+          if (prompt) {
+            const firstQuestion = prompt.questions[0]?.question ?? prompt.questions[0]?.header ?? "";
+            return {
+              kind: "question",
+              reason: firstQuestion,
+              agentId: prompt.agentId,
+            };
+          }
+          return null;
         },
       },
     });
@@ -6521,6 +6601,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "resume channel routines", cause: failure.cause }),
         ),
+      );
+    yield* this.board
+      .reconcileAll()
+      .pipe(
+        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "reconcile board", cause: failure.cause })),
       );
     yield* lifecycleStep("arm routines", () => {
       this.#channelRoutines.reconcileAll();

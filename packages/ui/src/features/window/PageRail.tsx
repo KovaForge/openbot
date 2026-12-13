@@ -16,6 +16,7 @@ import {
   EyeOff,
   GalleryVerticalEnd,
   LayoutDashboard,
+  LayoutGrid,
   ListChecks,
   Mail,
   MotionTooltip,
@@ -502,6 +503,7 @@ function MediaCreditsButton(props: { row: MediaCreditsRailRow; onOpen: (button: 
 export type PageRailPage =
   | "agents"
   | "dashboard"
+  | "board"
   | "workflows"
   | "tasks"
   | "schedule"
@@ -517,6 +519,7 @@ export type PageRailPage =
 
 export const PAGE_RAIL_PINNABLE_PAGES = [
   "dashboard",
+  "board",
   "workflows",
   "tasks",
   "schedule",
@@ -545,6 +548,7 @@ export interface PageRailProps {
   onAgents: () => void;
   onDashboard?: ((button: HTMLElement) => void) | undefined;
   onDashboardWindow?: (() => void) | undefined;
+  onBoard?: ((button: HTMLElement) => void) | undefined;
   onWorkflows?: (() => void) | undefined;
   onPreloadWorkflows?: (() => void) | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
@@ -779,6 +783,15 @@ export function PageRail(props: PageRailProps) {
         menu: onDashboardWindow && [
           { label: t("dashboard.page.openWindow"), icon: AppWindow, open: () => onDashboardWindow() },
         ],
+      });
+    }
+    const onBoard = props.onBoard;
+    if (onBoard) {
+      list.push({
+        id: "board",
+        label: t("app.rail.board"),
+        icon: LayoutGrid,
+        open: onBoard,
       });
     }
     if (onWorkflows) {

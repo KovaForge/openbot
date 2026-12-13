@@ -137,6 +137,7 @@ export interface ChannelHooks {
   remotePerson?(personId: string): boolean;
   routines?: ChannelRoutineToolPort;
   error(error: unknown): void;
+  boardTaskRank?(requestMessageId: string): number | undefined;
   routingFailed?(failure: { channelId: string; taskId: string; lead: AgentSummary | undefined; error: unknown }): void;
 }
 
@@ -182,7 +183,28 @@ interface ChannelHandoffCommand {
   historyScope?: ChannelHistoryScopeInput;
 }
 
-type ChannelServiceCommand = ChannelCommand | ChannelHandoffCommand;
+export interface ChannelBoardRequestCommand {
+  type: "board-request";
+  operationId: string;
+  channelId: string;
+  text: string;
+  requestMessageId: string;
+  cardId: string;
+  author: { id: string; name: string };
+}
+
+export interface ChannelBoardRetryCommand {
+  type: "board-retry";
+  operationId?: string;
+  channelId: string;
+  taskId: string;
+}
+
+type ChannelServiceCommand =
+  | ChannelCommand
+  | ChannelHandoffCommand
+  | ChannelBoardRequestCommand
+  | ChannelBoardRetryCommand;
 
 const CHANNEL_HANDOFF_AUTHOR_PREFIX = "agent:";
 
@@ -253,10 +275,10 @@ export class ChannelService {
   }
 
   readonly command = Effect.fn("ChannelService.command")(
-    (
-      command: ChannelCommand,
+    <T extends ChannelCommand | ChannelBoardRequestCommand | ChannelBoardRetryCommand>(
+      command: T,
       actor: { id: string; name: string },
-      beforeApply: (command: ChannelCommand) => ChannelCommand | null = (queued) => queued,
+      beforeApply: (command: T) => T | null = (queued) => queued,
     ) => {
       const operation = Effect.suspend(() => {
         const next = beforeApply(command);
@@ -1018,6 +1040,24 @@ export class ChannelService {
       yield* this.wake(channel.id);
       return result;
     }
+    if (command.type === "board-request") {
+      const recipients = this.#recipients(this.eligibleMembers(channel), command.text, null);
+      const [owner = null, ...rest] = recipients;
+      const task = this.newTask(channel.id, command.requestMessageId, command.text, owner);
+      const others = rest.map((agentId) => this.newTask(channel.id, command.requestMessageId, command.text, agentId));
+      const author = {
+        kind: "member" as const,
+        id: command.author.id,
+        name: command.author.name,
+      };
+      const message = this.message(channel.id, task.id, author, command.text, command.requestMessageId);
+      const result = yield* channelSync(() =>
+        this.store.update(channel, { messages: [message], tasks: [task, ...others] }, operationId),
+      );
+      this.publish(channel.id);
+      yield* this.wake(channel.id);
+      return result;
+    }
     if (command.type === "handoff") return yield* this.#applyHandoff(channel, command, actor, operationId);
     const tasks = yield* channelSync(() => this.store.tasks(channel.id));
     const selected = tasks.find((task) => task.id === command.taskId);
@@ -1041,7 +1081,9 @@ export class ChannelService {
     const affected =
       command.type === "reassign"
         ? branch.filter((task) => task.id === selected.id || task.state === "paused" || task.state === "failed")
-        : branch;
+        : command.type === "board-retry"
+          ? branch.filter((task) => task.state === "paused" || task.state === "failed")
+          : branch;
     const updated = affected.map(
       (task): ChannelTask => ({
         ...task,
@@ -1290,7 +1332,10 @@ export class ChannelService {
       Effect.gen({ self: this }, function* () {
         if (this.#stopped) return;
         const archived = yield* channelSync(() => this.store.archivedIds());
-        for (const id of yield* channelSync(() => this.store.ids())) {
+        const allIds = yield* channelSync(() => this.store.ids());
+        const orderedIds =
+          !channelId && this.hooks.boardTaskRank ? yield* channelSync(() => this.#wakeOrder(allIds)) : allIds;
+        for (const id of orderedIds) {
           if (this.#deletedChannels.has(id)) continue;
           if (archived.has(id) || (channelId && channelId !== id)) continue;
           if (this.#pumps.has(id)) {
@@ -1317,6 +1362,27 @@ export class ChannelService {
         }
       }),
   );
+
+  #wakeOrder(channelIds: readonly string[]): readonly string[] {
+    const rankOf = this.hooks.boardTaskRank;
+    if (!rankOf) return channelIds;
+    const entries = channelIds.map((id) => {
+      let minRank = Number.POSITIVE_INFINITY;
+      for (const task of this.store.tasks(id)) {
+        if (task.state !== "queued") continue;
+        const rank = rankOf(task.requestMessageId);
+        if (rank !== undefined && rank < minRank) minRank = rank;
+      }
+      return { id, minRank };
+    });
+    const ranked = entries.filter((entry) => Number.isFinite(entry.minRank)).sort((a, b) => a.minRank - b.minRank);
+    if (ranked.length <= 1) return channelIds;
+    const rankedIter = ranked[Symbol.iterator]();
+    return entries.map((entry) => {
+      if (!Number.isFinite(entry.minRank)) return entry.id;
+      return rankedIter.next().value?.id ?? entry.id;
+    });
+  }
 
   private routingState(channelId: string): string {
     const channel = this.store.get(channelId);
@@ -1416,7 +1482,10 @@ export class ChannelService {
   }
 
   #dispatchOrder(channelId: string, tasks: readonly ChannelTask[]): readonly ChannelTask[] {
+    const rankOf = this.hooks.boardTaskRank;
+    const isBoardTask = (task: ChannelTask) => rankOf?.(task.requestMessageId) !== undefined;
     const answersPerson = (task: ChannelTask) => {
+      if (isBoardTask(task)) return false;
       const request = this.store.message(channelId, task.requestMessageId);
       return (task.parentTaskId === null || request?.taskId === task.id) && requestPerson(request) !== null;
     };
@@ -1429,10 +1498,27 @@ export class ChannelService {
     const first: ChannelTask[] = [];
     const rest: ChannelTask[] = [];
     for (const task of tasks) {
-      if (running.has(task.id) && answersPerson(task)) return tasks;
+      if (running.has(task.id) && answersPerson(task)) return this.#orderQueuedBoardTasks(tasks);
       (task.state === "queued" && answersPerson(task) ? first : rest).push(task);
     }
-    return [...first, ...rest];
+    return [...first, ...this.#orderQueuedBoardTasks(rest)];
+  }
+
+  #orderQueuedBoardTasks(tasks: readonly ChannelTask[]): readonly ChannelTask[] {
+    const rankOf = this.hooks.boardTaskRank;
+    if (!rankOf) return tasks;
+    const queuedBoard: { task: ChannelTask; rank: number; index: number }[] = [];
+    for (let index = 0; index < tasks.length; index += 1) {
+      const task = tasks[index];
+      if (!task || task.state !== "queued") continue;
+      const rank = rankOf(task.requestMessageId);
+      if (rank !== undefined) queuedBoard.push({ task, rank, index });
+    }
+    if (queuedBoard.length <= 1) return tasks;
+    const sorted = [...queuedBoard].sort((a, b) => a.rank - b.rank || a.index - b.index);
+    const slots = new Set(queuedBoard.map((item) => item.index));
+    const iter = sorted[Symbol.iterator]();
+    return tasks.map((task, index) => (slots.has(index) ? (iter.next().value?.task ?? task) : task));
   }
 
   private readonly pump = Effect.fn("ChannelService.pump")(function* (

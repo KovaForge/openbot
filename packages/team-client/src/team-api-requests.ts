@@ -15,10 +15,18 @@ import {
   type ApplyInstanceTransferInput,
   type ArchivedAgentTasksPage,
   type AttachmentSummary,
+  type BoardCard,
+  type BoardSnapshot,
   BROWSER_SECRET_RESPONSE_PATH,
   type BranchAgentTaskInput,
+  type CancelBoardCardInput,
+  type CancelBoardCardResult,
   type CancelQueuedMessageInput,
   type ConversationSnapshot,
+  type CreateBoardCardInput,
+  decodeBoardCard,
+  decodeBoardSnapshot,
+  decodeCancelBoardCardResult,
   decodeChannel,
   decodeChannelMemories,
   decodeChannelMemory,
@@ -64,17 +72,22 @@ import {
   type RemoteAgentImportResult,
   type RemoteInstanceTransferResult,
   type RenameAgentTaskInput,
+  type ReorderBoardCardsInput,
   type ReorderQueueInput,
   type RespondToApprovalInput,
   type RespondToBrowserTakeoverInput,
+  type RetryBoardCardInput,
   type RetryTurnInput,
   type Routine,
   type RoutineRunPlace,
   remoteBrowserSecretResponse,
   type SetAgentMemoryInclusionInput,
+  type SetBoardCardMyDayInput,
   type SetMessagePinnedInput,
   type StartAgentTaskInput,
   type SteerQueuedMessageInput,
+  type StopBoardCardInput,
+  type UpdateBoardCardInput,
   type UpdateQueuedMessageInput,
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
@@ -113,6 +126,7 @@ import {
   decodeAttentionQueueResponse,
 } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { BROWSER_SECRET_VAULT_ROUTES } from "@openbot/contracts/team-protocol/browser-secret-vault-v1";
+import { CHANNEL_BOARD_ROUTES } from "@openbot/contracts/team-protocol/channel-board-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CONTEXT_RESET_ROUTES } from "@openbot/contracts/team-protocol/context-reset-v1";
 import {
@@ -1302,4 +1316,107 @@ export const setAgentMemoryInclusion = Effect.fn("TeamClient.setAgentMemoryInclu
   const state = yield* readAgentMemorySelection(request, input.agentId, true);
   if (state === null) throw new Error("The host returned no memory selection.");
   return state;
+});
+
+export const listBoard = Effect.fn("TeamClient.listBoard")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<BoardSnapshot, TeamRequestError> {
+  return yield* teamCall(() => request("POST", CHANNEL_BOARD_ROUTES.list, decodeBoardSnapshot, {}));
+});
+
+export const createBoardCard = Effect.fn("TeamClient.createBoardCard")(function* (
+  request: TeamApiRequest,
+  input: CreateBoardCardInput,
+): Effect.fn.Return<BoardCard, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.create, decodeBoardCard, {
+      title: input.title,
+      description: input.description,
+      ...(input.channelId !== undefined ? { channelId: input.channelId } : {}),
+      ...(input.startAt !== undefined ? { startAt: input.startAt } : {}),
+      ...(input.dueAt !== undefined ? { dueAt: input.dueAt } : {}),
+      ...(input.tags !== undefined ? { tags: [...input.tags] } : {}),
+      ...(input.released !== undefined ? { released: input.released } : {}),
+      ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
+      ...(input.addToMyDay !== undefined ? { addToMyDay: input.addToMyDay } : {}),
+    }),
+  );
+});
+
+export const updateBoardCard = Effect.fn("TeamClient.updateBoardCard")(function* (
+  request: TeamApiRequest,
+  input: UpdateBoardCardInput,
+): Effect.fn.Return<BoardCard, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.update, decodeBoardCard, {
+      cardId: input.cardId,
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.channelId !== undefined ? { channelId: input.channelId } : {}),
+      ...(input.startAt !== undefined ? { startAt: input.startAt } : {}),
+      ...(input.dueAt !== undefined ? { dueAt: input.dueAt } : {}),
+      ...(input.tags !== undefined ? { tags: [...input.tags] } : {}),
+      ...(input.released !== undefined ? { released: input.released } : {}),
+    }),
+  );
+});
+
+export const reorderBoardCards = Effect.fn("TeamClient.reorderBoardCards")(function* (
+  request: TeamApiRequest,
+  input: ReorderBoardCardsInput,
+): Effect.fn.Return<BoardSnapshot, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.reorder, decodeBoardSnapshot, {
+      parentId: input.parentId,
+      cardIds: [...input.cardIds],
+    }),
+  );
+});
+
+export const setBoardCardMyDay = Effect.fn("TeamClient.setBoardCardMyDay")(function* (
+  request: TeamApiRequest,
+  input: SetBoardCardMyDayInput,
+): Effect.fn.Return<BoardCard, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.setMyDay, decodeBoardCard, {
+      cardId: input.cardId,
+      inMyDay: input.inMyDay,
+    }),
+  );
+});
+
+export const cancelBoardCard = Effect.fn("TeamClient.cancelBoardCard")(function* (
+  request: TeamApiRequest,
+  input: CancelBoardCardInput,
+): Effect.fn.Return<CancelBoardCardResult, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.cancel, decodeCancelBoardCardResult, {
+      cardId: input.cardId,
+      ...(input.confirmStopRunning !== undefined ? { confirmStopRunning: input.confirmStopRunning } : {}),
+    }),
+  );
+});
+
+export const stopBoardCard = Effect.fn("TeamClient.stopBoardCard")(function* (
+  request: TeamApiRequest,
+  input: StopBoardCardInput,
+): Effect.fn.Return<BoardCard, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.stop, decodeBoardCard, {
+      cardId: input.cardId,
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+    }),
+  );
+});
+
+export const retryBoardCard = Effect.fn("TeamClient.retryBoardCard")(function* (
+  request: TeamApiRequest,
+  input: RetryBoardCardInput,
+): Effect.fn.Return<BoardCard, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.retry, decodeBoardCard, {
+      cardId: input.cardId,
+      ...(input.taskId !== undefined ? { taskId: input.taskId } : {}),
+    }),
+  );
 });

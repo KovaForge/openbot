@@ -21,6 +21,12 @@ export const DashboardPage = lazy(() =>
 export const DashboardScreen = lazy(() =>
   import("./features/dashboard/DashboardPage").then((module) => ({ default: module.DashboardScreen })),
 );
+export const BoardPanel = lazy(() =>
+  import("./features/board/BoardPanel").then((module) => ({ default: module.BoardPanel })),
+);
+export const BoardView = lazy(() =>
+  import("./features/board/BoardView").then((module) => ({ default: module.BoardView })),
+);
 export const EmailPage = lazy(() =>
   import("./features/email/EmailPage").then((module) => ({ default: module.EmailPage })),
 );
