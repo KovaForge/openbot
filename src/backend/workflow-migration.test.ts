@@ -3,7 +3,8 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
-import { migrateOpenBotDatabase } from "./openbot-database-schema";
+import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
+import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -118,7 +119,9 @@ function workflowTables(db: DatabaseSync) {
 }
 
 function expectHealthy(db: DatabaseSync): void {
-  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({ version: 77 });
+  expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
+    version: LATEST_SCHEMA_VERSION,
+  });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
   expect(db.prepare("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" });
@@ -172,7 +175,11 @@ describe("workflow migration", () => {
       if (version < 25) seedConnection(db);
       const before = contents(db);
       migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({ ...withLaterColumns(before), ...EMPTY_WORKFLOW_TABLES });
+      expect(contents(db)).toEqual({
+        ...EMPTY_CHANNEL_BOARD_TABLES,
+        ...withLaterColumns(before),
+        ...EMPTY_WORKFLOW_TABLES,
+      });
       expectHealthy(db);
     },
   );
@@ -190,7 +197,11 @@ describe("workflow migration", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(contents(db)).toEqual({ ...withLaterColumns(before), ...EMPTY_WORKFLOW_TABLES });
+    expect(contents(db)).toEqual({
+      ...EMPTY_CHANNEL_BOARD_TABLES,
+      ...withLaterColumns(before),
+      ...EMPTY_WORKFLOW_TABLES,
+    });
     expectHealthy(db);
   });
 
@@ -198,9 +209,9 @@ describe("workflow migration", () => {
     const db = databaseAt(45);
     seed(db, 45);
     const before = contents(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version= 78; DELETE FROM schema_migrations WHERE version=20");
+    db.prepare("DELETE FROM schema_migrations WHERE version IN (?, ?)").run(LATEST_SCHEMA_VERSION + 1, 20);
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 20");
     expect(contents(db)).toEqual(before);
     expect(workflowTables(db)).toEqual([]);
@@ -330,7 +341,12 @@ describe("workflow GitHub migration", () => {
 
     migrateOpenBotDatabase(db);
 
-    expect(contents(db)).toEqual({ ...withLaterColumns(before), ...EMPTY_GITHUB_TABLES, ...EMPTY_LATER_TABLES });
+    expect(contents(db)).toEqual({
+      ...EMPTY_CHANNEL_BOARD_TABLES,
+      ...withLaterColumns(before),
+      ...EMPTY_GITHUB_TABLES,
+      ...EMPTY_LATER_TABLES,
+    });
     expectHealthy(db);
     expect(runSourceCheck(db)).toContain("'github'");
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%_v49'").all()).toEqual([]);
@@ -363,7 +379,12 @@ describe("workflow GitHub migration", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(contents(db)).toEqual({ ...withLaterColumns(before), ...EMPTY_GITHUB_TABLES, ...EMPTY_LATER_TABLES });
+    expect(contents(db)).toEqual({
+      ...EMPTY_CHANNEL_BOARD_TABLES,
+      ...withLaterColumns(before),
+      ...EMPTY_GITHUB_TABLES,
+      ...EMPTY_LATER_TABLES,
+    });
     expectHealthy(db);
   });
 
@@ -373,9 +394,9 @@ describe("workflow GitHub migration", () => {
     seedWorkflow(db);
     const before = contents(db);
     const check = runSourceCheck(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version= 78; DELETE FROM schema_migrations WHERE version=46");
+    db.prepare("DELETE FROM schema_migrations WHERE version IN (?, ?)").run(LATEST_SCHEMA_VERSION + 1, 46);
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 46");
     expect(contents(db)).toEqual(before);
     expect(runSourceCheck(db)).toBe(check);
@@ -456,8 +477,8 @@ describe("workflow Discord migration", () => {
 
     expect(contents(db)).toEqual(
       version >= 49
-        ? { ...withLaterColumns(before), ...EMPTY_LATER_TABLES }
-        : { ...withLaterColumns(before), ...EMPTY_GITHUB_TABLES, ...EMPTY_LATER_TABLES },
+        ? { ...EMPTY_CHANNEL_BOARD_TABLES, ...withLaterColumns(before), ...EMPTY_LATER_TABLES }
+        : { ...EMPTY_CHANNEL_BOARD_TABLES, ...withLaterColumns(before), ...EMPTY_GITHUB_TABLES, ...EMPTY_LATER_TABLES },
     );
     expectHealthy(db);
     expect(runSourceCheck(db)).toContain("'discord'");
@@ -499,7 +520,7 @@ describe("workflow Discord migration", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(contents(db)).toEqual({ ...withLaterColumns(before), ...EMPTY_LATER_TABLES });
+    expect(contents(db)).toEqual({ ...EMPTY_CHANNEL_BOARD_TABLES, ...withLaterColumns(before), ...EMPTY_LATER_TABLES });
     expectHealthy(db);
   });
 
@@ -509,9 +530,9 @@ describe("workflow Discord migration", () => {
     seedWorkflow(db);
     const before = contents(db);
     const check = runSourceCheck(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version= 78; DELETE FROM schema_migrations WHERE version=47");
+    db.prepare("DELETE FROM schema_migrations WHERE version IN (?, ?)").run(LATEST_SCHEMA_VERSION + 1, 47);
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 47");
     expect(contents(db)).toEqual(before);
     expect(runSourceCheck(db)).toBe(check);
@@ -538,6 +559,7 @@ describe("workflow Telegram migration", () => {
     migrateOpenBotDatabase(db);
 
     expect(contents(db)).toEqual({
+      ...EMPTY_CHANNEL_BOARD_TABLES,
       ...withLaterColumns(before),
       ...(version >= 49 ? {} : EMPTY_GITHUB_TABLES),
       ...(version >= 51 ? EMPTY_V54_TABLES : EMPTY_LATER_TABLES),
@@ -584,7 +606,7 @@ describe("workflow Telegram migration", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(contents(db)).toEqual({ ...withLaterColumns(before), ...EMPTY_V54_TABLES });
+    expect(contents(db)).toEqual({ ...EMPTY_CHANNEL_BOARD_TABLES, ...withLaterColumns(before), ...EMPTY_V54_TABLES });
     expectHealthy(db);
   });
 
@@ -594,9 +616,9 @@ describe("workflow Telegram migration", () => {
     seedWorkflow(db);
     const before = contents(db);
     const check = runSourceCheck(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version= 78; DELETE FROM schema_migrations WHERE version=48");
+    db.prepare("DELETE FROM schema_migrations WHERE version IN (?, ?)").run(LATEST_SCHEMA_VERSION + 1, 48);
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 48");
     expect(contents(db)).toEqual(before);
     expect(runSourceCheck(db)).toBe(check);
@@ -628,6 +650,7 @@ describe("workflow Slack migration", () => {
     migrateOpenBotDatabase(db);
 
     expect(contents(db)).toEqual({
+      ...EMPTY_CHANNEL_BOARD_TABLES,
       ...withLaterColumns(before),
       ...(version >= 49 ? {} : EMPTY_GITHUB_TABLES),
       ...(version >= 51 ? EMPTY_V54_TABLES : EMPTY_LATER_TABLES),
@@ -679,7 +702,7 @@ describe("workflow Slack migration", () => {
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(contents(db)).toEqual({ ...withLaterColumns(before), ...EMPTY_V54_TABLES });
+    expect(contents(db)).toEqual({ ...EMPTY_CHANNEL_BOARD_TABLES, ...withLaterColumns(before), ...EMPTY_V54_TABLES });
     expectHealthy(db);
   });
 
@@ -689,9 +712,9 @@ describe("workflow Slack migration", () => {
     seedWorkflow(db);
     const before = contents(db);
     const check = runSourceCheck(db);
-    db.exec("INSERT INTO schema_migrations VALUES(78,'now')");
+    db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow("newer than this application supports");
-    db.exec("DELETE FROM schema_migrations WHERE version= 78; DELETE FROM schema_migrations WHERE version=48");
+    db.prepare("DELETE FROM schema_migrations WHERE version IN (?, ?)").run(LATEST_SCHEMA_VERSION + 1, 48);
     expect(() => migrateOpenBotDatabase(db)).toThrow("missing version 48");
     expect(contents(db)).toEqual(before);
     expect(runSourceCheck(db)).toBe(check);
