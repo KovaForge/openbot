@@ -42,7 +42,7 @@ are outside v1.
 - Open **Board** and see one list of cards across the server's channels. Filter it by channel, assigned agent or **Needs you** without creating another board.
 - Create a card with a title, description, existing channel, required **Start date** and separate **Due date**. Both dates can take a time. Use the board's displayed time zone; a date without a time starts at the beginning of that day or is due at the end of that day, respectively. Reject a due date earlier than the start.
 - Save as **Backlog** if the brief is not ready. Choose **Schedule** to release it when the start date arrives. A card with a past start becomes **Ready** only after the user releases it. At its start time a scheduled card becomes eligible, not guaranteed to run immediately.
-- Add actionable **subtasks** inside a parent card. By default they inherit the parent's channel and dates; any may be overridden. Each has its own state and quota wait. It cannot start before either its own start or the parent's start. With subtasks, the parent is a roll-up rather than a second copy of the work. It stays open until its subtasks are done. An already running card cannot become a roll-up in v1.
+- Add actionable **subtasks** inside a parent card. By default they inherit the parent's channel and dates; any may be overridden. Each has its own state and quota wait. It cannot run until the parent is released from Backlog, and it cannot start before either its own start or the parent's start. With subtasks, the parent is a roll-up rather than a second copy of the work. It stays open until its subtasks are done. A card that has dispatched a channel request cannot become a roll-up in v1.
 - Drag to **reorder** pending cards and reorder subtasks within their parent. Provide **Move up** and **Move down** as keyboard-accessible alternatives. The higher ranked eligible board item goes first if contenders are waiting for the same agent. Persist the order across clients. Reordering does not change dates, start a card early, bypass quota or interrupt work already running. Use explicit actions, not the reorder gesture, to change a card's state.
 
 ## What the personal to-do app gets right
@@ -66,6 +66,30 @@ root. This borrows interaction patterns only. No code, task data or account sett
 4. Use the existing quota gate and permitted model backups, not a second quota tracker. The gate already checks the provider, model and account and rechecks a held window (`src/backend/agent/usage-limit-gate.ts:611-638`; see also [OBIP003](OBIP003-quota-pool-backups.md)). When no eligible route can run, show **Waiting for quota** with the reset time if known. Resume automatically when the gate clears. Flag **At risk** if the known reset is later than the due date. If reset is unknown, say so rather than guessing. Do not move the due date or silently switch agent, account or quota policy.
 5. If the host was offline, pick up eligible work after restart. An overdue card still runs unless the user has stopped it. Deduplicate dispatch and let OpenBot's existing approval and permission checks continue to apply.
 
+### Change, cancel and retry
+
+- Before a request is posted to a channel, the user can edit the brief, channel or dates. Recheck
+  eligibility against the saved edit. Cancel a pending card to prevent dispatch and retain its history.
+  Cancel and dispatch must check the same saved state, so a cancel cannot look successful while the
+  board silently posts the task.
+- Once the request has been posted, do not silently rewrite or move it. Send follow-up instructions in
+  the linked channel. **Stop** uses the existing channel controls to stop work that is queued or running.
+  **Retry** is an explicit action after a stop or failure. It continues the existing request or failed
+  part, preserving the link, history and successful results rather than reposting the brief or rerunning
+  successful work. If the request cannot be resumed, show the reason instead of silently starting another.
+  Retries still respect permissions, start dates and quota.
+- Cancelling a parent cancels its unstarted subtasks. If any linked subtask work is running, show
+  which work is active and ask before stopping it and cancelling the parent. If the user declines,
+  leave the parent and its subtasks as they were. Do not erase completed results.
+
+### When a card is done
+
+A channel request can route work to more than one agent. A card is **Done** only once every required
+part of its linked request succeeds. A parent with subtasks is **Done** only when all required subtasks
+succeed. A reply from one agent, a partial result, or a cancelled part is not success. Show the
+individual part and reason in **Needs you** when a required part fails, is blocked or needs approval.
+Keep successful results visible while other parts are still open.
+
 ### When the board wakes
 
 Dispatch is event-driven. Keep one one-shot timer per host for the earliest future start among
@@ -86,6 +110,9 @@ provider rechecks; the board adds no recurring scan or model call just to check 
 
 ## Acceptance checks
 
+- Change the channel or start date before dispatch and verify that only the saved values are used. Cancel before dispatch and verify no request appears after the start time or after a restart. After dispatch, stop and retry a failed part on the same linked request, without reposting or repeating successful work.
+- A subtask with a past start cannot dispatch while its parent is in Backlog. Cancelling a parent prevents its pending subtasks from starting. A parent with a running subtask shows what would stop and leaves it running if confirmation is declined.
+- Route a card to two agents. One success does not mark it Done. An approval or failure identifies the part that needs attention; the card becomes Done only when both required parts succeed.
 - Schedule a task in a channel. It never posts or starts before its start date. Closing the UI does not stop a running host from dispatching it. Restarting the host after the start date catches up without duplicates.
 - With no future starts and no changes, the board stays idle. Changing or cancelling the earliest scheduled start re-arms or removes the single timer. A quota or capacity release wakes waiting work without a periodic board scan.
 - A spent quota window leaves an eligible card waiting. A reset later than the deadline marks it at risk, and an unknown reset is shown as unknown. When quota returns, the card can start without an edit.
