@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import type { NsisUpdater } from "electron-updater";
 import type { InstallOptions } from "electron-updater/out/BaseUpdater";
-import { DownloadedUpdateHelper } from "electron-updater/out/DownloadedUpdateHelper";
+import { DownloadedUpdateHelper } from "electron-updater/out/DownloadedUpdateHelper.js";
 import { checkForkFeed, checkForkRelease, FORK_FEED, FORK_PUBLISHER, forkInstaller } from "./windows-fork";
 import { verifyWindowsUpdateSignature } from "./windows-update-signature";
 
