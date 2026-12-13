@@ -705,34 +705,67 @@ export function BoardPage(props: BoardPageProps) {
       </div>
 
       <div class="flex flex-wrap items-center gap-2 border-b border-border px-6 py-2.5">
-        <NativeSelect
-          value={channelFilter()}
-          onChange={(event) => setChannelFilter(event.currentTarget.value)}
-          aria-label={t("board.filter.channel")}
-          class="h-8 w-44 text-xs"
-        >
-          <option value="">{t("board.filter.channel")}</option>
-          <For each={props.channels}>{(channel) => <option value={channel.id}>{channel.title}</option>}</For>
-        </NativeSelect>
-        <NativeSelect
-          value={agentFilter()}
-          onChange={(event) => setAgentFilter(event.currentTarget.value)}
-          aria-label={t("board.filter.agent")}
-          class="h-8 w-44 text-xs"
-        >
-          <option value="">{t("board.filter.agent")}</option>
-          <For each={props.agents}>{(agent) => <option value={agent.id}>{agent.name}</option>}</For>
-        </NativeSelect>
-        <Show when={allTags().length > 0}>
+        <div class="w-44">
           <NativeSelect
-            value={tagFilter()}
-            onChange={(event) => setTagFilter(event.currentTarget.value)}
-            aria-label={t("board.filter.tag")}
-            class="h-8 w-36 text-xs"
+            size="sm"
+            value={channelFilter()}
+            onChange={(event) => setChannelFilter(event.currentTarget.value)}
+            aria-label={t("board.filter.channel")}
+            class="text-xs"
           >
-            <option value="">{t("board.filter.tag")}</option>
-            <For each={allTags()}>{(tag) => <option value={tag}>{tag}</option>}</For>
+            <option value="" selected={channelFilter() === ""}>
+              {t("board.filter.channel")}
+            </option>
+            <For each={props.channels}>
+              {(channel) => (
+                <option value={channel.id} selected={channel.id === channelFilter()}>
+                  {channel.title}
+                </option>
+              )}
+            </For>
           </NativeSelect>
+        </div>
+        <div class="w-44">
+          <NativeSelect
+            size="sm"
+            value={agentFilter()}
+            onChange={(event) => setAgentFilter(event.currentTarget.value)}
+            aria-label={t("board.filter.agent")}
+            class="text-xs"
+          >
+            <option value="" selected={agentFilter() === ""}>
+              {t("board.filter.agent")}
+            </option>
+            <For each={props.agents}>
+              {(agent) => (
+                <option value={agent.id} selected={agent.id === agentFilter()}>
+                  {agent.name}
+                </option>
+              )}
+            </For>
+          </NativeSelect>
+        </div>
+        <Show when={allTags().length > 0}>
+          <div class="w-36">
+            <NativeSelect
+              size="sm"
+              value={tagFilter()}
+              onChange={(event) => setTagFilter(event.currentTarget.value)}
+              aria-label={t("board.filter.tag")}
+              class="text-xs"
+            >
+              <option value="" selected={tagFilter() === ""}>
+                {t("board.filter.tag")}
+              </option>
+              <For each={allTags()}>
+                {(tag) => (
+                  <option value={tag} selected={tag === tagFilter()}>
+                    {tag}
+                  </option>
+                )}
+              </For>
+            </NativeSelect>
+          </div>
         </Show>
         <label
           for="board-filter-needs-you"
@@ -808,7 +841,9 @@ export function BoardPage(props: BoardPageProps) {
               </div>
             }
           >
-            <div class="grid min-w-[900px] grid-cols-5 gap-4 xl:grid-cols-6">
+            <div
+              class={`grid min-h-full min-w-[900px] gap-4 ${visibleColumns().length === 6 ? "grid-cols-6" : "grid-cols-5"}`}
+            >
               <For each={visibleColumns()}>
                 {(column) => {
                   const columnCards = createMemo(() => filteredTopLevel().filter((card) => card.status === column));
@@ -834,172 +869,183 @@ export function BoardPage(props: BoardPageProps) {
 
       <Dialog.Root open={editorOpen()} onOpenChange={setEditorOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay class="fixed inset-0 z-50 bg-black/40" />
-          <Dialog.Content class="fixed top-1/2 left-1/2 z-50 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-5 shadow-xl">
-            <Dialog.Title class="text-base font-semibold text-foreground">
-              {editingCard()
-                ? t("board.dialog.editTitle")
-                : subtaskParent()
-                  ? t("board.dialog.createSubtaskTitle")
-                  : t("board.dialog.createTitle")}
-            </Dialog.Title>
-            <div class="mt-4 space-y-3">
-              <div>
-                <label for="board-card-title" class="mb-1 block text-xs font-medium text-foreground">
-                  {t("board.dialog.titleLabel")}
-                </label>
-                <Input
-                  id="board-card-title"
-                  value={formTitle()}
-                  onInput={(event) => setFormTitle(event.currentTarget.value)}
-                  placeholder={t("board.dialog.titlePlaceholder")}
-                />
-              </div>
-              <div>
-                <label for="board-card-description" class="mb-1 block text-xs font-medium text-foreground">
-                  {t("board.dialog.descriptionLabel")}
-                </label>
-                <Textarea
-                  id="board-card-description"
-                  value={formDescription()}
-                  onInput={(event) => setFormDescription(event.currentTarget.value)}
-                  placeholder={t("board.dialog.descriptionPlaceholder")}
-                  rows={3}
-                />
-              </div>
-              <div>
-                <label for="board-card-channel" class="mb-1 block text-xs font-medium text-foreground">
-                  {t("board.dialog.channelLabel")}
-                </label>
-                <NativeSelect
-                  id="board-card-channel"
-                  value={formChannelId()}
-                  onChange={(event) => setFormChannelId(event.currentTarget.value)}
-                  class="w-full"
-                >
-                  <For each={props.channels}>{(channel) => <option value={channel.id}>{channel.title}</option>}</For>
-                </NativeSelect>
-              </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label for="board-card-start-date" class="mb-1 block text-xs font-medium text-foreground">
-                    {t("board.dialog.startDateLabel")}
-                  </label>
-                  <Input
-                    id="board-card-start-date"
-                    type="date"
-                    value={formStartDate()}
-                    onInput={(event) => setFormStartDate(event.currentTarget.value)}
-                  />
+          <Dialog.Overlay class="ui-dialog-overlay">
+            <Dialog.Content as="section" class="ui-dialog-content ui-confirm-dialog w-full max-w-lg">
+              <div class="overflow-y-auto p-5">
+                <Dialog.Title class="text-base font-semibold text-foreground">
+                  {editingCard()
+                    ? t("board.dialog.editTitle")
+                    : subtaskParent()
+                      ? t("board.dialog.createSubtaskTitle")
+                      : t("board.dialog.createTitle")}
+                </Dialog.Title>
+                <div class="mt-4 space-y-3">
+                  <div>
+                    <label for="board-card-title" class="mb-1 block text-xs font-medium text-foreground">
+                      {t("board.dialog.titleLabel")}
+                    </label>
+                    <Input
+                      id="board-card-title"
+                      value={formTitle()}
+                      onInput={(event) => setFormTitle(event.currentTarget.value)}
+                      placeholder={t("board.dialog.titlePlaceholder")}
+                    />
+                  </div>
+                  <div>
+                    <label for="board-card-description" class="mb-1 block text-xs font-medium text-foreground">
+                      {t("board.dialog.descriptionLabel")}
+                    </label>
+                    <Textarea
+                      id="board-card-description"
+                      value={formDescription()}
+                      onInput={(event) => setFormDescription(event.currentTarget.value)}
+                      placeholder={t("board.dialog.descriptionPlaceholder")}
+                      rows={3}
+                    />
+                  </div>
+                  <div>
+                    <label for="board-card-channel" class="mb-1 block text-xs font-medium text-foreground">
+                      {t("board.dialog.channelLabel")}
+                    </label>
+                    <NativeSelect
+                      id="board-card-channel"
+                      value={formChannelId()}
+                      onChange={(event) => setFormChannelId(event.currentTarget.value)}
+                    >
+                      <For each={props.channels}>
+                        {(channel) => (
+                          <option value={channel.id} selected={channel.id === formChannelId()}>
+                            {channel.title}
+                          </option>
+                        )}
+                      </For>
+                    </NativeSelect>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label for="board-card-start-date" class="mb-1 block text-xs font-medium text-foreground">
+                        {t("board.dialog.startDateLabel")}
+                      </label>
+                      <Input
+                        id="board-card-start-date"
+                        type="date"
+                        value={formStartDate()}
+                        onInput={(event) => setFormStartDate(event.currentTarget.value)}
+                      />
+                    </div>
+                    <div>
+                      <label for="board-card-start-time" class="mb-1 block text-xs font-medium text-foreground">
+                        {t("board.dialog.startTimeLabel")}
+                      </label>
+                      <Input
+                        id="board-card-start-time"
+                        type="time"
+                        value={formStartTime()}
+                        onInput={(event) => setFormStartTime(event.currentTarget.value)}
+                      />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label for="board-card-due-date" class="mb-1 block text-xs font-medium text-foreground">
+                        {t("board.dialog.dueDateLabel")}
+                      </label>
+                      <Input
+                        id="board-card-due-date"
+                        type="date"
+                        value={formDueDate()}
+                        onInput={(event) => setFormDueDate(event.currentTarget.value)}
+                      />
+                    </div>
+                    <div>
+                      <label for="board-card-due-time" class="mb-1 block text-xs font-medium text-foreground">
+                        {t("board.dialog.dueTimeLabel")}
+                      </label>
+                      <Input
+                        id="board-card-due-time"
+                        type="time"
+                        value={formDueTime()}
+                        onInput={(event) => setFormDueTime(event.currentTarget.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label for="board-card-tags" class="mb-1 block text-xs font-medium text-foreground">
+                      {t("board.dialog.tagsLabel")}
+                    </label>
+                    <Input
+                      id="board-card-tags"
+                      value={formTags()}
+                      onInput={(event) => setFormTags(event.currentTarget.value)}
+                      placeholder={t("board.dialog.tagsPlaceholder")}
+                    />
+                  </div>
+                  <Show when={formError()}>{(error) => <p class="text-xs text-destructive">{error()}</p>}</Show>
                 </div>
-                <div>
-                  <label for="board-card-start-time" class="mb-1 block text-xs font-medium text-foreground">
-                    {t("board.dialog.startTimeLabel")}
-                  </label>
-                  <Input
-                    id="board-card-start-time"
-                    type="time"
-                    value={formStartTime()}
-                    onInput={(event) => setFormStartTime(event.currentTarget.value)}
-                  />
-                </div>
-              </div>
-              <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <label for="board-card-due-date" class="mb-1 block text-xs font-medium text-foreground">
-                    {t("board.dialog.dueDateLabel")}
-                  </label>
-                  <Input
-                    id="board-card-due-date"
-                    type="date"
-                    value={formDueDate()}
-                    onInput={(event) => setFormDueDate(event.currentTarget.value)}
-                  />
-                </div>
-                <div>
-                  <label for="board-card-due-time" class="mb-1 block text-xs font-medium text-foreground">
-                    {t("board.dialog.dueTimeLabel")}
-                  </label>
-                  <Input
-                    id="board-card-due-time"
-                    type="time"
-                    value={formDueTime()}
-                    onInput={(event) => setFormDueTime(event.currentTarget.value)}
-                  />
-                </div>
-              </div>
-              <div>
-                <label for="board-card-tags" class="mb-1 block text-xs font-medium text-foreground">
-                  {t("board.dialog.tagsLabel")}
-                </label>
-                <Input
-                  id="board-card-tags"
-                  value={formTags()}
-                  onInput={(event) => setFormTags(event.currentTarget.value)}
-                  placeholder={t("board.dialog.tagsPlaceholder")}
-                />
-              </div>
-              <Show when={formError()}>{(error) => <p class="text-xs text-destructive">{error()}</p>}</Show>
-            </div>
-            <div class="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setEditorOpen(false)}>
-                {t("board.dialog.cancel")}
-              </Button>
-              <Show
-                when={editingCard()}
-                fallback={
-                  <>
+                <div class="mt-5 flex justify-end gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => setEditorOpen(false)}>
+                    {t("board.dialog.cancel")}
+                  </Button>
+                  <Show
+                    when={editingCard()}
+                    fallback={
+                      <>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
+                          onClick={() => void submitEditor(false)}
+                        >
+                          {t("board.dialog.saveBacklog")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
+                          onClick={() => void submitEditor(true)}
+                        >
+                          {t("board.dialog.saveSchedule")}
+                        </Button>
+                      </>
+                    }
+                  >
                     <Button
-                      variant="secondary"
                       size="sm"
                       disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
                       onClick={() => void submitEditor(false)}
                     >
-                      {t("board.dialog.saveBacklog")}
+                      {t("board.dialog.saveChanges")}
                     </Button>
-                    <Button
-                      size="sm"
-                      disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
-                      onClick={() => void submitEditor(true)}
-                    >
-                      {t("board.dialog.saveSchedule")}
-                    </Button>
-                  </>
-                }
-              >
-                <Button
-                  size="sm"
-                  disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
-                  onClick={() => void submitEditor(false)}
-                >
-                  {t("board.dialog.saveChanges")}
-                </Button>
-              </Show>
-            </div>
-          </Dialog.Content>
+                  </Show>
+                </div>
+              </div>
+            </Dialog.Content>
+          </Dialog.Overlay>
         </Dialog.Portal>
       </Dialog.Root>
 
       <Dialog.Root open={cancelConfirm() !== null} onOpenChange={(open: boolean) => !open && setCancelConfirm(null)}>
         <Dialog.Portal>
-          <Dialog.Overlay class="fixed inset-0 z-50 bg-black/40" />
-          <Dialog.Content class="fixed top-1/2 left-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-background p-5 shadow-xl">
-            <Dialog.Title class="text-base font-semibold text-foreground">
-              {t("board.dialog.cancelConfirmTitle")}
-            </Dialog.Title>
-            <p class="mt-2 text-xs text-muted-foreground">{t("board.dialog.cancelConfirmBody")}</p>
-            <ul class="mt-2 list-disc pl-5 text-xs text-foreground">
-              <For each={cancelConfirm()?.activeSubtasks ?? []}>{(sub) => <li>{sub.title}</li>}</For>
-            </ul>
-            <div class="mt-5 flex justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setCancelConfirm(null)}>
-                {t("board.dialog.keepRunning")}
-              </Button>
-              <Button variant="destructive" size="sm" onClick={() => void confirmCancel()}>
-                {t("board.dialog.cancelConfirmAction")}
-              </Button>
-            </div>
-          </Dialog.Content>
+          <Dialog.Overlay class="ui-dialog-overlay">
+            <Dialog.Content as="section" class="ui-dialog-content ui-confirm-dialog w-full max-w-md">
+              <div class="p-5">
+                <Dialog.Title class="text-base font-semibold text-foreground">
+                  {t("board.dialog.cancelConfirmTitle")}
+                </Dialog.Title>
+                <p class="mt-2 text-xs text-muted-foreground">{t("board.dialog.cancelConfirmBody")}</p>
+                <ul class="mt-2 list-disc pl-5 text-xs text-foreground">
+                  <For each={cancelConfirm()?.activeSubtasks ?? []}>{(sub) => <li>{sub.title}</li>}</For>
+                </ul>
+                <div class="mt-5 flex justify-end gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => setCancelConfirm(null)}>
+                    {t("board.dialog.keepRunning")}
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={() => void confirmCancel()}>
+                    {t("board.dialog.cancelConfirmAction")}
+                  </Button>
+                </div>
+              </div>
+            </Dialog.Content>
+          </Dialog.Overlay>
         </Dialog.Portal>
       </Dialog.Root>
     </div>
