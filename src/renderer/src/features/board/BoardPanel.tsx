@@ -20,15 +20,17 @@ export function BoardPanel(props: { serverId: string }) {
   const agentOptions = createMemo(() => agentList().map((agent) => ({ id: agent.id, name: agent.name })));
 
   return (
-    <BoardView
-      serverId={props.serverId}
-      port={port}
-      channels={channelOptions()}
-      agents={agentOptions()}
-      onOpenChannel={(channelId) => {
-        windowPage.showAgents();
-        void channels.open(channelId);
-      }}
-    />
+    <div class="board-window-page">
+      <BoardView
+        serverId={props.serverId}
+        port={port}
+        channels={channelOptions()}
+        agents={agentOptions()}
+        onOpenChannel={(channelId) => {
+          windowPage.showAgents();
+          void channels.open(channelId);
+        }}
+      />
+    </div>
   );
 }

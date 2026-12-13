@@ -79,6 +79,7 @@
 @import "@openbot/ui/features/window/page-rail.css";
 @import "./features/window/window.css";
 @import "./features/files/library.css";
+@import "./features/board/board-page.css";
 @import "./features/crm/crm-page.css";
 @import "./features/dashboard/dashboard-page.css";
 @import "./features/email/email-page.css";
