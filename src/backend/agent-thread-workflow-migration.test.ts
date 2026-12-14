@@ -131,8 +131,9 @@ describe("agent thread workflow migration", () => {
       if (table !== "projection_agent_threads") expect(after[table], table).toEqual(rows);
     }
     expect(Object.keys(after).sort()).toEqual(
-      [...Object.keys(before), ...Object.keys(EMPTY_CHANNEL_BOARD_TABLES)].sort(),
+      [...Object.keys(before), "thread_file_history", ...Object.keys(EMPTY_CHANNEL_BOARD_TABLES)].sort(),
     );
+    expect(after.thread_file_history).toEqual([]);
     expectThreadsKept(before, after);
   });
 

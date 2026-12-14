@@ -436,6 +436,11 @@ export const messages = defineMessages("error.backend", {
   "error.backend.dashboardChart": "The chart on the card is not valid.",
   "error.backend.dashboardContent": "The card title or content is empty or too long.",
   "error.backend.dashboardRefresh": "The automatic update needs a command and an interval from 10 seconds to 1 day.",
+  "error.backend.dashboardPageLimit": "The Dashboard can hold only {limit} pages.",
+  "error.backend.dashboardPageGone": "The page does not exist or is already removed.",
+  "error.backend.dashboardPagePublishUnavailable": "Sign in to OpenBot to publish a page.",
+  "error.backend.dashboardPageContent":
+    "The page title or text is empty or too long, or its sources or routine are not valid.",
   "error.backend.workflowFolderLimit": "A server can have up to {limit} workflow folders.",
   "error.backend.workflowFolderPlacementLimit": "Too many workflows are in folders.",
   "error.backend.sectionNameDuplicate": "Section names must be unique.",
@@ -623,4 +628,5 @@ export const messages = defineMessages("error.backend", {
   "error.backend.boardCardCannotRetry": "This card cannot be retried right now.",
   "error.backend.boardCardCannotStop": "This card has not dispatched a channel request yet.",
   "error.backend.boardCardNoActiveWork": "This card has no queued or running work to stop.",
+  "error.backend.dashboardPageChanged": "The Dashboard page changed. Review it and try again.",
 });

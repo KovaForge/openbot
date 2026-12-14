@@ -7,9 +7,9 @@ import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { runCauseEffect } from "./effect-boundary";
+import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { OpenBotDatabase } from "./openbot-database";
-import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -115,6 +115,7 @@ function withoutRepeats(rows: Rows): Rows {
     projection_messaging_history: [],
     ...CRM_TABLES_AFTER_MIGRATION,
     ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
+    thread_file_history: [],
     projection_pinned_thread_messages: [],
     sync_message_changes: [],
 

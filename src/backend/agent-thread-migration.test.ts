@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
+import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -172,6 +172,7 @@ describe("agent thread migration", () => {
         ...withoutTasks(before),
         ...EMPTY_GITHUB_TABLES,
         ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
+        thread_file_history: [],
       });
       expect(threads(db)).toEqual(THREADS);
       expect(agentTables(db)).toEqual([

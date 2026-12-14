@@ -107,6 +107,7 @@ import {
   type CustomProviderSummary,
   channelFolderCoverage,
   createMcpServerId,
+  type DashboardPageView,
   type DashboardSnapshot,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
@@ -128,6 +129,7 @@ import {
   DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
   DEFAULT_PROMPT_CACHE_TTL,
+  DEFAULT_PROMPT_SUGGESTIONS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   DEFAULT_PROVIDER_DETECTION_SETTINGS,
   DEFAULT_REMOTE_CHAT_CONTENT_PREFERENCE,
@@ -183,6 +185,7 @@ import {
   type PinnedMessagesSnapshot,
   PLAN_CONTINUATION_ITEM_TYPE,
   type PromptCacheTtlSetting,
+  type PromptSuggestionsSetting,
   type ProviderAccountStatus,
   type ProviderDetectionSettings,
   type ProviderEnvironment,
@@ -280,6 +283,7 @@ import { createMockChannels, type MockChannelSeed } from "./mock-channels";
 import { createMockCredits } from "./mock-credits";
 import { type MockCrmSeed, mockCrm } from "./mock-crm";
 import { createMockDashboard, MOCK_DASHBOARD } from "./mock-dashboard";
+import { createMockDashboardPages, mockDashboardPages } from "./mock-dashboard-pages";
 import { type MockEmailSeed, mockEmail, mockEmailDemo } from "./mock-email";
 import { createMockEvents } from "./mock-events";
 import { createMockGitHubConnector } from "./mock-github-connector";
@@ -347,6 +351,7 @@ export interface MockOpenBotOptions
   crm?: MockCrmSeed;
   email?: MockEmailSeed;
   dashboard?: DashboardSnapshot;
+  dashboardPages?: DashboardPageView[];
   customProviders?: CustomProviderSummary[];
   conversationReads?: Record<string, ConversationReadState>;
   runtimeSnapshot?: AgentRuntimeSnapshot;
@@ -583,6 +588,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let promptCacheTtl: PromptCacheTtlSetting = { ...DEFAULT_PROMPT_CACHE_TTL };
   let claudeUserSetup: ClaudeUserSetupSetting = { ...DEFAULT_CLAUDE_USER_SETUP };
   let cacheExpiryCompaction: CacheExpiryCompactionSetting = { ...DEFAULT_CACHE_EXPIRY_COMPACTION };
+  let promptSuggestions: PromptSuggestionsSetting = { ...DEFAULT_PROMPT_SUGGESTIONS };
   let mediaApprovalCredits: MediaApprovalCreditsSetting = { ...DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING };
   let googleAppsUsage: GoogleAppsUsage = clone(options.googleAppsUsage ?? previewGoogleAppsUsage());
   let contextCompactionSizes: ContextCompactionSizes = {
@@ -1466,6 +1472,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     }
   }
 
+  const { answer: answerDashboardPage, ...dashboardPagesStorage } = createMockDashboardPages(
+    options.dashboardPages ?? mockDashboardPages(),
+    () => emitAgentEvent({ type: "dashboard-pages-changed" }),
+  );
+
   const api: OpenBotDesktopApi = {
     getAppInfo: async () => clone(appInfo),
     getSetupState: async () => clone(setupState),
@@ -1577,6 +1588,22 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       setFrame: async () => undefined,
       onShown: () => () => undefined,
     },
+    screenAsk: {
+      configure: async () => "unavailable",
+      open: async () => undefined,
+      takeSnapshot: async () => {
+        throw new Error("Screen selection requires the desktop app.");
+      },
+      ready: async () => undefined,
+      rememberDraft: async () => undefined,
+      setSending: async () => undefined,
+      showChat: async () => undefined,
+      openMainChat: async () => undefined,
+      onFocusChat: () => () => undefined,
+      onWatch: () => () => undefined,
+      publishReplies: async () => undefined,
+      onReplies: () => () => undefined,
+    },
     agentDock: {
       publishPresentation: async () => undefined,
       getPresentation: async () => null,
@@ -1588,6 +1615,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       setExtent: async () => undefined,
       setXWayland: async () => undefined,
       onCloseChat: () => () => undefined,
+      onScreenChat: () => () => undefined,
       listDisplays: async () => [{ id: 1, label: "Built-in Retina Display", primary: true, internal: true }],
       drag: async () => undefined,
       onMoved: () => () => undefined,
@@ -3374,6 +3402,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           return runTaskTurn(findTask(input.agentId, input.taskId), input.text, input.replyToMessageId ?? null);
         const repeated = input.clientMessageId ? sentReceipts.get(input.clientMessageId) : undefined;
         if (repeated) return repeated;
+        answerDashboardPage(input.text);
         const messageId = `mock-message-${messageCounter++}`;
         const deliveryId = `mock-delivery-${messageCounter++}`;
         const turnId = `mock-turn-${messageCounter++}`;
@@ -4010,6 +4039,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         cacheExpiryCompaction = { enabled };
         return clone(cacheExpiryCompaction);
       },
+      getPromptSuggestions: async () => clone(promptSuggestions),
+      setPromptSuggestions: async (enabled) => {
+        if (typeof enabled !== "boolean") throw new Error("Invalid prompt suggestions setting.");
+        promptSuggestions = { enabled };
+        return clone(promptSuggestions);
+      },
       getMediaApprovalCredits: async () => clone(mediaApprovalCredits),
       setMediaApprovalCredits: async (update) => {
         const parsed = parseMediaApprovalCreditsUpdate(update);
@@ -4117,6 +4152,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       ...createMockDashboard(options.dashboard ?? MOCK_DASHBOARD, (cards) =>
         emitAgentEvent({ type: "dashboard-changed", cards }),
       ),
+      ...dashboardPagesStorage,
     },
     agentImport: {
       choose: async () => clone(AGENT_IMPORT_PREVIEW),

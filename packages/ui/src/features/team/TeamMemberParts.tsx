@@ -25,13 +25,13 @@ export function ModelQuota(props: { line: TeamModelLine; now: number }) {
   const fallback = (): { meta: string; value: string } => {
     switch (props.line.quota.kind) {
       case "apiKey":
-        return { meta: t("team.quota.apiKey"), value: t("account.usage.value.notReported") };
+        return { meta: t("team.quota.apiKey"), value: t("team.quota.notReported") };
       case "notReported":
-        return { meta: t("account.usage.providerNotReported"), value: t("account.usage.value.notReported") };
+        return { meta: t("team.quota.providerNotReported"), value: t("team.quota.notReported") };
       case "readFailed":
-        return { meta: t("account.usage.readFailed"), value: t("account.usage.value.unavailable") };
+        return { meta: t("account.usage.readFailed"), value: t("team.quota.unavailable") };
       default:
-        return { meta: t("account.usage.notReported"), value: t("account.usage.value.unavailable") };
+        return { meta: t("account.usage.notReported"), value: t("team.quota.unavailable") };
     }
   };
   return (

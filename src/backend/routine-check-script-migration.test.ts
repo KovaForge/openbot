@@ -68,6 +68,7 @@ function contents(db: DatabaseSync): Contents {
 function withNoCheckScript(before: Contents): Contents {
   return {
     ...before,
+    thread_file_history: [],
     projection_agent_routines: (before.projection_agent_routines ?? []).map((row) => ({
       ...row,
       check_script: null,
