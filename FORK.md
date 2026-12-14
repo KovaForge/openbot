@@ -163,8 +163,10 @@ whether it could go upstream as a pull request). Update its status when it merge
   channel members when the lead is limited or fails, and keeps the task queued instead of permanently
   paused when every model is at its limit. Channel deliveries that fail start with
   `ProviderModelNotOfferedError` or `ProviderModelLimitedError` fail over in place when a backup is
-  ready. Stale-session `NOT_FOUND (code 404)` and start failures retire the broken provider session
-  (`resetSession` -> `ThreadLifecycle.dropRefusedProviderSession`) and retry up to twice automatically.
+  ready. Stale-session `NOT_FOUND (code 404)` rotates the broken provider session once
+  (`resetSession` -> `ThreadLifecycle.dropRefusedProviderSession`) before failing over to automatic
+  backups without consuming backup budget, and start failures rotate the session and retry up to
+  twice automatically.
   `channel-task-recovery-e2e.ts` and `backup-model-failover-e2e.ts` check this. The setting rides on the
   optional `channelTaskRecovery` field of `host-turn-limits-v1`. The desktop and web clients show it.
   The mobile app does not: this fork ships no mobile build, and a store app ignores the field.

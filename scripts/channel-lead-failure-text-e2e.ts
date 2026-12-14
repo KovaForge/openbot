@@ -27,11 +27,14 @@ const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
 const FAKE_CODEX = `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
 }
 const config = { config: { mcp_servers: {} }, layers: [] };
+const limitFile = path.join(process.env.CODEX_HOME || ".", "limit-active");
 let buffer = "";
 let threads = 0;
 let turns = 0;
@@ -45,9 +48,29 @@ const turnStart = (message) => {
   const threadId = params.threadId;
   const turnId = "turn-" + process.pid + "-" + (++turns);
   const text = (params.input || []).map((item) => item.text || "").join("\\n");
+  const model = params.model || "";
   write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
   write({ method: "turn/started", params: { threadId, turn: { id: turnId } } });
-  if (text.includes("ROUTE-EXIT")) return setTimeout(() => process.exit(1), 20);
+  if (model === "gpt-5.5-fallback" && text.startsWith("Select the channel members") && text.includes("ROUTE-FAILOVER-LIMIT")) {
+    fs.mkdirSync(path.dirname(limitFile), { recursive: true });
+    fs.writeFileSync(limitFile, "1");
+    const error = { message: "Usage limit reached.", codexErrorInfo: "usageLimitExceeded" };
+    write({ method: "error", params: { threadId, turnId, willRetry: false, error } });
+    return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "failed", error } } });
+  }
+  if (model === "gpt-5.5-fallback" && text.startsWith("Select the channel members") && text.includes("ROUTE-FAILOVER")) {
+    const payload = JSON.parse(text.slice(text.indexOf("\\n") + 1));
+    const target = payload.members.find((m) => m.agentId !== payload.lead)?.agentId || payload.lead;
+    const item = {
+      type: "agentMessage",
+      id: "message-" + turnId,
+      text: JSON.stringify({ agentId: target }),
+      phase: "final_answer",
+    };
+    write({ method: "item/completed", params: { threadId, turnId, item } });
+    return write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+  }
+  if (text.startsWith("Select the channel members") && text.includes("ROUTE-EXIT")) return setTimeout(() => process.exit(1), 20);
   const failedThenExited = /ROUTE-FAIL-EXIT cause:([a-z_]+)/.exec(text);
   if (failedThenExited) {
     const error = { message: "The upstream service refused the call." };
@@ -69,8 +92,8 @@ const answer = (message) => {
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "Primary" }] } });
+    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: fs.existsSync(limitFile) ? { usedPercent: 100, resetsAt: Math.floor(Date.now() / 1000) + 3600 } : null, secondary: null }, rateLimitsByLimitId: null } });
+    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "Primary" }, { model: "gpt-5.5-exit", displayName: "Exit" }, { model: "gpt-5.5-fallback", displayName: "Fallback" }] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
@@ -236,11 +259,6 @@ async function route(name: string, text: string, leadId: string, memberId: strin
 const CASES = [
   { name: "billing", text: "ROUTE-FAIL cause:billing", shown: sourceText("error.backend.channelLeadBilling") },
   {
-    name: "usage limit",
-    text: "ROUTE-FAIL cause:usage_limit",
-    shown: sourceText("error.backend.channelLeadUsageLimit"),
-  },
-  {
     name: "provider internal error",
     text: "ROUTE-FAIL cause:provider_internal_error",
     shown: sourceText("error.backend.channelLeadProviderError"),
@@ -279,6 +297,43 @@ const CASES = [
   { name: "unknown cause", text: "ROUTE-FAIL cause:unknown", shown: sourceText("error.backend.channelLeadFailed") },
 ] as const;
 
+async function sendRouting(name: string, text: string, leadId: string, memberId: string): Promise<string> {
+  const person = { id: "local", name: "Alex" };
+  const channelId = randomUUID();
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name,
+          title: "",
+          instructions: "",
+          members: [{ agentId: leadId }, { agentId: memberId }],
+          leadAgentId: leadId,
+        },
+      },
+      person,
+    ),
+  );
+  await runCauseEffect(
+    agents.channels.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text,
+        recipientAgentId: null,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      person,
+    ),
+  );
+  return channelId;
+}
+
 try {
   await runCauseEffect(agents.initialize());
   const lead = await createAgent("Lead");
@@ -289,6 +344,80 @@ try {
     assert.equal(result.error, item.shown, `${item.name}: the stopped request shows its reason.`);
     assert.deepEqual(result.coordinatorMessages, [item.shown], `${item.name}: the Coordinator posts the reason.`);
   }
+
+  const limitChannel = await sendRouting("usage limit", "ROUTE-FAIL cause:usage_limit", lead.id, writer.id);
+  await new Promise((done) => setTimeout(done, 250));
+  const limitTask = agents.channels.store.tasks(limitChannel).find((item) => item.parentTaskId === null);
+  assert.ok(limitTask, "usage limit: the task was created.");
+  assert.equal(limitTask.state, "queued", "usage limit: routing paused permanently instead of staying queued.");
+  assert.equal(limitTask.ownerAgentId, null);
+  assert.equal(limitTask.error, null);
+  report.cases.push({
+    name: "usage limit stays queued",
+    state: limitTask.state,
+    ownerAgentId: limitTask.ownerAgentId,
+    error: limitTask.error,
+    coordinatorMessages: agents.channels.store
+      .messages(limitChannel)
+      .filter((entry) => entry.author.kind === "coordinator")
+      .map((entry) => entry.message.text),
+  });
+  await runCauseEffect(
+    agents.channels.command(
+      { type: "archive", operationId: randomUUID(), channelId: limitChannel },
+      { id: "local", name: "Alex" },
+    ),
+  );
+
+  await runCauseEffect(agents.updateAgent({ agentId: lead.id, model: "gpt-5.5-exit" }));
+  await runCauseEffect(agents.updateAgent({ agentId: writer.id, model: "gpt-5.5-fallback" }));
+
+  const exitFailoverChannel = await sendRouting(
+    "process exit failover",
+    "ROUTE-FAILOVER ROUTE-EXIT",
+    lead.id,
+    writer.id,
+  );
+  const exitFailoverTask = await waitFor("process exit failover to assign writer", () =>
+    agents.channels.store
+      .tasks(exitFailoverChannel)
+      .find((item) => item.parentTaskId === null && item.ownerAgentId === writer.id),
+  );
+  assert.equal(exitFailoverTask.error, null);
+  report.cases.push({
+    name: "process exit failover",
+    state: exitFailoverTask.state,
+    ownerAgentId: exitFailoverTask.ownerAgentId,
+    error: exitFailoverTask.error,
+    coordinatorMessages: [],
+  });
+
+  const terminalLimitChannel = await sendRouting(
+    "terminal usage limit on fallback",
+    "ROUTE-FAILOVER-LIMIT ROUTE-FAIL cause:billing",
+    lead.id,
+    writer.id,
+  );
+  await new Promise((done) => setTimeout(done, 250));
+  const terminalLimitTask = agents.channels.store
+    .tasks(terminalLimitChannel)
+    .find((item) => item.parentTaskId === null);
+  assert.ok(terminalLimitTask, "terminal usage limit: the task was created.");
+  assert.equal(
+    terminalLimitTask.state,
+    "queued",
+    "terminal usage limit on last fallback paused permanently instead of staying queued.",
+  );
+  assert.equal(terminalLimitTask.ownerAgentId, null);
+  assert.equal(terminalLimitTask.error, null);
+  report.cases.push({
+    name: "terminal usage limit on fallback stays queued",
+    state: terminalLimitTask.state,
+    ownerAgentId: terminalLimitTask.ownerAgentId,
+    error: terminalLimitTask.error,
+    coordinatorMessages: [],
+  });
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

@@ -1798,10 +1798,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           let leadStartFailure: { readonly cause: unknown } | null = null;
           let lastFailure: { readonly cause: unknown } | null = null;
           let startedAny = false;
-          for (let index = 0; index < candidates.length; index += 1) {
-            const candidate = candidates[index];
-            if (!candidate) continue;
-            const isLastCandidate = index === candidates.length - 1;
+          for (const candidate of candidates) {
             const started = yield* Effect.result(this.#providers.ensureProvider(candidate.choice.provider));
             if (Result.isFailure(started)) {
               if (candidate.isLeadPrimary && leadStartFailure === null) leadStartFailure = started.failure;
@@ -1901,26 +1898,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                     }
                     return Effect.void;
                   }),
-                  Effect.mapError((failure) => {
-                    const failed = errorState.value;
-                    const ended =
-                      failure instanceof ProfileGenerationFailed && failure.cause instanceof Error
-                        ? failure.cause
-                        : null;
-                    const exited = ended?.message === sourceText("error.agent.profileDisconnected");
-                    const shown =
-                      background || (!candidate.isLeadPrimary && !isLastCandidate)
-                        ? null
-                        : ((failed ? channelLeadFailureText(failed.causeCode) : null) ??
-                          (exited ? channelLeadFailureText("provider_exited") : null));
-                    return shown && ended && (exited || ended.message === sourceText("error.agent.profileFailed"))
-                      ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
-                      : failure;
-                  }),
                 ),
             );
             if (Result.isSuccess(attempt)) return attempt.success;
-            lastFailure = attempt.failure;
             const failed = errorState.value;
             const ended =
               attempt.failure instanceof ProfileGenerationFailed && attempt.failure.cause instanceof Error
@@ -1930,9 +1910,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             const limited =
               attempt.failure instanceof GenerationUsageLimitError ||
               (ended !== null && isPlanLimitDiagnostic(ended.message));
+            if (background) {
+              lastFailure = attempt.failure;
+            } else if (limited) {
+              const shown = channelLeadFailureText("usage_limit");
+              lastFailure = shown
+                ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: attempt.failure.cause }) })
+                : attempt.failure;
+            } else {
+              const shown =
+                (failed ? channelLeadFailureText(failed.causeCode) : null) ??
+                (exited ? channelLeadFailureText("provider_exited") : null);
+              lastFailure =
+                shown && ended && (exited || ended.message === sourceText("error.agent.profileFailed"))
+                  ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
+                  : attempt.failure;
+            }
             const retryable =
               !background && (limited || exited || (failed !== null && FAILOVER_CAUSES.has(failed.causeCode)));
-            if (!retryable) return yield* Effect.fail(attempt.failure);
+            if (!retryable) return yield* Effect.fail(lastFailure);
           }
           if (lastFailure !== null) return yield* Effect.fail(lastFailure);
           if (!startedAny && leadStartFailure !== null) return yield* Effect.fail(leadStartFailure);

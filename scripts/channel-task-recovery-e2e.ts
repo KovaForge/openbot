@@ -421,22 +421,70 @@ try {
   assert.equal(step.state, "queued", "A stale-session 404 did not auto-continue.");
   assert.equal(step.owner, writer.id, "A stale-session 404 moved away before rotating the session.");
   assert.equal(sessionResets.length, resetsBefore404 + 1, "A stale-session 404 did not reset the provider session.");
-  step = await failDelivery(
-    "404: second stale session failure",
-    notFoundTask.id,
-    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
-  );
-  assert.equal(step.state, "queued");
-  assert.equal(step.owner, writer.id);
-  assert.equal(sessionResets.length, resetsBefore404 + 2);
   unready.add(lead.id);
   step = await failDelivery(
-    "404: third failure skips unready lead and reassigns to helper",
+    "404: second failure with no backups left skips unready lead and reassigns to helper",
     notFoundTask.id,
     "⚠ NOT_FOUND (code 404): Requested entity was not found.",
   );
   assert.equal(step.state, "queued");
   assert.equal(step.owner, helper.id, "Reassignment picked an unready member instead of a healthy one.");
+
+  backups.set(writer.id, ["backup-one"]);
+  backupsUsed.set(writer.id, 0);
+  const persistent404Task = await start("Persistent 404 with unused backup", writer);
+  const resetsBeforePersistent404 = sessionResets.length;
+  step = await failDelivery(
+    "persistent 404: first failure resets session",
+    persistent404Task.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, writer.id);
+  assert.equal(sessionResets.length, resetsBeforePersistent404 + 1);
+  step = await failDelivery(
+    "persistent 404: second failure moves to unused backup",
+    persistent404Task.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued", "Persistent 404 did not fail over to the agent's unused backup.");
+  assert.equal(step.owner, writer.id);
+  assert.match(step.note ?? "", /continues on the backup model backup-one/);
+  assert.equal(sessionResets.length, resetsBeforePersistent404 + 2);
+  step = await failDelivery(
+    "persistent 404: third failure skips unready lead and reassigns to helper",
+    persistent404Task.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, helper.id);
+
+  mode = "continue";
+  backups.set(writer.id, ["backup-one"]);
+  backupsUsed.set(writer.id, 0);
+  const continue404Task = await start("Continue mode persistent 404 with unused backup", writer);
+  step = await failDelivery(
+    "continue 404: first failure resets session",
+    continue404Task.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, writer.id);
+  step = await failDelivery(
+    "continue 404: second failure moves to unused backup",
+    continue404Task.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, writer.id);
+  assert.match(step.note ?? "", /continues on the backup model backup-one/);
+  step = await failDelivery(
+    "continue 404: third failure stops without reassigning",
+    continue404Task.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "failed");
+  mode = "reassign";
 
   const startFailTask = await start("Provider start failure", writer);
   const resetsBeforeStart = sessionResets.length;

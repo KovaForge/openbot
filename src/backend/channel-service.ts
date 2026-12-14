@@ -260,6 +260,7 @@ export class ChannelService {
   readonly #preparedChanges = new Map<string, number>();
   readonly #preparedFacts = new Map<string, DeliveredChannelText>();
   readonly #resumedDeliveries = new Set<string>();
+  readonly #sessionResetAssignments = new Set<string>();
 
   constructor(
     database: OpenBotDatabase,
@@ -1553,7 +1554,9 @@ export class ChannelService {
         const fallbackIds = channel.members.map((member) => member.agentId).filter((id) => id !== lead?.id);
         if (
           lead &&
-          (this.hooks.usageLimited?.(lead.id) || this.hooks.failedOver?.(lead.id)) &&
+          (this.hooks.usageLimited?.(lead.id) ||
+            this.hooks.failedOver?.(lead.id) ||
+            fallbackIds.some((id) => this.hooks.usageLimited?.(id))) &&
           !this.hooks.routingReady?.(lead.id, fallbackIds)
         ) {
           yield* channelSync(() => this.#heldByLimit(channelId, task, lead.id));
@@ -2403,6 +2406,7 @@ export class ChannelService {
         const context = yield* channelSync(() => this.store.context(channelId, failed.agentId));
         yield* this.hooks.resetSession(failed.agentId, context.threadId);
       }
+      if (recovery.action === "continue" && recovery.resetSession) this.#sessionResetAssignments.add(failed.id);
       const note = recoveryNote(
         this.memberName(failed.agentId),
         this.memberName(recovery.ownerAgentId),
@@ -2478,28 +2482,22 @@ export class ChannelService {
     if (this.hooks.usageLimited?.(failedAgent) === true && member && tries.length < 2)
       return { action: "wait", ownerAgentId: failedAgent };
     const ownTries = tries.filter((item) => item.agentId === failedAgent).length;
+    const ownResets = tries.filter(
+      (item) => item.agentId === failedAgent && this.#sessionResetAssignments.has(item.id),
+    ).length;
+    const backupTries = ownTries - ownResets;
     const staleSession = STALE_SESSION_NOT_FOUND.test(failure);
     const startFailed = START_ASSIGNMENT_FAILED.test(failure);
-    if (
-      staleSession &&
-      member &&
-      !this.hooks.usageLimited?.(failedAgent) &&
-      this.hooks.memberReady?.(failedAgent) !== false &&
-      ownTries < MAX_TRANSIENT_SESSION_RETRIES
-    )
+    const agentReady =
+      member && !this.hooks.usageLimited?.(failedAgent) && this.hooks.memberReady?.(failedAgent) !== false;
+    if (staleSession && agentReady && ownResets < MAX_STALE_SESSION_RESETS)
       return { action: "continue", ownerAgentId: failedAgent, resetSession: true };
     const backups = member ? (this.hooks.backupCount?.(failedAgent) ?? 0) : 0;
-    if (ownTries < backups) {
+    if (backupTries < backups) {
       const model = this.hooks.continueOnBackup?.(failedAgent, failure) ?? null;
-      if (model) return { action: "backup", ownerAgentId: failedAgent, model };
+      if (model) return { action: "backup", ownerAgentId: failedAgent, model, resetSession: staleSession };
     }
-    if (
-      startFailed &&
-      member &&
-      !this.hooks.usageLimited?.(failedAgent) &&
-      this.hooks.memberReady?.(failedAgent) !== false &&
-      ownTries < MAX_TRANSIENT_SESSION_RETRIES
-    )
+    if (startFailed && agentReady && ownResets < MAX_TRANSIENT_SESSION_RETRIES)
       return { action: "continue", ownerAgentId: failedAgent, resetSession: true };
     if (tries.length === 0 && member && backups === 0) return { action: "continue", ownerAgentId: failedAgent };
     if (tries.every((item) => item.agentId === failedAgent)) return reassign();
@@ -4429,6 +4427,7 @@ export class ChannelService {
     this: ChannelService,
   ): Effect.fn.Return<void, ChannelOperationError> {
     this.#stopped = true;
+    this.#sessionResetAssignments.clear();
     yield* Fiber.awaitAll([
       ...this.#events,
       ...this.#pumps.values(),
@@ -4557,6 +4556,7 @@ function settled(task: ChannelTask, state: string = task.state): boolean {
 
 const STALE_SESSION_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)|\bNOT_FOUND \(code 404\)/u;
 const START_ASSIGNMENT_FAILED = /The provider could not start this assignment\./u;
+const MAX_STALE_SESSION_RESETS = 1;
 const MAX_TRANSIENT_SESSION_RETRIES = 2;
 
 type ChannelRecovery =
