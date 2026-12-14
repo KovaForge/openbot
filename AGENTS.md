@@ -1,5 +1,21 @@
 # Repository guidance
 
+## Start every session
+
+Follow [grow-together](https://github.com/BriarForge/skills/blob/main/grow-together/SKILL.md)
+before planning, editing or building, including when resuming work. In each checkout,
+check `git status -sb`, `git branch -vv` and `git remote -v`. Confirm the branch and its upstream.
+
+On `main`, pull with `git pull --no-rebase --ff-only origin main`. Also run
+`git fetch --no-tags upstream` and `git ls-remote --tags --refs upstream` to check
+the original project. Use [FORK.md](FORK.md) for release updates. Keep unreleased
+upstream commits and conflicting tags out of the fork.
+
+On a task branch, run `git pull --no-rebase --ff-only` from its own tracked branch.
+Check that the second count in `git rev-list --left-right --count HEAD...@{upstream}` is zero.
+If another writer is active, tracking is unclear or the pull fails, preserve local work and
+resolve the problem before editing. Never auto-stash, reset or force a pull.
+
 ## Communication
 
 Use ASD-STE100 Simplified Technical English for all text you write: questions, updates,
