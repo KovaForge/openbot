@@ -1369,41 +1369,43 @@ export class DrainScheduler {
           const modelNotOffered = error instanceof ProviderModelNotOfferedError;
           const failsOver =
             (modelNotOffered || modelLimited) &&
-            !channelDelivery &&
             !messagingDelivery &&
             this.#hooks.mayFailOver(delivery.recipientAgentId);
           if (modelNotOffered)
             this.#usageLimits.notOffered(delivery.recipientAgentId, requestedModel, error.message, requestedRun);
           if (failsOver) {
-            if (modelLimited) {
-              logger.warn("The provider refused the agent's model at a limit. The agent moves to its backup model.", {
-                agentId: delivery.recipientAgentId,
-                model: requestedModel,
-                reason: this.#hooks.redactMcp(error.message),
-              });
-              this.#usageLimits.failed(
-                delivery.recipientAgentId,
-                requestedModel,
-                providerResetDelayMs(error.message),
-                false,
-                false,
-                false,
-                error.message,
-                false,
-                usageLimitCause(classifyFailure(error.message), error.message) === "usage_limit",
-                requestedRun,
-              );
-            } else {
-              logger.warn("A session does not offer the agent's model. The agent moves to its backup model.", {
-                agentId: delivery.recipientAgentId,
-                model: requestedModel,
-              });
+            if (!channelDelivery || (yield* this.#hooks.requeueChannelDelivery(delivery.id, true))) {
+              if (modelLimited) {
+                logger.warn("The provider refused the agent's model at a limit. The agent moves to its backup model.", {
+                  agentId: delivery.recipientAgentId,
+                  model: requestedModel,
+                  reason: this.#hooks.redactMcp(error.message),
+                });
+                this.#usageLimits.failed(
+                  delivery.recipientAgentId,
+                  requestedModel,
+                  providerResetDelayMs(error.message),
+                  false,
+                  false,
+                  false,
+                  error.message,
+                  false,
+                  usageLimitCause(classifyFailure(error.message), error.message) === "usage_limit",
+                  requestedRun,
+                );
+              } else {
+                logger.warn("A session does not offer the agent's model. The agent moves to its backup model.", {
+                  agentId: delivery.recipientAgentId,
+                  model: requestedModel,
+                });
+              }
+              for (const item of batch)
+                yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
+              this.#mailboxSync.emitQueue(delivery.recipientAgentId);
+              if (!this.#hooks.followUsageLimit(delivery.recipientAgentId))
+                this.#providerTurnHolds.add(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }));
+              return;
             }
-            for (const item of batch) yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
-            this.#mailboxSync.emitQueue(delivery.recipientAgentId);
-            if (!this.#hooks.followUsageLimit(delivery.recipientAgentId))
-              this.#providerTurnHolds.add(laneKey({ agentId: delivery.recipientAgentId, taskId: laneId }));
-            return;
           }
           const sessionStartTimedOut = isRequestTimeout(error, "thread/start");
           const sessionOpenTimedOut = sessionStartTimedOut || error instanceof ProviderSessionOpenTimedOutError;

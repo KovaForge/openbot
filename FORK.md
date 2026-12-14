@@ -151,16 +151,23 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
-- Failed channel tasks (`src/backend/channel-service.ts`, setting "When a channel task fails" in
-  Server settings): continue on each automatic backup model of the agent in order (an agent with
-  no backups continues once), then reassign, then ask. Each continue marks the failed model as failed
-  for 10 minutes (`UsageLimitGate.failed`) when the turn did not already mark it; other agents with
-  automatic backups on that model skip it too. `AgentService` keeps the chosen backup for 10 minutes
-  (`#backupChains`): the move goes to it before any pool account move, and the agent does not go back to
-  its own model while the chain runs. The next backup is always after the current one in the order.
-  `backup-model-failover-e2e.ts` checks this with a two-account Claude pool. The setting rides on the optional
-  `channelTaskRecovery` field of `host-turn-limits-v1`. The desktop and web clients show it. The
-  mobile app does not: this fork ships no mobile build, and a store app ignores the field.
+- Failed channel tasks (`src/backend/channel-service.ts`, `src/backend/agent-service.ts`,
+  `src/backend/agent/drain-scheduler.ts`, setting "When a channel task fails" in Server settings):
+  continue on each automatic backup model of the agent in order (an agent with no backups continues
+  once), then reassign only to ready members (`memberReady`), then ask. Each continue marks the failed
+  model as failed for 10 minutes (`UsageLimitGate.failed`) when the turn did not already mark it; other
+  agents with automatic backups on that model skip it too. `AgentService` keeps the chosen backup for
+  10 minutes (`#backupChains`): the move goes to it before any pool account move, and the agent does not
+  go back to its own model while the chain runs. The next backup is always after the current one in the
+  order. Channel routing (`#routingCandidates`) tries the lead's ready automatic backups and other ready
+  channel members when the lead is limited or fails, and keeps the task queued instead of permanently
+  paused when every model is at its limit. Channel deliveries that fail start with
+  `ProviderModelNotOfferedError` or `ProviderModelLimitedError` fail over in place when a backup is
+  ready. Stale-session `NOT_FOUND (code 404)` and start failures retire the broken provider session
+  (`resetSession` -> `ThreadLifecycle.dropRefusedProviderSession`) and retry up to twice automatically.
+  `channel-task-recovery-e2e.ts` and `backup-model-failover-e2e.ts` check this. The setting rides on the
+  optional `channelTaskRecovery` field of `host-turn-limits-v1`. The desktop and web clients show it.
+  The mobile app does not: this fork ships no mobile build, and a store app ignores the field.
 - MiniMax Token Plan limits (`src/backend/minimax-usage.ts`): a Pi agent on `minimax/*` waits for the
   plan reset, which OpenBot reads from MiniMax with Pi's key. The usage limit gate waits 60 s past a
   reset (upstream 30 s).

@@ -5,7 +5,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { AgentSummary, ChannelTask, ChannelTaskRecovery } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
+import { channelFailure } from "../src/backend/channel-effects";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -49,6 +51,9 @@ const agents = [lead, writer, helper];
 
 let mode: ChannelTaskRecovery = "reassign";
 const limited = new Set<string>();
+const unready = new Set<string>();
+const sessionResets: { agentId: string; threadId: string }[] = [];
+let generateHandler: () => Effect.Effect<string, ReturnType<typeof channelFailure>> = () => Effect.never;
 const backups = new Map<string, string[]>();
 const backupsUsed = new Map<string, number>();
 const backupFailures: { agentId: string; failure: string }[] = [];
@@ -72,11 +77,17 @@ try {
   const mailbox = new MailboxStore(directory, join(directory, "shared"), database);
   const service = new ChannelService(database, mailbox, new ChannelImages(join(directory, "channel-images")), {
     agents: () => agents,
-    generate: () => Effect.never,
+    generate: () => generateHandler(),
     schedule: () => {},
     interrupt: () => Effect.void,
     busy: () => true,
     usageLimited: (agentId) => limited.has(agentId),
+    memberReady: (agentId) => !unready.has(agentId),
+    routingReady: (leadId, fallbackIds) => [leadId, ...fallbackIds].some((id) => !limited.has(id) && !unready.has(id)),
+    resetSession: (agentId, threadId) =>
+      Effect.sync(() => {
+        sessionResets.push({ agentId, threadId });
+      }),
     failedTaskRecovery: () => mode,
     backupCount: (agentId) => backups.get(agentId)?.length ?? 0,
     continueOnBackup: (agentId, failure) => {
@@ -352,6 +363,148 @@ try {
   step = await runTurn("ask: failure", asked.id, "failed");
   assert.equal(step.state, "failed", "Ask mode recovered the task without the user.");
   assert.equal(step.note, null);
+
+  mode = "reassign";
+  const failDelivery = async (name: string, taskId: string, reason: string): Promise<Step> => {
+    const task = taskOf(taskId);
+    assert.ok(task?.ownerAgentId, `${name}: the task has no owner.`);
+    assert.equal(task.state, "queued", `${name}: the task is not queued before failure.`);
+    const owner = task.ownerAgentId;
+    const deliveryId = `delivery-${randomUUID()}`;
+    const messagesBefore = service.store.messages(channelId).length;
+    service.store.update(service.store.get(channelId), {
+      tasks: [{ ...task, state: "running" }],
+      assignments: [
+        {
+          id: randomUUID(),
+          channelId,
+          taskId,
+          agentId: owner,
+          taskRevision: task.revision,
+          requestMessageId: task.requestMessageId,
+          resources: [],
+          deliveryId,
+          turnId: null,
+          state: "starting",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+      ],
+    });
+    await runCauseEffect(service.deliveryFailed(deliveryId, reason));
+    const after = await until(() => {
+      const current = taskOf(taskId);
+      return current && current.state !== "running" ? current : undefined;
+    }, `${name}: the failure settles`);
+    const note =
+      service.store
+        .messages(channelId)
+        .slice(messagesBefore)
+        .find((message) => message.author.kind === "coordinator" && message.taskId === taskId)?.message.text ?? null;
+    const result = { case: name, failedAgent: owner, state: after.state, owner: after.ownerAgentId, note };
+    report.steps.push(result);
+    return result;
+  };
+
+  backups.set(writer.id, ["backup-one"]);
+  backupsUsed.set(writer.id, 1);
+  const notFoundTask = await start("Stale session 404", writer);
+  const resetsBefore404 = sessionResets.length;
+  step = await failDelivery(
+    "404: first stale session failure",
+    notFoundTask.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued", "A stale-session 404 did not auto-continue.");
+  assert.equal(step.owner, writer.id, "A stale-session 404 moved away before rotating the session.");
+  assert.equal(sessionResets.length, resetsBefore404 + 1, "A stale-session 404 did not reset the provider session.");
+  step = await failDelivery(
+    "404: second stale session failure",
+    notFoundTask.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, writer.id);
+  assert.equal(sessionResets.length, resetsBefore404 + 2);
+  unready.add(lead.id);
+  step = await failDelivery(
+    "404: third failure skips unready lead and reassigns to helper",
+    notFoundTask.id,
+    "⚠ NOT_FOUND (code 404): Requested entity was not found.",
+  );
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, helper.id, "Reassignment picked an unready member instead of a healthy one.");
+
+  const startFailTask = await start("Provider start failure", writer);
+  const resetsBeforeStart = sessionResets.length;
+  step = await failDelivery(
+    "start failed: resets session and retries",
+    startFailTask.id,
+    "The provider could not start this assignment. Resume to try again.",
+  );
+  assert.equal(step.state, "queued");
+  assert.equal(step.owner, writer.id);
+  assert.equal(sessionResets.length, resetsBeforeStart + 1, "Start failure did not reset the stale session.");
+  unready.delete(lead.id);
+  backups.clear();
+  backupsUsed.clear();
+
+  limited.add(lead.id);
+  generateHandler = () => Effect.succeed(JSON.stringify({ agentId: helper.id }));
+  await runCauseEffect(
+    service.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Route while lead is limited",
+        recipientAgentId: null,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      PERSON,
+    ),
+  );
+  const routedTask = await until(
+    () =>
+      service.store
+        .tasks(channelId)
+        .find((item) => item.instruction === "Route while lead is limited" && item.ownerAgentId === helper.id),
+    "routing while lead is limited",
+  );
+  assert.equal(routedTask.state, "queued");
+  assert.equal(routedTask.ownerAgentId, helper.id);
+
+  limited.delete(lead.id);
+  unready.add(lead.id);
+  unready.add(writer.id);
+  unready.add(helper.id);
+  generateHandler = () => Effect.fail(channelFailure(new Error(sourceText("error.backend.channelLeadUsageLimit"))));
+  await runCauseEffect(
+    service.command(
+      {
+        type: "send",
+        operationId: randomUUID(),
+        channelId,
+        text: "Route when all models hit limit",
+        recipientAgentId: null,
+        replyToMessageId: null,
+        attachmentDraftIds: [],
+      },
+      PERSON,
+    ),
+  );
+  await new Promise((done) => setTimeout(done, 50));
+  const heldRoutingTask = service.store
+    .tasks(channelId)
+    .find((item) => item.instruction === "Route when all models hit limit");
+  assert.ok(heldRoutingTask, "The held routing task was not created.");
+  assert.equal(heldRoutingTask.state, "queued", "A usage-limited routing failure paused the task permanently.");
+  assert.equal(heldRoutingTask.error, null);
+  unready.clear();
 
   report.passed = true;
 } catch (error) {

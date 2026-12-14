@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | In review | Yes |
 | [Separate Windows client](#separate-windows-client) | Live | No |
 | [Team chart in rows](#team-chart-in-rows) | Live | Maybe |
 | [One Team chart across desktops](#one-team-chart-across-desktops) | Live | Maybe |
@@ -34,6 +35,15 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 14 December 2026
+
+### Channel routing and session failures recover by themselves
+
+When a channel lead hits a usage limit or provider error while routing a new message, OpenBot tries the lead's ready automatic backup models and other ready channel members in the same turn. If every model is at its limit, the task stays queued instead of pausing forever. When a channel assignment cannot start because a model is unavailable or limited, the agent fails over to its ready backup in place, and reassignment skips exhausted members. When a stale provider session returns HTTP 404 (`NOT_FOUND`), OpenBot retires that session and continues on a fresh session automatically.
+
+- Status is in review on branch `fix/channel-auto-recovery`.
+- Upstream PR: Yes (self-contained backend resilience fix).
 
 ## 13 December 2026
 

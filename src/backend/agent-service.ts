@@ -1794,129 +1794,151 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       agents: () => withoutWorkflowBuilder(this.listAgents()),
       generate: (lead, prompt, fallbacks = [], background = false) =>
         Effect.gen({ self: this }, function* () {
-          const modelOf = (agent: AgentSummary) =>
-            (background
-              ? backgroundModel(agent, this.#agentModels(agent))
-              : this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model)) ??
-            undefined;
-          const leadStarted = yield* Effect.result(this.#providers.ensureProvider(lead.provider));
-          let selected = lead;
-          let model = Result.isSuccess(leadStarted) ? modelOf(lead) : undefined;
-          for (const fallback of fallbacks) {
-            if (model) break;
-            if (Result.isFailure(yield* Effect.result(this.#providers.ensureProvider(fallback.provider)))) continue;
-            model = modelOf(fallback);
-            selected = fallback;
-          }
-          if (!model) {
-            if (Result.isFailure(leadStarted)) return yield* Effect.fail(leadStarted.failure);
-            return yield* new ProfileGenerationFailed({
-              cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
-            });
-          }
-          if (selected !== lead)
-            logger.info("A channel used a member's model because the lead's model is unavailable.", {
-              leadProvider: lead.provider,
-              leadModel: lead.model,
-              provider: selected.provider,
-              model: selected.model,
-            });
-          if (model.id !== selected.model)
-            logger.info("A channel summary uses the provider's smaller model.", {
-              provider: selected.provider,
-              model: model.id,
-              memberModel: selected.model,
-            });
-          const turnModel = background
-            ? withBackgroundEffort(model)
-            : model.id === selected.model
-              ? { ...model, defaultReasoningEffort: selected.reasoningEffort }
-              : model;
-          const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
-          if (!background) this.#usageLimits.tryStarted(selected.id);
-          let providerError: { causeCode: CauseCode; message: string } | null = null;
-          const observe = (notification: AppServerNotification) => {
-            const params = notification.params;
-            if (notification.method !== "error" || !isRecord(params) || params.willRetry === true) return;
-            const error = getRecord(params, "error");
-            const message = getString(params, "message") ?? getString(error, "message") ?? "";
-            const causeCode = usageLimitCause(
-              isCauseCode(params.causeCode) ? params.causeCode : classifyFailure(error ?? message),
-              message,
+          const candidates = this.#routingCandidates(lead, fallbacks, background);
+          let leadStartFailure: { readonly cause: unknown } | null = null;
+          let lastFailure: { readonly cause: unknown } | null = null;
+          let startedAny = false;
+          for (let index = 0; index < candidates.length; index += 1) {
+            const candidate = candidates[index];
+            if (!candidate) continue;
+            const isLastCandidate = index === candidates.length - 1;
+            const started = yield* Effect.result(this.#providers.ensureProvider(candidate.choice.provider));
+            if (Result.isFailure(started)) {
+              if (candidate.isLeadPrimary && leadStartFailure === null) leadStartFailure = started.failure;
+              continue;
+            }
+            const model = background
+              ? backgroundModel(candidate.agent, this.#agentModels(candidate.choice))
+              : this.#agentModels(candidate.choice).find(
+                  (item) => item.provider === candidate.choice.provider && item.id === candidate.choice.model,
+                );
+            if (!model) continue;
+            startedAny = true;
+            if (!candidate.isLeadPrimary)
+              logger.info("A channel routed with a backup or member model because the lead's model was unavailable.", {
+                leadProvider: lead.provider,
+                leadModel: lead.model,
+                provider: candidate.choice.provider,
+                model: candidate.choice.model,
+              });
+            if (model.id !== candidate.choice.model)
+              logger.info("A channel summary uses the provider's smaller model.", {
+                provider: candidate.choice.provider,
+                model: model.id,
+                memberModel: candidate.choice.model,
+              });
+            const turnModel = background
+              ? withBackgroundEffort(model)
+              : model.id === candidate.choice.model
+                ? { ...model, defaultReasoningEffort: candidate.reasoningEffort }
+                : model;
+            const client = this.#providers.createProfileClient(
+              candidate.choice.provider,
+              candidate.choice.providerAccountId,
             );
-            providerError = { causeCode, message };
-          };
-          return yield* this.#profileClients
-            .run(client, (cancelled) => generateTextWithoutTools(client, turnModel, prompt, cancelled, observe))
-            .pipe(
-              Effect.tapError((failure) => {
-                const resetsAt =
-                  failure instanceof GenerationUsageLimitError
-                    ? failure.resetsAt
-                    : failure.cause instanceof Error && isPlanLimitDiagnostic(failure.cause.message)
-                      ? null
-                      : undefined;
-                if (resetsAt !== undefined)
-                  return this.#usageLimits.reached(selected.id, resetsAt, selected.model, runAccountOf(selected));
-                const failed: { causeCode: CauseCode; message: string } | null = providerError;
-                if (
-                  !background &&
-                  selected === lead &&
-                  failed &&
-                  FAILOVER_CAUSES.has(failed.causeCode) &&
-                  (this.#usageLimitBackup(lead.id) !== undefined || this.#poolBackup(lead.id))
-                ) {
-                  logger.info("A provider error stopped a routing turn, so the lead moves to its backup model.", {
-                    provider: lead.provider,
-                    model: lead.model,
-                    cause: failed.causeCode,
-                  });
-                  const resetDelayMs = providerResetDelayMs(failed.message);
-                  const spent = resetDelayMs === null && isBalanceDiagnostic(failed.message);
-                  const refused = failed.causeCode === "authentication";
-                  const run = runAccountOf(lead);
-                  return (
-                    spent && !refused
-                      ? this.#usageLimits.spentWindowReset(lead.id, lead.model, run)
-                      : Effect.succeed(null)
-                  ).pipe(
-                    Effect.flatMap((windowReset) =>
-                      windowReset !== null
-                        ? this.#usageLimits.reached(lead.id, windowReset, lead.model, run)
-                        : Effect.sync(() =>
-                            this.#usageLimits.failed(
-                              lead.id,
-                              lead.model,
-                              resetDelayMs,
-                              spent,
-                              refused,
-                              false,
-                              failed.message,
-                              isGeminiLicenseRefusal(lead.provider, failed.message),
-                              failed.causeCode === "usage_limit",
-                              run,
-                            ),
-                          ),
-                    ),
-                  );
-                }
-                return Effect.void;
-              }),
-              Effect.mapError((failure) => {
-                const failed: { causeCode: CauseCode; message: string } | null = providerError;
-                const ended =
-                  failure instanceof ProfileGenerationFailed && failure.cause instanceof Error ? failure.cause : null;
-                const exited = ended?.message === sourceText("error.agent.profileDisconnected");
-                const shown =
-                  background || selected !== lead
-                    ? null
-                    : ((failed ? channelLeadFailureText(failed.causeCode) : null) ??
-                      (exited ? channelLeadFailureText("provider_exited") : null));
-                return shown && ended && (exited || ended.message === sourceText("error.agent.profileFailed"))
-                  ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
-                  : failure;
-              }),
+            if (!background && candidate.isLeadPrimary) this.#usageLimits.tryStarted(candidate.agent.id);
+            const errorState: { value: { causeCode: CauseCode; message: string } | null } = { value: null };
+            const observe = (notification: AppServerNotification) => {
+              const params = notification.params;
+              if (notification.method !== "error" || !isRecord(params) || params.willRetry === true) return;
+              const error = getRecord(params, "error");
+              const message = getString(params, "message") ?? getString(error, "message") ?? "";
+              const causeCode = usageLimitCause(
+                isCauseCode(params.causeCode) ? params.causeCode : classifyFailure(error ?? message),
+                message,
+              );
+              errorState.value = { causeCode, message };
+            };
+            const attempt = yield* Effect.result(
+              this.#profileClients
+                .run(client, (cancelled) => generateTextWithoutTools(client, turnModel, prompt, cancelled, observe))
+                .pipe(
+                  Effect.tapError((failure) => {
+                    const resetsAt =
+                      failure instanceof GenerationUsageLimitError
+                        ? failure.resetsAt
+                        : failure.cause instanceof Error && isPlanLimitDiagnostic(failure.cause.message)
+                          ? null
+                          : undefined;
+                    const run = runAccountOf(candidate.choice);
+                    if (resetsAt !== undefined)
+                      return this.#usageLimits.reached(candidate.agent.id, resetsAt, candidate.choice.model, run);
+                    const failed = errorState.value;
+                    if (!background && failed && FAILOVER_CAUSES.has(failed.causeCode)) {
+                      if (candidate.isLeadPrimary)
+                        logger.info("A provider error stopped a routing turn, so the channel tries another model.", {
+                          provider: candidate.choice.provider,
+                          model: candidate.choice.model,
+                          cause: failed.causeCode,
+                        });
+                      const resetDelayMs = providerResetDelayMs(failed.message);
+                      const spent = resetDelayMs === null && isBalanceDiagnostic(failed.message);
+                      const refused = failed.causeCode === "authentication";
+                      return (
+                        spent && !refused
+                          ? this.#usageLimits.spentWindowReset(candidate.agent.id, candidate.choice.model, run)
+                          : Effect.succeed(null)
+                      ).pipe(
+                        Effect.flatMap((windowReset) =>
+                          windowReset !== null
+                            ? this.#usageLimits.reached(candidate.agent.id, windowReset, candidate.choice.model, run)
+                            : Effect.sync(() =>
+                                this.#usageLimits.failed(
+                                  candidate.agent.id,
+                                  candidate.choice.model,
+                                  resetDelayMs,
+                                  spent,
+                                  refused,
+                                  false,
+                                  failed.message,
+                                  isGeminiLicenseRefusal(candidate.choice.provider, failed.message),
+                                  failed.causeCode === "usage_limit",
+                                  run,
+                                ),
+                              ),
+                        ),
+                      );
+                    }
+                    return Effect.void;
+                  }),
+                  Effect.mapError((failure) => {
+                    const failed = errorState.value;
+                    const ended =
+                      failure instanceof ProfileGenerationFailed && failure.cause instanceof Error
+                        ? failure.cause
+                        : null;
+                    const exited = ended?.message === sourceText("error.agent.profileDisconnected");
+                    const shown =
+                      background || (!candidate.isLeadPrimary && !isLastCandidate)
+                        ? null
+                        : ((failed ? channelLeadFailureText(failed.causeCode) : null) ??
+                          (exited ? channelLeadFailureText("provider_exited") : null));
+                    return shown && ended && (exited || ended.message === sourceText("error.agent.profileFailed"))
+                      ? new ProfileGenerationFailed({ cause: new Error(shown, { cause: ended }) })
+                      : failure;
+                  }),
+                ),
             );
+            if (Result.isSuccess(attempt)) return attempt.success;
+            lastFailure = attempt.failure;
+            const failed = errorState.value;
+            const ended =
+              attempt.failure instanceof ProfileGenerationFailed && attempt.failure.cause instanceof Error
+                ? attempt.failure.cause
+                : null;
+            const exited = ended?.message === sourceText("error.agent.profileDisconnected");
+            const limited =
+              attempt.failure instanceof GenerationUsageLimitError ||
+              (ended !== null && isPlanLimitDiagnostic(ended.message));
+            const retryable =
+              !background && (limited || exited || (failed !== null && FAILOVER_CAUSES.has(failed.causeCode)));
+            if (!retryable) return yield* Effect.fail(attempt.failure);
+          }
+          if (lastFailure !== null) return yield* Effect.fail(lastFailure);
+          if (!startedAny && leadStartFailure !== null) return yield* Effect.fail(leadStartFailure);
+          return yield* new ProfileGenerationFailed({
+            cause: new Error(sourceText("error.backend.channelLeadModelUnavailable")),
+          });
         }).pipe(toChannelOperationError),
       schedule: (agentId) => this.#drain.scheduleDrain(agentId),
       settleUnconfirmedStart: (deliveryId) => this.#drain.settleUnconfirmedStart(deliveryId),
@@ -1954,6 +1976,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#mailbox.laneActive(agentId, null) ||
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
+      memberReady: (agentId) => this.#memberReady(agentId),
+      routingReady: (leadId, fallbackIds) => [leadId, ...fallbackIds].some((id) => this.#memberReady(id)),
+      resetSession: (agentId, threadId) =>
+        Effect.gen({ self: this }, function* () {
+          const agent = this.#store.get(agentId);
+          const session = agent ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
+          if (session) yield* this.#threads.dropRefusedProviderSession(agentId, session.externalSessionId);
+        }).pipe(toChannelOperationError),
       failedTaskRecovery: () => this.#channelTaskRecovery(),
       backupCount: (agentId) => this.#backupCount(agentId),
       continueOnBackup: (agentId, failure) => this.#continueOnBackup(agentId, failure),
@@ -5491,6 +5521,68 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #channelHeld(agentId: string): boolean {
     return !this.#usageLimits.mayDrain(agentId) && !this.#usageLimits.mayTry(agentId);
+  }
+
+  #memberReady(agentId: string): boolean {
+    const agent = this.#store.get(agentId);
+    if (!agent) return false;
+    return (
+      this.#usageLimitReady(agentModelChoice(agent)) ||
+      this.#usageLimitBackup(agent.id) !== undefined ||
+      this.#poolBackup(agent.id)
+    );
+  }
+
+  #routingCandidates(
+    lead: AgentSummary,
+    fallbacks: readonly AgentSummary[],
+    background: boolean,
+  ): Array<{
+    agent: AgentSummary;
+    choice: AgentModelChoice;
+    reasoningEffort: AgentReasoningEffort;
+    isLeadPrimary: boolean;
+  }> {
+    const seen = new Set<string>();
+    const list: Array<{
+      agent: AgentSummary;
+      choice: AgentModelChoice;
+      reasoningEffort: AgentReasoningEffort;
+      isLeadPrimary: boolean;
+    }> = [];
+    const add = (
+      agent: AgentSummary,
+      choice: AgentModelChoice,
+      reasoningEffort: AgentReasoningEffort,
+      isLeadPrimary: boolean,
+    ) => {
+      const key = `${choice.provider}:${choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID}:${choice.model}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push({ agent, choice, reasoningEffort, isLeadPrimary });
+    };
+    const leadChoice = agentModelChoice(lead);
+    if (background || this.#usageLimitReady(leadChoice)) add(lead, leadChoice, lead.reasoningEffort, true);
+    if (!background && lead.backupModels?.automatic) {
+      for (const backup of lead.backupModels.order) {
+        if (this.#usageLimitReady(backup)) add(lead, backup, backup.reasoningEffort ?? lead.reasoningEffort, false);
+      }
+    }
+    for (const fallback of fallbacks) {
+      const choice = agentModelChoice(fallback);
+      if (background || this.#usageLimitReady(choice)) add(fallback, choice, fallback.reasoningEffort, false);
+    }
+    if (!background) {
+      for (const fallback of fallbacks) {
+        if (!fallback.backupModels?.automatic) continue;
+        for (const backup of fallback.backupModels.order) {
+          if (this.#usageLimitReady(backup))
+            add(fallback, backup, backup.reasoningEffort ?? fallback.reasoningEffort, false);
+        }
+      }
+    }
+    if (list.length === 0) add(lead, leadChoice, lead.reasoningEffort, true);
+    return list;
   }
 
   #moveInput(agentId: string, choice: AgentModelChoice, reasoningEffort: AgentReasoningEffort): UpdateAgentInput {

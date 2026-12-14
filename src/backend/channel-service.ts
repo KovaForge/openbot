@@ -103,6 +103,9 @@ export interface ChannelHooks {
   busy(agentId: string, channelId: string): boolean;
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
+  memberReady?(agentId: string): boolean;
+  routingReady?(leadId: string, fallbackIds: readonly string[]): boolean;
+  resetSession?(agentId: string, threadId: string): Effect.Effect<void, ChannelOperationError>;
   failedTaskRecovery?(): ChannelTaskRecovery;
   backupCount?(agentId: string): number;
   continueOnBackup?(agentId: string, failure: string): string | null;
@@ -1547,7 +1550,12 @@ export class ChannelService {
       if (!task.ownerAgentId) {
         const revision = this.routingState(channelId);
         const lead = this.hooks.agents().find((agent) => agent.id === channel.leadAgentId);
-        if (lead && (this.hooks.usageLimited?.(lead.id) || this.hooks.failedOver?.(lead.id))) {
+        const fallbackIds = channel.members.map((member) => member.agentId).filter((id) => id !== lead?.id);
+        if (
+          lead &&
+          (this.hooks.usageLimited?.(lead.id) || this.hooks.failedOver?.(lead.id)) &&
+          !this.hooks.routingReady?.(lead.id, fallbackIds)
+        ) {
           yield* channelSync(() => this.#heldByLimit(channelId, task, lead.id));
           continue;
         }
@@ -1849,7 +1857,8 @@ export class ChannelService {
           if (
             lead &&
             (this.hooks.usageLimited?.(lead.id) ||
-              (!(error instanceof ChannelRoutingError) && this.hooks.failedOver?.(lead.id)))
+              (!(error instanceof ChannelRoutingError) &&
+                (this.hooks.failedOver?.(lead.id) || routingUsageLimited(error))))
           ) {
             yield* channelSync(() => this.#heldByLimit(channelId, task, lead.id));
             continue;
@@ -2390,6 +2399,10 @@ export class ChannelService {
       const failure = error ?? "The agent could not complete this task.";
       const recovery = yield* channelSync(() => this.#failedTaskRecovery(channelId, tasks, task, failed, failure));
       if (!recovery) return false;
+      if (recovery.resetSession && this.hooks.resetSession) {
+        const context = yield* channelSync(() => this.store.context(channelId, failed.agentId));
+        yield* this.hooks.resetSession(failed.agentId, context.threadId);
+      }
       const note = recoveryNote(
         this.memberName(failed.agentId),
         this.memberName(recovery.ownerAgentId),
@@ -2453,7 +2466,8 @@ export class ChannelService {
       members.includes(agentId) &&
       agentId !== failedAgent &&
       !tries.some((item) => item.agentId === agentId) &&
-      !this.hooks.usageLimited?.(agentId);
+      !this.hooks.usageLimited?.(agentId) &&
+      this.hooks.memberReady?.(agentId) !== false;
     const reassign = (): ChannelRecovery | null => {
       if (mode !== "reassign") return null;
       const parent = task.parentTaskId ? tasks.find((item) => item.id === task.parentTaskId) : undefined;
@@ -2463,12 +2477,30 @@ export class ChannelService {
     const member = members.includes(failedAgent);
     if (this.hooks.usageLimited?.(failedAgent) === true && member && tries.length < 2)
       return { action: "wait", ownerAgentId: failedAgent };
-    const backups = member ? (this.hooks.backupCount?.(failedAgent) ?? 0) : 0;
     const ownTries = tries.filter((item) => item.agentId === failedAgent).length;
+    const staleSession = STALE_SESSION_NOT_FOUND.test(failure);
+    const startFailed = START_ASSIGNMENT_FAILED.test(failure);
+    if (
+      staleSession &&
+      member &&
+      !this.hooks.usageLimited?.(failedAgent) &&
+      this.hooks.memberReady?.(failedAgent) !== false &&
+      ownTries < MAX_TRANSIENT_SESSION_RETRIES
+    )
+      return { action: "continue", ownerAgentId: failedAgent, resetSession: true };
+    const backups = member ? (this.hooks.backupCount?.(failedAgent) ?? 0) : 0;
     if (ownTries < backups) {
       const model = this.hooks.continueOnBackup?.(failedAgent, failure) ?? null;
       if (model) return { action: "backup", ownerAgentId: failedAgent, model };
     }
+    if (
+      startFailed &&
+      member &&
+      !this.hooks.usageLimited?.(failedAgent) &&
+      this.hooks.memberReady?.(failedAgent) !== false &&
+      ownTries < MAX_TRANSIENT_SESSION_RETRIES
+    )
+      return { action: "continue", ownerAgentId: failedAgent, resetSession: true };
     if (tries.length === 0 && member && backups === 0) return { action: "continue", ownerAgentId: failedAgent };
     if (tries.every((item) => item.agentId === failedAgent)) return reassign();
     return null;
@@ -4453,6 +4485,11 @@ function routingFailureText(error: unknown): string | null {
   return keys.some((key) => key.startsWith("error.backend.")) ? error.message : null;
 }
 
+function routingUsageLimited(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return matchingSourceKeys(error.message).includes("error.backend.channelLeadUsageLimit");
+}
+
 const OWN_LABEL_WORDS = new Set([
   "answer",
   "check",
@@ -4518,9 +4555,13 @@ function settled(task: ChannelTask, state: string = task.state): boolean {
   return state === "completed" || (state === "failed" && isReplyTask(task));
 }
 
+const STALE_SESSION_NOT_FOUND = /\bError 404, Message: .+?, Status: (?:NOT_FOUND|404\b)|\bNOT_FOUND \(code 404\)/u;
+const START_ASSIGNMENT_FAILED = /The provider could not start this assignment\./u;
+const MAX_TRANSIENT_SESSION_RETRIES = 2;
+
 type ChannelRecovery =
-  | { action: "continue" | "wait" | "reassign"; ownerAgentId: string }
-  | { action: "backup"; ownerAgentId: string; model: string };
+  | { action: "continue" | "wait" | "reassign"; ownerAgentId: string; resetSession?: boolean }
+  | { action: "backup"; ownerAgentId: string; model: string; resetSession?: boolean };
 
 function recoveryNote(failedName: string, ownerName: string, recovery: ChannelRecovery, failure: string): string {
   const line = failure.replace(/[\r\n]+/gu, " ").trim();
