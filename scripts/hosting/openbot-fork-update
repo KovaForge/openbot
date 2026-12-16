@@ -235,7 +235,7 @@ fix_types() {
   only_changed "${files[@]}" || return 1
   [ -n "$(git diff --name-only)" ] || return 1
   git add -A -- "${files[@]}"
-  git commit -q -m "fix: adapt fork code to upstream $tag" -m "Changed by the fork update resolver after the type check failed. Review before merge."
+  git commit -q --no-verify -m "fix: adapt fork code to upstream $tag" -m "Changed by the fork update resolver after the type check failed. Review before merge."
 }
 
 fork_checks() {
@@ -296,7 +296,7 @@ merge_release() {
         "$tag conflicts with the fork and the resolver could not merge it. The merge waits in $MERGE_DIR; $REPO is not changed."
       exit 1
     fi
-    git commit -q --no-edit -m "chore: merge upstream $tag" \
+    git commit -q --no-verify --no-edit -m "chore: merge upstream $tag" \
       -m "Conflicts resolved by the fork update resolver. Review before merge: $(printf '%s ' "${conflicted[@]}")"
     changed_by_resolver=1
   else

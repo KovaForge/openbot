@@ -51,7 +51,8 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   (such as each `node_modules/`) are read-only. In the account folder, `projects`, `sessions`,
   `session-env`, `shell-snapshots` and `backups` are empty, and `plugins` and `skills` are read-only. The network stays open for the Claude API. That folder holds the one Claude account of this
   machine; the script refuses the default `~/.claude` account and a folder that is not signed in. `OPENBOT_FORK_RESOLVER` replaces the whole command (tests). Recorded resolutions (rerere) are
-  not used. `bun install` runs before the resolver. The resolver may not change files that the checks
+  not used. The script's own commits skip the git hooks (`--no-verify`): the pre-commit hook needs
+  `bun` on the path and lints the whole merge, and the checks below are the gate. `bun install` runs before the resolver. The resolver may not change files that the checks
   run or read as configuration (`package.json`, `bun.lock`, `bunfig.toml`, `.npmrc`, `tsconfig*.json`,
   `.env*`, `mise.toml`, `.tool-versions`, `scripts/type-checker.ts`, `.githooks/`, `.claude/`,
   `scripts/hosting/`) or links: a conflict there
