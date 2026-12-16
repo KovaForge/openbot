@@ -18,6 +18,7 @@ import { type ChannelBoardEvent, channelBoardEvent } from "./channel-board-v1";
 import { type ChannelEvent, channelEvent } from "./channels-v1";
 import { type ChatColorsEvent, chatColorsEvent } from "./chat-colors-v1";
 import { type ClientBrowserCommandEvent, clientBrowserCommandEvent } from "./client-browser-v1";
+import { type ClientComputerEvent, clientComputerEvent } from "./client-computer-v1";
 import { withAgentTaskDeltaItemType } from "./conversation-delta-item-type-v1";
 import { type CrmEvent, crmEvent } from "./crm-v1";
 import { type DashboardPagesEvent, dashboardPagesEvent } from "./dashboard-pages-v1";
@@ -76,6 +77,7 @@ export type OptionalTeamEvent =
   | AgentThreadRequestsEvent
   | ChatColorsEvent
   | ClientBrowserCommandEvent
+  | ClientComputerEvent
   | BrowserElementNotesEvent
   | BrowserHttpSignInEvent
   | BrowserPageStateEvent
@@ -136,6 +138,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     agentVoicesEvent(value) ??
     chatColorsEvent(value) ??
     clientBrowserCommandEvent(value) ??
+    clientComputerEvent(value) ??
     browserElementNotesEvent(value) ??
     browserHttpSignInEvent(value) ??
     browserPageStateEvent(value) ??
