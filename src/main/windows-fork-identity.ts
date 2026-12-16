@@ -7,7 +7,7 @@ export const FORK_PRODUCT = "OpenBot KovaForge";
 export const FORK_TAG = "kf-win-";
 export const FORK_RELEASES_URL = "https://github.com/KovaForge/openbot/releases";
 export const FORK_DOWNLOAD_URL = `${FORK_RELEASES_URL}/latest`;
-export const UPSTREAM_RELEASES_URL = "https://github.com/nightly-labs/openbot/releases";
+export const UPSTREAM_RELEASES_URL = "https://github.com/openbot-hub/openbot/releases";
 export const UPSTREAM_DOWNLOAD_URL = "https://openbot.run/download";
 
 interface PackageMetadataRecord {

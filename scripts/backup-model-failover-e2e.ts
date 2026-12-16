@@ -1631,13 +1631,13 @@ try {
     try {
       const sent = send(agent.id, "usage-empty usage-window-balance case:window-still-full");
       await waitFor("the agent to move to its backup", () => agentOf(agent.id).provider === "claude", 30_000);
-      const windowEnd = Math.floor(Date.now() / 1000) + 45;
+      const windowEnd = Math.floor(Date.now() / 1000) + 75;
       writeFileSync(usageWindowFile, String(windowEnd));
       const outcome = await sent;
       assert.equal(outcome.status, "completed", `The task completes on its backup: ${outcome.error}`);
       const fullRead = await waitFor(
         "a usage read after the limit ended",
-        () => readLog<{ at: number; full: boolean }>(usageReadLog).find((read) => read.at >= limitEnd * 1_000 + 30_000),
+        () => readLog<{ at: number; full: boolean }>(usageReadLog).find((read) => read.at >= limitEnd * 1_000 + 60_000),
         90_000,
       );
       assert.equal(fullRead.full, true, "The usage read still shows a full window.");
