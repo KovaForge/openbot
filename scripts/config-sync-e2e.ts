@@ -58,6 +58,10 @@ class FakeGitHub {
   gate: Promise<void> | null = null;
   reachGate: (() => void) | null = null;
   hidden = false;
+  permissions: { admin?: boolean; maintain?: boolean; push: boolean; triage?: boolean; pull: boolean } = {
+    pull: true,
+    push: true,
+  };
   commitCount = 0;
 
   constructor() {
@@ -105,7 +109,7 @@ class FakeGitHub {
         visibility: this.repository.visibility,
         archived: false,
         default_branch: "main",
-        permissions: { push: true },
+        permissions: this.permissions,
       });
     if (request.method === "GET" && url.pathname === `${prefix}/git/ref/heads/main`)
       return json(200, { object: { sha: this.repository.head } });
@@ -348,6 +352,24 @@ async function main(): Promise<void> {
       assert.equal(status.error, "no-access");
       assert.equal(github.writes.length, 0);
       github.hidden = false;
+    });
+
+    await check("a read-only user token reports no access and writes nothing", async () => {
+      github.permissions = { pull: true, push: false };
+      const status = await runCauseEffect(service.syncNow());
+      assert.equal(status.error, "no-access");
+      assert.equal(github.writes.length, 0);
+      github.permissions = { pull: true, push: true };
+    });
+
+    await check("a GitHub App installation token with all-false permissions can still push", async () => {
+      github.permissions = { admin: false, maintain: false, push: false, triage: false, pull: false };
+      const status = await runCauseEffect(service.syncNow());
+      assert.equal(status.state, "idle");
+      assert.equal(status.error, null);
+      assert(github.headTree().has(`${area}/manifest.json`));
+      github.permissions = { pull: true, push: true };
+      github.reset({ "README.md": "# repository\n", [`${FOLDER}/README.md`]: "keep me\n" });
     });
 
     await check("a secret in a setting stops the whole upload", async () => {

@@ -112,7 +112,12 @@ export class ConfigSyncGitHub {
     if (fullName.toLowerCase() !== target.fullName.toLowerCase()) return fail("repository-changed");
     if (repository.private !== true || repository.visibility !== "private") return fail("not-private");
     if (repository.archived === true) return fail("no-access");
-    if (isDynamicRecord(repository.permissions) && repository.permissions.push === false) return fail("no-access");
+    if (
+      isDynamicRecord(repository.permissions) &&
+      repository.permissions.pull === true &&
+      repository.permissions.push === false
+    )
+      return fail("no-access");
     if (pinned !== null && pinned !== id) return fail("repository-changed");
     const branch = target.branch ?? text(repository.default_branch);
     if (!branch) return fail("invalid-target");
