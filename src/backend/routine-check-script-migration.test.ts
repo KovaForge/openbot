@@ -69,6 +69,8 @@ function withNoCheckScript(before: Contents): Contents {
   return {
     ...before,
     thread_file_history: [],
+    workflow_trigger_queue: [],
+    proactive_follow_ups: [],
     projection_agent_routines: (before.projection_agent_routines ?? []).map((row) => ({
       ...row,
       check_script: null,

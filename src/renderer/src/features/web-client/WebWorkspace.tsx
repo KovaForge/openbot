@@ -2,6 +2,8 @@ import { isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/ag
 import type { AppAppearance } from "@openbot/contracts/app-appearance";
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { CreditMediaGenerationKind } from "@openbot/contracts/credit-media";
+import { type EmailLink, emailLinkWebOrigin } from "@openbot/contracts/email-links";
+import type { FollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import { HOSTED_SERVER_CONTACT_URL } from "@openbot/contracts/hosted-servers";
 import {
   type AddedAgent,
@@ -15,6 +17,7 @@ import {
   agentFastModeSettings,
   CHANNEL_CHATS_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
+  CHANNEL_TASK_RETRY_CAPABILITY,
   type ChannelSummary,
   type ClientAgentModelOption,
   canAdministerServer,
@@ -90,9 +93,11 @@ import { DASHBOARD_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard
 import { DISCORD_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/discord-access-v1";
 import { EMAIL_DRAFTS_CAPABILITY } from "@openbot/contracts/team-protocol/email-drafts-v1";
 import {
+  EMAIL_BCC_CAPABILITY,
   EMAIL_CAPABILITY,
   EMAIL_DOMAIN_RULES_CAPABILITY,
   EMAIL_FILES_CAPABILITY,
+  EMAIL_LINKS_CAPABILITY,
   EMAIL_MULTI_ACCOUNT_CAPABILITY,
   EMAIL_ORDER_CAPABILITY,
   EMAIL_SIGNATURE_CARDS_CAPABILITY,
@@ -131,6 +136,7 @@ import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routi
 import { SERVER_RECAP_CAPABILITY, SERVER_RECAP_ROUTES } from "@openbot/contracts/team-protocol/server-recap-v1";
 import { SIDE_QUESTION_CAPABILITY } from "@openbot/contracts/team-protocol/side-question-v1";
 import { SIDEBAR_FOLDER_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
+import { SIGN_IN_RELAY_RETURN_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-return-v1";
 import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-in-relay-v1";
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
@@ -150,6 +156,7 @@ import { WHATSAPP_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { WORKFLOWS_CAPABILITY } from "@openbot/contracts/team-protocol/workflows-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import { channelForThread } from "@openbot/team-client/channel-notifications";
+import { requestFollowUpServer, requestFollowUpStatus, requestFollowUps } from "@openbot/team-client/follow-ups";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
 import {
   cancelHostUpdate,
@@ -185,6 +192,7 @@ import {
   getStorageUsage,
   listHostBackgroundProcesses,
   listHostedSites,
+  manageOpenBotMcp,
   requestHostRestart,
   setHostAgentAccess,
   setHostAgentMemoryLimit,
@@ -285,11 +293,13 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { writeClipboardText } from "../../clipboard";
 import { createGlobalSearchVisibility } from "../../global-search-visibility";
-import { matchesShortcut } from "../../keyboard-shortcut-preference";
+import { createShortcut } from "../../keyboard-shortcut-preference";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
+import { createFollowUps } from "../follow-ups/FollowUps";
 import "katex/contrib/copy-tex";
 import "../../selection-copy";
 import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
@@ -388,6 +398,7 @@ import { requestDashboardPage } from "../dashboard/dashboard-pages-store";
 import type { DashboardPort } from "../dashboard/dashboard-port";
 import { dashboardUpdatePrompt } from "../dashboard/dashboard-prompt";
 import { createEmailEnabled } from "../email/email-enabled";
+import { requestEmailThread, setEmailLinkOpener } from "../email/email-link-requests";
 import type { FilesPort } from "../files/files-port";
 import { hostSetupProviderProps } from "../onboarding/host-setup-provider-props";
 import { createRoutineTimezonePrompt } from "../schedule/routine-timezone-prompt";
@@ -450,6 +461,7 @@ import type { HostModelVisibilityCalls } from "../settings/provider-model-visibi
 import type { HostPromptCacheTtlCalls } from "../settings/provider-prompt-cache";
 import type { HostPromptSuggestionsCalls } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioCalls } from "../settings/provider-voice-audio";
+import { createSettingsShortcut } from "../settings/settings-shortcut";
 import { createCommunityCardVisibility } from "../sidebar/community-card";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
@@ -564,6 +576,7 @@ type WebWorkspaceProps = {
   accountName?: string | null;
   accountAvatarUrl?: string | null;
   accountChatColor?: AvatarColor | null;
+  followUpPreferences?: FollowUpPreferences | null;
   accountFetch: typeof fetch;
   onSessionCheck: () => Promise<void>;
   accountSessionEnded?: () => boolean;
@@ -578,6 +591,8 @@ type WebWorkspaceProps = {
   onPluginSlugConsumed?: () => void;
   marketplaceListing?: MarketplaceListingLink | null;
   onMarketplaceListingConsumed?: () => void;
+  emailLink?: EmailLink | null;
+  onEmailLinkConsumed?: () => void;
   start?: WebAppStart | null;
   onStartConsumed?: () => void;
   billingReturn?: boolean;
@@ -945,6 +960,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const [creditsOpen, setCreditsOpen] = createSignal<{ serverId: string | null } | null>(null);
   const [hostPage, setHostPage] = createSignal<{ view: HostPageView; trigger: HTMLElement | null } | null>(null);
   const [crmConnectorsRequest, setCrmConnectorsRequest] = createSignal<string>();
+  const [workflowRequest, setWorkflowRequest] = createSignal<{ serverId: string; workflowId: string }>();
   function canOfferServerPlans(): boolean {
     return (
       hostedServers.available() && hostedServers.loaded() && server()?.role === "owner" && server()?.hosted !== true
@@ -1015,6 +1031,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     t,
     format: text.format,
     onOpen: (hostId, agentId) => void openNotified(hostId, agentId),
+    onOpenFollowUps: (hostId) => followUps.openAlert(hostId),
     onOpenChannel: (hostId, channelId) => void openNotifiedChannel(hostId, channelId),
     channelForThread: (hostId, threadId) =>
       hostId === workspace.state.host?.hostId
@@ -1056,10 +1073,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   let notificationFocusNonce = 0;
   const [keyboardFocusRequest, setKeyboardFocusRequest] = createSignal<number | null>(null);
   let keyboardFocusNonce = 0;
+  const [followUpsFocusRequest, setFollowUpsFocusRequest] = createSignal<number | null>(null);
+  let followUpsFocusNonce = 0;
   createEffect(accountSettingsOpen, (open) => {
     if (open) return;
     setNotificationFocusRequest(null);
     setKeyboardFocusRequest(null);
+    setFollowUpsFocusRequest(null);
   });
   function openNotificationSettings(serverId: string): void {
     setNotificationFocusRequest({ serverId, nonce: ++notificationFocusNonce });
@@ -1082,16 +1102,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     messageId: string;
     nonce: number;
   } | null>(null);
-  onSettled(() => {
-    const toggleSearch = (event: KeyboardEvent) => {
-      if (!matchesShortcut(event, "globalSearch")) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (!event.repeat) searchVisibility.setOpen(!searchOpen());
-    };
-    window.addEventListener("keydown", toggleSearch);
-    return () => window.removeEventListener("keydown", toggleSearch);
-  });
+  createShortcut("globalSearch", () => searchVisibility.setOpen(true));
   const searchHitThreads = new Map<string, string>();
   const searchHitKey = (agentId: string, messageId: string) => `${agentId}\n${messageId}`;
   async function searchAllMessages(query: string, cursor?: string) {
@@ -1149,10 +1160,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     void select(agentId);
   }
   async function openMessage(agentId: string, messageId: string) {
+    const hostId = workspace.state.host?.hostId;
     setMobilePane("conversation");
     await workspace.run(async () => {
       await select(agentId);
-      if (workspace.state.selectedId !== agentId) return;
+      if (workspace.state.host?.hostId !== hostId || workspace.state.selectedId !== agentId) return;
       await openSelectedMessage(agentId, messageId);
     });
   }
@@ -1518,6 +1530,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     hostTab: () =>
       workspace.state.capabilities.includes(MCP_SIGN_IN_CAPABILITY) &&
       workspace.state.capabilities.includes(TEAM_BROWSER_VIEW_CAPABILITY),
+    hostedReturn: () => workspace.state.capabilities.includes(SIGN_IN_RELAY_RETURN_CAPABILITY),
   });
   const connectorTarget = createMemo(() => remoteAdminServer(server(), CONNECTORS_CAPABILITY));
   const githubPort = webGitHubConnectorPort(() => hostRequest());
@@ -1805,6 +1818,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     () => props.marketplaceListing,
     (link) => {
       if (link) openMarketplace();
+    },
+  );
+  async function openLinkedEmail(link: EmailLink): Promise<void> {
+    if (!workspace.state.hosts.some((host) => host.hostId === link.serverId)) {
+      actionToast.error(t("email.link.noServer"));
+      return;
+    }
+    requestEmailThread({ serverId: link.serverId, accountId: link.accountId, messageId: link.messageId });
+    await openHostPage(link.serverId, "email", null);
+  }
+  const emailLinkFailed = () => actionToast.error(t("email.link.openFailed"));
+  onSettled(() => setEmailLinkOpener((link) => void openLinkedEmail(link).catch(emailLinkFailed)));
+  createEffect(
+    () => (workspace.state.hostsLoaded ? props.emailLink : null),
+    (link) => {
+      if (!link) return;
+      props.onEmailLinkConsumed?.();
+      void openLinkedEmail(link).catch(emailLinkFailed);
     },
   );
   const [billingOpen, setBillingOpen] = createSignal(false);
@@ -2553,6 +2584,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     supported: channelsSupported,
     deletionSupported: () => canAdministerServer(workspace.state.host?.role),
     taskCancelSupported: () => workspace.state.capabilities.includes(CHANNEL_TASK_CANCEL_CAPABILITY),
+    taskRetrySupported: () => workspace.state.capabilities.includes(CHANNEL_TASK_RETRY_CAPABILITY),
     isolationSupported: () => workspace.state.capabilities.includes(CHANNEL_ISOLATION_CAPABILITY),
     browserSupported: () => workspace.state.capabilities.includes(CHANNEL_BROWSER_CAPABILITY),
     messageDeletionSupported: () => workspace.state.capabilities.includes(MESSAGE_DELETE_CAPABILITY),
@@ -3488,25 +3520,71 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     showAgents();
     setCreating(true);
   }
+  createSettingsShortcut(openAccountSettings);
   useWorkspaceShortcuts({
-    newAgent: () => {
-      if (!createSupported()) return false;
-      startCreate();
-      return true;
-    },
+    canCreateAgent: createSupported,
+    newAgent: startCreate,
     toggleSidebar: () => {
-      if (phone()) {
-        showAgentsPage();
-        return true;
-      }
-      if (layout.sidebarClosed()) layout.expandSidebar();
+      if (phone()) showAgentsPage();
+      else if (layout.sidebarClosed()) layout.expandSidebar();
       else closeSidebar();
-      return true;
     },
     showShortcuts: () => {
       setKeyboardFocusRequest(++keyboardFocusNonce);
       openAccountSettings();
-      return true;
+    },
+  });
+  const followUpRequest = (id: string) => {
+    const request = workspace.runtime.followUpRequest?.(id);
+    if (!request) throw new Error(t("webClient.error.connectionUnavailable"));
+    return request;
+  };
+  const followUps = createFollowUps({
+    servers,
+    supported: (server) => !!workspace.runtime.followUpRequest?.(server.id),
+    account: () => ({ id: props.accountId, followUpPreferences: props.followUpPreferences }),
+    save: accountCalls.setFollowUpPreferences,
+    syncPreferences: async (id, preferences) => {
+      await requestFollowUpStatus(followUpRequest(id), preferences);
+    },
+    server: (id, change) => requestFollowUpServer(followUpRequest(id), change),
+    request: (id, change) => requestFollowUps(followUpRequest(id), change),
+    subscribe: (listener) => {
+      const off = workspace.onHostEvent((event) => {
+        const id = workspace.state.host?.hostId;
+        if (!id) return;
+        if (event.type === "follow-ups-changed") listener(id, event);
+        if (event.type === "agent-access-changed") listener(id);
+        if (event.type === "agents-changed") listener(id, event.type);
+      });
+      const others = workspace.onHostNotice((id, event) => {
+        if (event.type === "follow-ups-changed") listener(id, event);
+        if (event.type === "agent-access-changed") listener(id);
+      });
+      const resync = workspace.onHostResync(() => {
+        const id = workspace.state.host?.hostId;
+        if (id) listener(id);
+      });
+      return () => {
+        off();
+        others();
+        resync();
+      };
+    },
+    openMessage: async (id, agentId, messageId) => {
+      if (id !== workspace.state.host?.hostId) {
+        const host = workspace.state.hosts.find((item) => item.hostId === id);
+        if (host) await workspace.connect(host);
+      }
+      if (workspace.state.host?.hostId !== id) throw new Error(t("webClient.error.hostChanged"));
+      if (workspace.state.status !== "online") throw new Error(t("webClient.error.connectionUnavailable"));
+      showAgentsPage();
+      agentThreads()?.tabs.open(agentId, MAIN_THREAD_ID);
+      await openMessage(agentId, messageId);
+    },
+    openSettings: () => {
+      setFollowUpsFocusRequest(++followUpsFocusNonce);
+      openAccountSettings();
     },
   });
   const railPage = (): PageRailPage | null => {
@@ -3531,6 +3609,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agentId = routine.owner.agentId;
     void select(agentId);
     setSettingsRequest({ agentId, nonce: Date.now(), routine: { routineId: routine.id, name: routine.name } });
+  }
+  function openScheduledWorkflow(serverId: string, workflowId: string): void {
+    setWorkflowRequest({ serverId, workflowId });
+    void openHostPage(serverId, "workflows", null);
   }
   function createRoutine(agentId: string): void {
     setMobilePane("conversation");
@@ -3922,6 +4004,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 }
                                 members={workspace.state.presence?.members}
                                 selfMemberId={workspace.state.memberId}
+                                request={{
+                                  workflowId: () => {
+                                    const requested = workflowRequest();
+                                    return requested?.serverId === serverId ? requested.workflowId : undefined;
+                                  },
+                                  taken: () => setWorkflowRequest(undefined),
+                                }}
                               />
                             </Loading>
                           )}
@@ -4018,6 +4107,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 files: workspace.state.capabilities.includes(EMAIL_FILES_CAPABILITY),
                                 signatureCards: workspace.state.capabilities.includes(EMAIL_SIGNATURE_CARDS_CAPABILITY),
                                 domainRules: workspace.state.capabilities.includes(EMAIL_DOMAIN_RULES_CAPABILITY),
+                                bcc: workspace.state.capabilities.includes(EMAIL_BCC_CAPABILITY),
+                                links: workspace.state.capabilities.includes(EMAIL_LINKS_CAPABILITY),
                               })}
                               drafts={() => workspace.state.capabilities.includes(EMAIL_DRAFTS_CAPABILITY)}
                               templates={() => workspace.state.capabilities.includes(EMAIL_TEMPLATES_CAPABILITY)}
@@ -4031,6 +4122,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               models={models}
                               sendShortcut={deviceSendShortcut()}
                               people={() => workspace.state.presence?.members ?? []}
+                              linkTarget={() => ({
+                                serverId: target().id,
+                                webOrigin: emailLinkWebOrigin(window.location.origin),
+                                copy: writeClipboardText,
+                              })}
                             />
                           </Loading>
                         </Show>
@@ -4050,6 +4146,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                               void select(agentId);
                             }}
                             onOpenRoutine={openRoutine}
+                            onOpenWorkflow={(workflowId) => openScheduledWorkflow(target().id, workflowId)}
                             onCreateRoutine={createRoutine}
                             routinePorts={scheduleRoutinePorts(target(), runtime)}
                           />
@@ -4238,6 +4335,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                         year={entry().year}
                                         onOpen={() => entry().onOpen()}
                                         onDismiss={wrapped.dismissPromo}
+                                        onSeen={wrapped.markPromoSeen}
                                       />
                                     ),
                                   },
@@ -4412,8 +4510,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         referral={referralCalls}
                         onSignOut={signOut}
                         notifications={notificationSettings}
+                        followUpSettings={followUps.settings()}
                         notificationFocusRequest={notificationFocusRequest()}
                         keyboardFocusRequest={keyboardFocusRequest()}
+                        followUpsFocusRequest={followUpsFocusRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
                         usage={usageCalls}
@@ -4524,7 +4624,21 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         providerEnvironment={{ calls: hostProviderEnvironmentCalls }}
                         hostModelVisibility={{ calls: hostModelVisibilityCalls }}
                         hostDefaultProvider={{ calls: providerAdmin.hostDefaultProviderCalls }}
-                        agentAccess={{ calls: hostAgentAccessCalls, listAgents: () => workspace.listShownAgents() }}
+                        agentAccess={{
+                          calls: hostAgentAccessCalls,
+                          listAgents: () => workspace.listShownAgents(),
+                          folders: () => workspace.state.sidebarLayout,
+                        }}
+                        linkServers={servers}
+                        openbotMcp={{
+                          listAgents: () => workspace.listShownAgents(),
+                          manageOpenBotMcp: (input, serverId) =>
+                            runTeamEffect(
+                              manageOpenBotMcp(hostRequest(serverId), input).pipe(
+                                Effect.mapError((error) => error.cause),
+                              ),
+                            ),
+                        }}
                         serverAudit={{ calls: hostServerAuditCalls, listAgents: () => workspace.listShownAgents() }}
                         agentDefaults={{
                           calls: hostAgentDefaultsCalls,
@@ -4999,12 +5113,28 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     await workspace.runtime.setAvatar(agentId, image);
                     await workspace.refresh();
                   }}
-                  onSendMessage={async (text, attachments, replyTo, target, clientMessageId, voiceRecordingDraftId) => {
+                  onSendMessage={async (
+                    text,
+                    attachments,
+                    replyTo,
+                    target,
+                    clientMessageId,
+                    voiceRecordingDraftId,
+                    spoken,
+                  ) => {
                     requestWebNotificationPermission();
                     const id = target?.agentId ?? workspace.state.selectedId;
                     if (!id || (target && target.serverId !== server()?.id))
                       return { error: t("webClient.error.checkConversation") };
-                    return workspace.send(id, text, attachments, replyTo, clientMessageId, voiceRecordingDraftId);
+                    return workspace.send(
+                      id,
+                      text,
+                      attachments,
+                      replyTo,
+                      clientMessageId,
+                      voiceRecordingDraftId,
+                      spoken,
+                    );
                   }}
                   onMarkRead={workspace.markRead}
                   onMarkUnread={markUnreadFrom()}
@@ -5041,6 +5171,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   }
                   onRespondToApproval={view.respondToApproval}
                   onAlwaysAllowApproval={view.alwaysAllowApproval()}
+                  onAllowForRequestApproval={view.allowForRequestApproval()}
                   mediaApproval={mediaApproval}
                   agentAutoApproves={remoteAgentAdmin.autoApproves()}
                   remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { FEEDBACK_CHECK_CAPABILITY, feedbackChatPath } from "@openbot/contracts/feedback";
+import { isFollowUpPreferences } from "@openbot/contracts/follow-up-preferences";
 import {
   type AgentTaskInput,
   agentVoiceUpdateOf,
@@ -8,6 +9,7 @@ import {
   assertHostAnalyticsScope,
   BROWSER_SECRET_RESPONSE_PATH,
   CHANNEL_DELETE_CAPABILITY,
+  CHANNEL_TASK_RETRY_CAPABILITY,
   type ClientAgentSummary,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   decodeAgentFastModels,
@@ -181,6 +183,12 @@ import {
   FEEDBACK_WITHDRAW_ROUTES,
 } from "@openbot/contracts/team-protocol/feedback-withdraw-v1";
 import {
+  FOLLOW_UP_ROUTES,
+  FOLLOW_UPS_CAPABILITY,
+  isFollowUpChange,
+  isFollowUpInclusion,
+} from "@openbot/contracts/team-protocol/follow-ups-v1";
+import {
   decodeCreditsHoldResponse,
   decodeMediaApprovalReadResponse,
   MEDIA_APPROVAL_CHOICE_CAPABILITY,
@@ -238,6 +246,7 @@ import {
   SIDEBAR_PINS_ROUTES,
 } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import { SKILL_LEARNING_CAPABILITY, SKILL_LEARNING_ROUTES } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { SPOKEN_MESSAGE_CAPABILITY, SPOKEN_MESSAGE_ROUTES } from "@openbot/contracts/team-protocol/spoken-message-v1";
 import { USAGE_CREDITS_CAPABILITY, USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import {
   VOICE_MESSAGE_AUDIO_CAPABILITY,
@@ -270,6 +279,9 @@ import {
   decodeAgentSessionSettingsFromHost,
   decodeAgentSummaries,
   decodeAgentSummary,
+  decodeFollowUpServerStatusFromHost,
+  decodeFollowUpStatusFromHost,
+  decodeFollowUpsFromHost,
   decodeHiddenAgentsFromHost,
   decodeHostAnalyticsFromHost,
   decodeInstalledSkillsFromHost,
@@ -769,6 +781,77 @@ export function agentIpcHandlers({
           );
         },
       }),
+      followUpStatus: scopedHandler(
+        (value) => {
+          if (value !== null && !isFollowUpPreferences(value))
+            throw new Error(sourceText("error.agent.followUpsChange"));
+          return value;
+        },
+        {
+          local: (preferences) => service.followUps.status(host.channelActor().id, preferences),
+          remote: (preferences, serverId) => {
+            if (!remoteServers.supportsCapability(serverId, FOLLOW_UPS_CAPABILITY))
+              throw new Error(sourceText("error.agent.followUpsRead"));
+            return runCauseEffect(
+              remoteServers.request(serverId, FOLLOW_UP_ROUTES.status, decodeFollowUpStatusFromHost, {
+                method: "POST",
+                body: { preferences },
+              }),
+            );
+          },
+        },
+      ),
+      followUpServer: scopedHandler(
+        (value) => {
+          if (value !== null && !isFollowUpInclusion(value)) throw new Error(sourceText("error.agent.followUpsChange"));
+          return value;
+        },
+        {
+          local: (change) => service.followUps.serverStatus(host.channelActor().id, change),
+          remote: (change, serverId) => {
+            if (!remoteServers.supportsCapability(serverId, FOLLOW_UPS_CAPABILITY))
+              throw new Error(sourceText("error.agent.followUpsRead"));
+            return runCauseEffect(
+              remoteServers.request(serverId, FOLLOW_UP_ROUTES.server, decodeFollowUpServerStatusFromHost, {
+                method: "POST",
+                body: { change },
+              }),
+            );
+          },
+        },
+      ),
+      followUps: scopedQueryHandler({
+        local: () => service.followUps.list(host.channelActor().id),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, FOLLOW_UPS_CAPABILITY))
+            throw new Error(sourceText("error.agent.followUpsRead"));
+          return runCauseEffect(
+            remoteServers.request(serverId, FOLLOW_UP_ROUTES.list, decodeFollowUpsFromHost, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      changeFollowUps: scopedHandler(
+        (value) => {
+          if (!isFollowUpChange(value)) throw new Error(sourceText("error.agent.followUpsChange"));
+          return value;
+        },
+        {
+          local: (change) => service.followUps.change(host.channelActor().id, change),
+          remote: (change, serverId) => {
+            if (!remoteServers.supportsCapability(serverId, FOLLOW_UPS_CAPABILITY))
+              throw new Error(sourceText("error.agent.followUpsChange"));
+            return runCauseEffect(
+              remoteServers.request(serverId, FOLLOW_UP_ROUTES.change, decodeFollowUpsFromHost, {
+                method: "POST",
+                body: change,
+              }),
+            );
+          },
+        },
+      ),
       listAgentNotificationLevels: scopedQueryHandler({
         local: () => remoteServers.cachedNotificationLevels(LOCAL_SERVER_ID),
         remote: (serverId) => runCauseEffect(remoteServers.notificationLevels(serverId)),
@@ -872,6 +955,11 @@ export function agentIpcHandlers({
           return runCauseEffect(service.channels.command(input, host.channelActor()));
         },
         remote: async (input, serverId) => {
+          if (
+            (input.type === "set-retry" || input.type === "retry-now" || input.type === "pause-retry") &&
+            !remoteServers.supportsCapability(serverId, CHANNEL_TASK_RETRY_CAPABILITY)
+          )
+            throw new Error(sourceText("error.remote.channelsUnsupported"));
           if (input.type === "read") closeChatNotifications(serverId, { channelId: input.channelId });
           return runCauseEffect(
             remoteServers.request(serverId, CHANNEL_ROUTES.command, decodeChannel, { method: "POST", body: input }),
@@ -1462,7 +1550,26 @@ export function agentIpcHandlers({
             );
           }
           const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-          const { voiceRecordingDraftId, ...message } = input;
+          const { voiceRecordingDraftId, spoken, ...message } = input;
+          if (spoken && remoteServers.supportsCapability(serverId, SPOKEN_MESSAGE_CAPABILITY)) {
+            if (
+              voiceRecordingDraftId !== undefined &&
+              !remoteServers.supportsCapability(serverId, VOICE_MESSAGE_AUDIO_CAPABILITY)
+            )
+              throw new Error(sourceText("error.team.voiceAudioUnsupported"));
+            return runCauseEffect(
+              remoteServers.request(serverId, SPOKEN_MESSAGE_ROUTES.send, decodeQueuedMessageReceipt, {
+                method: "POST",
+                body: {
+                  agentId: input.agentId,
+                  text: input.text,
+                  ...(voiceRecordingDraftId === undefined ? {} : { voiceRecordingDraftId }),
+                  ...(input.clientMessageId === undefined ? {} : { clientMessageId: input.clientMessageId }),
+                  timezone,
+                },
+              }),
+            );
+          }
           if (voiceRecordingDraftId !== undefined) {
             if (!remoteServers.supportsCapability(serverId, VOICE_MESSAGE_AUDIO_CAPABILITY))
               throw new Error(sourceText("error.team.voiceAudioUnsupported"));

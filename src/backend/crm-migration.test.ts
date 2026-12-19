@@ -158,9 +158,12 @@ describe("CRM migration", () => {
         ...CRM_TABLES_AFTER_MIGRATION,
         ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
         thread_file_history: [],
+        proactive_follow_ups: [],
         sync_message_changes: [],
 
         projection_mailbox_idempotency: [],
+
+        workflow_trigger_queue: [],
       });
       expectHealthy(db);
     },
@@ -185,9 +188,12 @@ describe("CRM migration", () => {
       ...CRM_TABLES_AFTER_MIGRATION,
       ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
       thread_file_history: [],
+      proactive_follow_ups: [],
       sync_message_changes: [],
 
       projection_mailbox_idempotency: [],
+
+      workflow_trigger_queue: [],
     });
     expectHealthy(db);
   });

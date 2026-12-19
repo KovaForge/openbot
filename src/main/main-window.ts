@@ -59,11 +59,13 @@ import {
   windowMinimumSize,
 } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
+import { isMacDockHidden, keepDockWhileWindowShows, showMacDock } from "./mac-dock";
 import {
   hidePanelFromWindowSwitchers,
   keepPanelStationary,
   keepPanelThroughAppHide,
   preventPanelActivation,
+  showPanelWithoutAnimation,
 } from "./mac-panel-activation";
 import { frontSystemSettingsWindow, type SettingsWindow } from "./mac-system-settings-window";
 import {
@@ -161,6 +163,8 @@ export interface MainWindowContext {
   quitGuard: () => QuitGuard;
   onHiddenWhileWorking: (hidden: boolean) => void;
 }
+
+export class BlockedWindowError extends Error {}
 
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
@@ -397,6 +401,7 @@ export function createMainWindowController({
     });
     window.on("show", () => onHiddenWhileWorking(false));
     onMainWindowCreated(window);
+    keepDockWhileWindowShows(window);
     window.on("closed", () => {
       if (holder.current === window) holder.current = null;
       for (const chat of chatWindows.values()) chat.window.close();
@@ -529,6 +534,7 @@ export function createMainWindowController({
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
     window.once("ready-to-show", () => window.show());
     window.on("closed", options.onClosed);
+    keepDockWhileWindowShows(window);
     window.webContents.on("render-process-gone", () => {
       if (!window.isDestroyed()) window.destroy();
     });
@@ -631,7 +637,7 @@ export function createMainWindowController({
               "The main window did not load, because its renderer was blocked at each start.",
               toLogValue(error),
             );
-            throw new Error(sourceText("error.app.windowBlockedBySecuritySoftware"), { cause: error });
+            throw new BlockedWindowError(sourceText("error.app.windowBlockedBySecuritySoftware"), { cause: error });
           }
           logger.warn(
             `The main window did not load (attempt ${attempt} of ${FIRST_LOAD_ATTEMPTS}). Loading it again.`,
@@ -921,6 +927,7 @@ export function createScreenAskWindow(bounds: Rectangle): BrowserWindow {
   window.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "normal");
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   keepPanelStationary(window);
+  showPanelWithoutAnimation(window);
   window.setBounds(bounds, false);
   window.webContents.setZoomFactor(1);
   return window;
@@ -1250,7 +1257,16 @@ export function hideWindowsForQuit(): void {
 export function showMainWindow(window: BrowserWindow): void {
   cancelFullScreenHide(window);
   if (windowsKeptHidden) return;
-  presentMainWindow(window, process.platform, () => app.show(), process.platform === "linux" && !usesX11Windows());
+  const waylandWindows = process.platform === "linux" && !usesX11Windows();
+  if (!isMacDockHidden()) {
+    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    return;
+  }
+  void showMacDock().then(() => {
+    if (windowsKeptHidden || window.isDestroyed()) return;
+    presentMainWindow(window, process.platform, () => app.show(), waylandWindows);
+    app.focus({ steal: true });
+  });
 }
 
 export function loadScreenAskRenderer(window: BrowserWindow): Promise<void> {

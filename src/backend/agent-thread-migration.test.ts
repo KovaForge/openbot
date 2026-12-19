@@ -127,6 +127,7 @@ function withoutTasks(rows: Record<string, unknown[]>): Record<string, unknown[]
     sync_message_changes: _syncChanges,
 
     projection_mailbox_idempotency: _mailboxIdempotency,
+    workflow_trigger_queue: _workflowTriggerQueue,
     ...kept
   } = rows;
   return Object.fromEntries(Object.entries(kept).filter(([table]) => !table.startsWith("crm_")));
@@ -173,6 +174,7 @@ describe("agent thread migration", () => {
         ...EMPTY_GITHUB_TABLES,
         ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
         thread_file_history: [],
+        proactive_follow_ups: [],
       });
       expect(threads(db)).toEqual(THREADS);
       expect(agentTables(db)).toEqual([

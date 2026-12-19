@@ -22,7 +22,7 @@ import {
   decodeTeamProtocolV8CurrentEvent,
   decodeTeamProtocolV10WebRtcHttpResponse,
   encodeTeamProtocolV2Frame,
-  encodeTeamProtocolV9WebRtcHttpRequest,
+  encodeTeamProtocolV10WebRtcHttpRequest,
   FILE_REQUEST_ID_CAPABILITY,
   TEAM_BOOTSTRAP_CAPABILITIES,
   TEAM_PROTOCOL_V2_CHANNELS,
@@ -2158,6 +2158,7 @@ export function createRemoteTeamPeer(
                       channelIsolation: true,
                       channelPicture: true,
                       channelBrowser: true,
+                      channelTaskRetry: true,
                       channelSeenSubtasks: true,
                       channelTaskWaits: true,
                       channelTaskWaitsV2: true,
@@ -2472,13 +2473,14 @@ export function createRemoteTeamPeer(
                   channelIsolation: true,
                   channelPicture: true,
                   channelBrowser: true,
+                  channelTaskRetry: true,
                   providerManyAccounts: true,
                   providerManyAccountsV2: true,
                 }),
               )
             : // A caller names a provider and model on agent creation only when the host advertises
               yield* peerDecode(() =>
-                encodeTeamProtocolV9WebRtcHttpRequest(method, path, body, {
+                encodeTeamProtocolV10WebRtcHttpRequest(method, path, body, {
                   preserveSemanticTags: true,
                   agentCreateModel: true,
                 }),

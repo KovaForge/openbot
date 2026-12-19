@@ -16,9 +16,12 @@ const HISTORY_TABLES = {
   ...CRM_TABLES_AFTER_MIGRATION,
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   thread_file_history: [],
+  proactive_follow_ups: [],
   sync_message_changes: [],
 
   projection_mailbox_idempotency: [],
+
+  workflow_trigger_queue: [],
 };
 
 function databaseAt(version: number): DatabaseSync {
@@ -117,6 +120,7 @@ describe("messaging history migration", () => {
       { type: "index", name: "idx_projection_messaging_history_place" },
       { type: "index", name: "idx_projection_messaging_history_saved" },
       { type: "index", name: "idx_projection_messaging_history_sent" },
+      { type: "index", name: "messaging_history_files" },
       { type: "table", name: "projection_messaging_history" },
       { type: "index", name: "sqlite_autoindex_projection_messaging_history_1" },
     ]);

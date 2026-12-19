@@ -674,9 +674,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       this.emit("directoryInvalidated");
     });
     this.#webrtcTransport?.on("connectFailed", (serverId, failure) => {
-      if (!this.#store.has(serverId) || this.#connections.hasIssue(serverId)) return;
-      this.#connections.reportConnectFailure(serverId, failure);
-      this.#emitChanged();
+      if (!this.#store.has(serverId)) return;
+      if (this.#connections.reportConnectFailure(serverId, failure)) this.#emitChanged();
     });
     this.#webrtcTransport?.on("hostWaiting", (serverId) => this.#reportHostWaiting(serverId));
     this.#webrtcTransport?.on("hostWaitFailed", (serverId) => {
@@ -2908,6 +2907,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           channelIsolation: true,
           channelPicture: true,
           channelBrowser: true,
+          channelTaskRetry: true,
           providerManyAccounts: true,
           providerManyAccountsV2: true,
         }),

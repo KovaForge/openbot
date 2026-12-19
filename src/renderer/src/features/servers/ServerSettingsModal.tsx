@@ -1,18 +1,20 @@
-import type {
-  AvatarImageInput,
-  HostedSitesDesktopApi,
-  HostStatus,
-  InviteSummary,
-  ServerAppearance,
-  ServerSummary,
-  TeamInviteSummary,
-  TeamPresenceMember,
-  UpdateTeamMemberInput,
+import {
+  type AvatarImageInput,
+  canAdministerServer,
+  type HostedSitesDesktopApi,
+  type HostStatus,
+  type InviteSummary,
+  type ServerAppearance,
+  type ServerSummary,
+  type TeamInviteSummary,
+  type TeamPresenceMember,
+  type UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
+import { OPENBOT_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import {
@@ -88,6 +90,7 @@ import type {
 } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioOptions, ProviderVoiceAudioSource } from "../settings/provider-voice-audio";
 import { type ServerVaultOptions, ServerVaultPanel } from "../vault/ServerVaultPanel";
+import { type LinkServer, type OpenBotMcpCalls, OpenBotMcpPanel } from "./OpenBotMcpPanel";
 import type { ServerAgentLimitOptions } from "./ServerAgentLimitSetting";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
 import { createServerAuditSection, type ServerAuditOptions } from "./ServerAuditSection";
@@ -131,7 +134,12 @@ import { type ServerTransferOptions, ServerTransferPanel } from "./ServerTransfe
 import type { ServerTurnLimitsOptions } from "./ServerTurnLimitsSetting";
 import { type ServerUpdateOptions, ServerUpdatePanel } from "./ServerUpdatePanel";
 import type { ServerVoiceModelOptions } from "./ServerVoiceModelSetting";
-import { PROVIDER_SEARCH_NAMES, serverCanAdminister, serverRoleCanAdminister } from "./server-capabilities";
+import {
+  PROVIDER_SEARCH_NAMES,
+  serverCanAdminister,
+  serverRoleCanAdminister,
+  serverSupportsCapability,
+} from "./server-capabilities";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
 export interface ServerSettingsModalProps {
@@ -194,6 +202,8 @@ export interface ServerSettingsModalProps {
   hostModelVisibility?: HostModelVisibilityOptions | undefined;
   hostDefaultProvider?: HostDefaultProviderOptions | undefined;
   agentAccess?: ServerAgentAccessOptions | undefined;
+  openbotMcp?: OpenBotMcpCalls | undefined;
+  linkServers?: (() => readonly LinkServer[]) | undefined;
   serverAudit?: ServerAuditOptions | undefined;
   agentDefaults?: ServerAgentDefaultsOptions | undefined;
   routineFeed?: ServerRoutineFeedOptions | undefined;
@@ -228,6 +238,7 @@ export type ServerSettingsSection =
   | "vault"
   | "members"
   | "roles"
+  | "openbot-mcp"
   | "audit"
   | "desktop"
   | "storage"
@@ -250,6 +261,7 @@ const sections = {
   vault: { title: "server.settings.vaultTitle", description: "server.settings.vaultDescription" },
   members: { title: "server.settings.membersTitle", description: "server.settings.membersDescription" },
   roles: { title: "server.settings.rolesTitle", description: "server.settings.rolesDescription" },
+  "openbot-mcp": { title: "server.mcp.title", description: "server.mcp.description" },
   audit: { title: "server.settings.auditTitle", description: "server.settings.auditDescription" },
   desktop: { title: "server.settings.desktopTitle", description: "server.settings.desktopDescription" },
   storage: { title: "server.settings.storageTitle", description: "server.settings.storageDescription" },
@@ -321,6 +333,7 @@ const NAV_SECTIONS: ReadonlyArray<{ value: Section; icon: typeof Settings; group
   { value: "sites", icon: Globe2, group: "server.settings.group.agents" },
   { value: "members", icon: UsersRound, group: "server.settings.group.people" },
   { value: "roles", icon: ShieldCheck, group: "server.settings.group.people" },
+  { value: "openbot-mcp", icon: Blocks, group: "server.settings.group.people" },
   { value: "audit", icon: History, group: "server.settings.group.people" },
   { value: "storage", icon: HardDrive, group: "server.settings.group.server" },
   { value: "google-apps", icon: Blocks, group: "server.settings.group.server" },
@@ -467,6 +480,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
       return undefined;
     return options;
   }
+  const mcpAvailable = () =>
+    Boolean(props.openbotMcp) &&
+    actionsAvailable() &&
+    (local() ||
+      (canAdministerServer(props.server.role) && serverSupportsCapability(props.server, OPENBOT_MCP_CAPABILITY)));
   const availableInitialSection = (): Section | null =>
     props.initialSection === "updates" && !props.hostUpdate ? null : (props.initialSection ?? null);
   const published = () => (local() ? props.hostStatus?.phase === "online" : props.server.state === "online");
@@ -527,6 +545,8 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         return Boolean(props.vault);
       case "roles":
         return roles.available();
+      case "openbot-mcp":
+        return mcpAvailable();
       case "audit":
         return audit.available();
       case "desktop":
@@ -680,7 +700,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   );
 
   createEffect(
-    () => section() === "audit" && !audit.available(),
+    () => (section() === "audit" && !audit.available()) || (section() === "openbot-mcp" && !mcpAvailable()),
     (gone) => {
       if (gone) setSection("members");
     },
@@ -744,6 +764,7 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         value === "vault" ||
         value === "members" ||
         value === "roles" ||
+        value === "openbot-mcp" ||
         value === "audit" ||
         value === "desktop" ||
         value === "storage" ||
@@ -948,6 +969,28 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
         <Show when={roles.available()}>
           <Tabs.Content value="roles" class="settings-modal-tab-panel server-settings-panel" data-tab="roles">
             <roles.Panel />
+          </Tabs.Content>
+        </Show>
+        <Show when={mcpAvailable()}>
+          <Tabs.Content
+            value="openbot-mcp"
+            class="settings-modal-tab-panel server-settings-panel"
+            data-tab="openbot-mcp"
+          >
+            <Show when={props.open && section() === "openbot-mcp" && props.server.id} keyed>
+              {(serverId) => (
+                <Show when={props.openbotMcp}>
+                  {(calls) => (
+                    <OpenBotMcpPanel
+                      serverId={serverId}
+                      calls={calls()}
+                      onCopyError={host.showCopyError}
+                      servers={props.linkServers?.()}
+                    />
+                  )}
+                </Show>
+              )}
+            </Show>
           </Tabs.Content>
         </Show>
         <Show when={audit.available()}>

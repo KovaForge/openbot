@@ -78,7 +78,12 @@ function expectUpgradeKeepsData(db: DatabaseSync): void {
   expect(query(db, "SELECT version, applied_at FROM schema_migrations ORDER BY version")).toEqual(appliedAt);
 }
 
-const releasedCases = releasedDatabaseCases();
+// Fork: the channel board is migration 79, so upstream 79 and later run one version later here. A stock upstream
+// database at 79 or later (v0.90.0+) cannot open in the fork, and FORK.md forbids stock builds on the fork host.
+const FORK_FIRST_SHIFTED_VERSION = 79;
+const releasedCases = releasedDatabaseCases().filter(
+  (released) => (released.migrations.at(-1) ?? 0) < FORK_FIRST_SHIFTED_VERSION,
+);
 
 describe("upgrade from the database of each shipped release", () => {
   it("has a released schema for each release", () => {

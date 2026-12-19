@@ -763,6 +763,7 @@ export class ChannelService {
               ...tasks.map(
                 (task): ChannelTask => ({
                   ...task,
+                  retry: undefined,
                   state: "paused",
                   revision: task.revision + 1,
                   error: sourceText("error.backend.channelAssigneeRemoved"),
@@ -811,7 +812,9 @@ export class ChannelService {
           { ...channel, archived: command.type === "archive" },
           {
             tasks: [
-              ...tasks.map((task): ChannelTask => ({ ...task, state: "paused", revision: task.revision + 1 })),
+              ...tasks.map(
+                (task): ChannelTask => ({ ...task, retry: undefined, state: "paused", revision: task.revision + 1 }),
+              ),
               ...restored,
             ],
           },
@@ -823,6 +826,19 @@ export class ChannelService {
       return result;
     }
     if (channel.archived) return yield* channelFailure(new Error(sourceText("error.backend.channelArchived")));
+    if (command.type === "set-retry") {
+      const tasks =
+        command.rule === "wait"
+          ? (yield* channelSync(() => this.store.tasks(channel.id)))
+              .filter((task) => task.state === "waiting" && task.retry?.at != null)
+              .map((task) => resolveRetry(task, false))
+          : [];
+      const result = yield* channelSync(() =>
+        this.store.update({ ...channel, retryRule: command.rule }, { tasks }, operationId),
+      );
+      this.publish(channel.id);
+      return result;
+    }
     if (command.type === "send") {
       const recipientAgentId = command.recipientAgentId;
       if (recipientAgentId) yield* channelSync(() => this.requireMember(channel, recipientAgentId));
@@ -938,6 +954,7 @@ export class ChannelService {
         const resumed = continued.map(
           (item, index): ChannelTask => ({
             ...item,
+            retry: undefined,
             dependencies: [],
             requestMessageId: heldReply(item) ? item.requestMessageId : id,
             expectedResult: isReplyTask(item) && !heldReply(item) ? TASK_EXPECTED_RESULT : item.expectedResult,
@@ -962,6 +979,7 @@ export class ChannelService {
           .map(
             (item): ChannelTask => ({
               ...item,
+              retry: undefined,
               revision: item.revision + 1,
               state: "paused",
               error: "The parent request changed.",
@@ -1096,6 +1114,17 @@ export class ChannelService {
     const selected = tasks.find((task) => task.id === command.taskId);
     if (!selected) return yield* channelFailure(new Error(sourceText("error.backend.channelTaskNotFound")));
     if (terminal(selected)) return yield* channelFailure(new Error(sourceText("error.backend.channelTaskComplete")));
+    if (command.type === "retry-now" || command.type === "pause-retry") {
+      if (selected.state !== "waiting" || selected.retry?.at == null || selected.revision !== command.revision)
+        return yield* channelFailure(new Error(sourceText("error.backend.channelAssignmentChanged")));
+      const now = command.type === "retry-now";
+      const result = yield* channelSync(() =>
+        this.store.update(channel, { tasks: [resolveRetry(selected, now)] }, operationId),
+      );
+      this.publish(channel.id);
+      if (now) yield* this.wake(channel.id);
+      return result;
+    }
     if (command.type === "cancel") {
       if (selected.state !== "paused" && selected.state !== "failed")
         return yield* channelFailure(new Error(sourceText("error.backend.channelTaskNotStopped")));
@@ -1120,6 +1149,7 @@ export class ChannelService {
     const updated = affected.map(
       (task): ChannelTask => ({
         ...task,
+        retry: undefined,
         state: command.type === "stop" ? "paused" : "queued",
         error: command.type === "stop" ? sourceText("error.backend.channelTaskStopped") : null,
         revision: task.revision + 1,
@@ -2359,16 +2389,83 @@ export class ChannelService {
     return true;
   });
 
-  keepForRetry(deliveryId: string): Effect.Effect<boolean> {
-    return Effect.sync(() => {
-      const assignment = this.store.assignmentForDelivery(deliveryId);
-      if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
-      const task = this.store.tasks(assignment.channelId).find((item) => item.id === assignment.taskId);
-      if (task?.revision !== assignment.taskRevision || (task.state !== "queued" && task.state !== "running"))
-        return false;
+  readonly keepForRetry = Effect.fn("ChannelService.keepForRetry")(function* (
+    this: ChannelService,
+    deliveryId: string,
+    costUsd: number | null,
+  ): Effect.fn.Return<"requeue" | "scheduled" | "stop" | false> {
+    const assignment = this.store.assignmentForDelivery(deliveryId);
+    if (!assignment || !activeAssignment(assignment) || assignment.pendingRevision !== null) return false;
+    const channelId = assignment.channelId;
+    const task = this.store.task(channelId, assignment.taskId);
+    if (
+      task?.revision !== assignment.taskRevision ||
+      (task.state !== "queued" && task.state !== "running") ||
+      this.store.message(channelId, channelResultId(assignment))
+    )
+      return false;
+    const channel = this.store.get(channelId);
+    const rule = channel.retryRule ?? "wait";
+    if (rule === "wait") {
+      if (task.retry) return "stop";
       this.#keepAssignment(assignment, task);
-      return true;
-    });
+      return "requeue";
+    }
+    const previous = task.retry;
+    if (previous?.fallback) return "stop";
+    const limit = (costUsd ?? 0) > 0.25 ? 1 : (previous?.limit ?? 3);
+    const attempt = (previous?.attempt ?? 0) + 1;
+    const next: ChannelTask = { ...task, revision: task.revision + 1, error: null };
+    if (previous && attempt > limit) {
+      if (rule === "backup") {
+        if (!this.hooks.usageLimitBackup?.(assignment.agentId)) return "stop";
+        this.#keepAssignment(assignment, { ...task, retry: { ...previous, fallback: "backup" } });
+        return "requeue";
+      }
+      if (!channel.leadAgentId || channel.leadAgentId === assignment.agentId) return "stop";
+      next.ownerAgentId = channel.leadAgentId;
+      next.state = "queued";
+      next.retry = { ...previous, fallback: "lead" };
+    } else {
+      next.state = "waiting";
+      next.retry = { attempt, limit, at: Date.now() + 15000 * 2 ** (attempt - 1) };
+    }
+    this.store.update(channel, { tasks: [next], assignments: [{ ...assignment, state: "failed" }] });
+    this.resolveAssignmentTerminal(assignment.id);
+    this.publish(channelId);
+    yield* this.#scheduleRetry(next);
+    yield* this.#forkEvent(this.#releaseHeldAgents([assignment.agentId]));
+    return "scheduled";
+  });
+
+  #scheduleRetry(task: ChannelTask): Effect.Effect<void> {
+    const { channelId, revision } = task;
+    const at = task.retry?.at;
+    if (task.state !== "waiting" || at == null) return Effect.void;
+    const resume = this.#serialize(
+      channelId,
+      Effect.gen({ self: this }, function* () {
+        if (
+          this.#stopped ||
+          this.#deletedChannels.has(channelId) ||
+          !(yield* channelSync(() => this.store.exists(channelId)))
+        )
+          return;
+        const latest = yield* channelSync(() => this.store.task(channelId, task.id));
+        if (latest?.revision !== revision || latest.state !== "waiting" || latest.retry?.at !== at) return;
+        const channel = yield* channelSync(() => this.store.get(channelId));
+        if (channel.archived || (channel.retryRule ?? "wait") === "wait") return;
+        yield* channelSync(() => this.store.update(channel, { tasks: [resolveRetry(latest, true)] }));
+        this.publish(channelId);
+        yield* this.wake(channelId);
+      }),
+    );
+    return Effect.sleep(Math.max(0, at - Date.now())).pipe(
+      Effect.andThen(resume),
+      Effect.catch((failure) => Effect.sync(() => this.hooks.error(failure.cause))),
+      Effect.forkIn(this.#scope, { startImmediately: false, uninterruptible: false }),
+      Effect.asVoid,
+    );
   }
 
   canContinueAfterRestart(deliveryId: string): boolean {
@@ -2664,7 +2761,9 @@ export class ChannelService {
         yield* this.#settleUnrunAssignment(channelId, assignment, context, task);
       }
       if (!archived.has(channelId)) {
-        const stopped = (yield* channelSync(() => this.store.tasks(channelId)))
+        const tasks = yield* channelSync(() => this.store.tasks(channelId));
+        for (const task of tasks) if (task.retry?.at != null) yield* this.#scheduleRetry(task);
+        const stopped = tasks
           .filter((task) => task.state === "paused" && !task.error)
           .map((task): ChannelTask => ({ ...task, error: sourceText("error.backend.channelTaskStopped") }));
         if (stopped.length) yield* channelSync(() => this.store.update(this.store.get(channelId), { tasks: stopped }));
@@ -3286,6 +3385,7 @@ export class ChannelService {
           ...task,
           state: nextState,
           revision: nextState === "queued" ? task.revision + 1 : task.revision,
+          retry: nextState === "waiting" || nextState === "queued" ? undefined : task.retry,
           error:
             state === "failed"
               ? (deliveryError ?? "The agent could not complete this task.")
@@ -3425,7 +3525,13 @@ export class ChannelService {
         channel,
         {
           tasks: cancelled.map(
-            (task): ChannelTask => ({ ...task, state: "cancelled", error: null, revision: task.revision + 1 }),
+            (task): ChannelTask => ({
+              ...task,
+              retry: undefined,
+              state: "cancelled",
+              error: null,
+              revision: task.revision + 1,
+            }),
           ),
           ...(messages.length ? { messages } : {}),
         },
@@ -4623,10 +4729,21 @@ function recoveryNote(failedName: string, ownerName: string, recovery: ChannelRe
     : `The task of ${failedName} failed, so it moved to ${ownerName}. Error: ${reason}`;
 }
 
+function resolveRetry(task: ChannelTask, now: boolean): ChannelTask {
+  return {
+    ...task,
+    revision: task.revision + 1,
+    state: now ? "queued" : "paused",
+    error: now ? null : sourceText("error.backend.channelTaskStopped"),
+    retry: now && task.retry ? { ...task.retry, at: null } : undefined,
+  };
+}
+
 function releasedParent(tasks: readonly ChannelTask[], task: ChannelTask, state: string): ChannelTask[] {
   const parent = task.parentTaskId ? tasks.find((item) => item.id === task.parentTaskId) : undefined;
   if (
     parent?.state !== "waiting" ||
+    parent.retry?.at != null ||
     !tasks
       .filter((item) => parent.dependencies.includes(item.id))
       .every((item) => (item.id === task.id ? settled(task, state) : settled(item)))

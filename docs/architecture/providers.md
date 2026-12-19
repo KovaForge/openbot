@@ -715,7 +715,7 @@ managed copy is not downloaded, and the user did not choose "Use installed versi
 again at each provider status and each change to the agent list, so a server's first ChatGPT agent
 starts the download without a restart. An explicit
 `OPENBOT_CODEX_PATH` is never `incomplete`. The download replaces the CLI as Download in Settings
-does. `bun run test:server-incomplete-codex` (CI runs it in `test:provider-update-busy`) checks
+does. `bun run test:server-incomplete-codex` (`test:provider-update-busy` also runs it) checks
 these decisions with the real runtime manager and resolver. It calls the tracker directly, so it
 does not cover the agent-list event or the server kinds.
 
@@ -734,8 +734,8 @@ and a rename, so it does not rename a folder whose program runs, and the provide
 restarts Codex when it is idle. The turn that starts the repair can still fail its commands. Each
 copy gets one repair attempt per run, so a file that an antivirus program removes again does not
 start a download loop; Settings then shows the copy as ready, or the download error and Retry when
-the download failed, and the next start checks it again. `bun run test:provider-runtime-repair` (CI
-runs it in `test:provider-update-busy`) checks the repair, the folder that stays, the restart and
+the download failed, and the next start checks it again. `bun run test:provider-runtime-repair`
+(`test:provider-update-busy` also runs it) checks the repair, the folder that stays, the restart and
 the limit.
 
 Installed runtimes live in one store per computer, `appData/OpenBot/provider-runtimes`, which is the
@@ -1302,7 +1302,13 @@ a Reconnect does not sign the account out. A relayed sign-in from the desktop ap
 on this computer is not from another device: its Team API session is a password session of the
 owner, which only that app can open. The owner's other devices connect through Signal and stay
 refused. The sign-in runs as a Connect on this computer, the CLI opens the page here, and the relay
-ends with no page (#11677). The Windows test of 1.5.4 confirmed this. A valid saved Google token answers `authenticate` with no browser page.
+ends with no page (#11677). The Windows test of 1.5.4 confirmed this. With 1.5.32 that page stays
+black: it dials its WebSocket on its own port, and OpenBot cannot add `useWebSocket=false` to an
+address it never sees. ACP sign-in opens it through `osappopen`, by the full path
+`%SYSTEMROOT%\System32\rundll32.exe`, and refuses an SSH session (#32402). So on a Windows computer
+the desktop app's Connect, Add account and Sign in again for Gemini start Log in with code
+(`browserSignInOnThisComputer`), and the code entries that would repeat them are hidden. A valid
+saved Google token answers `authenticate` with no browser page.
 So a Reconnect of a connected Google sign-in, with no saved key, first calls ACP `logout`, which
 `initialize` advertises in `agentCapabilities.auth.logout`. `logout` deletes `antigravity-oauth-token`
 and `cache/acp-auth-state.json` only: it does not revoke the token at Google, and a copy of the old
@@ -1519,6 +1525,15 @@ user's permissions. `cursorStatePaths` lets it write `~/.cursor` and protects th
 hooks, rules, MCP and permission files there and in the CLI config folder, and the
 `.workspace-trusted` and `mcp-approvals.json` files in each folder in `projects`. Migration 24 adds
 `cursor` to `projection_provider_sessions`.
+
+Since 2026.12.14 the CLI refuses `session/new`, `session/load` and `session/resume` in a folder that
+it does not trust. `--trust` trusts only the folder that the process starts in, and a confined
+process cannot write the marker that it saves. So before it opens a session, `AcpAgentClient` calls
+the flavor's `trustFolder` (`trustCursorFolder`), which writes the CLI's own
+`<data home>/projects/<slug of the real path>/.workspace-trusted` marker for the agent folder. The
+model list and private prompts use an empty temporary folder (`cursorDiscoveryFolder`) that gets
+the same marker, so OpenBot never trusts the folder that it runs in. The agent already works in its
+folder, and earlier CLIs trusted every folder.
 
 The CLI holds one sign-in for each computer user: `auth.json` in a fixed folder, or the login
 Keychain on macOS, and `CURSOR_CONFIG_DIR` moves only its settings. So a Cursor account after the

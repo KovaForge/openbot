@@ -1,12 +1,12 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
-import { access, lstat, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, lstat, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { FuseV1Options, getCurrentFuseWire } from "@electron/fuses";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { parse as parseYaml } from "yaml";
@@ -28,6 +28,7 @@ const logger = createOpenBotLogger("verify-windows-package");
 
 const FUSE_DISABLED = 48;
 const FUSE_ENABLED = 49;
+const MICROSOFT_LIBRARY_SIGNERS = ["Microsoft Windows", "Microsoft Corporation"];
 
 const launchStepLimitMs = 5 * 60_000;
 
@@ -129,6 +130,7 @@ if (
     "voice/qwen3-asr-0.6b-int8-2026-03-25",
     "voice/sense-voice-small-int8-2024-07-17",
     "voice/zipformer-thai-2024-06-20",
+    "voice/lomasub-open-int8",
     "voice/supertonic-3-int8",
   ].some((path) => existsSync(resolve(resourcesPath, path))) ||
   ["encoder.int8.onnx", "turbo-encoder.int8.onnx", "vocoder.int8.onnx"].some((name) =>
@@ -220,11 +222,17 @@ if (requireSignature) {
     throw new Error("app-update.yml must name exactly one publisher.");
   }
   const publisherName = publisherNames[0];
-  for (const path of [...ownExecutables, resolve(resourcesPath, "cua-driver/win32/x64/cua-driver.exe")]) {
-    verifyAuthenticode(path, "Valid", publisherName, pin);
-  }
+  const signatureProblems = [
+    ...[...ownExecutables, resolve(resourcesPath, "cua-driver/win32/x64/cua-driver.exe")].map((path) =>
+      signatureProblem(path, [publisherName], pin),
+    ),
+    ...(await nativeLibraries(appPath)).map((path) =>
+      signatureProblem(path, [publisherName, ...MICROSOFT_LIBRARY_SIGNERS], pin),
+    ),
+  ].filter(isString);
+  if (signatureProblems.length > 0) throw new Error(signatureProblems.join("\n"));
 } else {
-  for (const path of ownExecutables) verifyAuthenticode(path, "NotSigned");
+  for (const path of ownExecutables) verifyUnsigned(path);
 }
 
 const fuses = await getCurrentFuseWire(executablePath);
@@ -266,6 +274,16 @@ async function assertAbsent(path: string): Promise<void> {
   throw new Error(`Provider runtime must not be packaged: ${path}`);
 }
 
+async function nativeLibraries(root: string): Promise<string[]> {
+  const libraries = (await readdir(root, { recursive: true }))
+    .filter((path) => /\.(dll|node)$/i.test(path))
+    .map((path) => resolve(root, path));
+  for (const name of ["ffmpeg.dll", "vk_swiftshader.dll"]) {
+    if (!libraries.includes(resolve(root, name))) throw new Error(`The package has no ${name}.`);
+  }
+  return libraries;
+}
+
 function powerShellLiteral(value: string): string {
   return value.replaceAll("'", "''");
 }
@@ -279,12 +297,27 @@ function runWindowsPowerShell(command: string): string {
   }).trim();
 }
 
-function verifyAuthenticode(
-  path: string,
-  expectedStatus: "NotSigned" | "Valid",
-  publisherName?: string,
-  pin?: string,
-): void {
+/**
+ * Fork: with a KovaForge pin, a file signed by the publisher must carry exactly `CN=<publisher>` and the pinned
+ * certificate. Microsoft-signed libraries keep the upstream subject check.
+ */
+function signatureProblem(path: string, signers: readonly string[], pin?: string): string | undefined {
+  const signature = readAuthenticode(path);
+  if (signature.Status !== "Valid") {
+    return `Unexpected signature status for ${path}: ${String(signature.Status)} (expected Valid)`;
+  }
+  const subject = String(signature.Subject);
+  const [publisher, ...others] = signers;
+  if (pin && subject === `CN=${publisher}`) {
+    return matchesWindowsCertificate(signature.Certificate, pin)
+      ? undefined
+      : `Unexpected signing certificate for ${path}.`;
+  }
+  if ((pin ? others : signers).some((signer) => subject.startsWith(`CN=${signer},`))) return undefined;
+  return `Unexpected signer for ${path}: ${subject} (expected ${signers.map((signer) => `CN=${signer}`).join(" or ")})`;
+}
+
+function readAuthenticode(path: string): DynamicRecord {
   const signature = JSON.parse(
     runWindowsPowerShell(
       (pin ? "$ErrorActionPreference = 'Stop'; " : "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ") +
@@ -296,18 +329,13 @@ function verifyAuthenticode(
     ),
   );
   if (!isDynamicRecord(signature)) throw new Error(`Signature metadata is invalid for ${path}.`);
-  if (signature.Status !== expectedStatus) {
-    throw new Error(
-      `Unexpected signature status for ${path}: ${String(signature.Status)} (expected ${expectedStatus})`,
-    );
-  }
-  if (pin && !matchesWindowsCertificate(signature.Certificate, pin))
-    throw new Error(`Unexpected signing certificate for ${path}.`);
-  if (
-    publisherName !== undefined &&
-    (pin ? signature.Subject !== `CN=${publisherName}` : !String(signature.Subject).startsWith(`CN=${publisherName},`))
-  ) {
-    throw new Error(`Unexpected signer for ${path}: ${String(signature.Subject)} (expected CN=${publisherName})`);
+  return signature;
+}
+
+function verifyUnsigned(path: string): void {
+  const signature = readAuthenticode(path);
+  if (signature.Status !== "NotSigned") {
+    throw new Error(`Unexpected signature status for ${path}: ${String(signature.Status)} (expected NotSigned)`);
   }
 }
 

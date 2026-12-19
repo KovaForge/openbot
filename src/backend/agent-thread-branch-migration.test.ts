@@ -67,10 +67,13 @@ function withBranchLink(
     ...CRM_TABLES_AFTER_MIGRATION,
     ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
     thread_file_history: [],
+    proactive_follow_ups: [],
     projection_pinned_thread_messages: [],
     sync_message_changes: [],
 
     projection_mailbox_idempotency: [],
+
+    workflow_trigger_queue: [],
     projection_agent_threads: (before.projection_agent_threads ?? []).map((row) => ({
       ...row,
       branch_source_thread_id: null,

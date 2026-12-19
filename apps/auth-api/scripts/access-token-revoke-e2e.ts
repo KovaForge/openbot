@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { type Unstable_DevWorker, unstable_dev } from "wrangler";
 import WebSocket from "ws";
@@ -244,10 +245,8 @@ function upgradeStatus(url: string, credential: string): Promise<number> {
 }
 
 function closedWithin(client: LiveClient, limitMs: number): Promise<{ code: number; at: number } | null> {
-  return Promise.race([
-    client.closed,
-    new Promise<null>((resolveLimit) => setTimeout(() => resolveLimit(null), limitMs)),
-  ]);
+  const timeout = new AbortController();
+  return Promise.race([client.closed, delay(limitMs, null, { signal: timeout.signal })]).finally(() => timeout.abort());
 }
 
 async function waitFor(probe: () => Promise<boolean>, limitMs: number): Promise<number | null> {
@@ -345,6 +344,22 @@ const isSignInRequired = (reply: LiveMessage | string) =>
   reply.code === "sign_in_required";
 
 try {
+  const { profile } = await probe({ op: "profile-upgrade" });
+  check(
+    "An old profile keeps its session and private preferences when an older Worker sends a later snapshot",
+    profile?.legacy === true && profile.preserved && profile.revoked,
+    profile,
+  );
+  check(
+    "Reads and stale snapshots write no rows. The upgrade and revoke each write two rows. A profile sync writes one.",
+    profile?.legacyReadRows === 0 &&
+      profile.readRows === 0 &&
+      profile.upgradeRows === 2 &&
+      profile.oldWorkerRows === 1 &&
+      profile.staleRows === 0 &&
+      profile.revokeRows === 2,
+    profile,
+  );
   await runMinuteJob();
   const lifetimes = await Promise.all(
     [null, "", "9", "10", "17", "30", "31", "15.5", "abc", " 30 "].map(async (minutes) => ({
