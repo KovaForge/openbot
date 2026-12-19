@@ -68,7 +68,9 @@ export class PreferenceStore<A extends object> {
     yield* this.#writes.withPermit(
       Effect.uninterruptible(
         Effect.suspend(() => {
-          const value = change(this.get());
+          const current = this.get();
+          const value = change(current);
+          if (value === current) return Effect.void;
           return writePreferenceFile(this.#path, { version: 1, ...value }).pipe(
             Effect.tap(() =>
               Effect.sync(() => {

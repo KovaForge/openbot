@@ -266,6 +266,16 @@ import {
   liveSession,
   pointerOnDesktop,
 } from "./computer-use-target-window";
+import { ConfigSyncGitHub } from "./config-sync-github";
+import {
+  PREFERENCE_DOCUMENTS,
+  readConfigSyncInstructions,
+  readPreferenceDocument,
+  readThemeDocuments,
+  resolveConfigSyncDesktopDirectory,
+} from "./config-sync-preferences";
+import { ConfigSyncService } from "./config-sync-service";
+import { INSTRUCTIONS_LIMIT } from "./config-sync-snapshot";
 import {
   type ContextCompactionSizesControl,
   contextCompactionSizesControl,
@@ -365,6 +375,7 @@ import {
 import { HumanCheckWindow } from "./human-check-window";
 import { IdleRestart } from "./idle-restart";
 import { loadIngressQueueKey } from "./ingress-queue-key";
+import { readServerPreferences, type TransferServerPreferencePort } from "./instance-transfer-server-preferences";
 import { InstanceTransferService } from "./instance-transfer-service";
 import { InterfaceSizeService } from "./interface-size-service";
 import { prepareToolRuntimeForTest } from "./ipc/mcp-server-handlers";
@@ -665,6 +676,7 @@ const AGENT_NOTIFICATION_LEVELS_FILE = "openbot-agent-notification-levels-v1.jso
 const NOTIFICATION_RULES_FILE = "openbot-notification-rules-v1.json";
 const SIDEBAR_PINS_FILE = "openbot-sidebar-pins-v1.json";
 const HOST_TURN_LIMITS_PREFERENCE_FILE = "openbot-host-turn-limits-v1.json";
+const CONFIG_SYNC_PREFERENCE_FILE = "openbot-config-sync-v1.json";
 const HOST_AGENT_LIMIT_PREFERENCE_FILE = "openbot-host-agent-limit-v1.json";
 const SERVER_PERSONALITY_PREFERENCE_FILE = "openbot-server-personality-v1.json";
 const SERVER_SHARED_INSTRUCTIONS_PREFERENCE_FILE = "openbot-server-shared-instructions-v1.json";
@@ -766,6 +778,7 @@ const TEARDOWN_ORDER = {
   teamWebRtcBridge: 100,
   routineFlows: 103,
   workflows: 103.5,
+  configSync: 103.6,
   crm: 103.75,
   email: 103.8,
   dashboardRefresh: 103.9,
@@ -906,6 +919,7 @@ export interface ApplicationServices {
   serverTimezone: ServerTimezonePreferenceStore;
   hostSignalHome: HostSignalHomeService;
   hostTurnLimits: HostTurnLimitsPreferenceStore;
+  configSync: ConfigSyncService;
   hostAgentLimit: HostAgentLimitSetting;
   serverPersonality: ServerPersonalityPreferenceStore;
   serverSharedInstructions: ServerSharedInstructionsPreferenceStore;
@@ -3779,6 +3793,81 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HERMES_IMPORT_LINKS_FILE),
     () => serverTimezone.effective(),
   );
+  const serverPreferencePort: TransferServerPreferencePort = {
+    timezone: { get: () => serverTimezone.get().timezone, set: (timezone) => serverTimezone.set(timezone) },
+    personality: { get: () => serverPersonality.get(), set: (personality) => serverPersonality.set(personality) },
+    sharedInstructions: {
+      get: () => serverSharedInstructions.get(),
+      set: (instructions) => serverSharedInstructions.set(instructions),
+    },
+    busyMessageMode: { get: () => busyMessageMode.get(), set: (mode) => busyMessageMode.set(mode) },
+    agentDefaults: {
+      get: () => agentDefaults.get(),
+      set: (defaults) => {
+        const previous = agentDefaults.get();
+        return agentDefaults
+          .set(defaults)
+          .pipe(Effect.tap(() => Effect.sync(() => service.agentDefaultsChanged(previous))));
+      },
+    },
+    memoryLimit: { get: () => agentMemoryLimit.get(), set: (limit) => agentMemoryLimit.set(limit) },
+    memoryReview: { get: () => memoryReview.get(), set: (review) => memoryReview.set(review) },
+    skillLearning: { get: () => skillLearning.get(), set: (mode) => skillLearning.set(mode) },
+    promptCacheTtl: { get: () => promptCacheTtl.get().ttl, set: (ttl) => promptCacheTtl.set(ttl) },
+    ownerNotificationLevel: {
+      get: () => agentNotificationLevels.serverLevel(OWNER_NOTIFICATION_KEY),
+      set: (level) => agentNotificationLevels.setServer(OWNER_NOTIFICATION_KEY, level),
+    },
+    browsingMemory: { get: () => browsingMemory.get(), set: (value) => browsingMemory.set(value) },
+    claudeUserSetup: {
+      get: () => claudeUserSetupSetting.get().enabled,
+      set: (enabled) => claudeUserSetupSetting.set(enabled),
+    },
+    cacheExpiryCompaction: {
+      get: () => cacheExpiryCompaction.get().enabled,
+      set: (enabled) => cacheExpiryCompactionSetting.set(enabled),
+    },
+    backgroundCompaction: {
+      get: () => backgroundCompaction.get().enabled,
+      set: (enabled) => backgroundCompactionSetting.set(enabled),
+    },
+    promptSuggestions: {
+      get: () => promptSuggestions.get().enabled,
+      set: (enabled) => promptSuggestionsSetting.set(enabled),
+    },
+    mediaApprovalCredits: {
+      get: () => mediaApprovalCredits.get(),
+      set: (setting) => mediaApprovalCreditsSetting.set(setting),
+    },
+    claudeCompactWindow: {
+      get: () => claudeCompactWindowSetting.get().tokens,
+      set: (tokens) => claudeCompactWindowSetting.set(tokens),
+    },
+    contextCompactionSizes: {
+      get: () =>
+        transferredContextCompactionSizes(contextCompactionSizes.get().sizes, claudeCompactWindow.get().tokens),
+      set: (sizes) =>
+        Effect.forEach(sizes, (size) => contextCompactionSizesSetting.set(size.provider, size.tokens), {
+          discard: true,
+        }),
+    },
+    machineAlerts: { get: () => machineAlerts.alerts(), set: (settings) => machineAlerts.setAlerts(settings) },
+    modelVisibility: {
+      get: () => modelVisibility.hiddenModels(),
+      set: (models) => modelVisibility.replaceHidden(models),
+    },
+    turnLimits: {
+      get: () => {
+        const { turnLimit, agentTaskLimit } = hostTurnLimits.get();
+        return { turnLimit, agentTaskLimit };
+      },
+      set: (limits) => hostTurnLimits.set(limits),
+    },
+    googleAppsUsage: {
+      get: () => googleAppsAllowance.transferState(),
+      set: (state) => googleAppsAllowance.receiveTransfer(state),
+    },
+  };
   const instanceTransfer = new InstanceTransferService({
     agents: service,
     userDataPath: workspaceData,
@@ -3878,81 +3967,7 @@ export async function createApplicationServices({
       },
       save: (input) => host.updateIdentity(input),
     },
-    serverPreferences: {
-      timezone: { get: () => serverTimezone.get().timezone, set: (timezone) => serverTimezone.set(timezone) },
-      personality: { get: () => serverPersonality.get(), set: (personality) => serverPersonality.set(personality) },
-      sharedInstructions: {
-        get: () => serverSharedInstructions.get(),
-        set: (instructions) => serverSharedInstructions.set(instructions),
-      },
-      busyMessageMode: { get: () => busyMessageMode.get(), set: (mode) => busyMessageMode.set(mode) },
-      agentDefaults: {
-        get: () => agentDefaults.get(),
-        set: (defaults) => {
-          const previous = agentDefaults.get();
-          return agentDefaults
-            .set(defaults)
-            .pipe(Effect.tap(() => Effect.sync(() => service.agentDefaultsChanged(previous))));
-        },
-      },
-      memoryLimit: { get: () => agentMemoryLimit.get(), set: (limit) => agentMemoryLimit.set(limit) },
-      memoryReview: { get: () => memoryReview.get(), set: (review) => memoryReview.set(review) },
-      skillLearning: { get: () => skillLearning.get(), set: (mode) => skillLearning.set(mode) },
-      promptCacheTtl: { get: () => promptCacheTtl.get().ttl, set: (ttl) => promptCacheTtl.set(ttl) },
-      ownerNotificationLevel: {
-        get: () => agentNotificationLevels.serverLevel(OWNER_NOTIFICATION_KEY),
-        set: (level) => agentNotificationLevels.setServer(OWNER_NOTIFICATION_KEY, level),
-      },
-      browsingMemory: { get: () => browsingMemory.get(), set: (value) => browsingMemory.set(value) },
-      claudeUserSetup: {
-        get: () => claudeUserSetupSetting.get().enabled,
-        set: (enabled) => claudeUserSetupSetting.set(enabled),
-      },
-      cacheExpiryCompaction: {
-        get: () => cacheExpiryCompaction.get().enabled,
-        set: (enabled) => cacheExpiryCompactionSetting.set(enabled),
-      },
-      backgroundCompaction: {
-        get: () => backgroundCompaction.get().enabled,
-        set: (enabled) => backgroundCompactionSetting.set(enabled),
-      },
-      promptSuggestions: {
-        get: () => promptSuggestions.get().enabled,
-        set: (enabled) => promptSuggestionsSetting.set(enabled),
-      },
-      mediaApprovalCredits: {
-        get: () => mediaApprovalCredits.get(),
-        set: (setting) => mediaApprovalCreditsSetting.set(setting),
-      },
-      claudeCompactWindow: {
-        get: () => claudeCompactWindowSetting.get().tokens,
-        set: (tokens) => claudeCompactWindowSetting.set(tokens),
-      },
-      contextCompactionSizes: {
-        get: () =>
-          transferredContextCompactionSizes(contextCompactionSizes.get().sizes, claudeCompactWindow.get().tokens),
-        set: (sizes) =>
-          Effect.forEach(sizes, (size) => contextCompactionSizesSetting.set(size.provider, size.tokens), {
-            discard: true,
-          }),
-      },
-      machineAlerts: { get: () => machineAlerts.alerts(), set: (settings) => machineAlerts.setAlerts(settings) },
-      modelVisibility: {
-        get: () => modelVisibility.hiddenModels(),
-        set: (models) => modelVisibility.replaceHidden(models),
-      },
-      turnLimits: {
-        get: () => {
-          const { turnLimit, agentTaskLimit } = hostTurnLimits.get();
-          return { turnLimit, agentTaskLimit };
-        },
-        set: (limits) => hostTurnLimits.set(limits),
-      },
-      googleAppsUsage: {
-        get: () => googleAppsAllowance.transferState(),
-        set: (state) => googleAppsAllowance.receiveTransfer(state),
-      },
-    },
+    serverPreferences: serverPreferencePort,
     appVersion: app.getVersion(),
     uploadDirectory: join(app.getPath("userData"), "instance-transfer-uploads"),
     timezone: () => serverTimezone.effective(),
@@ -3990,6 +4005,81 @@ export async function createApplicationServices({
           .map((provider) => provider.id),
     },
   });
+  const configSyncDesktopDirectory = resolveConfigSyncDesktopDirectory(app.getPath("userData"), {
+    serverMode: Boolean(serverModeEnvironment),
+    hostedServer: Boolean(hostedServer),
+    localServerChild: Boolean(localServerChild),
+  });
+  const configSync = new ConfigSyncService({
+    path: join(app.getPath("userData"), CONFIG_SYNC_PREFERENCE_FILE),
+    source: {
+      serverPreferences: () => readServerPreferences(serverPreferencePort, true),
+      agents: () => service.listAgents(),
+      routines: (agentId) => service.listRoutines(agentId),
+      channels: () => service.channels.store.ids().map((id) => service.channels.store.get(id)),
+      channelRoutines: (channelId) => service.listChannelRoutines(channelId),
+      mcpServers: () => service.listMcpServers(),
+      listedMcpServers: () => pluginCatalog.servers().filter((server) => server.transport === "http"),
+      customProviders: () => customProviderChanges.list(),
+      customAgents: () => runCauseEffect(customAgentChanges.list()),
+      sidebar: () => sidebarLayout.getSnapshot(),
+      routineFlowCanvas: (agentId) =>
+        runCauseEffect(
+          routineFlowRuntime
+            .canvas(agentId)
+            .pipe(Effect.map(({ links, positions, placedAgentIds }) => ({ links, positions, placedAgentIds }))),
+        ),
+      reportingLines: () => service.readReportingLines().lines,
+      agentSkillIds: (agentId) => runCauseEffect(skills.lockedSkillIds(agentId)),
+      agentInstructions: async (agentId) => {
+        const agent = service.listAgents().find((candidate) => candidate.id === agentId);
+        if (!agent) throw new Error(`Agent not found while building configuration snapshot: ${agentId}`);
+        return readConfigSyncInstructions(
+          agent.workspacePath,
+          [store.sharedRoot, ...(agent.additionalFolders ?? []), join(homedir(), ".agents")],
+          INSTRUCTIONS_LIMIT,
+        );
+      },
+      webhookRoutines: (owner) => runCauseEffect(events.listRoutines({ owner })),
+      preferenceDocument: async (name) => {
+        const document = PREFERENCE_DOCUMENTS.find((candidate) => candidate.name === name);
+        return document
+          ? readPreferenceDocument(
+              {
+                server: app.getPath("userData"),
+                workspace: workspaceData,
+                desktop: configSyncDesktopDirectory,
+              },
+              document,
+            )
+          : null;
+      },
+      themes: () => (configSyncDesktopDirectory ? readThemeDocuments(configSyncDesktopDirectory) : Promise.resolve([])),
+      workflows: () =>
+        runCauseEffect(
+          workflowRuntime.listWithGraphs().pipe(
+            Effect.map((list) =>
+              list.map(({ summary, graph, needsNewerApp }) => ({
+                title: summary.title,
+                graph,
+                ...(needsNewerApp ? { needsNewerApp: true as const } : {}),
+              })),
+            ),
+          ),
+        ),
+    },
+    github: new ConfigSyncGitHub({
+      fetch: sessionFetch,
+      token: async (fullName) => {
+        const tokens = await runCauseEffect(githubConnector.repositoryTokens(fullName));
+        return tokens ? (tokens.bot ?? tokens.user) : null;
+      },
+    }),
+    installUrl: () => githubConnector.pages().installUrl,
+  });
+  await runCauseEffect(configSync.load());
+  configSync.start();
+  teardown.push(TEARDOWN_ORDER.configSync, "the configuration backup", () => configSync.dispose());
   const mcpHostSignIns = new McpHostSignIns({ service, browser });
   const providerSignIns = new ProviderHostSignIns({ service, browser });
   const localSignInPages = new LocalSignInPages(
@@ -4301,6 +4391,7 @@ export async function createApplicationServices({
           }
         : {}),
       turnLimits: hostTurnLimits,
+      configSync,
       agentLimit: hostAgentLimit,
       ...(serverModeEnvironment || hostedServer
         ? {
@@ -5664,6 +5755,7 @@ export async function createApplicationServices({
     serverTimezone,
     hostSignalHome,
     hostTurnLimits,
+    configSync,
     hostAgentLimit,
     serverPersonality,
     serverSharedInstructions,

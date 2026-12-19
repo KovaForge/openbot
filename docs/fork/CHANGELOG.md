@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | Merged | Maybe |
 | [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | Merged | Yes |
 | [Separate Windows client](#separate-windows-client) | Live | No |
 | [Team chart in rows](#team-chart-in-rows) | Live | Maybe |
@@ -35,6 +36,15 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 19 December 2026
+
+### Private GitHub backup of OpenBot settings
+
+The server owner can switch on a backup of OpenBot's shareable settings to a private GitHub repository that they choose. In Settings, General, "Configuration backup", the owner enters the repository address, a folder inside it and a branch, then turns it on. OpenBot checks that the repository is private and is the one the owner named, then commits a plain-text copy of the settings into `<folder>/settings/`. Other files in the repository are never touched. It groups changes made close together into one commit, skips a copy that is identical to the last one, and shows the last result and any error. "Back up now" runs it on demand. If the branch moved in the meantime, it retries and then reports a conflict instead of overwriting anyone's work. The copy covers agent and channel settings (reporting lines, folders, provider accounts, skills, flow positions, instructions, webhook definitions without URL or secret), integrations, workflows, policies and the owner's desktop preferences, and only the owner's entry of per-member settings. Passwords, tokens, API keys, webhook secrets, chat history, files and the database are never part of the copy, and the whole upload stops if anything looks like a secret. It is off until the owner turns it on, and the repository and folder are never built in.
+
+- Status: Merged.
+- Upstream PR: Maybe (useful to any owner, but upstream would want the GitHub app permission and translations settled first).
 
 ## 14 December 2026
 

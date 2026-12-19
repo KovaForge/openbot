@@ -339,6 +339,7 @@ import type {
   SetChannelImageInput,
 } from "./ipc-chat-channels";
 import type { ClaudeUserSetupSetting } from "./ipc-claude-user-setup";
+import type { ConfigSyncSettings, ConfigSyncStatus } from "./ipc-config-sync";
 import type { ContextCompactionSizes, ContextCompactionSizeUpdate } from "./ipc-context-compaction-sizes";
 import type {
   CancelMessageLinkInput,
@@ -1473,6 +1474,9 @@ export const IPC_ENDPOINTS = {
     ),
     getTurnLimits: scopedQuery<HostTurnLimits, "required">()("host-admin:get-turn-limits"),
     setTurnLimits: scopedRequest<HostTurnLimitsInput, HostTurnLimits, "required">()("host-admin:set-turn-limits"),
+    getConfigSync: scopedQuery<ConfigSyncStatus, "required">()("host-admin:get-config-sync"),
+    setConfigSync: scopedRequest<ConfigSyncSettings, ConfigSyncStatus, "required">()("host-admin:set-config-sync"),
+    syncConfigNow: scopedQuery<ConfigSyncStatus, "required">()("host-admin:sync-config-now"),
     getAgentLimit: scopedQuery<HostAgentLimit, "required">()("host-admin:get-agent-limit"),
     setAgentLimit: scopedRequest<HostAgentLimitInput, HostAgentLimit, "required">()("host-admin:set-agent-limit"),
     getPersonality: scopedQuery<HostPersonality, "required">()("host-admin:get-personality"),

@@ -1045,6 +1045,7 @@ function ServerSettings() {
           hostVoiceModel={{}}
           geminiLiveKey={{}}
           hostSignalHome={{}}
+          hostConfigSync={{}}
           hostTurnLimits={{}}
           hostAgentLimit={{}}
           mediaApprovalCredits={{}}

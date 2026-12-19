@@ -59,6 +59,7 @@ import { CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors
 import { CLAUDE_COMPACT_WINDOW_ROUTES } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
 import { CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { COMPUTER_ACTIVITY_ROUTES } from "@openbot/contracts/team-protocol/computer-activity-v1";
+import { CONFIG_SYNC_ROUTES } from "@openbot/contracts/team-protocol/config-sync-v1";
 import { CONNECTORS_ROUTES } from "@openbot/contracts/team-protocol/connectors-v1";
 import { CONTEXT_COMPACTION_SIZES_ROUTES } from "@openbot/contracts/team-protocol/context-compaction-sizes-v1";
 import { CONVERSATION_FILE_SEARCH_ROUTES } from "@openbot/contracts/team-protocol/conversation-file-search-v1";
@@ -198,6 +199,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_VOICE_MODEL_ROUTES.settings,
   HOST_SIGNAL_HOME_ROUTES.settings,
   HOST_TURN_LIMITS_ROUTES.settings,
+  CONFIG_SYNC_ROUTES.status,
   HOST_AGENT_LIMIT_ROUTES.settings,
   HOST_PERSONALITY_ROUTES.settings,
   HOST_SHARED_INSTRUCTIONS_ROUTES.settings,
@@ -450,6 +452,8 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   ...Object.values(AGENT_COLORS_ROUTES),
   ...Object.values(AGENT_VOICES_ROUTES),
   AGENT_REPORTING_ROUTES.save,
+  CONFIG_SYNC_ROUTES.update,
+  CONFIG_SYNC_ROUTES.sync,
   ...Object.values(CHAT_COLORS_ROUTES),
   ...Object.values(AGENT_FAST_MODE_ROUTES),
   ...Object.values(AGENT_SPEED_ROUTES),

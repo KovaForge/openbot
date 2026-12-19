@@ -980,4 +980,40 @@ export const messages = defineMessages("server", {
   "server.settings.computerName": "Computer name",
   "server.settings.computerNameDescription":
     "Agents use this name for this computer. All servers that you share it with see the same name. Leave it empty to use the system name.",
+  "server.configSync.title": "Configuration backup",
+  "server.configSync.enabled": "Back up settings to a private GitHub repository",
+  "server.configSync.description":
+    "Saves the portable settings of this server to a private GitHub repository you choose. Passwords, keys, chats, memories and files are never included.",
+  "server.configSync.repository": "GitHub repository",
+  "server.configSync.repositoryPlaceholder": "https://github.com/owner/repository",
+  "server.configSync.folder": "Folder in the repository",
+  "server.configSync.folderPlaceholder": "settings/openbot",
+  "server.configSync.branch": "Branch (optional)",
+  "server.configSync.branchPlaceholder": "Default branch",
+  "server.configSync.save": "Save",
+  "server.configSync.syncNow": "Back up now",
+  "server.configSync.status": "Status",
+  "server.configSync.loadFailed": "Could not load the configuration backup of this server.",
+  "server.configSync.openInstall": "Open GitHub access page",
+  "server.configSync.neverSynced": "Nothing has been backed up yet.",
+  "server.configSync.lastSynced": "Last checked {time}. {count} files kept up to date.",
+  "server.configSync.state.off": "Backup is off.",
+  "server.configSync.state.syncing": "Backing up now.",
+  "server.configSync.state.pending": "Changes are waiting to be backed up. Last backup {time}.",
+  "server.configSync.state.unsaved": "You have unsaved changes. Save to apply them.",
+  "server.configSync.error.invalidTarget":
+    "Enter a GitHub repository address such as https://github.com/owner/repo and a folder inside it.",
+  "server.configSync.error.notConnected":
+    "Connect GitHub in the connectors settings first, then give OpenBot access to this repository.",
+  "server.configSync.error.noAccess":
+    "OpenBot cannot reach this repository. Give the OpenBot GitHub app access to it, then try again.",
+  "server.configSync.error.notPrivate":
+    "This repository is not private. Nothing was uploaded. Make it private or choose another repository.",
+  "server.configSync.error.repositoryChanged":
+    "This address now points to a different repository than the one that was approved. Save the settings again to confirm it.",
+  "server.configSync.error.conflict": "The repository kept changing during the backup. It will try again later.",
+  "server.configSync.error.blockedSecret":
+    "A setting looks like it contains a secret, so the backup was stopped. Nothing was uploaded.",
+  "server.configSync.error.unreachable": "GitHub could not be reached. It will try again later.",
+  "server.configSync.error.failed": "The backup failed. It will try again later.",
 });

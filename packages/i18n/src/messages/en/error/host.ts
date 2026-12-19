@@ -1,6 +1,8 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.host", {
+  "error.host.configSyncTarget":
+    "Enter a GitHub repository address such as https://github.com/owner/repo and a folder inside it.",
   "error.host.iceServersMissing": "Remote Signal has not supplied ICE servers.",
   "error.host.keyRotationUnavailable": "This server cannot change its key without the account service.",
   "error.host.keyRotationRefused":

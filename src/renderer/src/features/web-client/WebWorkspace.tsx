@@ -27,6 +27,7 @@ import {
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
   decodeAgentSpeedSettings,
+  decodeConfigSyncStatus,
   decodeHostAgentLimit,
   decodeHostSignalHomeSettings,
   decodeHostTurnLimits,
@@ -75,6 +76,7 @@ import {
   CLAUDE_USER_SETUP_ROUTES,
   decodeClaudeUserSetupResponse,
 } from "@openbot/contracts/team-protocol/claude-user-setup-v1";
+import { CONFIG_SYNC_ROUTES } from "@openbot/contracts/team-protocol/config-sync-v1";
 import { CONNECTORS_CAPABILITY } from "@openbot/contracts/team-protocol/connectors-v1";
 import { CONTEXT_COMPACT_CAPABILITY } from "@openbot/contracts/team-protocol/context-compact-v1";
 import { CONTEXT_COMPACTION_SIZES_CAPABILITY } from "@openbot/contracts/team-protocol/context-compaction-sizes-v1";
@@ -405,6 +407,7 @@ import type { HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
+import type { HostConfigSyncCalls } from "../servers/ServerConfigSyncSetting";
 import type { GeminiLiveKeyCalls } from "../servers/ServerGeminiLiveKeySetting";
 import type { HostGoogleAppsUsageCalls, ServerGoogleAppsOptions } from "../servers/ServerGoogleAppsPanel";
 import type { HostMemoryLimitCalls } from "../servers/ServerMemoryLimitSetting";
@@ -2119,6 +2122,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       hostRequest(serverId)("POST", HOST_SIGNAL_HOME_ROUTES.settings, decodeHostSignalHomeSettings, {}),
     setSignalHome: async (home, serverId) =>
       hostRequest(serverId)("POST", HOST_SIGNAL_HOME_ROUTES.update, decodeHostSignalHomeSettings, { home }),
+  };
+  const hostConfigSyncCalls: HostConfigSyncCalls = {
+    getConfigSync: async (serverId) =>
+      hostRequest(serverId)("POST", CONFIG_SYNC_ROUTES.status, decodeConfigSyncStatus, {}),
+    setConfigSync: async (settings, serverId) =>
+      hostRequest(serverId)("POST", CONFIG_SYNC_ROUTES.update, decodeConfigSyncStatus, {
+        enabled: settings.enabled,
+        repositoryUrl: settings.repositoryUrl,
+        folder: settings.folder,
+        branch: settings.branch,
+      }),
+    syncConfigNow: async (serverId) =>
+      hostRequest(serverId)("POST", CONFIG_SYNC_ROUTES.sync, decodeConfigSyncStatus, {}),
   };
   const hostTurnLimitsCalls: HostTurnLimitsCalls = {
     getTurnLimits: async (serverId) =>
@@ -4481,6 +4497,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostVoiceModel={{ calls: hostVoiceModelCalls }}
                         geminiLiveKey={{ calls: geminiLiveKeyCalls }}
                         hostSignalHome={{ calls: hostSignalHomeCalls }}
+                        hostConfigSync={{ calls: hostConfigSyncCalls }}
                         hostTurnLimits={{
                           calls: hostTurnLimitsCalls,
                           onChanged: (listener) =>

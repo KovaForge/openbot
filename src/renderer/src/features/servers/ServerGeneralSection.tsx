@@ -28,6 +28,7 @@ import type { JSX } from "@solidjs/web";
 import { type Accessor, createStore, Show, snapshot } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { ServerComputerAccessSetting } from "./ServerComputerAccessSetting";
+import { ServerConfigSyncSetting } from "./ServerConfigSyncSetting";
 import { ServerRemoteChatContentSetting } from "./ServerRemoteChatContentSetting";
 import { ServerSignalHomeSetting } from "./ServerSignalHomeSetting";
 import { serverCanAdminister } from "./server-capabilities";
@@ -126,6 +127,11 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
   const signalHome = () =>
     serverCanAdminister(props.server, "host-signal-home-v1") && (local() ? published() : actionsAvailable())
       ? props.hostSignalHome
+      : undefined;
+  const configSync = () =>
+    serverCanAdminister(props.server, "config-sync-v1") &&
+    (local() || (props.server.role === "owner" && actionsAvailable()))
+      ? props.hostConfigSync
       : undefined;
   const identityDirty = () =>
     canEditIdentity() &&
@@ -464,6 +470,11 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
               menuMount={menuMount()}
               run={run}
             />
+          )}
+        </Show>
+        <Show when={configSync()}>
+          {(options) => (
+            <ServerConfigSyncSetting {...options()} serverId={props.server.id} disabled={Boolean(busy())} run={run} />
           )}
         </Show>
         <Show when={canSetRemoteChatContent()}>

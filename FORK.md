@@ -152,6 +152,26 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Private GitHub configuration backup (`src/main/config-sync-*.ts`, `src/main/team-api/route-config-sync.ts`,
+  `packages/contracts/src/ipc-config-sync.ts`, `packages/contracts/src/team-protocol/config-sync-v1.ts`,
+  `src/renderer/src/features/servers/ServerConfigSyncSetting.tsx`, `scripts/config-sync-e2e.ts`): optional
+  capability `config-sync-v1` (fork only, like `agent-reporting`). The owner nominates a repository URL, a
+  folder and a branch in Server settings; nothing is hardcoded and it is off by default. The service
+  builds a deterministic allowlisted snapshot (server preferences, agent and channel settings including
+  reporting line, extra and excluded folders, provider account references, skill ids, flow positions,
+  workspace instructions and webhook definitions without URL or secret; integration and plugin settings,
+  sidebar, workflows, and allowlisted policy and owner desktop preference files in
+  `config-sync-preferences.ts`, scrubbed of secret-named keys, volatile timestamps and every member but
+  `owner`) with no timestamps, refuses any file that `redactSecrets` would change, and pushes through the
+  GitHub REST Git Data API with the GitHub connector's token (`repositoryTokens`). It requires
+  `private: true` and `visibility: "private"`, pins the repository id before the first write and keeps it
+  across retries, drops a result that finishes after the target changed (generation guard, checked before
+  the tree, commit and ref writes), commits atomically with `force: false` (3 attempts, then `conflict`), and only creates, updates
+  or deletes files under `<folder>/settings/` listed in its own manifest. Changes settle for 2 minutes
+  (15 maximum, 10 minutes between commits); an identical hash is skipped. Team API routes
+  `/v1/admin/host/config-sync`, `/update` and `/sync` are owner only. State lives in
+  `openbot-config-sync-v1.json`. Run `bun run test:config-sync`.
+
 - Failed channel tasks (`src/backend/channel-service.ts`, `src/backend/agent-service.ts`,
   `src/backend/agent/drain-scheduler.ts`, setting "When a channel task fails" in Server settings):
   continue on each automatic backup model of the agent in order (an agent with no backups continues

@@ -67,6 +67,7 @@ import type { ClaudeCompactWindowControl } from "../claude-compact-window-prefer
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
 import type { ClientBrowserHub } from "../client-browser-hub";
 import type { ClientComputerHub } from "../client-computer-hub";
+import type { ConfigSyncService } from "../config-sync-service";
 import type { ContextCompactionSizesControl } from "../context-compaction-sizes-preference-store";
 import type { CustomAgentChanges } from "../custom-agent-changes";
 import type { PeerCustomProviderChanges } from "../custom-provider-changes";
@@ -566,6 +567,7 @@ export interface TeamApiAdmin {
   voiceModel?: Pick<HostVoiceModelService, "snapshot" | "change">;
   signalHome?: Pick<HostSignalHomeService, "snapshot" | "set">;
   turnLimits?: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
+  configSync?: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
   agentLimit?: Pick<HostAgentLimitSetting, "get" | "set">;
   personality?: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   sharedInstructions?: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;

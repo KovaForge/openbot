@@ -2013,6 +2013,12 @@ Network traffic can also occur when:
 - a Telegram chat is connected. See [Telegram connections](#telegram-connections);
 - a WhatsApp number is linked. See [WhatsApp connections](#whatsapp-connections).
 
+## Configuration backup to GitHub
+
+The server owner can turn on a backup of OpenBot settings to a private GitHub repository that they name. It is off until the owner turns it on. The host keeps the repository address, folder, branch and the last result in a local preference file.
+
+When it is on, the host sends a copy of the shareable settings to that repository through GitHub, using the GitHub connection of the server. The copy holds server preferences, agent and channel settings (including who an agent reports to, extra and excluded folders, provider account references, chosen skill names, flow positions, workspace instructions and webhook definitions without the URL or signing secret), integration and plugin settings, the sidebar layout, workflow definitions, policy settings (access, automation, notifications, remote control, provider choices) and the owner's desktop appearance and behaviour preferences. For settings kept per member, only the owner's entry is included. It does not hold passwords, tokens, API keys, signing secrets, messages, memories, files, contacts, email rules or the database. If any setting looks like a secret, the host sends nothing. Before every upload the host checks that the repository is private (both the private flag and the visibility field) and is the one the owner chose, and it remembers the repository identity so a replaced repository is refused. It only changes files in the `settings` folder under the chosen folder. GitHub keeps the commit history under its own terms. Turn the backup off to stop uploads; the commits already in the repository stay until the owner deletes them there.
+
 ## Webhook routines
 
 An administrator can give a routine a webhook trigger. The routine then gets a public URL and a

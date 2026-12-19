@@ -3,9 +3,11 @@ import {
   type AgentAccessChange,
   type AgentAccessSnapshot,
   type AgentProviderRef,
+  type ConfigSyncSettings,
   type ContextCompactionSizes,
   type ContextCompactionSizeUpdate,
   decodeAgentAccessSnapshot,
+  decodeConfigSyncStatus,
   decodeContextCompactionSizes,
   decodeContextCompactionSizeUpdate,
   decodeHostAgentLimit,
@@ -54,6 +56,7 @@ import {
   type ProviderEnvironmentVariableInput,
   type ProviderModelVisibilityChange,
   parseAgentAccessChange,
+  parseConfigSyncSettings,
   parseHostAgentLimitInput,
   parseHostTurnLimitsInput,
   parseHostVoiceModelChange,
@@ -99,6 +102,7 @@ import {
   CLAUDE_USER_SETUP_ROUTES,
   decodeClaudeUserSetupResponse,
 } from "@openbot/contracts/team-protocol/claude-user-setup-v1";
+import { CONFIG_SYNC_CAPABILITY, CONFIG_SYNC_ROUTES } from "@openbot/contracts/team-protocol/config-sync-v1";
 import {
   CONTEXT_COMPACTION_SIZES_CAPABILITY,
   CONTEXT_COMPACTION_SIZES_ROUTES,
@@ -202,6 +206,7 @@ import type { BackgroundCompactionControl } from "../background-compaction-prefe
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
+import type { ConfigSyncService } from "../config-sync-service";
 import type { ContextCompactionSizesControl } from "../context-compaction-sizes-preference-store";
 import type { GoogleAppsUsageControl } from "../google-apps-allowance";
 import type { HostAgentLimitSetting } from "../host-agent-limit-preference-store";
@@ -260,6 +265,7 @@ interface HostAdminIpcDependencies {
   voiceModel: Pick<HostVoiceModelService, "snapshot" | "change">;
   signalHome: Pick<HostSignalHomeService, "snapshot" | "set">;
   hostTurnLimits: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
+  configSync: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
   hostAgentLimit: Pick<HostAgentLimitSetting, "get" | "set">;
   serverPersonality: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   serverSharedInstructions: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;
@@ -298,6 +304,7 @@ export function hostAdminIpcHandlers({
   voiceModel,
   signalHome,
   hostTurnLimits,
+  configSync,
   hostAgentLimit,
   serverPersonality,
   serverSharedInstructions,
@@ -364,6 +371,11 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, HOST_TURN_LIMITS_CAPABILITY))
       throw new Error(sourceText("error.team.hostTurnLimitsUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, route, decodeHostTurnLimits, { method: "POST", body }));
+  }
+  function remoteConfigSync(serverId: string, route: string, body: Record<string, never> | ConfigSyncSettings) {
+    if (!remoteServers.supportsCapability(serverId, CONFIG_SYNC_CAPABILITY))
+      throw new Error(sourceText("error.team.configSyncUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, route, decodeConfigSyncStatus, { method: "POST", body }));
   }
   function remoteAgentLimit(serverId: string, route: string, body: Record<string, never> | HostAgentLimitInput) {
     if (!remoteServers.supportsCapability(serverId, HOST_AGENT_LIMIT_CAPABILITY))
@@ -687,6 +699,18 @@ export function hostAdminIpcHandlers({
       setTurnLimits: scopedHandler(parseHostTurnLimitsInput, {
         local: (input) => runCauseEffect(hostTurnLimits.set(input)),
         remote: (input, serverId) => remoteTurnLimits(serverId, HOST_TURN_LIMITS_ROUTES.update, input),
+      }),
+      getConfigSync: scopedQueryHandler({
+        local: () => configSync.status(),
+        remote: (serverId) => remoteConfigSync(serverId, CONFIG_SYNC_ROUTES.status, {}),
+      }),
+      setConfigSync: scopedHandler(parseConfigSyncSettings, {
+        local: (settings) => runCauseEffect(configSync.update(settings)),
+        remote: (settings, serverId) => remoteConfigSync(serverId, CONFIG_SYNC_ROUTES.update, settings),
+      }),
+      syncConfigNow: scopedQueryHandler({
+        local: () => runCauseEffect(configSync.syncNow()),
+        remote: (serverId) => remoteConfigSync(serverId, CONFIG_SYNC_ROUTES.sync, {}),
       }),
       getAgentLimit: scopedQueryHandler({
         local: () => hostAgentLimit.get(),
