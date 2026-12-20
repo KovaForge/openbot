@@ -1,4 +1,9 @@
-import type { ChatWindowTarget, DashboardWindowTarget, EmailWindowTarget } from "@openbot/contracts/ipc";
+import type {
+  ChannelWindowTarget,
+  ChatWindowTarget,
+  DashboardWindowTarget,
+  EmailWindowTarget,
+} from "@openbot/contracts/ipc";
 
 export function readChatWindowTarget(search: string): ChatWindowTarget | null {
   const query = new URLSearchParams(search);
@@ -6,6 +11,14 @@ export function readChatWindowTarget(search: string): ChatWindowTarget | null {
   const agentId = query.get("agent");
   if (query.get("window") !== "chat" || !serverId || !agentId) return null;
   return { serverId, agentId };
+}
+
+export function readChannelWindowTarget(search: string): ChannelWindowTarget | null {
+  const query = new URLSearchParams(search);
+  const serverId = query.get("server");
+  const channelId = query.get("channel");
+  if (query.get("window") !== "channel" || !serverId || !channelId) return null;
+  return { serverId, channelId };
 }
 
 export function readEmailWindowTarget(search: string): EmailWindowTarget | null {

@@ -54,6 +54,7 @@ import {
   type CentralAuthIssue,
   type CentralAuthState,
   type CentralAuthUser,
+  type ChannelWindowTarget,
   type ChatBackgroundColor,
   type ChatWindowTarget,
   CUSTOM_AGENT_LIMITS,
@@ -359,6 +360,15 @@ export function decodeChatWindowTargets(value: unknown): ChatWindowTarget[] {
     const target = decodeRecord(item, "chat window");
     if (!isString(target.serverId) || !isString(target.agentId)) throw new Error("Invalid chat window.");
     return { serverId: target.serverId, agentId: target.agentId };
+  });
+}
+
+export function decodeChannelWindowTargets(value: unknown): ChannelWindowTarget[] {
+  if (!Array.isArray(value)) throw new Error("Invalid channel windows.");
+  return value.map((item) => {
+    const target = decodeRecord(item, "channel window");
+    if (!isString(target.serverId) || !isString(target.channelId)) throw new Error("Invalid channel window.");
+    return { serverId: target.serverId, channelId: target.channelId };
   });
 }
 

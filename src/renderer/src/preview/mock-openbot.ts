@@ -1640,10 +1640,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     onOpenSettings: () => () => undefined,
     onOpenUpdateSettings: () => () => undefined,
     openChatWindow: async () => undefined,
+    openChannelWindow: async () => undefined,
     openEmailWindow: async () => undefined,
     openDashboardWindow: async () => undefined,
     getChatWindows: async () => [],
     onChatWindows: () => () => undefined,
+    getChannelWindows: async () => [],
+    onChannelWindows: () => () => undefined,
     onQuitShortcutHint: () => () => undefined,
     browserDock: {
       publishPresentation: async () => undefined,

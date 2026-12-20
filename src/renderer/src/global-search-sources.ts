@@ -258,7 +258,16 @@ export function useGlobalSearchSources(open: () => boolean, proactivity: () => b
     routinesLoading,
     actions,
     searchFiles: () => (filesSearchable() ? searchFiles : undefined),
-    openChannel: (channelId: string) => void channels.open(channelId),
+    openChannel: (channelId: string) => {
+      const secondaryTarget =
+        platform.chatWindow ?? platform.channelWindow ?? platform.emailWindow ?? platform.dashboardWindow;
+      if (secondaryTarget) {
+        if (platform.channelWindow?.channelId === channelId) return;
+        void appPort().openChannelWindow({ serverId: secondaryTarget.serverId, channelId });
+        return;
+      }
+      void channels.open(channelId);
+    },
     selectRoutine,
   };
 }

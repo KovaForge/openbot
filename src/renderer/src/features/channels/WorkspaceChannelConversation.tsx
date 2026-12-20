@@ -190,11 +190,15 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       currentUserEmail={props.account().email}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={isOwnSender}
-      browserEnabled={!platform.landingPreview && activeServerSupportsCapability("browser-control")}
+      browserEnabled={
+        !platform.landingPreview && !platform.channelWindow && activeServerSupportsCapability("browser-control")
+      }
       openLinksInBrowser={generalSettings().externalLinkTarget.kind === "openbot"}
       remoteDesktopSessionActive={Boolean(activeRemoteDesktopSession())}
       remoteDesktopVisible={remoteDesktopWorkspaceVisible()}
-      remoteDesktopEnabled={!platform.landingPreview && activeServerSupportsCapability("remote-desktop")}
+      remoteDesktopEnabled={
+        !platform.landingPreview && !platform.channelWindow && activeServerSupportsCapability("remote-desktop")
+      }
       prompt={view.prompt()}
       promptUiBlock={view.promptUiBlock()}
       approval={view.approval()}

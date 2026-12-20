@@ -3,6 +3,7 @@ import {
   type AgentSummary,
   type AppVariant,
   type CentralAuthState,
+  type ChannelWindowTarget,
   type ChatWindowTarget,
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
@@ -169,11 +170,15 @@ export class BlockedWindowError extends Error {}
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
   getChatWindows: () => BrowserWindow[];
+  getChannelWindows: () => BrowserWindow[];
   getSecondaryWindows: () => BrowserWindow[];
   applyInterfaceSize: (zoomFactor: number) => void;
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
   chatWindowTargets: () => ChatWindowTarget[];
   openChatWindow: (target: ChatWindowTarget) => void;
+  channelWindowTarget: (window: BrowserWindow) => ChannelWindowTarget | null;
+  channelWindowTargets: () => ChannelWindowTarget[];
+  openChannelWindow: (target: ChannelWindowTarget) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
   openMainWindow: () => BrowserWindow;
@@ -405,6 +410,7 @@ export function createMainWindowController({
     window.on("closed", () => {
       if (holder.current === window) holder.current = null;
       for (const chat of chatWindows.values()) chat.window.close();
+      for (const channel of channelWindows.values()) channel.window.close();
       for (const email of emailWindows.values()) email.close();
       for (const dashboard of dashboardWindows.values()) dashboard.close();
     });
@@ -469,10 +475,27 @@ export function createMainWindowController({
     return [...chatWindows.values()].map(({ target }) => target);
   }
 
+  const channelWindows = new Map<string, { target: ChannelWindowTarget; window: BrowserWindow }>();
+
+  function channelWindowTargets(): ChannelWindowTarget[] {
+    return [...channelWindows.values()].map(({ target }) => target);
+  }
+
+  function syncRemoteWindowServers(): void {
+    const serverIds = new Set<string>();
+    for (const { target } of chatWindows.values()) serverIds.add(target.serverId);
+    for (const { target } of channelWindows.values()) serverIds.add(target.serverId);
+    getServices()?.remoteServers.setChatWindowServers(serverIds);
+  }
+
   function announceChatWindows(): void {
-    const targets = chatWindowTargets();
-    sendToRenderer(holder.current, IPC_ENDPOINTS.app.chatWindows, targets);
-    getServices()?.remoteServers.setChatWindowServers(new Set(targets.map((target) => target.serverId)));
+    sendToRenderer(holder.current, IPC_ENDPOINTS.app.chatWindows, chatWindowTargets());
+    syncRemoteWindowServers();
+  }
+
+  function announceChannelWindows(): void {
+    sendToRenderer(holder.current, IPC_ENDPOINTS.app.channelWindows, channelWindowTargets());
+    syncRemoteWindowServers();
   }
 
   const emailWindows = new Map<string, BrowserWindow>();
@@ -488,11 +511,15 @@ export function createMainWindowController({
   }
 
   function secondaryWindowList(): BrowserWindow[] {
-    return [...chatWindowList(), ...emailWindowList(), ...dashboardWindowList()];
+    return [...chatWindowList(), ...channelWindowList(), ...emailWindowList(), ...dashboardWindowList()];
   }
 
   function chatWindowList(): BrowserWindow[] {
     return [...chatWindows.values()].map((chat) => chat.window).filter((window) => !window.isDestroyed());
+  }
+
+  function channelWindowList(): BrowserWindow[] {
+    return [...channelWindows.values()].map((channel) => channel.window).filter((window) => !window.isDestroyed());
   }
 
   function focusExistingWindow(window: BrowserWindow | undefined): boolean {
@@ -578,6 +605,25 @@ export function createMainWindowController({
     chatWindows.set(key, { target: { serverId: target.serverId, agentId: target.agentId }, window });
     announceChatWindows();
     loadSecondaryWindow(window, query, "Could not load the chat window");
+  }
+
+  function openChannelWindow(target: ChannelWindowTarget): void {
+    const key = channelWindowKey(target);
+    if (focusExistingWindow(channelWindows.get(key)?.window)) return;
+    const query = { window: "channel", server: target.serverId, channel: target.channelId };
+    const window = createSecondaryWindow({
+      width: 820,
+      height: 760,
+      minWidth: 460,
+      minHeight: 480,
+      onClosed: () => {
+        if (channelWindows.get(key)?.window === window) channelWindows.delete(key);
+        announceChannelWindows();
+      },
+    });
+    channelWindows.set(key, { target: { serverId: target.serverId, channelId: target.channelId }, window });
+    announceChannelWindows();
+    loadSecondaryWindow(window, query, "Could not load the channel window");
   }
 
   function openEmailWindow(target: EmailWindowTarget): void {
@@ -688,6 +734,7 @@ export function createMainWindowController({
   return {
     getMainWindow: () => holder.current,
     getChatWindows: chatWindowList,
+    getChannelWindows: channelWindowList,
     getSecondaryWindows: secondaryWindowList,
     applyInterfaceSize: (zoomFactor: number) => {
       if (holder.current) {
@@ -700,6 +747,10 @@ export function createMainWindowController({
       [...chatWindows.values()].find((chat) => chat.window === window)?.target ?? null,
     chatWindowTargets,
     openChatWindow,
+    channelWindowTarget: (window: BrowserWindow) =>
+      [...channelWindows.values()].find((channel) => channel.window === window)?.target ?? null,
+    channelWindowTargets,
+    openChannelWindow,
     openEmailWindow,
     openDashboardWindow,
     openMainWindow,
@@ -1112,6 +1163,10 @@ function appRendererUrl(developmentUrl: string | undefined): URL {
 
 function chatWindowKey(target: ChatWindowTarget): string {
   return JSON.stringify([target.serverId, target.agentId]);
+}
+
+function channelWindowKey(target: ChannelWindowTarget): string {
+  return JSON.stringify([target.serverId, target.channelId]);
 }
 
 const FAILED_LOAD_ERROR = -2;

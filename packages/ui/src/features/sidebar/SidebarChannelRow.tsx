@@ -1,6 +1,6 @@
 import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import type { ChannelSummary } from "@openbot/contracts/ipc";
-import { Badge, buttonVariants, ContextMenu } from "@openbot/ui";
+import { AppWindow, Badge, buttonVariants, ContextMenu } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
@@ -34,6 +34,8 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
     return current ? sidebarAgentStateLabel(current, t, format, sourceText) : "";
   };
   const waitLabel = () => (stateLabel() ? `. ${stateLabel()}` : "");
+  const inWindow = () => props.windowChannelIds?.has(rowProps.channel.id) ?? false;
+  const windowLabel = () => (inWindow() ? `. ${t("sidebar.agentMenu.inWindow")}` : "");
   const folderPin = () => ({ kind: "channel" as const, id: rowProps.channel.id });
   const folderPinLabel = () =>
     !rowProps.waiting && !rowProps.channel.archived && chatIsFolderPinned(folderPin())
@@ -71,7 +73,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             "sidebar-agent-row-dragging": draggedChatId() === rowProps.channel.id,
           },
         ]}
-        aria-label={`${rowProps.channel.name}${title() ? `, ${title()}` : ""}${folderPinLabel()}${labelPreview()}${waitLabel()}`}
+        aria-label={`${rowProps.channel.name}${title() ? `, ${title()}` : ""}${windowLabel()}${folderPinLabel()}${labelPreview()}${waitLabel()}`}
         aria-pressed={active() ? "true" : "false"}
         data-cuelume-navigate=""
         onClick={(event: MouseEvent) => {
@@ -93,6 +95,11 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             <span class="agent-row-title">
               <span class="agent-row-name">
                 <strong dir="auto">{rowProps.channel.name}</strong>
+                <Show when={inWindow()}>
+                  <span class="agent-row-access" title={t("sidebar.agentMenu.inWindow")}>
+                    <AppWindow aria-hidden="true" />
+                  </span>
+                </Show>
                 <Show when={!rowProps.waiting && !rowProps.channel.archived}>
                   <SidebarFolderPinMark item={folderPin()} />
                 </Show>

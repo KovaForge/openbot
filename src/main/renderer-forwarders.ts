@@ -6,6 +6,7 @@ import {
   agentNotificationLevelMap,
   type BrowserDisplayState,
   type ChannelSummary,
+  type ChannelWindowTarget,
   type ChatWindowTarget,
   type ClientAgentSummary,
   type ConversationSnapshot,
@@ -89,6 +90,7 @@ export interface RendererForwarderDependencies {
   getMainWindow: () => BrowserWindow | null;
   getSecondaryWindows: () => BrowserWindow[];
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
+  channelWindowTarget?: (window: BrowserWindow) => ChannelWindowTarget | null;
   getAgentService: () => Pick<AgentService, "listAgents" | "listHiddenAgents"> | null;
   getHostService: () => HostService | null;
   getHostAnalytics: () => HostAnalytics | null;
@@ -134,6 +136,7 @@ export function createRendererForwarders({
   getMainWindow,
   getSecondaryWindows,
   chatWindowTarget,
+  channelWindowTarget = () => null,
   getAgentService,
   getHostService,
   getHostAnalytics,
@@ -166,6 +169,8 @@ export function createRendererForwarders({
   function windowServerId(window: BrowserWindow): string | null {
     const chat = chatWindowTarget(window);
     if (chat !== null) return chat.serverId;
+    const channel = channelWindowTarget(window);
+    if (channel !== null) return channel.serverId;
     if (window !== getMainWindow()) return null;
     return getRemoteServerManager()?.activeServerId ?? LOCAL_SERVER_ID;
   }

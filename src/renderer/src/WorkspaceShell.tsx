@@ -70,6 +70,7 @@ export function WorkspaceShell(props: {
 }) {
   const platform = usePlatform();
   const chatWindow = platform.chatWindow !== null;
+  const channelWindow = platform.channelWindow;
   const emailWindow = platform.emailWindow;
   const dashboardWindow = platform.dashboardWindow;
   const secondaryWindow = platform.secondaryWindow;
@@ -106,6 +107,7 @@ export function WorkspaceShell(props: {
   const { activeDirectMember } = useDirectMessages();
   const middlePane = createMemo(() => {
     if (chatWindow) return "agent";
+    if (channelWindow) return "channel";
     if (windowPage.page() === "tasks") return "tasks";
     if (agentSetupOpen()) return "agent-setup";
     if (channelOpen()) return "channel";
@@ -122,6 +124,30 @@ export function WorkspaceShell(props: {
     );
     createEffect(
       () => agentListSettled() && !agentList().some((agent) => agent.id === platform.chatWindow?.agentId),
+      (gone) => {
+        if (gone) window.close();
+      },
+    );
+  }
+  if (channelWindow) {
+    createEffect(
+      () =>
+        channels.state.channels.find((channel) => channel.id === channelWindow.channelId)?.name ??
+        channels.state.page?.channel.name,
+      (name) => {
+        if (name) document.title = name;
+      },
+    );
+    createEffect(
+      () => {
+        if (serversLoaded()) {
+          const server = servers().find((candidate) => candidate.id === channelWindow.serverId);
+          if (server === undefined || (!!server.compatibility?.hostAppVersion && !channels.supported())) return true;
+        }
+        if (!channels.state.listed) return false;
+        const channel = channels.state.channels.find((candidate) => candidate.id === channelWindow.channelId);
+        return channel === undefined || channel.archived;
+      },
       (gone) => {
         if (gone) window.close();
       },
@@ -440,7 +466,7 @@ export function WorkspaceShell(props: {
   }
 
   const frameClass = () => {
-    if (chatWindow) return "app-frame-chat-window";
+    if (chatWindow || channelWindow) return "app-frame-chat-window";
     if (emailWindow) return "app-frame-email-window";
     if (dashboardWindow) return "app-frame-dashboard-window";
     return windowAgentDock() ? "app-frame-agent-dock" : undefined;

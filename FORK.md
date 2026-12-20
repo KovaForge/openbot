@@ -301,4 +301,15 @@ whether it could go upstream as a pull request). Update its status when it merge
   `UpdateStatus`, and `HostUpdateStatus` (`host-update-v1`) so Settings -> Updates, Server Settings ->
   Updates, update status details and the macOS menu bar show `X.Y.Z+kovaforge.<N>`. Run
   `bun scripts/fork-version-suffix-e2e.ts`.
+- Pop-out channel windows (`packages/contracts/src/ipc-app-auth.ts`, `src/main/main-window.ts`,
+  `src/main/renderer-forwarders.ts`, `src/preload/index.ts`,
+  `packages/ui/src/features/sidebar/SidebarChannelContextMenu.tsx`,
+  `src/renderer/src/WorkspaceShell.tsx`, `src/renderer/src/features/channels/`): Right-clicking a
+  channel in the sidebar offers **Open in new window** and shows an open-in-window badge while that
+  channel window is open. The main process opens or focuses a secondary window
+  (`?window=channel&server=<serverId>&channel=<channelId>`) and registers its server ID alongside chat
+  windows so remote live sync continues when the main window switches servers. The renderer pins the
+  middle pane to that channel, syncs `document.title` to the channel name, closes the window if the
+  channel is deleted or archived, keeps main-window `localStorage` selection separate, skips unrelated
+  channel prefetching, and opens clicked agents in their own chat window.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

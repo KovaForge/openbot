@@ -17,6 +17,7 @@ import {
 import { parseSyncName } from "@openbot/contracts/team-protocol/sync-v1";
 import { createContext, onSettled, type ParentProps, untrack, useContext } from "solid-js";
 import { noteAgentRequest } from "../../agent-requests";
+import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
@@ -48,6 +49,7 @@ export function ChannelsProvider(props: ParentProps) {
   const { clearDirectSelection, setDirectTyping } = useDirectMessages();
   const windowPage = useWindowPage();
   const { centralAuth } = useAuth();
+  const channelWindowId = usePlatform().channelWindow?.channelId ?? null;
   const selectionServerId = untrack(activeServerId);
   const accountKey = () => {
     const auth = centralAuth();
@@ -73,16 +75,20 @@ export function ChannelsProvider(props: ParentProps) {
     port,
     agents: agentList,
     scopeKey: accountKey,
-    readSelection: (account) =>
-      account === "loading" || account === "error"
+    readSelection: (account) => {
+      if (channelWindowId !== null) return channelWindowId;
+      return account === "loading" || account === "error"
         ? null
-        : (readChannelSelection()[account]?.[selectionServerId] ?? null),
+        : (readChannelSelection()[account]?.[selectionServerId] ?? null);
+    },
     writeSelection: (channelId) => {
+      if (channelWindowId !== null) return;
       const status = centralAuth().status;
       if (status === "signed_in" || status === "signed_out") {
         writeChannelSelection(accountKey(), selectionServerId, channelId);
       }
     },
+    prefetch: channelWindowId === null,
     remote: () => activeServer()?.kind === "remote",
     supported: () => activeServerSupportsCapability(CHANNEL_CHATS_CAPABILITY),
     deletionSupported: () => activeServer()?.kind !== "remote" || serverRoleCanAdminister(activeServer()),

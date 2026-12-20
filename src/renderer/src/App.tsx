@@ -12,6 +12,7 @@ export function App(props: AppProps = {}) {
         landingPreview={props.landingPreview}
         peopleEnabled={props.peopleEnabled}
         chatWindow={props.chatWindow}
+        channelWindow={props.channelWindow}
         emailWindow={props.emailWindow}
         dashboardWindow={props.dashboardWindow}
       >

@@ -635,6 +635,7 @@ const {
   getMainWindow: () => windowHolder.current,
   getSecondaryWindows: () => windows.getSecondaryWindows(),
   chatWindowTarget: (window) => windows.chatWindowTarget(window),
+  channelWindowTarget: (window) => windows.channelWindowTarget(window),
   getAgentService: () => services?.service ?? null,
   getHostService: () => services?.host ?? null,
   getHostAnalytics: () => services?.analytics ?? null,
@@ -1027,16 +1028,19 @@ function registerIpcHandlers({
         return window !== null && !window.isDestroyed() && window.webContents === sender;
       },
       openChatWindow: windows.openChatWindow,
+      openChannelWindow: windows.openChannelWindow,
       openEmailWindow: windows.openEmailWindow,
       openDashboardWindow: windows.openDashboardWindow,
       chatWindowTargets: windows.chatWindowTargets,
+      channelWindowTargets: windows.channelWindowTargets,
       trace,
       resources: resourceMonitor,
       startup,
     }),
     ...dynamicIslandIpcHandlers({
       dynamicIsland,
-      chatRendererIds: () => new Set(windows.getChatWindows().map((window) => window.webContents.id)),
+      chatRendererIds: () =>
+        new Set([...windows.getChatWindows(), ...windows.getChannelWindows()].map((window) => window.webContents.id)),
       setXWayland: (enabled) => setAboveAppsXWayland(app.getPath("userData"), "dynamic-island", enabled),
       keepXWayland: () => keepAboveAppsXWayland(app.getPath("userData"), "dynamic-island"),
     }),

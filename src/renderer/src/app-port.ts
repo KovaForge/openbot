@@ -17,10 +17,13 @@ export interface AppPort {
   reportRendererTiming: OpenBotDesktopApi["reportRendererTiming"];
   openUrl: OpenBotDesktopApi["openUrl"];
   openChatWindow: OpenBotDesktopApi["openChatWindow"];
+  openChannelWindow: OpenBotDesktopApi["openChannelWindow"];
   openEmailWindow: OpenBotDesktopApi["openEmailWindow"];
   openDashboardWindow: OpenBotDesktopApi["openDashboardWindow"];
   getChatWindows: OpenBotDesktopApi["getChatWindows"];
   onChatWindows: OpenBotDesktopApi["onChatWindows"];
+  getChannelWindows: OpenBotDesktopApi["getChannelWindows"];
+  onChannelWindows: OpenBotDesktopApi["onChannelWindows"];
   onQuitShortcutHint: OpenBotDesktopApi["onQuitShortcutHint"];
   setAppAppearancePreference: OpenBotDesktopApi["setAppAppearancePreference"];
   setAppInterfaceSizePreference: OpenBotDesktopApi["setAppInterfaceSizePreference"];

@@ -1,4 +1,5 @@
 import {
+  type ChannelWindowTarget,
   type ChatWindowTarget,
   type DashboardWindowTarget,
   type EmailWindowTarget,
@@ -64,12 +65,15 @@ export interface AppProps {
   landingPreview?: boolean | undefined;
   peopleEnabled?: boolean | undefined;
   chatWindow?: ChatWindowTarget | null | undefined;
+  channelWindow?: ChannelWindowTarget | null | undefined;
   emailWindow?: EmailWindowTarget | null | undefined;
   dashboardWindow?: DashboardWindowTarget | null | undefined;
 }
 
 export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
-  const secondaryWindow = Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow);
+  const secondaryWindow = Boolean(
+    props.chatWindow || props.channelWindow || props.emailWindow || props.dashboardWindow,
+  );
   const stableConversation = createStableConversationState(
     { onTypingChange: secondaryWindow ? () => undefined : notifyTeamTyping },
     !secondaryWindow,
@@ -82,6 +86,7 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
       landingPreview={props.landingPreview}
       peopleEnabled={props.peopleEnabled}
       chatWindow={props.chatWindow}
+      channelWindow={props.channelWindow}
       emailWindow={props.emailWindow}
       dashboardWindow={props.dashboardWindow}
     >

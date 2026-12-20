@@ -417,6 +417,11 @@ export interface ChatWindowTarget {
   agentId: string;
 }
 
+export interface ChannelWindowTarget {
+  serverId: string;
+  channelId: string;
+}
+
 export interface EmailWindowTarget {
   serverId: string;
 }

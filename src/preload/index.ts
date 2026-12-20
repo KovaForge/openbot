@@ -226,6 +226,7 @@ import {
   decodeBitwardenConnectorStatus,
   decodeBusyMessageModePreference,
   decodeCentralAuthState,
+  decodeChannelWindowTargets,
   decodeChatWindowTargets,
   decodeCreditActivity,
   decodeCreditMediaCatalog,
@@ -517,7 +518,7 @@ const attachmentImportListeners = new Set<(event: AttachmentImportEvent) => void
 const secondaryWindowServerId = (() => {
   const query = new URLSearchParams(window.location.search);
   const kind = query.get("window");
-  return kind === "chat" || kind === "email" || kind === "dashboard" ? query.get("server") : null;
+  return kind === "chat" || kind === "channel" || kind === "email" || kind === "dashboard" ? query.get("server") : null;
 })();
 let selectedServerId: string = secondaryWindowServerId ?? LOCAL_SERVER_ID;
 
@@ -959,6 +960,9 @@ const openbotApi: OpenBotDesktopApi = {
     openChatWindow: decodeVoid,
     getChatWindows: decodeChatWindowTargets,
     chatWindows: decodeChatWindowTargets,
+    openChannelWindow: decodeVoid,
+    getChannelWindows: decodeChannelWindowTargets,
+    channelWindows: decodeChannelWindowTargets,
     openEmailWindow: decodeVoid,
     openDashboardWindow: decodeVoid,
     quitShortcutHint: decodeQuitShortcutHint,

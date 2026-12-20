@@ -16,6 +16,7 @@ import type {
   BrowserDockPresentation,
   BrowserTakeoverPage,
   BusyMessageModePreference,
+  ChannelWindowTarget,
   ChatBackgroundColor,
   ChatWindowTarget,
   DashboardWindowTarget,
@@ -191,6 +192,11 @@ export function parseMemoryReviewPreference(input: unknown): MemoryReviewPrefere
 export function parseChatWindowTarget(input: unknown): ChatWindowTarget {
   if (!isDynamicRecord(input)) throw new Error("A chat is required.");
   return { serverId: requireString(input.serverId, "Server"), agentId: requireString(input.agentId, "Agent") };
+}
+
+export function parseChannelWindowTarget(input: unknown): ChannelWindowTarget {
+  if (!isDynamicRecord(input)) throw new Error("A channel is required.");
+  return { serverId: requireString(input.serverId, "Server"), channelId: requireString(input.channelId, "Channel") };
 }
 
 export function parseEmailWindowTarget(input: unknown): EmailWindowTarget {

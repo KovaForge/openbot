@@ -7,6 +7,7 @@ import {
   type AppInfo,
   type AppSetupState,
   type AppVariant,
+  type ChannelWindowTarget,
   type ChatWindowTarget,
   type DashboardWindowTarget,
   type EmailWindowTarget,
@@ -55,6 +56,7 @@ import {
   parseAppInterfaceSizePreference,
   parseAppLanguagePreference,
   parseAppLogoColorPreference,
+  parseChannelWindowTarget,
   parseChatWindowTarget,
   parseDashboardWindowTarget,
   parseEmailWindowTarget,
@@ -148,9 +150,11 @@ export interface AppIpcDependencies {
   getMainWindow: () => BrowserWindow | null;
   isMainWindow: (sender: WebContents) => boolean;
   openChatWindow: (target: ChatWindowTarget) => void;
+  openChannelWindow: (target: ChannelWindowTarget) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
   chatWindowTargets: () => ChatWindowTarget[];
+  channelWindowTargets: () => ChannelWindowTarget[];
   trace: TraceFile;
   resources: ResourceMonitor;
   startup: StartupTiming | null;
@@ -187,9 +191,11 @@ export function appIpcHandlers({
   getMainWindow,
   isMainWindow,
   openChatWindow,
+  openChannelWindow,
   openEmailWindow,
   openDashboardWindow,
   chatWindowTargets,
+  channelWindowTargets,
   trace,
   resources,
   startup,
@@ -329,6 +335,8 @@ export function appIpcHandlers({
       }),
       openChatWindow: payloadHandler(parseChatWindowTarget, openChatWindow),
       getChatWindows: handler(chatWindowTargets),
+      openChannelWindow: payloadHandler(parseChannelWindowTarget, openChannelWindow),
+      getChannelWindows: handler(channelWindowTargets),
       openEmailWindow: payloadHandler(parseEmailWindowTarget, openEmailWindow),
       openDashboardWindow: payloadHandler(parseDashboardWindowTarget, openDashboardWindow),
     },

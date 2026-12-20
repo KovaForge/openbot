@@ -47,6 +47,7 @@ export interface ChannelsEnvironment {
   scopeKey: () => string;
   readSelection: (scope: string) => string | null;
   writeSelection: (channelId: string | null) => void;
+  prefetch?: boolean;
   remote: () => boolean;
   supported: () => boolean;
   deletionSupported: () => boolean;
@@ -588,70 +589,76 @@ export function createChannelsController(env: ChannelsEnvironment) {
       });
     },
   );
-  createEffect(
-    () => ({
-      scope: env.scopeKey(),
-      remote: env.remote(),
-      supported: supported(),
-      listed: state.listed,
-      channelIds: state.channels
-        .filter((channel) => !channel.archived)
-        .map((channel) => channel.id)
-        .join("\0"),
-    }),
-    ({ scope, remote, supported, listed, channelIds }) => {
-      if (!remote || !supported || !listed || !channelIds || typeof window.requestIdleCallback !== "function") return;
-      const selected = untrack(() => state.selectedId);
-      const remaining = Math.max(0, KEPT_PAGES - keptPages.size - prefetching.size);
-      if (remaining === 0) return;
-      const candidates = channelIds
-        .split("\0")
-        .filter((id) => id !== selected && !keptPages.has(id) && !prefetching.has(id))
-        .slice(0, remaining);
-      if (candidates.length === 0) return;
-      let stopped = false;
-      let idle: number | undefined;
-      function next(): void {
-        const channelId = candidates.shift();
-        if (stopped || disposed || !channelId) return;
-        idle = window.requestIdleCallback(() => {
-          if (stopped || disposed || scope !== env.scopeKey()) return;
-          if (keptPages.size + prefetching.size >= KEPT_PAGES) return;
-          if (keptPages.has(channelId) || prefetching.has(channelId) || untrack(() => state.selectedId) === channelId) {
-            next();
-            return;
-          }
-          const epoch = prefetchEpoch;
-          prefetching.set(channelId, epoch);
-          void env
-            .port()
-            .agent.readChannel({ channelId })
-            .then((page) => {
-              if (
-                !disposed &&
-                epoch === prefetchEpoch &&
-                scope === env.scopeKey() &&
-                untrack(() => state.selectedId) !== channelId &&
-                !keptPages.has(channelId) &&
-                keptPages.size < KEPT_PAGES
-              ) {
-                keepPage(page);
-              }
-            })
-            .catch(() => undefined)
-            .finally(() => {
-              if (prefetching.get(channelId) === epoch) prefetching.delete(channelId);
+  if (env.prefetch !== false) {
+    createEffect(
+      () => ({
+        scope: env.scopeKey(),
+        remote: env.remote(),
+        supported: supported(),
+        listed: state.listed,
+        channelIds: state.channels
+          .filter((channel) => !channel.archived)
+          .map((channel) => channel.id)
+          .join("\0"),
+      }),
+      ({ scope, remote, supported, listed, channelIds }) => {
+        if (!remote || !supported || !listed || !channelIds || typeof window.requestIdleCallback !== "function") return;
+        const selected = untrack(() => state.selectedId);
+        const remaining = Math.max(0, KEPT_PAGES - keptPages.size - prefetching.size);
+        if (remaining === 0) return;
+        const candidates = channelIds
+          .split("\0")
+          .filter((id) => id !== selected && !keptPages.has(id) && !prefetching.has(id))
+          .slice(0, remaining);
+        if (candidates.length === 0) return;
+        let stopped = false;
+        let idle: number | undefined;
+        function next(): void {
+          const channelId = candidates.shift();
+          if (stopped || disposed || !channelId) return;
+          idle = window.requestIdleCallback(() => {
+            if (stopped || disposed || scope !== env.scopeKey()) return;
+            if (keptPages.size + prefetching.size >= KEPT_PAGES) return;
+            if (
+              keptPages.has(channelId) ||
+              prefetching.has(channelId) ||
+              untrack(() => state.selectedId) === channelId
+            ) {
               next();
-            });
-        });
-      }
-      next();
-      return () => {
-        stopped = true;
-        if (idle !== undefined) window.cancelIdleCallback(idle);
-      };
-    },
-  );
+              return;
+            }
+            const epoch = prefetchEpoch;
+            prefetching.set(channelId, epoch);
+            void env
+              .port()
+              .agent.readChannel({ channelId })
+              .then((page) => {
+                if (
+                  !disposed &&
+                  epoch === prefetchEpoch &&
+                  scope === env.scopeKey() &&
+                  untrack(() => state.selectedId) !== channelId &&
+                  !keptPages.has(channelId) &&
+                  keptPages.size < KEPT_PAGES
+                ) {
+                  keepPage(page);
+                }
+              })
+              .catch(() => undefined)
+              .finally(() => {
+                if (prefetching.get(channelId) === epoch) prefetching.delete(channelId);
+                next();
+              });
+          });
+        }
+        next();
+        return () => {
+          stopped = true;
+          if (idle !== undefined) window.cancelIdleCallback(idle);
+        };
+      },
+    );
+  }
   onSettled(() => {
     const focus = () => {
       void refresh();

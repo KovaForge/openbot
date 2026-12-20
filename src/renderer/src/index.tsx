@@ -8,7 +8,12 @@ import { syncAppearance } from "./appearance-choice";
 import "./dev-worktree";
 import { createRemoteChatContent, RemoteChatContentProvider } from "./features/servers/remote-chat-content";
 import { WindowBackdropBubbles } from "./features/window/backdrop-bubbles";
-import { readChatWindowTarget, readDashboardWindowTarget, readEmailWindowTarget } from "./features/window/chat-window";
+import {
+  readChannelWindowTarget,
+  readChatWindowTarget,
+  readDashboardWindowTarget,
+  readEmailWindowTarget,
+} from "./features/window/chat-window";
 import { syncWindowButtonsScale } from "./interface-size";
 import { syncLogoColor } from "./logo-color";
 import { startRendererTiming } from "./renderer-timing";
@@ -38,6 +43,7 @@ render(
       <WindowBackdropBubbles>
         <App
           chatWindow={readChatWindowTarget(window.location.search)}
+          channelWindow={readChannelWindowTarget(window.location.search)}
           emailWindow={readEmailWindowTarget(window.location.search)}
           dashboardWindow={readDashboardWindowTarget(window.location.search)}
         />

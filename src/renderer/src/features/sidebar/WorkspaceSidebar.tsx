@@ -1,4 +1,9 @@
-import { type ChatWindowTarget, sidebarFolderAncestors, sidebarFolderParents } from "@openbot/contracts/ipc";
+import {
+  type ChannelWindowTarget,
+  type ChatWindowTarget,
+  sidebarFolderAncestors,
+  sidebarFolderParents,
+} from "@openbot/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { CONVERSATION_UNREAD_FROM_CAPABILITY } from "@openbot/contracts/team-protocol/conversation-unread-from-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/current";
@@ -76,16 +81,29 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const publishAllowed = () => !platform.landingPreview && serverCanAdminister(activeServer(), "agent-publish-v1");
   const publishAgentHandler = () => (publishAllowed() ? publishAgent.open : undefined);
   const [chatWindows, setChatWindows] = createSignal<ChatWindowTarget[]>([]);
+  const [channelWindows, setChannelWindows] = createSignal<ChannelWindowTarget[]>([]);
   onSettled(() => {
-    const unsubscribe = appPort().onChatWindows(setChatWindows);
+    const unsubscribeChat = appPort().onChatWindows(setChatWindows);
+    const unsubscribeChannel = appPort().onChannelWindows(setChannelWindows);
     void appPort()
       .getChatWindows()
       .then(setChatWindows)
       .catch(() => undefined);
-    return unsubscribe;
+    void appPort()
+      .getChannelWindows()
+      .then(setChannelWindows)
+      .catch(() => undefined);
+    return () => {
+      unsubscribeChat();
+      unsubscribeChannel();
+    };
   });
   const windowAgentIds = createMemo(
     () => new Set(chatWindows().flatMap((target) => (target.serverId === activeServerId() ? [target.agentId] : []))),
+  );
+  const windowChannelIds = createMemo(
+    () =>
+      new Set(channelWindows().flatMap((target) => (target.serverId === activeServerId() ? [target.channelId] : []))),
   );
   const { openServerSettings, serverSettingsOpen } = useServerSettings();
   const serverActions = useServerActions();
@@ -432,6 +450,12 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
             : (agentId) => void appPort().openChatWindow({ serverId: activeServerId(), agentId })
         }
         windowAgentIds={windowAgentIds()}
+        onOpenChannelWindow={
+          platform.landingPreview
+            ? undefined
+            : (channelId) => void appPort().openChannelWindow({ serverId: activeServerId(), channelId })
+        }
+        windowChannelIds={windowChannelIds()}
         compact={layout.leftPanelCompact()}
         onExpand={layout.expandSidebar}
         onCollapse={() => layout.setSidebarClosed(true)}

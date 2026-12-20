@@ -115,6 +115,8 @@ export interface SidebarProps {
   agentThreads?: SidebarAgentThreads | undefined;
   onOpenAgentWindow?: ((agentId: string) => void) | undefined;
   windowAgentIds?: ReadonlySet<string> | undefined;
+  onOpenChannelWindow?: ((channelId: string) => void) | undefined;
+  windowChannelIds?: ReadonlySet<string> | undefined;
   compact: boolean;
   footer?: JSX.Element;
   onExpand: () => void;

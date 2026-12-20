@@ -754,6 +754,7 @@ export const AllAgentActions: Story = {
     pinnedItems: [],
     onNewAgentThread: fn(),
     onOpenAgentWindow: fn(),
+    onOpenChannelWindow: fn(),
     onMarkAgentRead: fn(),
     onMarkAgentUnread: fn(),
     onDuplicateAgent: fn(async () => undefined),

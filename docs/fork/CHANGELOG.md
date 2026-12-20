@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Open a channel in a new window](#open-a-channel-in-a-new-window) | Merged | Yes |
 | [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | Merged | No |
 | [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | Merged | Maybe |
 | [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | Merged | Yes |
@@ -39,6 +40,13 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 20 December 2026
+
+### Open a channel in a new window
+
+Right-clicking a channel in the sidebar now offers **Open in new window** and shows an open-in-window indicator while that window is open, matching agent chat windows. Each popped-out channel runs as its own top-level desktop window titled with the channel name so it can be moved to any desktop workspace, keeps live updates flowing even when the main window switches servers, leaves main-window selection untouched, opens clicked agents in their own chat window, and closes automatically if the channel is deleted or archived.
+
+- Status: Merged.
+- Upstream PR: Yes (self-contained desktop windowing parity with agent chat windows, reusing existing translated strings).
 
 ### Display-only `+kovaforge.<N>` version suffix
 

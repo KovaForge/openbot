@@ -51,9 +51,10 @@ const Platform = createSimpleContext({
       landingPreview: props.landingPreview === true,
       peopleEnabled: props.peopleEnabled === true,
       chatWindow: props.chatWindow ?? null,
+      channelWindow: props.channelWindow ?? null,
       emailWindow: props.emailWindow ?? null,
       dashboardWindow: props.dashboardWindow ?? null,
-      secondaryWindow: Boolean(props.chatWindow || props.emailWindow || props.dashboardWindow),
+      secondaryWindow: Boolean(props.chatWindow || props.channelWindow || props.emailWindow || props.dashboardWindow),
       appFrame: () => appFrame,
       setAppFrameElement: (element: HTMLDivElement) => {
         appFrame = element;
