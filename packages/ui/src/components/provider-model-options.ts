@@ -2,6 +2,7 @@ import type {
   AgentModelListing,
   AgentProviderId,
   AgentProviderStatus,
+  AgentReasoningEffort,
   AgentStatus,
   ClientAgentModelOption,
   CustomProviderHarness,
@@ -16,11 +17,12 @@ import {
   isFreeOpencodeModel,
   isFreeOpencodeModelName,
   isKnownAgentProvider,
+  isReasoningEffort,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
 import { currentText } from "../text";
 
-const EFFORT_LABELS: Partial<Record<string, AppTextKey>> = {
+export const REASONING_LABEL = {
   none: "provider.effort.none",
   minimal: "provider.effort.minimal",
   low: "provider.effort.low",
@@ -30,7 +32,7 @@ const EFFORT_LABELS: Partial<Record<string, AppTextKey>> = {
   max: "provider.effort.max",
   ultra: "provider.effort.ultra",
   persistent: "provider.effort.persistent",
-};
+} as const satisfies Record<AgentReasoningEffort, AppTextKey>;
 
 export interface PickerModel {
   id: string;
@@ -113,8 +115,9 @@ export function pickerModels(
     const [, baseId, effort] = match ?? [];
     const base = baseId === undefined ? undefined : byId.get(baseId);
     if (!base || effort === undefined || model.name !== `${base.name} (${effort})`) continue;
-    const label = EFFORT_LABELS[effort];
-    const name = label ? t(label) : effort.charAt(0).toUpperCase() + effort.slice(1);
+    const name = isReasoningEffort(effort)
+      ? t(REASONING_LABEL[effort])
+      : effort.charAt(0).toUpperCase() + effort.slice(1);
     variants.set(base.id, [...(variants.get(base.id) ?? []), { id: model.id, name }]);
     variantIds.add(model.id);
   }

@@ -42,8 +42,18 @@ function input(fields: Partial<TeamRowsInput>): TeamRowsInput {
     usage: null,
     providers: [],
     modelOptions: [
-      { provider: "claude", id: "claude-opus-5-5", name: "Claude Opus 5.5" },
-      { provider: "claude", id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+      {
+        provider: "claude",
+        id: "claude-opus-5-5",
+        name: "Claude Opus 5.5",
+        supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
+      {
+        provider: "claude",
+        id: "claude-sonnet-5-5",
+        name: "Claude Sonnet 5.5",
+        supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max"],
+      },
     ],
     activeTurns: {},
     usageLimits: {},
@@ -57,15 +67,120 @@ describe("team member rows", () => {
     const choice = agent("Aoife", { providerAccountId: "second" });
     const usage: AccountUsage = { limits: [{ id: "claude", primary: window(90, 5 * HOUR), secondary: null }] };
     const singleAccountHint = agentModelHint(choice, input({ usage }));
-    expect(singleAccountHint).toBe("Claude · Claude Opus 5.5");
+    expect(singleAccountHint).toBe("Claude · Claude Opus 5.5 · High");
     const providers = [{ id: "claude", accounts: [account("default", "Personal"), account("second", "Work")] }];
     const hint = agentModelHint(choice, input({ usage, providers }));
-    expect(hint).toContain("Claude · Work · Claude Opus 5.5");
+    expect(hint).toContain("Claude · Work · Claude Opus 5.5 · High");
     expect(hint).not.toContain("%");
     const reported = agentModelHint(agent("Aoife"), input({ usage, providers }));
-    expect(reported).toContain("Claude · Personal · Claude Opus 5.5");
+    expect(reported).toContain("Claude · Personal · Claude Opus 5.5 · High");
     expect(reported).toContain("10% left");
     expect(reported).toMatch(/reset/i);
+  });
+
+  it("shows effort level in channel hints only when supported by the model", () => {
+    const modelOptions = [
+      {
+        provider: "codex" as const,
+        id: "gpt-6.3-astra",
+        name: "GPT-6.3-Astra",
+        supportedReasoningEfforts: ["low", "medium", "high", "xhigh"] as const,
+      },
+      {
+        provider: "antigravity" as const,
+        id: "gemini-pro-orchestrator-neon",
+        name: "Orchestrator (Neon)",
+        supportedReasoningEfforts: ["medium"] as const,
+        reasoningEffortConfigurable: false,
+      },
+      {
+        provider: "opencode" as const,
+        id: "google-ai-plan/gemini-4-neon/medium",
+        name: "Gemini 4 Neon (medium)",
+        supportedReasoningEfforts: ["medium"] as const,
+      },
+    ];
+    expect(
+      agentModelHint(
+        agent("Declan", { provider: "codex", model: "gpt-6.3-astra", reasoningEffort: "medium" }),
+        input({ modelOptions }),
+      ),
+    ).toBe("ChatGPT · GPT-6.3-Astra · Medium");
+    expect(
+      agentModelHint(
+        agent("Declan", { provider: "codex", model: "gpt-6.3-astra", reasoningEffort: "xhigh" }),
+        input({ modelOptions }),
+      ),
+    ).toBe("ChatGPT · GPT-6.3-Astra · Extra high");
+    expect(
+      agentModelHint(
+        agent("Declan", { provider: "codex", model: "gpt-6.3-astra", reasoningEffort: "ultra" }),
+        input({ modelOptions }),
+      ),
+    ).toBe("ChatGPT · GPT-6.3-Astra");
+    expect(
+      agentModelHint(
+        agent("Orch", { provider: "antigravity", model: "gemini-pro-orchestrator-neon", reasoningEffort: "medium" }),
+        input({ modelOptions }),
+      ),
+    ).toBe("Gemini · Orchestrator (Neon)");
+    expect(
+      agentModelHint(
+        agent("Mikhail", {
+          provider: "opencode",
+          model: "google-ai-plan/gemini-4-neon/medium",
+          reasoningEffort: "medium",
+        }),
+        input({ modelOptions }),
+      ),
+    ).toBe("OpenCode · Gemini 4 Neon (medium)");
+    expect(
+      agentModelHint(
+        agent("Unknown", { provider: "grok", model: "grok-4.7", reasoningEffort: "high" }),
+        input({ modelOptions }),
+      ),
+    ).toBe("Grok · grok-4.7");
+    expect(
+      agentModelHint(
+        agent("Cursor", { provider: "cursor", model: "composer[effort=low]", reasoningEffort: "medium" }),
+        input({ modelOptions }),
+      ),
+    ).toBe("Cursor · composer[effort=low] · Low");
+    const providers = [
+      {
+        id: "antigravity",
+        accounts: [
+          {
+            ...account("default", "Main"),
+            models: [
+              {
+                provider: "antigravity" as const,
+                id: "gemini-helium",
+                name: "Gemini Helium",
+                description: "",
+                defaultReasoningEffort: "high" as const,
+                supportedReasoningEfforts: ["low" as const, "medium" as const, "high" as const],
+              },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(
+      agentModelHint(
+        agent("Milena", { provider: "antigravity", model: "gemini-helium", reasoningEffort: "low" }),
+        input({ modelOptions: [], providers }),
+      ),
+    ).toBe("Gemini · Gemini Helium · Low");
+    const [orchRow] = teamMemberRows(
+      input({
+        agents: [
+          agent("Orch", { provider: "antigravity", model: "gemini-pro-orchestrator-neon", reasoningEffort: "medium" }),
+        ],
+        modelOptions,
+      }),
+    );
+    expect(orchRow?.current.effort).toBeNull();
   });
 
   it("shows each agent's model, its account and the quota left on that account", () => {

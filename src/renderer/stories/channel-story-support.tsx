@@ -114,11 +114,11 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
       const agent = STORY_AGENTS.find((candidate) => candidate.id === message.senderAgentId);
       const modelHint =
         agent?.id === CHANNEL_STORY_CHIEF.id
-          ? "Antigravity · Gemini 4 Neon\n5h: 98% left · Resets in 4h\nWeekly: 99% left · Resets Sun 07:42"
+          ? "Antigravity · Gemini 4 Neon · High\n5h: 98% left · Resets in 4h\nWeekly: 99% left · Resets Sun 07:42"
           : agent?.id === CHANNEL_STORY_RESEARCH.id
-            ? "Antigravity · Gemini Helium\n5h: 98% left · Resets in 4h"
+            ? "Antigravity · Gemini Helium · High\n5h: 98% left · Resets in 4h"
             : agent
-              ? "Codex · GPT-6.2-Sol"
+              ? "Codex · GPT-6.2-Sol · Medium"
               : undefined;
       return {
         kind: "agent",

@@ -8,6 +8,7 @@ import {
   agentProviderName,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   isAgentProvider,
+  isReasoningEffort,
   type ProviderAccountStatus,
   usageQuotaForModel,
 } from "@openbot/contracts/ipc";
@@ -18,6 +19,7 @@ import {
   usageTone,
 } from "@openbot/team-client/plan-limits";
 import { isApiKeyAccount, providerAccountName } from "../../components/provider-accounts";
+import { REASONING_LABEL } from "../../components/provider-model-options";
 import type { AgentProfile } from "../../data";
 import type { TextValue } from "../../text";
 import { type AccountUsageWindowRow, formatUsageReset, usageWindowLabel } from "../account/account-usage-view";
@@ -46,6 +48,8 @@ export interface TeamModelOption {
   provider: AgentProviderRef;
   id: string;
   name: string;
+  supportedReasoningEfforts?: readonly AgentReasoningEffort[] | undefined;
+  reasoningEffortConfigurable?: boolean | undefined;
 }
 
 export interface TeamProviderStatus {
@@ -161,19 +165,79 @@ function quotaFor(choice: ModelChoice, input: ModelInfoInput): TeamQuota {
   return limit.readFailed ? { kind: "readFailed" } : { kind: "unknown" };
 }
 
-function modelLine(choice: ModelChoice, input: ModelInfoInput): TeamModelLine {
+function modelOption(
+  choice: ModelChoice,
+  accounts: readonly ProviderAccountStatus[],
+  input: ModelInfoInput,
+): TeamModelOption | undefined {
+  return (
+    input.modelOptions.find((option) => option.provider === choice.provider && option.id === choice.model) ??
+    accounts.flatMap((candidate) => candidate.models ?? []).find((option) => option.id === choice.model)
+  );
+}
+
+function fixedCursorEffort(choice: ModelChoice): AgentReasoningEffort | null {
+  if (choice.provider !== "cursor") return null;
+  const params = /\[([^\]]*)\]$/u.exec(choice.model)?.[1];
+  if (!params) return null;
+  for (const pair of params.split(",")) {
+    const [key, value = ""] = pair.split("=");
+    if ((key === "reasoning" || key === "effort" || key === "reasoning_effort") && isReasoningEffort(value)) {
+      return value;
+    }
+  }
+  return null;
+}
+
+function isRedundantOpencodeEffort(choice: ModelChoice, modelName: string, effort: AgentReasoningEffort): boolean {
+  return choice.provider === "opencode" && modelName.toLowerCase().endsWith(` (${effort})`);
+}
+
+function lineEffort(
+  choice: ModelChoice,
+  option: TeamModelOption | undefined,
+  modelName: string,
+): AgentReasoningEffort | null {
+  const fixed = fixedCursorEffort(choice);
+  if (fixed) return fixed;
+  const effort = choice.reasoningEffort;
+  if (!effort || isRedundantOpencodeEffort(choice, modelName, effort)) return null;
+  if (option?.reasoningEffortConfigurable === false) return null;
+  if (option?.supportedReasoningEfforts !== undefined && !option.supportedReasoningEfforts.includes(effort)) {
+    return null;
+  }
+  return effort;
+}
+
+function hintEffort(
+  choice: ModelChoice,
+  option: TeamModelOption | undefined,
+  modelName: string,
+): AgentReasoningEffort | null {
+  const fixed = fixedCursorEffort(choice);
+  if (fixed) return fixed;
+  const effort = choice.reasoningEffort;
+  if (!effort || !option || option.reasoningEffortConfigurable === false) return null;
+  if (isRedundantOpencodeEffort(choice, modelName, effort)) return null;
+  if (!option.supportedReasoningEfforts?.includes(effort)) return null;
+  return effort;
+}
+
+function modelLine(
+  choice: ModelChoice,
+  input: ModelInfoInput,
+  option = modelOption(choice, accountsOf(choice.provider, input), input),
+): TeamModelLine {
   const { provider } = choice;
   const accounts = accountsOf(provider, input);
   const account = accountId(choice);
+  const modelName = option?.name ?? choice.model;
   return {
     provider,
     providerName: isAgentProvider(provider) ? agentProviderName(provider) : provider,
-    modelName:
-      input.modelOptions.find((option) => option.provider === provider && option.id === choice.model)?.name ??
-      accounts.flatMap((candidate) => candidate.models ?? []).find((option) => option.id === choice.model)?.name ??
-      choice.model,
+    modelName,
     accountName: accounts.length > 1 ? providerAccountName(input.text.t, accounts, account) : null,
-    effort: choice.reasoningEffort ?? null,
+    effort: lineEffort(choice, option, modelName),
     quota: quotaFor(choice, input),
   };
 }
@@ -181,8 +245,12 @@ function modelLine(choice: ModelChoice, input: ModelInfoInput): TeamModelLine {
 export type ModelInfoInput = Pick<TeamRowsInput, "usage" | "providers" | "modelOptions" | "text">;
 
 export function agentModelHint(choice: ModelChoice, input: ModelInfoInput): string {
-  const { providerName, accountName, modelName, quota } = modelLine(choice, input);
-  const lines = [[providerName, accountName, modelName].filter(Boolean).join(" · ")];
+  const accounts = accountsOf(choice.provider, input);
+  const option = modelOption(choice, accounts, input);
+  const { providerName, accountName, modelName, quota } = modelLine(choice, input, option);
+  const effort = hintEffort(choice, option, modelName);
+  const effortLabel = effort ? input.text.t(REASONING_LABEL[effort]) : null;
+  const lines = [[providerName, accountName, modelName, effortLabel].filter(Boolean).join(" · ")];
   if (quota.kind === "windows") {
     const { t } = input.text;
     for (const window of quota.windows) {
