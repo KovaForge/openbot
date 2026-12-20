@@ -10,6 +10,7 @@ import { channelLimitWaits } from "@openbot/team-client/channel-limit-waits";
 import type { AgentMessage } from "@openbot/ui/data";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
+import { agentModelHint, type ModelInfoInput } from "@openbot/ui/features/team/team-rows";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo } from "solid-js";
 import { agentMessagesEqual } from "../../app-message-projection";
@@ -47,6 +48,7 @@ import {
 import { useChannels } from "./channels-context";
 
 export interface ChannelConversationEnvironment {
+  modelInfo: () => Omit<ModelInfoInput, "text">;
   channelId: string;
   isOwnSender: (senderId: string) => boolean;
   connectionReady: () => boolean;
@@ -61,7 +63,12 @@ export interface ChannelConversationEnvironment {
 
 export function createChannelConversation(env: ChannelConversationEnvironment) {
   const channels = useChannels();
-  const { t, errorDetails, sourceText } = useText();
+  const text = useText();
+  const { t, errorDetails, sourceText } = text;
+  const modelHints = createMemo(() => {
+    const input = { ...env.modelInfo(), text };
+    return new Map(channels.agents().map((agent) => [agent.id, agentModelHint(agent, input)]));
+  });
   const channelId = env.channelId;
   const page = () => {
     const current = channels.state.page;
@@ -265,6 +272,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         name: agentName(id),
         agent: channels.agents().find((candidate) => candidate.id === id),
         avatarSeed: id,
+        modelHint: modelHints().get(id),
       };
     },
     workers: () => {

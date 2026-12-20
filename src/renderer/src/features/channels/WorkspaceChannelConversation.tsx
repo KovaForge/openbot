@@ -6,6 +6,7 @@ import { quitShortcutHintShown } from "../../quit-shortcut-hint";
 import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
 import { useAgents } from "../agents/agents-context";
+import { withHostAccountUsage } from "../agents/host-provider-accounts";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
@@ -109,7 +110,13 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     }
     return undefined;
   });
+  const { modelOptions, hostAccountLimits } = useAgents();
   const view = createChannelConversation({
+    modelInfo: () => ({
+      usage: withHostAccountUsage(auth.accountUsage(), hostAccountLimits()),
+      providers: agentStatus().providers ?? [],
+      modelOptions: modelOptions(),
+    }),
     channelId: props.channelId,
     isOwnSender,
     connectionReady: () => scope.loaded(),

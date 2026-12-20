@@ -4855,6 +4855,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onOwnComputer: false,
                       });
                     const channelView = createChannelConversation({
+                      modelInfo: () => ({
+                        usage: accountUsage(),
+                        providers: providerAdmin.status().providers ?? [],
+                        modelOptions: models(),
+                      }),
                       channelId,
                       isOwnSender,
                       connectionReady: () => workspace.state.status === "online",

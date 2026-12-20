@@ -1,6 +1,12 @@
 import type { AccountUsage, AccountUsageWindow, ProviderAccountStatus } from "@openbot/contracts/ipc";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
-import { type TeamAgent, type TeamRowsInput, teamMemberRows, teamSummary } from "@openbot/ui/features/team/team-rows";
+import {
+  agentModelHint,
+  type TeamAgent,
+  type TeamRowsInput,
+  teamMemberRows,
+  teamSummary,
+} from "@openbot/ui/features/team/team-rows";
 import { currentText } from "@openbot/ui/text";
 import { describe, expect, it } from "vitest";
 
@@ -47,6 +53,17 @@ function input(fields: Partial<TeamRowsInput>): TeamRowsInput {
 }
 
 describe("team member rows", () => {
+  it("shows only the selected account's reported quota and reset in channel hints", () => {
+    const choice = agent("Aoife", { providerAccountId: "second" });
+    const usage: AccountUsage = { limits: [{ id: "claude", primary: window(90, 5 * HOUR), secondary: null }] };
+    const hint = agentModelHint(choice, input({ usage }));
+    expect(hint).toContain("Claude Opus 5.5");
+    expect(hint).not.toContain("%");
+    const reported = agentModelHint(agent("Aoife"), input({ usage }));
+    expect(reported).toContain("10% left");
+    expect(reported).toMatch(/reset/i);
+  });
+
   it("shows each agent's model, its account and the quota left on that account", () => {
     const usage: AccountUsage = {
       limits: [

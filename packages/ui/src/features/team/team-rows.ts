@@ -121,11 +121,11 @@ function findLimit(usage: AccountUsage | null, provider: string, account: string
   );
 }
 
-function accountsOf(provider: AgentProviderRef, input: TeamRowsInput): readonly ProviderAccountStatus[] {
+function accountsOf(provider: AgentProviderRef, input: ModelInfoInput): readonly ProviderAccountStatus[] {
   return input.providers.find((candidate) => candidate.id === provider)?.accounts ?? [];
 }
 
-function quotaFor(choice: ModelChoice, input: TeamRowsInput): TeamQuota {
+function quotaFor(choice: ModelChoice, input: ModelInfoInput): TeamQuota {
   const { provider } = choice;
   if (!isAgentProvider(provider)) return { kind: "unknown" };
   const account = accountId(choice);
@@ -161,7 +161,7 @@ function quotaFor(choice: ModelChoice, input: TeamRowsInput): TeamQuota {
   return limit.readFailed ? { kind: "readFailed" } : { kind: "unknown" };
 }
 
-function modelLine(choice: ModelChoice, input: TeamRowsInput): TeamModelLine {
+function modelLine(choice: ModelChoice, input: ModelInfoInput): TeamModelLine {
   const { provider } = choice;
   const accounts = accountsOf(provider, input);
   const account = accountId(choice);
@@ -176,6 +176,22 @@ function modelLine(choice: ModelChoice, input: TeamRowsInput): TeamModelLine {
     effort: choice.reasoningEffort ?? null,
     quota: quotaFor(choice, input),
   };
+}
+
+export type ModelInfoInput = Pick<TeamRowsInput, "usage" | "providers" | "modelOptions" | "text">;
+
+export function agentModelHint(choice: ModelChoice, input: ModelInfoInput): string {
+  const { providerName, modelName, quota } = modelLine(choice, input);
+  const lines = [`${providerName} · ${modelName}`];
+  if (quota.kind === "windows") {
+    const { t } = input.text;
+    for (const window of quota.windows) {
+      const left = t("account.usage.row.window", { window: window.label, percent: window.remainingPercent });
+      const reset = window.resetsAtLabel;
+      lines.push(reset ? [left, t("account.usage.row.resets", { time: reset })].join(" · ") : left);
+    }
+  }
+  return lines.join("\n");
 }
 
 export function teamMemberRows(input: TeamRowsInput): TeamMemberRow[] {

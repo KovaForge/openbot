@@ -28,6 +28,7 @@ export interface ChatMessageAuthor {
   kind: "you" | "agent" | "member";
   name: string;
   agent?: AgentProfile | undefined;
+  modelHint?: string | undefined;
   avatarSeed?: string | undefined;
   chatColor?: AvatarColor | undefined;
   solidBubble?: boolean | undefined;
@@ -312,6 +313,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
               <Button
                 variant="ghost"
                 class="message-author-avatar-button"
+                title={props.author.modelHint}
                 aria-label={t("chat.row.openChat", { name: props.author.name })}
                 onClick={() => props.onSelectAgent(agent().id)}
               >
@@ -332,6 +334,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
                 <Button
                   variant="ghost"
                   class="message-author-name-button"
+                  title={props.author.modelHint}
                   aria-label={t("chat.row.openChat", { name: props.author.name })}
                   onClick={() => props.onSelectAgent(agent().id)}
                 >
