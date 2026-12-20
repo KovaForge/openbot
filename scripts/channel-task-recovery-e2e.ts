@@ -143,7 +143,12 @@ try {
     );
   };
 
-  const runTurn = async (name: string, taskId: string, status: "failed" | "completed"): Promise<Step> => {
+  const runTurn = async (
+    name: string,
+    taskId: string,
+    status: "failed" | "completed",
+    answer?: string,
+  ): Promise<Step> => {
     const task = taskOf(taskId);
     assert.ok(task?.ownerAgentId, `${name}: the task has no owner.`);
     assert.equal(task.state, "queued", `${name}: the task is not queued before its turn.`);
@@ -173,6 +178,27 @@ try {
         },
       ],
     });
+    if (answer !== undefined)
+      service.store.update(service.store.get(channelId), {
+        messages: [
+          {
+            id: `${turnId}:assistant`,
+            channelId,
+            sequence: 0,
+            author: { kind: "agent", id: owner, name: agents.find((item) => item.id === owner)?.name ?? owner },
+            taskId,
+            superseded: false,
+            message: {
+              id: `${turnId}:assistant`,
+              turnId,
+              author: "assistant",
+              text: answer,
+              createdAt: new Date().toISOString(),
+              status: "completed",
+            },
+          },
+        ],
+      });
     service.event({ type: "turn-completed", agentId: owner, threadId, turnId, status });
     const after = await until(() => {
       const current = taskOf(taskId);
@@ -205,6 +231,29 @@ try {
   await runTurn("heal: failure", healed.id, "failed");
   step = await runTurn("heal: success", healed.id, "completed");
   assert.equal(step.state, "completed", "A continued task that then worked did not complete.");
+
+  // KovaForge fork: a turn that only announces its work continues once, then completes.
+  const announced = await start("Stops after its opening line", writer);
+  step = await runTurn(
+    "announce only: first turn",
+    announced.id,
+    "completed",
+    "I'll check the OpenBot codebase rules, how agents are rendered in Channel views, and what model and quota data the app already exposes.",
+  );
+  assert.equal(step.state, "queued", "A turn that only announced its work completed the task.");
+  assert.equal(step.owner, writer.id, "The announce-only task did not continue with the same agent.");
+  assert.match(step.note ?? "", /ended after a plan with no result, so it continues once by itself/);
+  step = await runTurn(
+    "announce only: second turn",
+    announced.id,
+    "completed",
+    "I'll check the screenshot to see the exact spot in the Channel conversation, read the OpenBot repo rules, and find where agent names and provider quota info live.",
+  );
+  assert.equal(step.state, "completed", "An announce-only task continued more than once.");
+  const reported = await start("Short real result", writer);
+  step = await runTurn("real result", reported.id, "completed", "No stalled tasks found across the last 4 pages.");
+  assert.equal(step.state, "completed", "A short real result did not complete the task.");
+  assert.equal(step.note, null, "A short real result posted a continue note.");
 
   const leadTask = await start("Lead fails", lead);
   await runTurn("lead: first failure", leadTask.id, "failed");

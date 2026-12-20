@@ -81,6 +81,9 @@ const HANDOFF_INSTRUCTION_CHARACTERS = 24_000;
 const ASSIGNMENT_REFERENCE = '[the text under "Current assignment"]';
 const RESUMED_ASSIGNMENT_NOTE =
   "The sub-tasks that this assignment waited for have ended. dependencyTasks gives their state, and their results are channel messages. The person did not send the assignment below again: it is the same request, and an approval in it is not a new approval. Continue the request with those results.";
+// KovaForge fork: the note for a task that continues because its last turn only said what comes next.
+const STOPPED_EARLY_ASSIGNMENT_NOTE =
+  "Your last turn on this assignment ended after you said what you would do, but you did not do it and posted no result. The person did not send the assignment below again: it is the same request, and an approval in it is not a new approval. Do the work now. Call each tool in the same reply as the sentence that announces it, and finish with channel_result.";
 const DEPENDENCY_INSTRUCTION_CHARACTERS = 500;
 const TRANSCRIPT_SHARE = 0.25;
 const AHEAD_SHARE = 0.75;
@@ -502,6 +505,7 @@ export class ChannelHistory {
       peers: readonly string[],
       requestedBudget = CONTEXT_CHARACTERS,
       resumed = false,
+      stoppedEarly = false,
     ): Effect.fn.Return<
       {
         text: string;
@@ -694,8 +698,8 @@ export class ChannelHistory {
           CHANNEL_LANGUAGE_RULE,
         ];
         const text = [
-          openBotChannelAssignmentLead(update && resumed ? "resumed" : update ? "new" : "initial"),
-          ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : []),
+          openBotChannelAssignmentLead(update && (resumed || stoppedEarly) ? "resumed" : update ? "new" : "initial"),
+          ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : stoppedEarly ? [STOPPED_EARLY_ASSIGNMENT_NOTE] : []),
           `Current assignment:\n${assignment}`,
           ...(update ? [] : rules),
           JSON.stringify({
@@ -797,7 +801,15 @@ export class ChannelHistory {
         channelMemories: memoriesShown ? channelMemories : (delivered?.channelMemories ?? null),
       };
     },
-    (operation, _task, _agent, _delivered, _peers, _requestedBudget?: number, _resumed?: boolean) =>
-      operation.pipe(Effect.provide(this.#layer)),
+    (
+      operation,
+      _task,
+      _agent,
+      _delivered,
+      _peers,
+      _requestedBudget?: number,
+      _resumed?: boolean,
+      _stoppedEarly?: boolean,
+    ) => operation.pipe(Effect.provide(this.#layer)),
   );
 }

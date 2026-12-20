@@ -191,6 +191,13 @@ whether it could go upstream as a pull request). Update its status when it merge
   `channel-task-recovery-e2e.ts` and `backup-model-failover-e2e.ts` check this. The setting rides on the
   optional `channelTaskRecovery` field of `host-turn-limits-v1`. The desktop and web clients show it.
   The mobile app does not: this fork ships no mobile build, and a store app ignores the field.
+- Announce-only channel turns (`src/backend/channel-service.ts`, `src/backend/channel-history.ts`): a
+  channel turn that completes with a short answer (600 characters at most) that only promises work
+  (`leavesWorkUndone`), with no `channel_result` and no subtask, continues the task once with the same
+  agent instead of completing it. The next assignment says the last turn stopped before its work. Some
+  models (seen with Gemini Helium on Antigravity) send the opening line without its tool call, and the
+  provider ends the turn. Once per task and request; the second such turn completes as before.
+  `channel-task-recovery-e2e.ts` checks this.
 - MiniMax Token Plan limits (`src/backend/minimax-usage.ts`): a Pi agent on `minimax/*` waits for the
   plan reset, which OpenBot reads from MiniMax with Pi's key. The usage limit gate waits 60 s past a
   reset (upstream 30 s).

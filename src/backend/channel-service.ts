@@ -47,6 +47,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import { CHANNEL_LANGUAGE_RULE } from "./agent/openbot-personality";
+import { leavesWorkUndone } from "./agent/plan-continuation";
 import { isNoUpdateMarkerText, isTextAnswer } from "./agent/routine-quiet-runs";
 import { setChannelFolderSource } from "./agent/workspace-sandbox";
 import { type ChannelOperationError, channelFailure, channelResult, channelSync } from "./channel-effects";
@@ -93,6 +94,8 @@ import type { OpenBotDatabase } from "./openbot-database";
 import { extractJsonObject, StructuredOutputError } from "./structured-output";
 
 const logger = createOpenBotLogger("channel-service");
+// KovaForge fork: only short answers count as "stopped before the work" (an opening line, not a report).
+const STOPPED_EARLY_ANSWER_MAX = 600;
 
 export interface ChannelHooks {
   agents(): AgentSummary[];
@@ -267,6 +270,8 @@ export class ChannelService {
   readonly #preparedFacts = new Map<string, DeliveredChannelText>();
   readonly #resumedDeliveries = new Set<string>();
   readonly #sessionResetAssignments = new Set<string>();
+  // KovaForge fork: tasks that continued once because a turn ended on "I'll check..." with no result.
+  readonly #stoppedEarlyTasks = new Map<string, { requestMessageId: string | null; revision: number }>();
 
   constructor(
     database: OpenBotDatabase,
@@ -2588,6 +2593,53 @@ export class ChannelService {
     });
   }
 
+  // KovaForge fork: a channel turn that ends on a short "I'll check..." answer, with no channel_result and no
+  // subtask, did not do the work. Some models (seen with Gemini Helium) send that opening line without its
+  // tool call, and the provider then ends the turn. Continue such a task once instead of completing it.
+  #stoppedBeforeWork(channelId: string, assignment: ChannelAssignment, turnId: string): boolean {
+    if (this.#stoppedEarlyTasks.get(assignment.taskId)?.requestMessageId === assignment.requestMessageId) return false;
+    if (this.store.message(channelId, channelResultId(assignment)) !== null) return false;
+    const answer = this.store
+      .messagesMentioning(channelId, assignment.throughSequence, [turnId])
+      .filter(
+        ({ id, author, message }) =>
+          author.kind === "agent" &&
+          author.id === assignment.agentId &&
+          message.turnId === turnId &&
+          message.author === "assistant" &&
+          message.itemType !== "commentary" &&
+          message.status === "completed" &&
+          !id.startsWith(CHANNEL_REPLY_ID_PREFIX),
+      )
+      .at(-1)?.message.text;
+    return answer !== undefined && answer.trim().length <= STOPPED_EARLY_ANSWER_MAX && leavesWorkUndone(answer);
+  }
+
+  #continueStoppedTask(
+    channelId: string,
+    task: ChannelTask,
+    assignment: ChannelAssignment,
+  ): Effect.Effect<void, ChannelOperationError> {
+    return Effect.gen({ self: this }, function* () {
+      const revision = task.revision + 1;
+      this.#stoppedEarlyTasks.set(task.id, { requestMessageId: assignment.requestMessageId, revision });
+      const note = `The task of ${this.memberName(assignment.agentId)} ended after a plan with no result, so it continues once by itself.`;
+      yield* channelSync(() =>
+        this.store.update(this.store.get(channelId), {
+          assignments: [{ ...assignment, state: "completed", pendingRevision: null, pendingOutcome: null }],
+          tasks: [{ ...task, state: "queued", revision, error: null, assignmentCount: task.assignmentCount + 1 }],
+          messages: [
+            this.message(channelId, task.id, { kind: "coordinator", id: "coordinator", name: "Coordinator" }, note),
+          ],
+        }),
+      );
+      logger.info("A channel task that stopped before its work continues once.", { channelId, taskId: task.id });
+      this.resolveAssignmentTerminal(assignment.id);
+      this.publish(channelId);
+      yield* this.#releaseHeldAgents([assignment.agentId]);
+    });
+  }
+
   #failedTaskRecovery(
     channelId: string,
     tasks: readonly ChannelTask[],
@@ -2882,7 +2934,16 @@ export class ChannelService {
     const resumed = this.#resumesAfterSubtasks(assignment);
     if (resumed) this.#resumedDeliveries.add(delivery.delivery.id);
     else this.#resumedDeliveries.delete(delivery.delivery.id);
-    const history = yield* this.#history.prepare(task, agent, delivered, this.#peers(tasks, task), budget, resumed);
+    const stoppedEarly = !resumed && this.#stoppedEarlyTasks.get(task.id)?.revision === assignment.taskRevision;
+    const history = yield* this.#history.prepare(
+      task,
+      agent,
+      delivered,
+      this.#peers(tasks, task),
+      budget,
+      resumed,
+      stoppedEarly,
+    );
     this.#summarizeAhead(channel.id, { agent, budget });
     if (delivered && history.delta !== null)
       this.#deltas.set(delivery.delivery.id, { sessionId: delivered.sessionId, text: history.delta });
@@ -3364,6 +3425,17 @@ export class ChannelService {
           : null;
       const updated: ChannelTask[] = [];
       const current = task.revision === assignment.taskRevision && task.state === "running";
+      if (
+        current &&
+        state === "completed" &&
+        status === "completed" &&
+        newChildren.length === 0 &&
+        !isReplyTask(task) &&
+        (yield* channelSync(() => this.#stoppedBeforeWork(channelId, assignment, turnId)))
+      ) {
+        yield* this.#continueStoppedTask(channelId, task, assignment);
+        return;
+      }
       if (
         current &&
         state === "failed" &&
@@ -4582,6 +4654,7 @@ export class ChannelService {
   ): Effect.fn.Return<void, ChannelOperationError> {
     this.#stopped = true;
     this.#sessionResetAssignments.clear();
+    this.#stoppedEarlyTasks.clear();
     yield* Fiber.awaitAll([
       ...this.#events,
       ...this.#pumps.values(),
