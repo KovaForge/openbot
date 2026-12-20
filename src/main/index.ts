@@ -14,6 +14,7 @@ import {
   type QuitGuard,
   type ServerSummary,
 } from "@openbot/contracts/ipc";
+import { formatDisplayVersion } from "@openbot/contracts/release-version";
 import { createFormat, localeDirection, resolveLocale, translateFor, withHourCycle } from "@openbot/i18n";
 import { localizeSourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
@@ -75,6 +76,7 @@ import {
 import { tintDevelopmentIcon } from "./development-worktree-icon";
 import { stopStuckExitAfterLimit } from "./exit-watchdog";
 import { filePreviewPages } from "./file-preview-pages";
+import { forkVersionSuffix } from "./fork-version";
 import { hostAllowsTenantLaunch } from "./host-update-coordinator";
 import { hostedDiskRestoreProbe, takeHostedServerEnvironment } from "./hosted-server-bootstrap";
 import { takeHostingDeveloperKey } from "./hosted-server-service";
@@ -2085,7 +2087,10 @@ if (!hasSingleInstanceLock) {
           process.platform === "darwin"
             ? {
                 icon: loadMenuBarIcon(),
-                version: app.isPackaged ? app.getVersion() : developmentVersion,
+                version: formatDisplayVersion(
+                  app.isPackaged ? app.getVersion() : developmentVersion,
+                  forkVersionSuffix(),
+                ),
                 canAskScreen: () => built.screenAsk.hasWorkspace,
                 screenShortcut: () => built.screenAsk.accelerator,
                 toggle: () => {

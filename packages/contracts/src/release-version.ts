@@ -44,6 +44,17 @@ function comparePrerelease(version: readonly string[], other: readonly string[])
   return version.length - other.length;
 }
 
+export const VERSION_SUFFIX_PATTERN = /^\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$/u;
+
+export function isValidVersionSuffix(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 64 && VERSION_SUFFIX_PATTERN.test(value);
+}
+
+export function formatDisplayVersion(version: string, suffix?: string): string {
+  if (!version || !suffix || version.includes("+") || !isValidVersionSuffix(suffix)) return version;
+  return `${version}${suffix}`;
+}
+
 export function isNewerRelease(candidate: string, current: string): boolean {
   const next = parseReleaseVersion(candidate);
   const now = parseReleaseVersion(current);

@@ -172,6 +172,17 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { name: "OpenBot", version: "1.0.0", platform: "darwin", variant: "dev" } satisfies AppInfo,
   ],
   [
+    "app info with a fork version suffix",
+    decodeAppInfo,
+    {
+      name: "OpenBot",
+      version: "1.0.0",
+      versionSuffix: "+kovaforge.1",
+      platform: "linux",
+      variant: "production",
+    } satisfies AppInfo,
+  ],
+  [
     "app info with an install ID",
     decodeAppInfo,
     {
@@ -453,6 +464,11 @@ const valid: [string, (value: unknown) => unknown, unknown][] = [
     { scheduledAt: 1_800_000_000_000, blockers: { paidPlans: 0, sharedServers: 0 } } satisfies AccountDeletionStatus,
   ],
   ["update status", decodeUpdateStatus, updateStatus],
+  [
+    "update status with a fork version suffix",
+    decodeUpdateStatus,
+    { ...updateStatus, versionSuffix: "+kovaforge.2" } satisfies UpdateStatus,
+  ],
   ["host-managed update status", decodeUpdateStatus, { ...updateStatus, managedByHost: true } satisfies UpdateStatus],
   [
     "update status with a staged release",
@@ -571,6 +587,11 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     "app info with an install ID that is not text",
     decodeAppInfo,
     { name: "OpenBot", version: "1.0.0", platform: "darwin", variant: "production", analyticsInstallId: 1 },
+  ],
+  [
+    "app info with an invalid version suffix",
+    decodeAppInfo,
+    { name: "OpenBot", version: "1.0.0", versionSuffix: "kovaforge.1", platform: "linux", variant: "production" },
   ],
   [
     "app info with a software rendering flag that is not a boolean",
@@ -750,6 +771,7 @@ const malformed: [string, (value: unknown) => unknown, unknown][] = [
     [{ sessionId: "s", name: "n", kind: "desktop", current: false, connectedAt: 1, lastActiveAt: 2, revocable: "no" }],
   ],
   ["update status in an unknown phase", decodeUpdateStatus, { ...updateStatus, phase: "done" }],
+  ["update status with an invalid version suffix", decodeUpdateStatus, { ...updateStatus, versionSuffix: "bad" }],
   ["update status with an unknown failure", decodeUpdateStatus, { ...updateStatus, errorCode: "boom" }],
   ["update status with a staged release that is not text", decodeUpdateStatus, { ...updateStatus, stagedVersion: 68 }],
   [

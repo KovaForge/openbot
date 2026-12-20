@@ -58,23 +58,26 @@ export const HOST_UPDATE_WAIT_REASONS = [
 
 export const HOST_UPDATE_WAIT_REASON_LIMIT = 16;
 
-const snapshot = fields({
-  phase: oneOf(...HOST_UPDATE_PHASES),
-  currentVersion: string(64),
-  availableVersion: nullable(string(64)),
-  progress: nullable(count),
-  errorCode: nullable(oneOf(...HOST_UPDATE_ERROR_CODES)),
-  remoteUpdates: oneOf(...HOST_UPDATE_REMOTE_STATES),
-  autoDownload: boolean,
-  autoInstall: boolean,
-  restart: nullable(
-    fields({
-      requestedBy: nullable(string(128)),
-      mode: oneOf(...HOST_UPDATE_RESTART_MODES),
-      waitingFor: list(oneOf(...HOST_UPDATE_WAIT_REASONS), HOST_UPDATE_WAIT_REASON_LIMIT),
-    }),
-  ),
-});
+const snapshot = fields(
+  {
+    phase: oneOf(...HOST_UPDATE_PHASES),
+    currentVersion: string(64),
+    availableVersion: nullable(string(64)),
+    progress: nullable(count),
+    errorCode: nullable(oneOf(...HOST_UPDATE_ERROR_CODES)),
+    remoteUpdates: oneOf(...HOST_UPDATE_REMOTE_STATES),
+    autoDownload: boolean,
+    autoInstall: boolean,
+    restart: nullable(
+      fields({
+        requestedBy: nullable(string(128)),
+        mode: oneOf(...HOST_UPDATE_RESTART_MODES),
+        waitingFor: list(oneOf(...HOST_UPDATE_WAIT_REASONS), HOST_UPDATE_WAIT_REASON_LIMIT),
+      }),
+    ),
+  },
+  { versionSuffix: string(64) },
+);
 
 export const HOST_UPDATE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [HOST_UPDATE_ROUTES.status, adminRoute(empty, snapshot)],

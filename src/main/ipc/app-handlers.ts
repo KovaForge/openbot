@@ -32,6 +32,7 @@ import type { ApprovalAutomation } from "../approval-automation-store";
 import type { BusyMessageModePreferenceStore } from "../busy-message-mode-preference-store";
 import type { ExternalLinkOpener, ExternalLinkPreferenceStore } from "../external-link-opener";
 import { feedbackFacts } from "../feedback";
+import { forkVersionSuffix } from "../fork-version";
 import { listInstalledFonts } from "../installed-fonts";
 import type { InterfaceSizeService } from "../interface-size-service";
 import type { LanguageService } from "../language-service";
@@ -201,6 +202,7 @@ export function appIpcHandlers({
           throw new Error(`Unsupported desktop platform: ${platform}`);
         }
         const version = app.isPackaged ? app.getVersion() : developmentVersion;
+        const versionSuffix = forkVersionSuffix();
         const softwareRendering = !app.getGPUFeatureStatus().gpu_compositing.startsWith("enabled");
         const hourCycle = systemHourCycle();
         const aboveAppsSupport = aboveAppsScreenSupport();
@@ -208,6 +210,7 @@ export function appIpcHandlers({
         return {
           name: app.getName(),
           version,
+          ...(versionSuffix ? { versionSuffix } : {}),
           platform,
           variant: appVariant,
           ...(analyticsCaptureUrl ? { analyticsCaptureUrl } : {}),

@@ -1,5 +1,6 @@
 import type { AppInfo, UpdateStatus } from "@openbot/contracts/ipc";
 import { isUpdateActivePhase } from "@openbot/contracts/ipc";
+import { formatDisplayVersion } from "@openbot/contracts/release-version";
 import type { AppTextKey } from "@openbot/i18n";
 import { createMemo, createSignal } from "solid-js";
 import { currentText } from "../../../text";
@@ -22,8 +23,11 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
 
   const presentation = createMemo(() => presentUpdateStatus(props.updateStatus));
   const earlyAccess = () => props.value?.earlyAccessUpdates === true;
-  const installedVersion = () =>
-    props.updateStatus.currentVersion || props.appInfo?.version || currentText().t("settings.updates.versionUnknown");
+  const installedVersion = () => {
+    const version = props.updateStatus.currentVersion || props.appInfo?.version;
+    if (!version) return currentText().t("settings.updates.versionUnknown");
+    return formatDisplayVersion(version, props.updateStatus.versionSuffix ?? props.appInfo?.versionSuffix);
+  };
   const targetUpdate = () =>
     props.updateStatus.availableVersion
       ? `OpenBot v${props.updateStatus.availableVersion}`

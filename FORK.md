@@ -291,4 +291,14 @@ whether it could go upstream as a pull request). Update its status when it merge
   The second phase checks both fresh desktop processes, reads the saved chart and removes the eight
   synthetic agents. Stop the launcher after it finishes. The two phase reports are in separate
   directories under `.openbot-build/obip005/slice4/8154/`.
+- Display-only fork version suffix (`scripts/fork-version-suffix.ts`, `src/main/fork-version.ts`,
+  `electron.vite.config.ts`, `packages/contracts/src/release-version.ts`): `electron-vite` injects
+  `__OPENBOT_FORK_VERSION_SUFFIX__` at build time as `+kovaforge.<N>`, where `<N>` is the first-parent
+  commit count from the merged upstream tag `v<package.json version>` to `HEAD` (`""` on a stock tag, or
+  overridable via `OPENBOT_FORK_VERSION_SUFFIX`). `package.json` stays on upstream's plain `X.Y.Z` so
+  automatic merges, Windows auto-updater SemVer checks, PE `ProductVersion` verification, minimum-version
+  checks and analytics stay unchanged. The optional `versionSuffix` field rides on `AppInfo`,
+  `UpdateStatus`, and `HostUpdateStatus` (`host-update-v1`) so Settings -> Updates, Server Settings ->
+  Updates, update status details and the macOS menu bar show `X.Y.Z+kovaforge.<N>`. Run
+  `bun scripts/fork-version-suffix-e2e.ts`.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.

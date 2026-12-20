@@ -1,5 +1,6 @@
 import type { UpdateStatus } from "@openbot/contracts/ipc";
 import { isUpdateActivePhase, isUpdateBusyPhase } from "@openbot/contracts/ipc";
+import { formatDisplayVersion } from "@openbot/contracts/release-version";
 import type { AppTextKey } from "@openbot/i18n";
 import { currentText, type TextValue } from "../../text";
 
@@ -47,7 +48,7 @@ export function presentUpdateStatus(
     detail = text.format.percent(Math.round(status.progress) / 100);
   else if (status.availableVersion) detail = `v${status.availableVersion}`;
   else if (status.phase === "up-to-date") detail = text.t("update.upToDate");
-  else if (status.currentVersion) detail = `v${status.currentVersion}`;
+  else if (status.currentVersion) detail = `v${formatDisplayVersion(status.currentVersion, status.versionSuffix)}`;
 
   return {
     actionLabel: text.t(managed ? "update.managedByHost" : actionLabel),

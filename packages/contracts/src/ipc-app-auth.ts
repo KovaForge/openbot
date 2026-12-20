@@ -14,6 +14,7 @@ export type HourCycle = "h12" | "h23";
 export interface AppInfo {
   name: string;
   version: string;
+  versionSuffix?: string;
   platform: DesktopPlatform;
   variant: AppVariant;
   analyticsCaptureUrl?: string;
@@ -64,6 +65,7 @@ export function isUpdateActivePhase(phase: UpdatePhase): boolean {
 export interface UpdateStatus {
   phase: UpdatePhase;
   currentVersion: string;
+  versionSuffix?: string;
   availableVersion: string | null;
   progress: number | null;
   checkedAt: string | null;
@@ -112,6 +114,7 @@ export type RemoteUpdatesState = (typeof REMOTE_UPDATES_STATES)[number];
 export interface HostUpdateStatus {
   phase: UpdatePhase;
   currentVersion: string;
+  versionSuffix?: string;
   availableVersion: string | null;
   progress: number | null;
   errorCode: UpdateFailureCode | null;

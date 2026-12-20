@@ -142,6 +142,7 @@ export interface UpdateInstallPreparation {
 
 interface UpdateServiceOptions {
   currentVersion: string;
+  versionSuffix?: string | undefined;
   enabled: boolean;
   autoDownload: boolean;
   earlyAccess?: boolean;
@@ -291,6 +292,7 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
     this.#status = {
       phase: options.enabled ? "idle" : "unsupported",
       currentVersion: options.currentVersion,
+      ...(options.versionSuffix ? { versionSuffix: options.versionSuffix } : {}),
       availableVersion: null,
       progress: null,
       checkedAt: null,

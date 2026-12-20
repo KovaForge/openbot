@@ -1,4 +1,5 @@
 import type { HostUpdateStatus, UpdateRestartMode } from "@openbot/contracts/ipc";
+import { formatDisplayVersion } from "@openbot/contracts/release-version";
 import { toast } from "@openbot/ui";
 import {
   type ServerUpdateBusy,
@@ -380,7 +381,10 @@ function failureText(flow: Flow): string | undefined {
     case "install":
       return t("server.update.status.installFailed", { name: flow.name });
     case "version":
-      return t("server.update.dialog.notInstalled", { name: flow.name, current: flow.status.currentVersion });
+      return t("server.update.dialog.notInstalled", {
+        name: flow.name,
+        current: formatDisplayVersion(flow.status.currentVersion, flow.status.versionSuffix),
+      });
     case "restart":
       return t("server.update.dialog.restartFailed", { name: flow.name });
     default:
@@ -554,7 +558,7 @@ function follow(hosts: readonly HostRestartView[]): void {
 function viewOf(flow: Flow): ServerUpdateView {
   return {
     name: flow.name,
-    currentVersion: flow.status.currentVersion,
+    currentVersion: formatDisplayVersion(flow.status.currentVersion, flow.status.versionSuffix),
     version: flow.version,
     stage: stageOf(flow),
     download: downloadOf(flow),

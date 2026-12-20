@@ -335,6 +335,7 @@ import {
   type ExternalLinkPreferenceStore,
 } from "./external-link-opener";
 import { feedbackFacts, feedbackSender } from "./feedback";
+import { forkVersionSuffix } from "./fork-version";
 import { geminiLiveHost } from "./gemini-live-host";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
@@ -5655,6 +5656,7 @@ export async function createApplicationServices({
     : null;
   const updater = new UpdateService(updateAdapter, {
     currentVersion,
+    versionSuffix: forkVersionSuffix(),
     enabled: updaterEnabled,
     autoDownload: updatePreference.autoDownload,
     earlyAccess: updatePreference.earlyAccess,

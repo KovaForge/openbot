@@ -1,5 +1,6 @@
 import { AppLogo, type AppLogoVariant } from "@openbot/brand";
 import type { UpdateStatus } from "@openbot/contracts/ipc";
+import { formatDisplayVersion } from "@openbot/contracts/release-version";
 import { createSignal, Show } from "solid-js";
 import { Button } from "../../button";
 import { TriangleAlert } from "../../icons";
@@ -63,7 +64,7 @@ export function UpdateRequiredScreen(props: UpdateRequiredScreenProps) {
           </h1>
           <p id="update-required-description" class="account-login-description">
             {t("update.required.description", {
-              version: props.status.currentVersion,
+              version: formatDisplayVersion(props.status.currentVersion, props.status.versionSuffix),
               minimum: props.status.requiredVersion ?? "",
             })}
           </p>

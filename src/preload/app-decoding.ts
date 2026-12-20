@@ -186,6 +186,7 @@ import {
 import { decodeOwnerTransfer, type OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { isPluginSlug } from "@openbot/contracts/plugin-links";
 import { parseReferralState, type ReferralState } from "@openbot/contracts/referral";
+import { isValidVersionSuffix } from "@openbot/contracts/release-version";
 import {
   type DynamicRecord,
   isBoolean,
@@ -198,6 +199,7 @@ import {
 export function decodeAppInfo(value: unknown): AppInfo {
   const info = decodeRecord(value, "app info");
   const {
+    versionSuffix,
     platform,
     variant,
     analyticsCaptureUrl,
@@ -208,6 +210,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
     aboveAppsSupport,
     dynamicIslandUnavailable,
   } = info;
+  if (versionSuffix !== undefined && !isValidVersionSuffix(versionSuffix)) throw new Error("Invalid version suffix.");
   if (!isOneOf(["darwin", "win32", "linux"] as const, platform)) throw new Error("Invalid platform.");
   if (!isOneOf(["production", "dev", "preview"] as const, variant)) throw new Error("Invalid variant.");
   if (analyticsCaptureUrl !== undefined && !isString(analyticsCaptureUrl))
@@ -228,6 +231,7 @@ export function decodeAppInfo(value: unknown): AppInfo {
   return {
     name: requiredString(info, "name"),
     version: requiredString(info, "version"),
+    ...(versionSuffix === undefined ? {} : { versionSuffix }),
     platform,
     variant,
     ...(analyticsCaptureUrl === undefined ? {} : { analyticsCaptureUrl }),
@@ -516,8 +520,18 @@ export function decodeAccountSessions(value: unknown): AccountSession[] {
 
 export function decodeUpdateStatus(value: unknown): UpdateStatus {
   const status = decodeRecord(value, "update status");
-  const { phase, errorCode, managedByHost, scheduledRestart, idleRestart, stagedVersion, requiredVersion } = status;
+  const {
+    phase,
+    versionSuffix,
+    errorCode,
+    managedByHost,
+    scheduledRestart,
+    idleRestart,
+    stagedVersion,
+    requiredVersion,
+  } = status;
   if (!isOneOf(UPDATE_PHASES, phase)) throw new Error("Invalid phase.");
+  if (versionSuffix !== undefined && !isValidVersionSuffix(versionSuffix)) throw new Error("Invalid version suffix.");
   if (errorCode !== null && !isOneOf(["check_failed", "download_failed", "install_failed"] as const, errorCode)) {
     throw new Error("Invalid errorCode.");
   }
@@ -527,6 +541,7 @@ export function decodeUpdateStatus(value: unknown): UpdateStatus {
   return {
     phase,
     currentVersion: requiredString(status, "currentVersion"),
+    ...(versionSuffix === undefined ? {} : { versionSuffix }),
     availableVersion: nullableString(status, "availableVersion"),
     progress: nullableNumber(status, "progress"),
     checkedAt: nullableString(status, "checkedAt"),

@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | Merged | No |
 | [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | Merged | Maybe |
 | [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | Merged | Yes |
 | [Separate Windows client](#separate-windows-client) | Live | No |
@@ -36,6 +37,15 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 20 December 2026
+
+### Display-only `+kovaforge.<N>` version suffix
+
+Version labels in Settings -> Updates, Server Settings -> Updates, update status details and the macOS menu bar show the upstream version with a `+kovaforge.<N>` build suffix (for example `0.92.0+kovaforge.7`), where `<N>` is counted automatically at build time from the fork commits since the merged upstream release tag. `package.json` and all updater, Windows installer and compatibility checks keep the plain upstream `X.Y.Z` version so automatic upstream merges and auto-updates continue without conflicts.
+
+- Status: Merged.
+- Upstream PR: No (fork-specific build label).
 
 ## 19 December 2026
 

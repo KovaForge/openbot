@@ -5,6 +5,7 @@ import type {
   HostUpdateStatus,
   OpenBotDesktopApi,
 } from "@openbot/contracts/ipc";
+import { formatDisplayVersion } from "@openbot/contracts/release-version";
 import { classifyFailure } from "@openbot/telemetry";
 import {
   Alert,
@@ -296,7 +297,11 @@ export function ServerUpdatePanel(
             <ItemGroup class="settings-modal-card">
               <Item class="settings-modal-row">
                 <ItemContent>
-                  <ItemTitle>{t("server.update.version", { version: current().currentVersion })}</ItemTitle>
+                  <ItemTitle>
+                    {t("server.update.version", {
+                      version: formatDisplayVersion(current().currentVersion, current().versionSuffix),
+                    })}
+                  </ItemTitle>
                   <ItemDescription aria-live="polite">{message(current())}</ItemDescription>
                   <Show when={current().phase === "downloading"}>
                     <Progress

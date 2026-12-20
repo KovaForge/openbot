@@ -7,6 +7,7 @@ import {
   UPDATE_PHASES,
   UPDATE_RESTART_MODES,
 } from "./ipc-app-auth";
+import { isValidVersionSuffix } from "./release-version";
 import { isBoolean, isDynamicRecord, isNumber, isOneOf, isString } from "./runtime-values";
 
 export function decodeScheduledUpdateRestart(value: unknown): ScheduledUpdateRestart {
@@ -33,6 +34,7 @@ export function decodeHostUpdateStatus(value: unknown): HostUpdateStatus {
     !isDynamicRecord(value) ||
     !isOneOf(UPDATE_PHASES, value.phase) ||
     !isString(value.currentVersion) ||
+    (value.versionSuffix !== undefined && !isValidVersionSuffix(value.versionSuffix)) ||
     (value.availableVersion !== null && !isString(value.availableVersion)) ||
     (value.progress !== null && !isNumber(value.progress)) ||
     (value.errorCode !== null && !isOneOf(UPDATE_FAILURE_CODES, value.errorCode)) ||
@@ -45,6 +47,7 @@ export function decodeHostUpdateStatus(value: unknown): HostUpdateStatus {
   return {
     phase: value.phase,
     currentVersion: value.currentVersion,
+    ...(value.versionSuffix === undefined ? {} : { versionSuffix: value.versionSuffix }),
     availableVersion: value.availableVersion,
     progress: value.progress,
     errorCode: value.errorCode,

@@ -144,6 +144,7 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     return {
       phase: status.phase,
       currentVersion: status.currentVersion,
+      ...(status.versionSuffix ? { versionSuffix: status.versionSuffix } : {}),
       availableVersion: status.availableVersion,
       progress: status.progress === null ? null : Math.min(100, Math.max(0, Math.round(status.progress))),
       errorCode: status.errorCode ?? this.#installError,
