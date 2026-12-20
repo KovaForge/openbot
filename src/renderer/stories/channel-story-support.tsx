@@ -112,7 +112,21 @@ export function StoryChannelConversation(props: ChannelStoryProps) {
     readOnly: () => props.archived === true,
     author: (message) => {
       const agent = STORY_AGENTS.find((candidate) => candidate.id === message.senderAgentId);
-      return { kind: "agent", name: agent?.name ?? "Former member", agent, avatarSeed: message.senderAgentId };
+      const modelHint =
+        agent?.id === CHANNEL_STORY_CHIEF.id
+          ? "Antigravity · Gemini 4 Neon\n5h: 98% left · Resets in 4h\nWeekly: 99% left · Resets Sun 07:42"
+          : agent?.id === CHANNEL_STORY_RESEARCH.id
+            ? "Antigravity · Gemini Helium\n5h: 98% left · Resets in 4h"
+            : agent
+              ? "Codex · GPT-6.2-Sol"
+              : undefined;
+      return {
+        kind: "agent",
+        name: agent?.name ?? "Former member",
+        agent,
+        avatarSeed: message.senderAgentId,
+        modelHint,
+      };
     },
     ownMessage: (message) => message.author === "you",
     workers: () => props.workers ?? [],

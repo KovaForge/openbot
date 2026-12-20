@@ -1,4 +1,5 @@
 import type { AgentStatus, BrowserTakeoverRequest, CentralAuthUser } from "@openbot/contracts/ipc";
+import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { createMemo, Show } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
@@ -15,6 +16,7 @@ import { desktopMediaApprovalDefault } from "../conversation/media-approval-defa
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
 import {
+  remoteAdminServer,
   remoteMcpSignIn,
   remoteRoutineRecovery,
   serverCanAdminister,
@@ -65,7 +67,16 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     generalSettings,
     openAppSettingRow,
   } = useSettings();
-  const { agentStatus, agentList, updateAgent, setAgentAvatar, userPausedAgentIds } = useAgents();
+  const {
+    agentStatus,
+    agentList,
+    hostAccountLimits,
+    hostProviderAccounts,
+    modelOptions,
+    updateAgent,
+    setAgentAvatar,
+    userPausedAgentIds,
+  } = useAgents();
   const { approvals, pendingPrompts, usageLimits } = useTurns();
   const {
     browserTabs,
@@ -110,10 +121,16 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     }
     return undefined;
   });
-  const { modelOptions, hostAccountLimits } = useAgents();
+  const modelUsage = createMemo(() => {
+    const server = activeServer();
+    if (server?.kind === "remote") {
+      if (!remoteAdminServer(server, PROVIDER_ACCOUNTS_CAPABILITY) || hostProviderAccounts() === null) return null;
+    }
+    return withHostAccountUsage(auth.accountUsage(), hostAccountLimits());
+  });
   const view = createChannelConversation({
     modelInfo: () => ({
-      usage: withHostAccountUsage(auth.accountUsage(), hostAccountLimits()),
+      usage: modelUsage(),
       providers: agentStatus().providers ?? [],
       modelOptions: modelOptions(),
     }),

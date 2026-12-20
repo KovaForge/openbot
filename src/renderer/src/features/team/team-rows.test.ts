@@ -56,10 +56,14 @@ describe("team member rows", () => {
   it("shows only the selected account's reported quota and reset in channel hints", () => {
     const choice = agent("Aoife", { providerAccountId: "second" });
     const usage: AccountUsage = { limits: [{ id: "claude", primary: window(90, 5 * HOUR), secondary: null }] };
-    const hint = agentModelHint(choice, input({ usage }));
-    expect(hint).toContain("Claude Opus 5.5");
+    const singleAccountHint = agentModelHint(choice, input({ usage }));
+    expect(singleAccountHint).toBe("Claude · Claude Opus 5.5");
+    const providers = [{ id: "claude", accounts: [account("default", "Personal"), account("second", "Work")] }];
+    const hint = agentModelHint(choice, input({ usage, providers }));
+    expect(hint).toContain("Claude · Work · Claude Opus 5.5");
     expect(hint).not.toContain("%");
-    const reported = agentModelHint(agent("Aoife"), input({ usage }));
+    const reported = agentModelHint(agent("Aoife"), input({ usage, providers }));
+    expect(reported).toContain("Claude · Personal · Claude Opus 5.5");
     expect(reported).toContain("10% left");
     expect(reported).toMatch(/reset/i);
   });

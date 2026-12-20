@@ -181,8 +181,8 @@ function modelLine(choice: ModelChoice, input: ModelInfoInput): TeamModelLine {
 export type ModelInfoInput = Pick<TeamRowsInput, "usage" | "providers" | "modelOptions" | "text">;
 
 export function agentModelHint(choice: ModelChoice, input: ModelInfoInput): string {
-  const { providerName, modelName, quota } = modelLine(choice, input);
-  const lines = [`${providerName} · ${modelName}`];
+  const { providerName, accountName, modelName, quota } = modelLine(choice, input);
+  const lines = [[providerName, accountName, modelName].filter(Boolean).join(" · ")];
   if (quota.kind === "windows") {
     const { t } = input.text;
     for (const window of quota.windows) {

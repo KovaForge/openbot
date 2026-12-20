@@ -5,6 +5,8 @@ import {
   BubbleReactions,
   Button,
   ContextMenu,
+  LabelTooltip,
+  LabelTooltipTrigger,
   MessageAvatar,
   MessageContent,
   MessageHeader,
@@ -32,6 +34,16 @@ export interface ChatMessageAuthor {
   avatarSeed?: string | undefined;
   chatColor?: AvatarColor | undefined;
   solidBubble?: boolean | undefined;
+}
+
+function ModelHintTooltipContent(props: { hint: string }): JSX.Element {
+  const lines = createMemo(() => props.hint.split("\n"));
+  return (
+    <span class="message-author-model-tooltip-lines">
+      <span class="message-author-model-tooltip-title">{lines()[0]}</span>
+      <For each={lines().slice(1)}>{(line) => <span class="message-author-model-tooltip-meta">{line}</span>}</For>
+    </span>
+  );
 }
 
 export interface ChatMessageRowProps {
@@ -310,15 +322,23 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         <MessageAvatar class="message-author-avatar">
           <Show when={props.author.agent} fallback={<AgentAvatar seed={seed()} />}>
             {(agent) => (
-              <Button
-                variant="ghost"
-                class="message-author-avatar-button"
-                title={props.author.modelHint}
-                aria-label={t("chat.row.openChat", { name: props.author.name })}
-                onClick={() => props.onSelectAgent(agent().id)}
+              <LabelTooltip
+                content={
+                  <Show when={props.author.modelHint}>{(hint) => <ModelHintTooltipContent hint={hint()} />}</Show>
+                }
+                class="message-author-model-tooltip"
+                disabled={!props.author.modelHint}
               >
-                <AgentAvatar agent={agent()} seed={seed()} />
-              </Button>
+                <LabelTooltipTrigger
+                  as={Button}
+                  variant="ghost"
+                  class="message-author-avatar-button"
+                  aria-label={t("chat.row.openChat", { name: props.author.name })}
+                  onClick={() => props.onSelectAgent(agent().id)}
+                >
+                  <AgentAvatar agent={agent()} seed={seed()} />
+                </LabelTooltipTrigger>
+              </LabelTooltip>
             )}
           </Show>
         </MessageAvatar>
@@ -331,15 +351,23 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           <MessageHeader class="message-author-name">
             <Show when={props.author.agent} fallback={<span>{props.author.name}</span>}>
               {(agent) => (
-                <Button
-                  variant="ghost"
-                  class="message-author-name-button"
-                  title={props.author.modelHint}
-                  aria-label={t("chat.row.openChat", { name: props.author.name })}
-                  onClick={() => props.onSelectAgent(agent().id)}
+                <LabelTooltip
+                  content={
+                    <Show when={props.author.modelHint}>{(hint) => <ModelHintTooltipContent hint={hint()} />}</Show>
+                  }
+                  class="message-author-model-tooltip"
+                  disabled={!props.author.modelHint}
                 >
-                  {props.author.name}
-                </Button>
+                  <LabelTooltipTrigger
+                    as={Button}
+                    variant="ghost"
+                    class="message-author-name-button"
+                    aria-label={t("chat.row.openChat", { name: props.author.name })}
+                    onClick={() => props.onSelectAgent(agent().id)}
+                  >
+                    {props.author.name}
+                  </LabelTooltipTrigger>
+                </LabelTooltip>
               )}
             </Show>
             <Show when={props.showTime}>
