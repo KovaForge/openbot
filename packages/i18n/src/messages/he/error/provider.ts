@@ -327,6 +327,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} סיים את התור בלי תשובה. בערוץ, יש ללחוץ על המשך כדי להריץ את המשימה שוב, או על הקצאה מחדש כדי לתת אותה לחבר אחר.",
   "error.provider.acpProcessStopped": "{provider} נעצר לפני שענה. יש לשלוח את ההודעה שוב.",
+  "error.provider.acpProcessStoppedWithOutput": "{provider} נעצר לפני שענה. יש לשלוח את ההודעה שוב. הוא כתב: {detail}",
   "error.provider.lowMemoryStopped":
     "{provider} נעצר כשבשרת הזה היה חסר זיכרון. יש להפעיל פחות סוכנים בו־זמנית, ואז לשלוח את ההודעה שוב.",
   "error.provider.lowMemoryStoppedHosted":
@@ -418,6 +419,10 @@ export const messages = {
   "error.provider.kimiNotStarted": "Kimi לא הצליח לפעול. יש להריץ `kimi --version` בטרמינל.",
   "error.provider.kimiVersionUnreadable": "לא ניתן לקרוא את הגרסה של Kimi CLI.",
   "error.provider.kimiSignIn": "יש להתחבר עם Kimi Code כדי להשתמש ב-Kimi.",
+  "error.provider.kimiAccessDenied":
+    "Kimi דחה את הגישה (HTTP 403). בדקו אם התוכנית שלכם כוללת את Kimi Code ואת המודל שנבחר.",
+  "error.provider.kimiRejectedRequest":
+    "Kimi דחה את הבקשה (HTTP {status}). יש לבדוק את המודל, הקבצים והאפליקציות המחוברות לפני ניסיון נוסף.",
   "error.provider.devinSignIn": "יש להתחבר עם Devin כדי להשתמש ב-Devin.",
   "error.provider.copilotSignIn": "יש להתחבר עם GitHub או להגדיר COPILOT_GITHUB_TOKEN כדי להשתמש ב-GitHub Copilot.",
   "error.provider.mistralSignIn": "יש להתחבר עם Mistral או להגדיר MISTRAL_API_KEY כדי להשתמש ב-Mistral.",
@@ -425,8 +430,11 @@ export const messages = {
   "error.provider.hermesNotStarted": "Hermes Agent לא הצליח לפעול. יש להריץ `hermes --version` בטרמינל.",
   "error.provider.hermesVersionUnreadable": "לא ניתן לקרוא את הגרסה של Hermes Agent.",
   "error.provider.hermesSignIn": "יש להתחבר עם Nous Portal, או להריץ `hermes setup` בטרמינל, כדי להשתמש ב-Hermes.",
+  "error.provider.hermesImageRejected":
+    "המודל לא הצליח להשתמש בתמונה בצ׳אט הזה. אפשר לשלוח תמונה קטנה יותר או להשתמש בקובץ אחר.",
+  "error.provider.hermesRequestInvalid": "המודל דחה את תבנית הבקשה של Hermes. יש לפתוח צ׳אט חדש או לבחור מודל אחר.",
   "error.provider.hermesTurnFailed":
-    "Hermes לא הצליח לסיים את התור הזה. אם התשובה שלו מציינת סיבה, פעל לפיה. אם לא, ייתכן ששרת MCP של הסוכן הזה אינו זמין: בדוק אותו בחנות, אפליקציות, ואז שלח את ההודעה שוב.",
+    "Hermes לא הצליח לסיים את התור הזה. אם התשובה שלו למעלה מציינת סיבה, פעל לפיה. אם לא, שלח את ההודעה שוב, או בחר מודל אחר לסוכן הזה.",
   "error.provider.hermesProviderFailed":
     "Hermes לא הצליח לסיים את התור הזה כי ספק המודל שלו החזיר שגיאה. פעל לפי הודעת הספק שלמטה, או בחר מודל אחר לסוכן הזה, ואז שלח את ההודעה שוב.\n{detail}",
   "error.provider.hermesRefused":
@@ -460,6 +468,8 @@ export const messages = {
     "{provider} לא קיבל את החשיבה הקודמת בצ'אט הזה, כי חשבון או מפתח API אחר קיבל אותה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.blankHistoryText":
     "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש הודעה ריקה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
+  "error.provider.duplicateToolResult":
+    "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש שתי תוצאות לקריאה אחת לכלי. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexHistoryItemMissing":
     "Codex לא הצליח להמשיך את הצ'אט הזה, כי פריט בהיסטוריה השמורה שלו חסר. OpenBot התחיל סשן חדש של Codex עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.codexRequestRefused":

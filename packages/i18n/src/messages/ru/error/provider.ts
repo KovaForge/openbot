@@ -344,6 +344,8 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} завершил ход без ответа. В канале нажмите «Продолжить», чтобы снова запустить задачу, или «Переназначить», чтобы передать её другому участнику.",
   "error.provider.acpProcessStopped": "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз.",
+  "error.provider.acpProcessStoppedWithOutput":
+    "{provider} остановился, не успев ответить. Отправьте сообщение ещё раз. Он написал: {detail}",
   "error.provider.lowMemoryStopped":
     "{provider} остановился, когда на этом сервере было мало памяти. Пусть одновременно работает меньше агентов, затем отправьте сообщение ещё раз.",
   "error.provider.lowMemoryStoppedHosted":
@@ -436,6 +438,10 @@ export const messages = {
   "error.provider.kimiNotStarted": "Kimi не удалось запустить. Выполните `kimi --version` в терминале.",
   "error.provider.kimiVersionUnreadable": "Не удалось прочитать версию Kimi CLI.",
   "error.provider.kimiSignIn": "Войдите через Kimi Code, чтобы использовать Kimi.",
+  "error.provider.kimiAccessDenied":
+    "Kimi отказал в доступе (HTTP 403). Проверьте, включает ли ваш тариф Kimi Code и выбранную модель.",
+  "error.provider.kimiRejectedRequest":
+    "Kimi отклонил запрос (HTTP {status}). Перед повторной попыткой проверьте модель, файлы и подключённые приложения.",
   "error.provider.devinSignIn": "Войдите через Devin, чтобы использовать Devin.",
   "error.provider.copilotSignIn":
     "Войдите через GitHub или задайте COPILOT_GITHUB_TOKEN, чтобы использовать GitHub Copilot.",
@@ -445,8 +451,12 @@ export const messages = {
   "error.provider.hermesVersionUnreadable": "Не удаётся прочитать версию Hermes Agent.",
   "error.provider.hermesSignIn":
     "Войдите через Nous Portal или выполните `hermes setup` в терминале, чтобы использовать Hermes.",
+  "error.provider.hermesImageRejected":
+    "Модель не смогла использовать изображение в этом чате. Отправьте изображение меньшего размера или используйте другой файл.",
+  "error.provider.hermesRequestInvalid":
+    "Модель отклонила формат запроса Hermes. Начните новый чат или выберите другую модель.",
   "error.provider.hermesTurnFailed":
-    "Hermes не смог завершить этот ход. Если в его ответе указана причина, следуйте ему. Если нет, возможно, MCP-сервер этого агента недоступен: проверьте его в разделе Каталог, Приложения и отправьте сообщение ещё раз.",
+    "Hermes не смог завершить этот ход. Если в его ответе выше указана причина, следуйте ему. Если нет, отправьте сообщение ещё раз или выберите другую модель для этого агента.",
   "error.provider.hermesProviderFailed":
     "Hermes не смог завершить этот ход, потому что провайдер модели вернул ошибку. Следуйте сообщению провайдера ниже или выберите другую модель для этого агента и отправьте сообщение ещё раз.\n{detail}",
   "error.provider.hermesRefused":
@@ -480,6 +490,8 @@ export const messages = {
     "{provider} не принял прежние рассуждения в этом чате, потому что их получила другая учётная запись или другой ключ API. OpenBot начал новый сеанс {provider} с историей чата. Повторите попытку.",
   "error.provider.blankHistoryText":
     "Модель не приняла этот чат, потому что в его сохранённой истории есть пустое сообщение. OpenBot начал новую сессию {provider} с историей чата. Повторите попытку.",
+  "error.provider.duplicateToolResult":
+    "Модель не приняла этот чат, потому что в его сохранённой истории есть два результата одного вызова инструмента. OpenBot начал новую сессию {provider} с историей чата. Повторите попытку.",
   "error.provider.codexHistoryItemMissing":
     "Codex не смог продолжить этот чат, потому что в его сохранённой истории не хватает элемента. OpenBot начал новую сессию Codex с историей чата. Повторите попытку.",
   "error.provider.codexRequestRefused":

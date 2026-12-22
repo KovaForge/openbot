@@ -311,6 +311,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} จบรอบโดยไม่มีคำตอบ ในช่อง ให้คลิก “ทำต่อ” เพื่อรันงานอีกครั้ง หรือ “มอบหมายใหม่” เพื่อส่งให้สมาชิกคนอื่น",
   "error.provider.acpProcessStopped": "{provider} หยุดก่อนที่จะตอบ ส่งข้อความอีกครั้ง",
+  "error.provider.acpProcessStoppedWithOutput": "{provider} หยุดก่อนที่จะตอบ ส่งข้อความอีกครั้ง เขียนว่า: {detail}",
   "error.provider.lowMemoryStopped":
     "{provider} หยุดทำงานขณะที่เซิร์ฟเวอร์นี้มีหน่วยความจำเหลือน้อย ให้เอเจนต์ทำงานพร้อมกันน้อยลง แล้วส่งข้อความอีกครั้ง",
   "error.provider.lowMemoryStoppedHosted":
@@ -396,6 +397,8 @@ export const messages = {
   "error.provider.kimiNotStarted": "Kimi เริ่มทำงานไม่ได้ รัน `kimi --version` ในเทอร์มินัล",
   "error.provider.kimiVersionUnreadable": "อ่านเวอร์ชันของ Kimi CLI ไม่ได้",
   "error.provider.kimiSignIn": "ลงชื่อเข้าใช้ด้วย Kimi Code เพื่อใช้ Kimi",
+  "error.provider.kimiAccessDenied": "Kimi ปฏิเสธการเข้าถึง (HTTP 403) ตรวจสอบว่าแพ็กเกจของคุณมี Kimi Code และโมเดลที่เลือกหรือไม่",
+  "error.provider.kimiRejectedRequest": "Kimi ปฏิเสธคำขอ (HTTP {status}) ตรวจสอบโมเดล ไฟล์ และแอปที่เชื่อมต่อก่อนลองอีกครั้ง",
   "error.provider.devinSignIn": "ลงชื่อเข้าใช้ด้วย Devin เพื่อใช้ Devin",
   "error.provider.copilotSignIn": "ลงชื่อเข้าใช้ด้วย GitHub หรือตั้งค่า COPILOT_GITHUB_TOKEN เพื่อใช้ GitHub Copilot",
   "error.provider.mistralSignIn": "ลงชื่อเข้าใช้ด้วย Mistral หรือตั้งค่า MISTRAL_API_KEY เพื่อใช้ Mistral",
@@ -403,8 +406,10 @@ export const messages = {
   "error.provider.hermesNotStarted": "Hermes Agent เริ่มทำงานไม่ได้ รัน `hermes --version` ในเทอร์มินัล",
   "error.provider.hermesVersionUnreadable": "อ่านเวอร์ชันของ Hermes Agent ไม่ได้",
   "error.provider.hermesSignIn": "ลงชื่อเข้าใช้ด้วย Nous Portal หรือรัน `hermes setup` ในเทอร์มินัล เพื่อใช้ Hermes",
+  "error.provider.hermesImageRejected": "โมเดลใช้รูปภาพในแชตนี้ไม่ได้ ส่งรูปภาพที่เล็กลงหรือใช้ไฟล์อื่น",
+  "error.provider.hermesRequestInvalid": "โมเดลปฏิเสธรูปแบบคำขอของ Hermes เริ่มแชตใหม่หรือเลือกโมเดลอื่น",
   "error.provider.hermesTurnFailed":
-    "Hermes ทำรอบนี้ไม่เสร็จ หากคำตอบระบุสาเหตุ ให้ทำตามนั้น หากไม่ระบุ เซิร์ฟเวอร์ MCP ของเอเจนต์นี้อาจใช้งานไม่ได้: ตรวจสอบใน มาร์เก็ตเพลส → แอป แล้วส่งข้อความอีกครั้ง",
+    "Hermes ทำรอบนี้ไม่เสร็จ หากคำตอบด้านบนระบุสาเหตุ ให้ทำตามนั้น หากไม่ระบุ ให้ส่งข้อความอีกครั้ง หรือเลือกโมเดลอื่นให้เอเจนต์นี้",
   "error.provider.hermesProviderFailed":
     "Hermes ทำรอบนี้ไม่เสร็จเพราะผู้ให้บริการโมเดลส่งข้อผิดพลาดกลับมา ทำตามข้อความของผู้ให้บริการด้านล่าง หรือเลือกโมเดลอื่นให้เอเจนต์นี้ แล้วส่งข้อความอีกครั้ง\n{detail}",
   "error.provider.hermesRefused":
@@ -436,6 +441,8 @@ export const messages = {
     "{provider} ไม่ยอมรับการใช้เหตุผลก่อนหน้าในแชทนี้ เพราะบัญชีหรือ API key อื่นเป็นผู้รับ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.blankHistoryText":
     "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีข้อความว่าง OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
+  "error.provider.duplicateToolResult":
+    "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีผลลัพธ์สองรายการสำหรับการเรียกเครื่องมือครั้งเดียว OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexHistoryItemMissing":
     "Codex ทำแชทนี้ต่อไม่ได้ เพราะรายการหนึ่งในประวัติที่บันทึกไว้หายไป OpenBot เริ่มเซสชัน Codex ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexRequestRefused":

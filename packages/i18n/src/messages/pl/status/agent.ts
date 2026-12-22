@@ -202,9 +202,11 @@ export const messages = {
   "status.agent.gmailSend.attachments": "Załączniki",
   "status.agent.gmailSend.noSubject": "(bez tematu)",
   "status.agent.gmailSend.bodyCut": "E-mail jest dłuższy. Otwórz wersję roboczą w Gmailu, aby przeczytać całość.",
+  "status.agent.outlookSend.bodyCut": "E-mail jest dłuższy. Otwórz wersję roboczą w Outlooku, aby przeczytać całość.",
   "status.agent.gmailSend.textVersion": "Aplikacje pocztowe, które pokazują tylko zwykły tekst, pokażą tę wersję:",
   "status.agent.gmailSend.send": "Wyślij e-mail",
   "status.agent.gmailSend.cancel": "Nie wysyłaj",
   "status.agent.gmailSend.sendAlways": "Wyślij i nie pytaj więcej",
   "status.agent.gmailSend.automaticTitle": "Wysyłanie tego e-maila",
+  "status.agent.questionLateSkipped": "Pomijam to pytanie.",
 } as const satisfies PartialTranslation<typeof source>;

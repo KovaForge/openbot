@@ -1,11 +1,13 @@
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   applyDashboardChange,
-  type DashboardAction,
+  type DashboardChange,
   type DashboardPageIcon,
   type DashboardPageSummary,
   type DashboardPageView,
   type DashboardSnapshot,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { DashboardView } from "@openbot/ui/features/dashboard/DashboardView";
 import { activeDashboardPageId } from "@openbot/ui/features/dashboard/dashboard-pages";
 import { currentText } from "@openbot/ui/text";
@@ -17,9 +19,17 @@ import {
   MOCK_DASHBOARD,
   MOCK_DASHBOARD_ALL_CHARTS,
   MOCK_DASHBOARD_NUMBER_FORMS,
+  MOCK_DASHBOARD_SPARKLINES,
   MOCK_DASHBOARD_USAGE,
+  MOCK_REVENUE_UPDATE,
+  MOCK_WEEKEND_UPDATE,
+  mockCardRefresh,
 } from "../src/preview/mock-dashboard";
-import { mockDashboardPages, mockDashboardPagesInKorean } from "../src/preview/mock-dashboard-pages";
+import {
+  mockDashboardPages,
+  mockDashboardPagesInKorean,
+  mockDashboardPagesWithManyChoices,
+} from "../src/preview/mock-dashboard-pages";
 import { OpenBotPlayground } from "../src/preview/OpenBotPlayground";
 import { STORY_AGENTS } from "./fixtures";
 
@@ -65,7 +75,7 @@ function DashboardStory(props: { seed: DashboardSnapshot; pages?: DashboardPageV
   };
   const publish = (pageId: string, password?: string | null | false) =>
     setPages((current) => current.map((entry) => (entry.id === pageId ? setPublicUrl(entry, password) : entry)));
-  const change = (action: DashboardAction) =>
+  const change = (action: DashboardChange) =>
     setSnapshot((current) => applyDashboardChange(current, action, new Date().toISOString()));
   return (
     <ChatChartProvider>
@@ -77,7 +87,17 @@ function DashboardStory(props: { seed: DashboardSnapshot; pages?: DashboardPageV
           onMove={(cardId, beforeCardId) => change({ type: "move", cardId, beforeCardId })}
           onResize={(cardId, cols, rows) => change({ type: "resize", cardId, cols, rows })}
           onRemove={(cardId) => change({ type: "remove", cardId })}
-          onAskUpdate={() => undefined}
+          onRefresh={async (card) => {
+            const update = await mockCardRefresh(card);
+            if (!snapshot().cards.includes(card)) return false;
+            if (!update) return !card.refresh;
+            change(update);
+            return true;
+          }}
+          onAskUpdate={(card) => {
+            if (card.id === MOCK_WEEKEND_UPDATE.cardId) change(MOCK_WEEKEND_UPDATE);
+            if (card.id === MOCK_REVENUE_UPDATE.cardId) change(MOCK_REVENUE_UPDATE);
+          }}
           onOpenLink={() => undefined}
           onOpenWindow={() => undefined}
           pages={pages().map(pageSummary)}
@@ -85,7 +105,11 @@ function DashboardStory(props: { seed: DashboardSnapshot; pages?: DashboardPageV
           mainPageId={mainPageId()}
           page={page()}
           onSelectPage={setSelectedPageId}
-          onSendPageRequest={(target) => answer(target.id)}
+          onSendPageRequest={(target, text) =>
+            text.length > INPUT_LIMITS.messageText
+              ? Promise.reject(new Error(sourceText("error.agent.messageTooLong")))
+              : answer(target.id)
+          }
           onRemovePage={(pageId) => setPages((current) => current.filter((entry) => entry.id !== pageId))}
           onMakeMainPage={setMainPageId}
           onSetPageIcon={(pageId, icon) =>
@@ -148,6 +172,10 @@ export const NumberForms: Story = {
   name: "Number forms",
   render: () => <DashboardStory seed={MOCK_DASHBOARD_NUMBER_FORMS} />,
 };
+export const SparklineCards: Story = {
+  name: "Interactive number cards",
+  render: () => <DashboardStory seed={MOCK_DASHBOARD_SPARKLINES} />,
+};
 
 export const UsageInKorean: Story = {
   name: "Usage in Korean",
@@ -167,6 +195,10 @@ export const HtmlPage: Story = {
 export const PageInKorean: Story = {
   name: "Page in Korean",
   render: () => <DashboardStory seed={EMPTY} pages={mockDashboardPagesInKorean()} />,
+};
+export const ManyChoices: Story = {
+  name: "Many choices",
+  render: () => <DashboardStory seed={EMPTY} pages={mockDashboardPagesWithManyChoices()} />,
 };
 export const Empty: Story = { render: () => <DashboardStory seed={EMPTY} /> };
 export const InTheApp: Story = { name: "In the app", render: () => <DashboardInApp /> };

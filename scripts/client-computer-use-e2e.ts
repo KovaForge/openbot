@@ -209,6 +209,8 @@ async function main() {
       listed.success &&
         listedText.includes("list_windows") &&
         listedText.includes("click") &&
+        listedText.includes("browser_prepare") &&
+        listedText.includes("get_browser_state") &&
         !/^(set_config|start_session|end_session|agent_display|check_for_update):/mu.test(listedText) &&
         asked.length === 0,
       { listed: summary(listed), lines: listedText.split("\n").length },
@@ -357,7 +359,7 @@ async function main() {
     const offCall = await tool({ action: "computer_use", tool: "list_windows", arguments: {} });
     check(
       "turning sharing off ends the Computer Use session of the server, and the agent gets not-shared",
-      ended && !offCall.success && text(offCall).includes("does not share a computer"),
+      ended && !offCall.success && text(offCall).includes("cannot reach a computer of the person"),
       { offCall: summary(offCall), active: bridge.active() },
     );
   }

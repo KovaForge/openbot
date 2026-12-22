@@ -40,6 +40,8 @@ const EMPTY_WORKFLOW_TABLES = {
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   thread_file_history: [],
   proactive_follow_ups: [],
+  proactive_assistance: [],
+  proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
 
@@ -100,7 +102,12 @@ function contents(db: DatabaseSync): Contents {
 function withLaterColumns(before: Contents): Contents {
   return {
     ...before,
-    projection_agent_memories: (before.projection_agent_memories ?? []).map((row) => ({ ...row, site: null })),
+    projection_agent_memories: (before.projection_agent_memories ?? []).map((row) => ({
+      ...row,
+      site: null,
+      archived_at: null,
+      last_used_at: null,
+    })),
     ...(before.workflow_steps && {
       workflow_steps: before.workflow_steps.map((row) => ({ ...row, settings_json: null, sources_json: null })),
     }),
@@ -300,6 +307,8 @@ const EMPTY_V54_TABLES = {
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   thread_file_history: [],
   proactive_follow_ups: [],
+  proactive_assistance: [],
+  proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
 
@@ -799,7 +808,13 @@ describe("workflow email migration", () => {
     expect(() => db.exec(emailRun("run-6", 6))).toThrow("constraint failed");
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(contents(db)).toEqual({ ...withLaterColumns(before), workflow_trigger_queue: [], proactive_follow_ups: [] });
+    expect(contents(db)).toEqual({
+      ...withLaterColumns(before),
+      workflow_trigger_queue: [],
+      proactive_follow_ups: [],
+      proactive_assistance: [],
+      proactive_assistance_accounts: [],
+    });
     expectHealthy(db);
     db.exec(emailRun("run-6", 6));
     expect(count(db, "workflow_runs")).toBe(6);

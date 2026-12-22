@@ -72,6 +72,8 @@ const LATER_TABLES = {
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   thread_file_history: [],
   proactive_follow_ups: [],
+  proactive_assistance: [],
+  proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
 

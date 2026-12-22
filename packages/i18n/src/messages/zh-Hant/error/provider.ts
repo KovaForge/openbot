@@ -306,6 +306,7 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} 結束本輪對話時沒有給出回答。請在頻道中點選「繼續」再次執行任務，或點選「重新分配」將它交給其他成員。",
   "error.provider.acpProcessStopped": "{provider} 在回答前停止了。請重新發送訊息。",
+  "error.provider.acpProcessStoppedWithOutput": "{provider} 在回答前停止了。請重新發送訊息。它輸出了：{detail}",
   "error.provider.lowMemoryStopped":
     "{provider} 在該伺服器記憶體不足時停止了。請減少同時工作的智慧體數量，然後重新發送訊息。",
   "error.provider.lowMemoryStoppedHosted":
@@ -392,6 +393,8 @@ export const messages = {
   "error.provider.kimiNotStarted": "Kimi 無法啟動。請在終端中執行 `kimi --version`。",
   "error.provider.kimiVersionUnreadable": "無法讀取 Kimi CLI 版本。",
   "error.provider.kimiSignIn": "請使用 Kimi Code 登入以使用 Kimi。",
+  "error.provider.kimiAccessDenied": "Kimi 拒絕訪問（HTTP 403）。請檢查你的方案是否包含 Kimi Code 和所選模型。",
+  "error.provider.kimiRejectedRequest": "Kimi 拒絕了請求（HTTP {status}）。請檢查模型、檔案和已連線的應用後重試。",
   "error.provider.devinSignIn": "請使用 Devin 登入以使用 Devin。",
   "error.provider.copilotSignIn": "請使用 GitHub 登入，或設定 COPILOT_GITHUB_TOKEN 以使用 GitHub Copilot。",
   "error.provider.mistralSignIn": "請使用 Mistral 登入，或設定 MISTRAL_API_KEY 以使用 Mistral。",
@@ -399,8 +402,10 @@ export const messages = {
   "error.provider.hermesNotStarted": "無法啟動 Hermes Agent。請在終端中執行 `hermes --version`。",
   "error.provider.hermesVersionUnreadable": "無法讀取 Hermes Agent 的版本。",
   "error.provider.hermesSignIn": "要使用 Hermes，請使用 Nous Portal 登入，或在終端中執行 `hermes setup`。",
+  "error.provider.hermesImageRejected": "模型無法使用此聊天中的一張圖片。請傳送更小的圖片，或使用其他檔案。",
+  "error.provider.hermesRequestInvalid": "模型拒絕了 Hermes 的請求格式。請開始新聊天或選擇其他模型。",
   "error.provider.hermesTurnFailed":
-    "Hermes 未能完成本輪。如果它的回覆說明了原因，請按回復操作。如果沒有，此智慧體的某個 MCP 伺服器可能不可用：請在 市場、應用 中檢查，然後重新發送訊息。",
+    "Hermes 未能完成本輪。如果它在上方的回覆說明了原因，請按回復操作。如果沒有，請重新發送訊息，或為此智慧體改用其他模型。",
   "error.provider.hermesProviderFailed":
     "模型供應商返回了錯誤，因此 Hermes 未能完成本輪。請按下方供應商的訊息操作，或為此智慧體改用其他模型，然後重新發送訊息。\n{detail}",
   "error.provider.hermesRefused":
@@ -433,6 +438,8 @@ export const messages = {
     "{provider} 不接受該對話中之前的推理內容，因為它是由另一個帳戶或 API 金鑰收到的。OpenBot 已帶著對話歷史開啟了新的 {provider} 會話。請重試。",
   "error.provider.blankHistoryText":
     "已儲存的歷史記錄中有一條空訊息，因此模型未接受此聊天。OpenBot 已帶著聊天記錄開啟新的 {provider} 會話，請重試。",
+  "error.provider.duplicateToolResult":
+    "已儲存的歷史記錄中，同一次工具呼叫有兩個結果，因此模型未接受此聊天。OpenBot 已帶著聊天記錄開啟新的 {provider} 會話，請重試。",
   "error.provider.codexHistoryItemMissing":
     "Codex 儲存的歷史記錄中缺少一項內容，因此無法繼續此聊天。OpenBot 已帶著聊天記錄開啟新的 Codex 會話，請重試。",
   "error.provider.codexRequestRefused":

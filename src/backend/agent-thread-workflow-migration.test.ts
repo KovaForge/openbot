@@ -135,10 +135,14 @@ describe("agent thread workflow migration", () => {
       "workflow_trigger_queue",
       "proactive_follow_ups",
       ...Object.keys(EMPTY_CHANNEL_BOARD_TABLES),
+      "proactive_assistance",
+      "proactive_assistance_accounts",
     ];
-    expect(Object.keys(after).filter((table) => !addedTables.includes(table)).sort()).toEqual(
-      Object.keys(before).sort(),
-    );
+    expect(
+      Object.keys(after)
+        .filter((table) => !addedTables.includes(table))
+        .sort(),
+    ).toEqual(Object.keys(before).sort());
     for (const table of addedTables) expect(after[table], table).toEqual([]);
     expectThreadsKept(before, after);
   });

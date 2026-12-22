@@ -18,6 +18,8 @@ const PING_TABLES = {
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   thread_file_history: [],
   proactive_follow_ups: [],
+  proactive_assistance: [],
+  proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
 
@@ -69,7 +71,12 @@ function contents(db: DatabaseSync): Contents {
 function withNoMemorySite(before: Contents): Contents {
   return {
     ...before,
-    projection_agent_memories: (before.projection_agent_memories ?? []).map((row) => ({ ...row, site: null })),
+    projection_agent_memories: (before.projection_agent_memories ?? []).map((row) => ({
+      ...row,
+      site: null,
+      archived_at: null,
+      last_used_at: null,
+    })),
   };
 }
 

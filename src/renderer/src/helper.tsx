@@ -1,6 +1,6 @@
 import { installPointerFocusGuard } from "@openbot/ui/pointer-focus";
 import { render } from "@solidjs/web";
-import { syncAppearance } from "./appearance-choice";
+import { syncAppearance, syncAppFonts } from "./appearance-choice";
 import "./dev-worktree";
 import { AgentDockSurface } from "./features/agent-dock/AgentDockSurface";
 import { BrowserDockSurface } from "./features/browser/BrowserDockSurface";
@@ -10,6 +10,7 @@ import { ComputerUsePermissionHelp, permissionFromQuery } from "./features/compu
 import { ChatChartProvider } from "./features/conversation/chat-chart";
 import { DynamicIslandSurface } from "./features/dynamic-island/DynamicIslandSurface";
 import { ScreenAskSurface } from "./features/screen-ask/ScreenAskSurface";
+import { SelectionSpeechPopup } from "./features/speech/SelectionSpeechPopup";
 import { I18nProvider } from "./i18n-context";
 import { syncLogoColor } from "./logo-color";
 import { markSoftwareRendering } from "./software-rendering";
@@ -27,7 +28,8 @@ markSoftwareRendering();
 const query = new URLSearchParams(window.location.search);
 const surface = query.get("surface");
 if (surface) document.documentElement.dataset.surface = surface;
-if (surface !== "dynamic-island") syncAppearance({ sweep: false });
+if (surface === "dynamic-island") syncAppFonts();
+else syncAppearance({ sweep: false });
 syncLogoColor();
 render(() => {
   if (surface === "dynamic-island")
@@ -46,6 +48,12 @@ render(() => {
     return (
       <I18nProvider waitForLanguage>
         <ChatChartProvider>{surface === "screen-ask" ? <ScreenAskSurface /> : <AgentDockSurface />}</ChatChartProvider>
+      </I18nProvider>
+    );
+  if (surface === "selection-speech")
+    return (
+      <I18nProvider waitForLanguage>
+        <SelectionSpeechPopup />
       </I18nProvider>
     );
   if (surface === "computer-use-highlight")

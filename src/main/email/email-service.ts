@@ -103,7 +103,14 @@ import type {
 } from "./email-operations";
 import { AGENTS_SEND_WITHOUT_ASKING, EmailPreferenceStore, type EmailPreferences } from "./email-preferences";
 import { domainOf, presetForDomain, presetForHost } from "./email-presets";
-import { findMessageUid, type InFolder, type ReadMessage, readOneMessage, readThread } from "./email-read";
+import {
+  earlierRecipient,
+  findMessageUid,
+  type InFolder,
+  type ReadMessage,
+  readOneMessage,
+  readThread,
+} from "./email-read";
 import {
   appendSent,
   composeMessage,
@@ -774,6 +781,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       access.account,
       page.messages,
       preferences.get().tags,
+      rolePath(input.accountId, ["sent"]),
     );
     return { threads: summaries.slice(0, EMAIL_LIMITS.page), next: page.next } satisfies EmailListPage;
   });
@@ -1559,6 +1567,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
 
   const checkFollowUp = Effect.fn("EmailService.checkFollowUp")(function* (
     input: Parameters<EmailService["checkFollowUp"]>[0],
+    verifySender = false,
   ) {
     const { mailboxId, folderPath, uid, messageId } = input;
     const access = yield* requireAccess(mailboxId);
@@ -1591,9 +1600,16 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       )
     )
       return { kind: "answered" } as const;
+    const header = (text: string) => (verifySender ? text.replace(/[\r\n]+/gu, " ") : text);
     return {
       kind: "pending",
-      text: [incoming.message.from.name, incoming.message.subject, incoming.message.text].join("\n"),
+      text: [header(incoming.message.from.name ?? ""), header(incoming.message.subject), incoming.message.text].join(
+        "\n",
+      ),
+      sender: incoming.message.replyTo?.length ? "" : incoming.message.from.address,
+      receivedAt: incoming.message.at,
+      truncated: incoming.message.truncated,
+      ...((verifySender && (yield* earlierRecipient(inFolder, sent, incoming, access.account))) || { recipients: [] }),
     } as const;
   });
 

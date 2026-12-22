@@ -9,7 +9,9 @@ import {
   type AcpFlavor,
   customAgentFlavor,
   DEFAULT_ACP_FLAVOR,
+  DEVIN_ACP_FLAVOR,
   GROK_ACP_FLAVOR,
+  HERMES_ACP_FLAVOR,
   MISTRAL_ACP_FLAVOR,
 } from "../src/backend/acp-flavor";
 import { ANTIGRAVITY_ACP_FLAVOR } from "../src/backend/acp-flavor-antigravity";
@@ -104,7 +106,7 @@ const report: Report = { passed: false };
 const clients: AgentClient[] = [];
 
 async function open(
-  provider: "opencode" | "antigravity" | "cline" | "grok" | "mistral",
+  provider: "opencode" | "antigravity" | "cline" | "grok" | "mistral" | "hermes",
   flavor: AcpFlavor,
   log: string,
   env: Readonly<Record<string, string>> = {},
@@ -321,6 +323,13 @@ try {
     "The turn went on after the first retry's limit.",
   );
 
+  for (const devinFlavor of [DEVIN_ACP_FLAVOR, customAgentFlavor("devin")]) {
+    assert.equal(
+      devinFlavor.turnStallMs,
+      12 * 60_000,
+      "Devin waits 12 minutes for a model that thinks or writes a long step without updates.",
+    );
+  }
   assert.ok(
     (MISTRAL_ACP_FLAVOR.turnStallMs ?? 0) > 12 * 60_000,
     "Mistral waits longer than Vibe's own 12 minutes for a first answer.",
@@ -387,9 +396,12 @@ try {
   assert.equal(slowTurn.value.reply, "working, done", "The slow endpoint's answer is complete.");
   assert.ok(slowTurn.elapsedMs >= STALL_MS * 2, "The endpoint was silent for longer than the agent's limit.");
 
+  const hermesLimit = HERMES_ACP_FLAVOR.turnStallMs;
+  assert.ok(hermesLimit && hermesLimit > 10 * 60_000, "Hermes can finish ten minutes of silent compression.");
+  assert.equal(customAgentFlavor("hermes").turnStallMs, hermesLimit, "A custom Hermes agent has the same limit.");
   const slowFlavor = await open(
-    "cline",
-    { ...DEFAULT_ACP_FLAVOR, turnStallMs: STALL_MS * 3 },
+    "hermes",
+    { ...HERMES_ACP_FLAVOR, turnStallMs: STALL_MS * 3 },
     join(root, "slow-flavor.jsonl"),
     { FAKE_QUIET_MS: String(STALL_MS * 2) },
     undefined,
@@ -412,7 +424,7 @@ try {
   assert.equal(slowHang.value.status, "failed", "A silent prompt of that flavor still fails.");
   assert.equal(
     slowHang.value.error,
-    sourceText("error.agent.turnStalled", { provider: "Cline" }),
+    sourceText("error.agent.turnStalled", { provider: "Hermes" }),
     "A silent prompt of that flavor names the stall.",
   );
   assert.ok(slowHang.elapsedMs >= STALL_MS * 3, "The silent prompt was ended at the flavor's limit, not before.");

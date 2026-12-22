@@ -1,5 +1,6 @@
 import {
   CHANNEL_CHATS_CAPABILITY,
+  CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_TASK_CANCEL_CAPABILITY,
   CHANNEL_TASK_RETRY_CAPABILITY,
 } from "@openbot/contracts/ipc";
@@ -51,6 +52,10 @@ export function ChannelsProvider(props: ParentProps) {
   const { centralAuth } = useAuth();
   const channelWindowId = usePlatform().channelWindow?.channelId ?? null;
   const selectionServerId = untrack(activeServerId);
+  const remoteServer = () => {
+    const server = activeServer();
+    return server?.kind === "remote" ? server : undefined;
+  };
   const accountKey = () => {
     const auth = centralAuth();
     return auth.status === "signed_in" ? auth.user.id : auth.status;
@@ -89,11 +94,15 @@ export function ChannelsProvider(props: ParentProps) {
       }
     },
     prefetch: channelWindowId === null,
-    remote: () => activeServer()?.kind === "remote",
+    remote: () => remoteServer() !== undefined,
     supported: () => activeServerSupportsCapability(CHANNEL_CHATS_CAPABILITY),
-    deletionSupported: () => activeServer()?.kind !== "remote" || serverRoleCanAdminister(activeServer()),
+    deletionSupported: () => {
+      const server = remoteServer();
+      return !server || serverRoleCanAdminister(server);
+    },
     taskCancelSupported: () => activeServerSupportsCapability(CHANNEL_TASK_CANCEL_CAPABILITY),
     taskRetrySupported: () => activeServerSupportsCapability(CHANNEL_TASK_RETRY_CAPABILITY),
+    parallelLimitSupported: () => activeServerSupportsCapability(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
     isolationSupported: () => activeServerSupportsCapability(CHANNEL_ISOLATION_CAPABILITY),
     browserSupported: () => activeServerSupportsCapability(CHANNEL_BROWSER_CAPABILITY),
     messageDeletionSupported: () => activeServerSupportsCapability(MESSAGE_DELETE_CAPABILITY),
@@ -119,10 +128,9 @@ export function ChannelsProvider(props: ParentProps) {
     },
     canMarkRead: () => document.hasFocus() && !windowPage.conversationCovered(),
     onList: (channels) => {
-      const server = activeServer();
+      const server = remoteServer();
       const auth = centralAuth();
-      if (server?.kind === "remote" && auth.status === "signed_in")
-        saveRemoteFrameChannels(auth.user.id, server.id, channels);
+      if (server && auth.status === "signed_in") saveRemoteFrameChannels(auth.user.id, server.id, channels);
     },
   });
   onSettled(() =>

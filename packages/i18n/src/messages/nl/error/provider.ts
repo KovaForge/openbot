@@ -350,6 +350,8 @@ export const messages = {
   "error.provider.channelNoAnswer":
     "{provider} beëindigde de beurt zonder antwoord. Klik in het kanaal op Doorgaan om de taak opnieuw uit te voeren, of op Opnieuw toewijzen om hem aan een ander lid te geven.",
   "error.provider.acpProcessStopped": "{provider} stopte voordat het antwoordde. Stuur het bericht opnieuw.",
+  "error.provider.acpProcessStoppedWithOutput":
+    "{provider} stopte voordat het antwoordde. Stuur het bericht opnieuw. Het schreef: {detail}",
   "error.provider.lowMemoryStopped":
     "{provider} stopte terwijl deze server weinig geheugen had. Laat minder agents tegelijk werken en stuur het bericht daarna opnieuw.",
   "error.provider.lowMemoryStoppedHosted":
@@ -444,6 +446,10 @@ export const messages = {
   "error.provider.kimiNotStarted": "Kimi kon niet starten. Voer `kimi --version` uit in een terminal.",
   "error.provider.kimiVersionUnreadable": "Kan de versie van Kimi CLI niet lezen.",
   "error.provider.kimiSignIn": "Log in met Kimi Code om Kimi te gebruiken.",
+  "error.provider.kimiAccessDenied":
+    "Kimi heeft de toegang geweigerd (HTTP 403). Controleer of je abonnement Kimi Code en het geselecteerde model bevat.",
+  "error.provider.kimiRejectedRequest":
+    "Kimi heeft het verzoek geweigerd (HTTP {status}). Controleer het model, de bestanden en de gekoppelde apps voor je het opnieuw probeert.",
   "error.provider.devinSignIn": "Log in met Devin om Devin te gebruiken.",
   "error.provider.copilotSignIn": "Log in met GitHub of stel COPILOT_GITHUB_TOKEN in om GitHub Copilot te gebruiken.",
   "error.provider.mistralSignIn": "Log in met Mistral of stel MISTRAL_API_KEY in om Mistral te gebruiken.",
@@ -452,8 +458,12 @@ export const messages = {
   "error.provider.hermesVersionUnreadable": "De versie van Hermes Agent kan niet worden gelezen.",
   "error.provider.hermesSignIn":
     "Log in met Nous Portal of voer `hermes setup` uit in een terminal om Hermes te gebruiken.",
+  "error.provider.hermesImageRejected":
+    "Het model kon een afbeelding in deze chat niet gebruiken. Stuur een kleinere afbeelding of gebruik een ander bestand.",
+  "error.provider.hermesRequestInvalid":
+    "Het model heeft de indeling van het Hermes-verzoek geweigerd. Start een nieuwe chat of kies een ander model.",
   "error.provider.hermesTurnFailed":
-    "Hermes kon deze beurt niet afmaken. Als het antwoord een reden geeft, volg die dan. Zo niet, dan is een MCP-server van deze agent misschien niet beschikbaar: controleer hem in Marktplaats, Apps, en stuur je bericht opnieuw.",
+    "Hermes kon deze beurt niet afmaken. Als het antwoord hierboven een reden geeft, volg die dan. Zo niet, stuur je bericht opnieuw of kies een ander model voor deze agent.",
   "error.provider.hermesProviderFailed":
     "Hermes kon deze beurt niet afmaken, omdat zijn modelaanbieder een fout gaf. Volg het bericht van de aanbieder hieronder, of kies een ander model voor deze agent, en stuur je bericht opnieuw.\n{detail}",
   "error.provider.hermesRefused":
@@ -487,6 +497,8 @@ export const messages = {
     "{provider} heeft het eerdere redeneren in deze chat niet geaccepteerd, omdat een ander account of een andere API-sleutel het heeft ontvangen. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.blankHistoryText":
     "Het model heeft deze chat niet geaccepteerd, omdat de opgeslagen geschiedenis een leeg bericht bevat. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
+  "error.provider.duplicateToolResult":
+    "Het model heeft deze chat niet geaccepteerd, omdat de opgeslagen geschiedenis twee resultaten voor één toolaanroep bevat. OpenBot heeft een nieuwe {provider}-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexHistoryItemMissing":
     "Codex kon deze chat niet voortzetten, omdat een item in de opgeslagen geschiedenis ontbreekt. OpenBot heeft een nieuwe Codex-sessie gestart met de chatgeschiedenis. Probeer het opnieuw.",
   "error.provider.codexRequestRefused":

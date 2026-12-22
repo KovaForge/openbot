@@ -184,7 +184,11 @@ export const messages = {
   "error.backend.routineGone": "Diese Routine existiert nicht mehr.",
   "error.backend.routineCheckScriptInvalid":
     "Das Prüfskript muss der Name einer Datei im Skriptordner des Agenten sein.",
+  "error.backend.routineEndTimeInvalid": "Die Endzeit muss ein gültiges Datum mit Uhrzeit sein.",
+  "error.backend.routineEndTimePassed": "Die Endzeit muss in der Zukunft liegen.",
   "error.backend.routineRunGone": "Dieser Routinelauf existiert nicht mehr.",
+  "error.backend.routineProviderFailures":
+    "Bei den letzten drei geplanten Ausführungen von „{name}“ sind Anfragen an den Anbieter fehlgeschlagen. Der Zeitplan ist weiterhin aktiv. Prüfe den Verlauf und das Modell des Agenten.",
   "error.backend.routineRunFailedNoReason":
     "Der Lauf wurde mit einem Fehler beendet, aber ohne Grund. Öffne den Lauf, um zu sehen, was der Agent getan hat.",
   "error.backend.turnNotStarted": "Der Anbieter hat diesen Durchlauf nicht gestartet.",
@@ -201,6 +205,10 @@ export const messages = {
   "error.backend.agentMemoryLimit": "Ein Agent kann bis zu {limit} Erinnerungen haben.",
   "error.backend.agentMemoryLimitReached":
     "Du hast {saved} von {limit} Erinnerungen. Um Platz zu schaffen, aktualisiere eine Erinnerung über ihre memoryId mit dem kombinierten Text zweier verwandter Erinnerungen und vergiss dann die andere, oder vergiss eine Erinnerung, die nicht mehr stimmt. Versuche es dann erneut.",
+  "error.backend.agentMemoryArchivesLeastUsed":
+    "Du hast {saved} von {limit} Erinnerungen. Wenn diese Erinnerung gespeichert wird, kommt die am längsten nicht genutzte Erinnerung ins Archiv. search_memories findet auch archivierte Erinnerungen und stellt sie wieder her.",
+  "error.backend.agentMemoryArchiveFull":
+    "Dieser Agent hat {limit} Erinnerungen, und keine davon kann ins Archiv verschoben werden. Lösche oder archiviere zuerst eine Erinnerung.",
   "error.backend.agentMemoryLimitExceeded":
     "Du hast {saved} Erinnerungen, und das Limit ist {limit}. Der Benutzer hat das Limit unter die Zahl der gespeicherten Erinnerungen gesetzt. Vergiss keine Erinnerungen, um Platz zu schaffen. Sag dem Benutzer, dass diese Erinnerung nicht gespeichert wurde.",
   "error.backend.channelHistoryArriving":
@@ -309,6 +317,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Öffne einen Wartevorgang in deinem eigenen Chat oder in einem Nebenthread. Eine Kanal- oder Messaging-Unterhaltung kann nicht warten.",
   "error.backend.agentWaitNoteRequired": "Gib eine kurze Notiz an, wofür der Wartevorgang ist.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: kein Feld von openbot.await_event. Gib nur note an und bei Bedarf routineId. OpenBot erstellt die waitId und gibt sie im Ergebnis zurück.",
   "error.backend.agentWaitRoutineGone": "Dieser Agent hat keine Routine mit dieser ID.",
   "error.backend.agentWaitNoRoutine":
     "Nur eine Ausführung einer deiner Routinen weckt einen Wartevorgang, und du hast keine Routine. Erstelle eine mit openbot.create_routine und öffne dann den Wartevorgang.",
@@ -396,6 +406,8 @@ export const messages = {
   "error.backend.mcpServerFailedToStart": "Der Server ist nicht gestartet: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot konnte den MCP-Server {name} nicht starten, weil sein Programm nicht auf dem Computer installiert ist, auf dem OpenBot läuft. Installiere die App, die {name} bereitstellt, auf diesem Computer, oder schalte {name} unter Marketplace, Apps aus.",
+  "error.backend.mcpServerToolNameUnsupported":
+    "{provider} kann den MCP-Server {name} nicht verwenden, weil der Toolname {tool} nicht zulässig ist. Andere Anbieter können {name} weiter verwenden.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} kann den MCP-Server {name} nicht verwenden, weil sein Tool {tool} ein Eingabeformat hat, das {provider} nicht unterstützt. {provider}-Agenten arbeiten ohne {name}. Agenten mit anderen Anbietern können ihn weiter verwenden.",
   "error.backend.mcpServerToolCheckPending":
@@ -428,6 +440,8 @@ export const messages = {
     "OpenBot konnte die lokale Anmeldeverbindung für diesen Server nicht starten. Starte OpenBot neu und versuche es dann erneut.",
   "error.backend.mcpOAuthSignInNeeded":
     "Die Anmeldung bei diesem MCP-Server ist beendet. Der Benutzer muss sich in OpenBot erneut anmelden.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "Der MCP-Server braucht für diese Anfrage mehr Zugriff, als die Google-Anmeldung von OpenBot geben kann. Die Anmeldung bleibt für die anderen Werkzeuge bestehen, und eine neue Anmeldung kann diesen Zugriff nicht geben. Der Nutzer kann diese Aktion in der App selbst ausführen, zum Beispiel auf ihrer Webseite, oder in OpenBot eine eigene Anmelde-App für diesen Server speichern.",
   "error.backend.mcpServerUnreachable": "OpenBot konnte den Server nicht erreichen. Prüfe die URL und dein Netzwerk.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot vertraut dem Sicherheitszertifikat dieses Servers nicht. Sorge dafür, dass der Computer, auf dem OpenBot läuft, ihm vertraut. Wenn du es nach dem Start von OpenBot als vertrauenswürdig markiert hast, beende OpenBot auf diesem Computer und öffne es erneut.",
@@ -479,7 +493,7 @@ export const messages = {
   "error.backend.dashboardPageContent":
     "Titel oder Text der Seite ist leer oder zu lang, oder ihre Quellen oder Routine sind ungültig.",
   "error.backend.dashboardPageMasked":
-    "OpenBot verbirgt Geheimnisse, wenn es eine Seite zeigt, und würde einen Teil dieses Textes verbergen, zum Beispiel den Wert eines Feldes namens key. Benenne das Feld um oder entferne das Geheimnis und schreibe die Seite dann erneut.",
+    "OpenBot verbirgt Geheimnisse, wenn es eine Seite zeigt, und würde einen Teil von {field} in Zeile {line}, Zeichen {column} verbergen. Dort kann ein gespeichertes Passwort, eine PIN oder ein Schlüssel Teil eines Wortes oder einer Farbe sein, oder ein Feld hat dort einen geheimen Namen wie key. Ändere diese Stelle und schreibe die Seite dann erneut.",
   "error.backend.workflowFolderLimit": "Ein Server kann bis zu {limit} Workflow-Ordner haben.",
   "error.backend.workflowFolderPlacementLimit": "In den Ordnern sind zu viele Workflows.",
   "error.backend.sectionNameDuplicate": "Abschnittsnamen müssen eindeutig sein.",
@@ -491,6 +505,10 @@ export const messages = {
   "error.backend.sharedPathIsFolder": "Der geteilte Pfad ist ein Ordner, keine Datei.",
   "error.backend.pathIsFolder":
     "Dieser Link führt zu einem Ordner, nicht zu einer Datei. Bitte den Agenten um einen Link zu einer Datei im Ordner.",
+  "error.backend.spreadsheetTooLarge":
+    "Diese Arbeitsmappe ist zu groß, um sie hier zu bearbeiten. Öffne sie in einer anderen App.",
+  "error.backend.spreadsheetSheetMissing": "Dieses Blatt ist nicht mehr in der Arbeitsmappe. Öffne die Datei erneut.",
+  "error.backend.spreadsheetEditFailed": "OpenBot konnte diese Arbeitsmappe nicht ändern.",
   "error.backend.sharedPathNotFile": "Der geteilte Pfad ist keine Datei.",
   "error.backend.workspaceFileOutside": "Die Arbeitsbereichsdatei muss im Arbeitsbereich des Agenten liegen.",
   "error.backend.workspacePathNotFile": "Der Arbeitsbereichspfad ist keine Datei.",
@@ -652,8 +670,11 @@ export const messages = {
   "error.backend.gmailDraftChanged":
     "Der Entwurf hat sich geändert, nachdem OpenBot ihn gezeigt hat, und wurde nicht gesendet. Bitte den Agenten, ihn erneut zu zeigen.",
   "error.backend.gmailSendFailed": "Gmail hat den Entwurf nicht gesendet: {reason}",
+  "error.backend.outlookSendFailed": "Outlook hat den Entwurf nicht gesendet: {reason}",
   "error.backend.memorySourceSignedOut":
     "{name} ist für diesen Agenten nicht angemeldet. Bitte den Nutzer, sich in deinen Einstellungen erneut anzumelden.",
+  "error.backend.memorySourceUnavailable":
+    "{name} ist für diesen Agenten nicht verfügbar. Bitte den Nutzer, es in deinen Einstellungen erneut zu verbinden.",
   "error.backend.webhookDomainInvalid": "Gib einen Domainnamen ein, zum Beispiel hooks.example.com.",
   "error.backend.webhookDomainUnreachable":
     "OpenBot konnte https://{domain} nicht erreichen. Prüfe den DNS-Eintrag und das TLS-Zertifikat und versuche es erneut.",

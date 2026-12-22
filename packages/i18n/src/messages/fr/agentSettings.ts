@@ -45,6 +45,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} est dans {parent}, qui est déjà ajouté",
   "agentSettings.folders.protected":
     "Vous ne pouvez pas ajouter {folder}, car il contient des données OpenBot ou les fichiers d’autres agents",
+  "agentSettings.folders.wholeDrive": "{folder} est un disque entier. Ajoutez un dossier qu’il contient",
   "agentSettings.folders.missing": "{folder} n’est pas un dossier de cet ordinateur",
   "agentSettings.folders.limit": {
     one: "Vous pouvez ajouter {count} dossier au maximum",
@@ -197,11 +198,11 @@ export const messages = {
 
   "agentSettings.newChat.title": "Nouvelle discussion",
   "agentSettings.newChat.description":
-    "L’agent repart de zéro et peut encore consulter cette discussion au besoin. Sa configuration reste.",
+    "L’agent repart de zéro dans le chat principal et peut encore consulter les anciens messages au besoin. Les fils secondaires et sa configuration restent.",
   "agentSettings.newChat.button": "Commencer",
   "agentSettings.newChat.confirmTitle": "Commencer une nouvelle discussion avec {name} ?",
   "agentSettings.newChat.confirmDescription":
-    "L’agent repart de zéro et peut encore consulter cette discussion au besoin. Les messages restent visibles au-dessus d’un séparateur. Les instructions, le modèle, les outils, les souvenirs, l’espace de travail et le navigateur ne changent pas.",
+    "L’agent repart de zéro dans le chat principal et peut encore consulter les anciens messages au besoin. Les messages restent visibles au-dessus d’un séparateur. Les fils secondaires, les instructions, le modèle, les outils, les souvenirs, l’espace de travail et le navigateur ne changent pas.",
   "agentSettings.newChat.confirm": "Nouvelle discussion",
   "agentSettings.newChat.failed": "Impossible de commencer une nouvelle discussion.",
   "agentSettings.newChat.busy":
@@ -258,7 +259,7 @@ export const messages = {
     "Autoriser les scripts de l’hôte à envoyer des messages, exécuter des routines, répondre aux questions et accepter ou refuser les approbations",
   "agentSettings.agentNewChat.title": "L’agent démarre de nouvelles discussions",
   "agentSettings.agentNewChat.description":
-    "L’agent peut démarrer une nouvelle discussion quand la sienne devient longue. Il enregistre d’abord des notes.",
+    "L’agent peut démarrer une nouvelle discussion quand la sienne devient longue. Il enregistre d’abord des notes. D’autres agents peuvent aussi en démarrer une pour lui.",
   "agentSettings.quickAcknowledgement.title": "Montrer le plan avant les longues tâches",
   "agentSettings.quickAcknowledgement.description": "Avant une longue tâche, l’agent montre son plan.",
   "agentSettings.emailSendWithoutAsking.title": "Envoyer des e-mails sans demander",
@@ -272,12 +273,30 @@ export const messages = {
   "agentSettings.memorySource.openbot": "OpenBot",
   "agentSettings.memorySource.off": "Désactivée",
   "agentSettings.memorySource.account": "Compte {name}",
+  "agentSettings.memorySource.server": "Serveur {name}",
   "agentSettings.memorySource.signedIn": "Connecté",
+  "agentSettings.memorySource.connected": "Connecté",
   "agentSettings.memorySource.signIn": "Se connecter",
   "agentSettings.memorySource.signingIn": "Connexion",
+  "agentSettings.memorySource.connect": "Connecter",
+  "agentSettings.memorySource.connecting": "Connexion",
+  "agentSettings.memorySource.cloud": "Cloud",
+  "agentSettings.memorySource.localServer": "Serveur local",
   "agentSettings.memorySource.signInTitle": "Se connecter à {name} pour {agent}",
   "agentSettings.memorySource.signInDescription":
     "{agent} enregistre et retrouve ses souvenirs dans votre compte {name}. Chaque agent utilise sa propre connexion. Les souvenirs enregistrés par OpenBot restent.",
+  "agentSettings.memorySource.localTitle": "Connecter {name} pour {agent}",
+  "agentSettings.memorySource.localDescription":
+    "{agent} enregistre et retrouve ses souvenirs sur votre serveur {name}. Les souvenirs enregistrés par OpenBot restent.",
+  "agentSettings.memorySource.serverAddress": "Adresse du serveur",
+  "agentSettings.memorySource.apiKey": "Clé API (facultative)",
+  "agentSettings.memorySource.apiKeyPlaceholder": "Laisser vide si inutile",
+  "agentSettings.memorySource.apiKeySavedPlaceholder": "Enregistrée — laisser vide pour la garder",
+  "agentSettings.memorySource.removeApiKey": "Supprimer la clé API enregistrée",
+  "agentSettings.memorySource.bank": "Banque de mémoire (facultative)",
+  "agentSettings.memorySource.bankPlaceholder": "Par défaut pour cet agent",
+  "agentSettings.memorySource.urlInvalid": "Saisissez une adresse de serveur http:// ou https://.",
+  "agentSettings.memorySource.bankInvalid": "Saisissez un nom de banque de mémoire plus court.",
   "agentSettings.memorySource.readFailed": "Impossible de lire le réglage de mémoire.",
   "agentSettings.browserProfile.label": "Profil de navigateur",
   "agentSettings.browserProfile.shared": "Partagé",

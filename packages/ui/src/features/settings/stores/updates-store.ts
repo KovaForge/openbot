@@ -4,7 +4,7 @@ import { formatDisplayVersion } from "@openbot/contracts/release-version";
 import type { AppTextKey } from "@openbot/i18n";
 import { createMemo, createSignal } from "solid-js";
 import { currentText } from "../../../text";
-import { presentUpdateStatus } from "../../updates/update-status";
+import { needsManualDownload, presentUpdateStatus } from "../../updates/update-status";
 import type { GeneralSettingsValue } from "../app-settings";
 
 interface UpdatesStoreProps {
@@ -98,9 +98,11 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
   async function runAction(): Promise<void> {
     if (presentation().busy || !presentation().supported) return;
     setError(null);
+    const installing = props.updateStatus.phase === "ready";
     try {
       await props.onUpdateAction();
     } catch (failure) {
+      if (installing && needsManualDownload(props.updateStatus)) return;
       const text = currentText();
       setError(text.errorMessage(failure, text.t("settings.updates.actionFailed")));
     }

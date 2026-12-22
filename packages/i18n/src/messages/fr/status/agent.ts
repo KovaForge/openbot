@@ -191,10 +191,12 @@ export const messages = {
   "status.agent.gmailSend.attachments": "Pièces jointes",
   "status.agent.gmailSend.noSubject": "(sans objet)",
   "status.agent.gmailSend.bodyCut": "L'e-mail est plus long. Ouvre le brouillon dans Gmail pour tout lire.",
+  "status.agent.outlookSend.bodyCut": "L'e-mail est plus long. Ouvre le brouillon dans Outlook pour tout lire.",
   "status.agent.gmailSend.textVersion":
     "Les applications de messagerie qui n'affichent que du texte brut affichent cette version :",
   "status.agent.gmailSend.send": "Envoyer l'e-mail",
   "status.agent.gmailSend.cancel": "Ne pas envoyer",
   "status.agent.gmailSend.sendAlways": "Envoyer, ne plus demander",
   "status.agent.gmailSend.automaticTitle": "Envoi de cet e-mail",
+  "status.agent.questionLateSkipped": "J’ai ignoré cette question.",
 } as const satisfies PartialTranslation<typeof source>;

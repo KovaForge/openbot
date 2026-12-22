@@ -142,7 +142,11 @@ export const messages = {
   "error.backend.memoryGone": "ความจำนี้ไม่มีอยู่แล้ว",
   "error.backend.routineGone": "งานประจำนี้ไม่มีอยู่แล้ว",
   "error.backend.routineCheckScriptInvalid": "สคริปต์ตรวจสอบต้องเป็นชื่อไฟล์ในโฟลเดอร์สคริปต์ของเอเจนต์",
+  "error.backend.routineEndTimeInvalid": "เวลาสิ้นสุดต้องเป็นวันที่และเวลาที่ถูกต้อง",
+  "error.backend.routineEndTimePassed": "เวลาสิ้นสุดต้องเป็นเวลาในอนาคต",
   "error.backend.routineRunGone": "การรันงานประจำนี้ไม่มีอยู่แล้ว",
+  "error.backend.routineProviderFailures":
+    "คำขอไปยังผู้ให้บริการล้มเหลวในการเรียกใช้ “{name}” ตามกำหนดเวลา 3 ครั้งล่าสุด กำหนดเวลายังทำงานอยู่ ตรวจสอบประวัติการเรียกใช้และโมเดลของเอเจนต์",
   "error.backend.routineRunFailedNoReason": "การรันหยุดพร้อมข้อผิดพลาด แต่ไม่มีเหตุผลแจ้งมา เปิดการรันเพื่อดูว่าเอเจนต์ทำอะไรไปบ้าง",
   "error.backend.turnNotStarted": "ผู้ให้บริการไม่ได้เริ่มรอบนี้",
   "error.backend.turnStartUnconfirmed":
@@ -156,6 +160,10 @@ export const messages = {
   "error.backend.agentMemoryLimit": "เอเจนต์หนึ่งมีความจำได้สูงสุด {limit} รายการ",
   "error.backend.agentMemoryLimitReached":
     "คุณมีความจำ {saved} จาก {limit} รายการ หากต้องการเพิ่มพื้นที่ ให้อัปเดตความจำหนึ่งรายการตาม memoryId ด้วยข้อความที่รวมความจำสองรายการที่เกี่ยวข้องกัน แล้วลืมอีกรายการ หรือลืมความจำที่ไม่จริงแล้ว จากนั้นลองอีกครั้ง",
+  "error.backend.agentMemoryArchivesLeastUsed":
+    "คุณมีความจำ {saved} จาก {limit} รายการ เมื่อบันทึกความจำนี้ ความจำที่ไม่ได้ใช้นานที่สุดจะย้ายไปเก็บถาวร search_memories ยังค้นหาความจำที่เก็บถาวรและกู้คืนได้ด้วย",
+  "error.backend.agentMemoryArchiveFull":
+    "เอเจนต์นี้มีความจำ {limit} รายการ และไม่มีรายการใดที่ย้ายไปเก็บถาวรได้ ลบหรือเก็บความจำถาวรก่อน",
   "error.backend.agentMemoryLimitExceeded":
     "คุณมีความจำ {saved} รายการ และขีดจำกัดคือ {limit} ผู้ใช้ตั้งขีดจำกัดต่ำกว่าจำนวนความจำที่บันทึกไว้ ห้ามลืมความจำเพื่อเพิ่มพื้นที่ แจ้งผู้ใช้ว่าความจำนี้ไม่ได้ถูกบันทึก",
   "error.backend.channelHistoryArriving": "ข้อความที่แชร์ยังมาไม่ครบ ทำต่อเมื่อครบแล้ว",
@@ -243,6 +251,8 @@ export const messages = {
   "error.backend.agentWaitNoRequest": "การรอต้องมีข้อความเพื่อทำต่อ รอบนี้ไม่มีข้อความ",
   "error.backend.agentWaitOwnChatOnly": "เปิดการรอในแชทของคุณเองหรือในเธรดย่อย ช่องหรือบทสนทนาในแอปส่งข้อความรอไม่ได้",
   "error.backend.agentWaitNoteRequired": "ใส่โน้ตสั้น ๆ ที่บอกว่ารอเพื่ออะไร",
+  "error.backend.agentWaitUnknownFields":
+    "{fields} ไม่ใช่ฟิลด์ของ openbot.await_event ใส่เฉพาะ note และ routineId หากจำเป็น OpenBot จะสร้าง waitId และส่งกลับในผลลัพธ์",
   "error.backend.agentWaitRoutineGone": "เอเจนต์นี้ไม่มีงานประจำที่มี id นี้",
   "error.backend.agentWaitNoRoutine":
     "เฉพาะการรันงานประจำของคุณเท่านั้นที่ปลุกการรอได้ และคุณไม่มีงานประจำ สร้างด้วย openbot.create_routine แล้วเปิดการรอ",
@@ -316,6 +326,8 @@ export const messages = {
   "error.backend.mcpServerFailedToStart": "เซิร์ฟเวอร์ไม่เริ่มทำงาน: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot ไม่สามารถเริ่มเซิร์ฟเวอร์ MCP {name} ได้ เพราะไม่ได้ติดตั้งโปรแกรมของเซิร์ฟเวอร์บนคอมพิวเตอร์ที่รัน OpenBot ติดตั้งแอปที่ให้ {name} บนคอมพิวเตอร์เครื่องนั้น หรือปิด {name} ใน มาร์เก็ตเพลส, แอป",
+  "error.backend.mcpServerToolNameUnsupported":
+    "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้เพราะไม่ยอมรับชื่อเครื่องมือ {tool} ผู้ให้บริการรายอื่นยังคงใช้ {name} ได้",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} ใช้เซิร์ฟเวอร์ MCP {name} ไม่ได้ เพราะเครื่องมือ {tool} มีรูปแบบอินพุตที่ {provider} ไม่รองรับ เอเจนต์ {provider} ทำงานโดยไม่มี {name} เอเจนต์ที่ใช้ผู้ให้บริการอื่นยังใช้ได้",
   "error.backend.mcpServerToolCheckPending":
@@ -358,6 +370,8 @@ export const messages = {
     "เซิร์ฟเวอร์ MCP ปฏิเสธคำขอนี้ แต่การลงชื่อเข้าใช้ยังใช้งานอยู่ บัญชีอาจใช้เครื่องมือนี้ไม่ได้ หรือการลงชื่อเข้าใช้ไม่ได้ให้สิทธิ์เข้าถึงที่จำเป็นทั้งหมด ผู้ใช้ตรวจสอบแพ็กเกจและสิทธิ์เข้าถึงของบัญชีที่บริการได้ หรือลงชื่อเข้าใช้เซิร์ฟเวอร์อีกครั้งใน OpenBot และอนุญาตสิทธิ์เข้าถึงทั้งหมดที่ขอ",
   "error.backend.mcpOAuthScopeNeeded":
     "เซิร์ฟเวอร์ MCP ต้องการสิทธิ์เข้าถึงสำหรับคำขอนี้มากกว่าที่การลงชื่อเข้าใช้ให้ไว้ การลงชื่อเข้าใช้ยังคงอยู่สำหรับเครื่องมืออื่น ผู้ใช้ต้องลงชื่อเข้าใช้เซิร์ฟเวอร์อีกครั้งใน OpenBot และอนุญาตสิทธิ์เข้าถึงที่ขอ",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "เซิร์ฟเวอร์ MCP ต้องการสิทธิ์เข้าถึงสำหรับคำขอนี้มากกว่าที่การลงชื่อเข้าใช้ Google ของ OpenBot ให้ได้ การลงชื่อเข้าใช้ยังคงอยู่สำหรับเครื่องมืออื่น และการลงชื่อเข้าใช้ใหม่ให้สิทธิ์นี้ไม่ได้ ผู้ใช้ทำการดำเนินการนี้ในแอปเองได้ เช่น บนหน้าเว็บของแอป หรือบันทึกแอปลงชื่อเข้าใช้ของตัวเองสำหรับเซิร์ฟเวอร์นี้ใน OpenBot",
   "error.backend.mcpServerUnreachable": "OpenBot ไม่สามารถเข้าถึงเซิร์ฟเวอร์ได้ ตรวจสอบ URL และเครือข่ายของคุณ",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot ไม่เชื่อถือใบรับรองความปลอดภัยของเซิร์ฟเวอร์นี้ ตรวจสอบว่าคอมพิวเตอร์ที่รัน OpenBot เชื่อถือใบรับรองนี้ หากคุณตั้งให้เชื่อถือหลังจาก OpenBot เริ่มทำงาน ให้ปิด OpenBot บนคอมพิวเตอร์เครื่องนั้นแล้วเปิดใหม่",
@@ -404,7 +418,7 @@ export const messages = {
   "error.backend.dashboardPagePublishUnavailable": "ลงชื่อเข้าใช้ OpenBot เพื่อเผยแพร่หน้า",
   "error.backend.dashboardPageContent": "ชื่อหรือข้อความของหน้าว่างเปล่าหรือยาวเกินไป หรือแหล่งที่มาหรือรูทีนไม่ถูกต้อง",
   "error.backend.dashboardPageMasked":
-    "OpenBot ซ่อนรหัสลับเมื่อแสดงหน้า และจะซ่อนข้อความบางส่วนนี้ เช่น ค่าของฟิลด์ชื่อ key เปลี่ยนชื่อฟิลด์หรือลบรหัสลับ แล้วเขียนหน้าอีกครั้ง",
+    "OpenBot ซ่อนรหัสลับเมื่อแสดงหน้า และจะซ่อนข้อความบางส่วนใน {field} ที่บรรทัด {line} อักขระ {column} ตรงนั้นอาจมีรหัสผ่าน PIN หรือคีย์ที่บันทึกไว้เป็นส่วนหนึ่งของคำหรือสี หรือมีฟิลด์ที่มีชื่อลับ เช่น key เปลี่ยนส่วนนั้น แล้วเขียนหน้าอีกครั้ง",
   "error.backend.workflowFolderLimit": "เซิร์ฟเวอร์หนึ่งมีโฟลเดอร์เวิร์กโฟลว์ได้ไม่เกิน {limit} โฟลเดอร์",
   "error.backend.workflowFolderPlacementLimit": "มีเวิร์กโฟลว์ในโฟลเดอร์มากเกินไป",
   "error.backend.sectionNameDuplicate": "ชื่อส่วนต้องไม่ซ้ำกัน",
@@ -415,6 +429,9 @@ export const messages = {
   "error.backend.sharedFileOutside": "ไฟล์ที่แชร์ต้องอยู่ในไดเรกทอรีที่แชร์",
   "error.backend.sharedPathIsFolder": "พาธที่แชร์เป็นโฟลเดอร์ ไม่ใช่ไฟล์",
   "error.backend.pathIsFolder": "ลิงก์นี้ชี้ไปที่โฟลเดอร์ ไม่ใช่ไฟล์ ขอให้เอเจนต์ส่งลิงก์ไปยังไฟล์ในโฟลเดอร์",
+  "error.backend.spreadsheetTooLarge": "เวิร์กบุ๊กนี้ใหญ่เกินกว่าจะแก้ไขที่นี่ เปิดในแอปอื่น",
+  "error.backend.spreadsheetSheetMissing": "ชีตนี้ไม่อยู่ในเวิร์กบุ๊กแล้ว เปิดไฟล์อีกครั้ง",
+  "error.backend.spreadsheetEditFailed": "OpenBot เปลี่ยนเวิร์กบุ๊กนี้ไม่ได้",
   "error.backend.sharedPathNotFile": "พาธที่แชร์ไม่ใช่ไฟล์",
   "error.backend.workspaceFileOutside": "ไฟล์เวิร์กสเปซต้องอยู่ในเวิร์กสเปซของเอเจนต์",
   "error.backend.workspacePathNotFile": "พาธเวิร์กสเปซไม่ใช่ไฟล์",
@@ -553,7 +570,9 @@ export const messages = {
   "error.backend.uiBlockActionRunning": "OpenBot ยังทำสิ่งนี้อยู่ รอจนกว่าจะเสร็จ",
   "error.backend.gmailDraftChanged": "ฉบับร่างเปลี่ยนไปหลังจาก OpenBot แสดงแล้ว จึงไม่ได้ส่ง ขอให้เอเจนต์แสดงอีกครั้ง",
   "error.backend.gmailSendFailed": "Gmail ไม่ได้ส่งฉบับร่าง: {reason}",
+  "error.backend.outlookSendFailed": "Outlook ไม่ได้ส่งฉบับร่าง: {reason}",
   "error.backend.memorySourceSignedOut": "{name} ยังไม่ได้ลงชื่อเข้าใช้สำหรับเอเจนต์นี้ ขอให้ผู้ใช้ลงชื่อเข้าใช้อีกครั้งในการตั้งค่าของคุณ",
+  "error.backend.memorySourceUnavailable": "{name} ไม่พร้อมใช้งานสำหรับเอเจนต์นี้ ขอให้ผู้ใช้เชื่อมต่ออีกครั้งในการตั้งค่าของคุณ",
   "error.backend.webhookDomainInvalid": "ป้อนชื่อโดเมน เช่น hooks.example.com",
   "error.backend.webhookDomainUnreachable":
     "OpenBot เข้าถึง https://{domain} ไม่ได้ ตรวจสอบระเบียน DNS และใบรับรอง TLS แล้วลองอีกครั้ง",

@@ -11,6 +11,7 @@ import type { HostCopySink } from "./host-copy-sink-object";
 import { hostD1Main } from "./host-d1";
 import type { HostState } from "./host-state-object";
 import { observedD1 } from "./observed-d1";
+import { observedObjectBindings } from "./observed-objects";
 import type { SmtpContactMessage, SmtpFailure, SmtpLicenseMessage, SmtpWelcomeMessage } from "./smtp-email-delivery";
 import type { TruthCounterSink } from "./truth-counter-sink-object";
 
@@ -248,7 +249,7 @@ export function requireWorkerBindings(value: unknown): WorkerBindings {
   }
   const known = observedBindings.get(value);
   if (known) return known;
-  const observed = { ...value, DB: hostD1Main({ ...value, DB: observedD1(value.DB) }) };
+  const observed = observedObjectBindings({ ...value, DB: hostD1Main({ ...value, DB: observedD1(value.DB) }) });
   observedBindings.set(value, observed);
   return observed;
 }
@@ -393,6 +394,12 @@ export interface AuthRepository {
     now: number,
     reads?: SessionReads,
   ): Effect.Effect<AuthUser | null, AuthStoreError>;
+  sessionForId(
+    sessionId: string,
+    userId: string,
+    now: number,
+    reads?: SessionReads,
+  ): Effect.Effect<{ user: AuthUser; authSessionHash: string } | null, AuthStoreError>;
   sessionForToken(
     sessionToken: string,
     now: number,
@@ -407,7 +414,10 @@ export interface AuthRepository {
     answeredAt: number,
     now: number,
   ): Effect.Effect<AuthUser, AuthStoreError>;
-  readUserAnalytics(userId: string): Effect.Effect<AnalyticsSetting | null, AuthStoreError>;
+  readUserAnalytics(
+    userId: string,
+    reads?: "primary" | "replica",
+  ): Effect.Effect<AnalyticsSetting | null, AuthStoreError>;
   recordUserAnalyticsRegion(userId: string, onByDefault: boolean): Effect.Effect<void, AuthStoreError>;
   updateUserChatColor(
     userId: string,

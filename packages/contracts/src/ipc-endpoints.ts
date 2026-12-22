@@ -104,8 +104,10 @@ import type {
 import type { AgentInstructionsFile, SaveAgentInstructionsInput } from "./ipc-agent-instructions";
 import type {
   AgentMemory,
+  AgentMemoryArchiveInput,
   AgentMemoryLimitPreference,
   AgentMemorySelectionState,
+  ArchivedAgentMemory,
   CreateAgentMemoryInput,
   DeleteAgentMemoryInput,
   HostAgentMemoryLimit,
@@ -245,6 +247,7 @@ import type {
   ChooseAttachmentsInput,
   DownloadAttachmentsInput,
   DraftAttachment,
+  EditSpreadsheetCellInput,
   FilePreview,
   ImportAttachmentsInput,
   OpenAttachmentInput,
@@ -252,6 +255,13 @@ import type {
   OpenWorkspaceFileInput,
   PreviewSharedFileInput,
   PreviewWorkspaceFileInput,
+  SpreadsheetCellInput,
+  SpreadsheetCellValue,
+  SpreadsheetMediaInput,
+  SpreadsheetPreviewCellInput,
+  SpreadsheetPreviewSession,
+  SpreadsheetViewportFrame,
+  SpreadsheetViewportInput,
   WorkspaceDirectory,
 } from "./ipc-attachments";
 import type { BackgroundCompactionSetting } from "./ipc-background-compaction";
@@ -400,7 +410,13 @@ import type {
   SaveCustomProviderInput,
   UpdateCustomProviderInput,
 } from "./ipc-custom-providers";
-import type { DashboardAction, DashboardSnapshot, DashboardWindowTarget } from "./ipc-dashboard";
+import type {
+  DashboardAction,
+  DashboardRefreshRequest,
+  DashboardRefreshResult,
+  DashboardSnapshot,
+  DashboardWindowTarget,
+} from "./ipc-dashboard";
 import type {
   DashboardPageAction,
   DashboardPageList,
@@ -486,6 +502,7 @@ import type {
 } from "./ipc-external-links";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
 import type { GithubSkillSource } from "./ipc-github-skills";
+import type { GlobalShortcutKey, GlobalShortcutStatus } from "./ipc-global-shortcut";
 import type { ApplyHermesImportInput, HermesImportPreview } from "./ipc-hermes-import";
 import type { HiddenAgentsSnapshot, SetAgentHiddenInput } from "./ipc-hidden-agents";
 import type { HostAgentLimit, HostAgentLimitInput } from "./ipc-host-agent-limit";
@@ -573,12 +590,15 @@ import type {
   HostSetDiscordAccessInput,
   HostSetMessagingEnabledInput,
   MessagingOverview,
+  MessagingStatusInput,
+  MessagingStatusSettings,
   MessagingWorkspaceInput,
   RemoveWhatsAppSenderInput,
   SetDiscordAccessInput,
   SetMessagingEnabledInput,
   SetSlackEnabledInput,
   SetTelegramEnabledInput,
+  SetWhatsAppFailureNoticesInput,
   SetWhatsAppGroupEveryMessageInput,
   SetWhatsAppOwnNumberInput,
   SetWhatsAppSenderReadOnlyInput,
@@ -678,6 +698,7 @@ import type {
   RoutineCalendarWorkflow,
   RoutineFeed,
   RoutineRun,
+  StopRoutineRunInput,
   TestRoutineInput,
   UpdateRoutineInput,
 } from "./ipc-routines";
@@ -685,12 +706,20 @@ import type {
   ScreenAskChat,
   ScreenAskDraft,
   ScreenAskReplies,
-  ScreenAskShortcut,
   ScreenAskSnapshot,
-  ScreenAskStatus,
   ScreenAskTarget,
   ScreenAskWorkspace,
 } from "./ipc-screen-ask";
+import type {
+  SelectionPopupAction,
+  SelectionPopupState,
+  SelectionSpeechChange,
+  SelectionSpeechConfiguration,
+  SelectionSpeechLevel,
+  SelectionSpeechPart,
+  SelectionSpeechRequest,
+  SelectionSpeechResult,
+} from "./ipc-selection-speech";
 import type { ServerAuditLog } from "./ipc-server-audit";
 import type { ServerRecap, ServerRecapRequest } from "./ipc-server-recap";
 import type { DeleteSharedTableInput, SharedTable } from "./ipc-shared-tables";
@@ -786,6 +815,8 @@ import type {
   GeminiLiveStop,
   HostVoiceModel,
   HostVoiceModelChange,
+  MeetModelRequest,
+  MeetModelSettings,
   SetVoiceAudioInput,
   SpeechApiKeyInput,
   SpeechAudio,
@@ -870,6 +901,7 @@ import type {
   LicenseUsersRequest,
 } from "./license";
 import type { MarketplaceListingLink } from "./marketplace-links";
+import type { McpInstallRequest } from "./mcp-install-links";
 import type { AccountSession, MobileConnectedDevice, MobileConnectLink, MobileConnectTicket } from "./mobile-connect";
 import type { McpManagementInput, McpManagementState } from "./openbot-mcp";
 import type { AcceptedOwnerTransfer, OwnerTransfer } from "./owner-transfer";
@@ -884,6 +916,7 @@ import type {
   FollowUpSnapshot,
   FollowUpStatus,
 } from "./team-protocol/follow-ups-v1";
+import type { AssistanceChange, AssistanceSnapshot } from "./team-protocol/proactive-assistance-v1";
 import type { ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
 import type { T3CodeRuntime } from "./team-protocol/t3-code-v1";
 import type { WorkflowSpotInput } from "./team-protocol/workflow-presence-v1";
@@ -1148,9 +1181,21 @@ export const IPC_ENDPOINTS = {
     setFrame: request<BrowserDockFrame, void>()("browser-dock:set-frame"),
     shown: event<boolean>()("browser-dock:shown"),
   },
+  selectionSpeech: {
+    configure: request<SelectionSpeechConfiguration | null, GlobalShortcutStatus>()("selection-speech:configure"),
+    popupReady: request<number, void>()("selection-speech:popup-ready"),
+    popup: event<SelectionPopupState>()("selection-speech:popup"),
+    popupAction: request<SelectionPopupAction, void>()("selection-speech:popup-action"),
+    openSettings: event<undefined>()("selection-speech:open-settings"),
+    controls: event<SelectionSpeechChange>()("selection-speech:controls"),
+    publishLevel: request<SelectionSpeechLevel, boolean>()("selection-speech:publish-level"),
+    speak: request<SelectionSpeechPart, SpeechAudio | null>()("selection-speech:speak"),
+    reading: event<SelectionSpeechRequest | null>()("selection-speech:reading"),
+    finish: request<SelectionSpeechResult, void>()("selection-speech:finish"),
+  },
   screenAsk: {
-    configure: request<ScreenAskWorkspace | null, ScreenAskStatus>()("screen-ask:configure"),
-    previewShortcut: request<ScreenAskShortcut | null, ScreenAskStatus>()("screen-ask:preview-shortcut"),
+    configure: request<ScreenAskWorkspace | null, GlobalShortcutStatus>()("screen-ask:configure"),
+    previewShortcut: request<GlobalShortcutKey | null, GlobalShortcutStatus>()("screen-ask:preview-shortcut"),
     open: request<ChatWindowTarget, void>()("screen-ask:open"),
     takeSnapshot: request<undefined, ScreenAskSnapshot>()("screen-ask:take-snapshot"),
     ready: request<undefined, void>()("screen-ask:ready"),
@@ -1181,6 +1226,7 @@ export const IPC_ENDPOINTS = {
   },
   computerUse: {
     getState: request<undefined, ComputerUseState>()("computer-use:get-state"),
+    setBrowserProfileAccess: request<boolean, ComputerUseState>()("computer-use:set-browser-profile-access"),
     hasScreenRecordingAccess: request<undefined, boolean>()("computer-use:has-screen-recording-access"),
     reopenPermissionPane: request<MacPermissionId, void>()("computer-use:reopen-permission-pane"),
     openPermissionPane: request<MacPermissionId, ComputerUseState>()("computer-use:open-permission-pane"),
@@ -1391,11 +1437,18 @@ export const IPC_ENDPOINTS = {
     removeWhatsAppSender: request<RemoveWhatsAppSenderInput, void>()("messaging:remove-whatsapp-sender"),
     answerWhatsAppRequest: request<AnswerWhatsAppRequestInput, void>()("messaging:answer-whatsapp-request"),
     setWhatsAppOwnNumber: request<SetWhatsAppOwnNumberInput, void>()("messaging:set-whatsapp-own-number"),
+    statusMessages: request<MessagingStatusInput, MessagingStatusSettings | null>()("messaging:status-messages"),
+    hostStatusMessages: scopedRequest<MessagingStatusInput, MessagingStatusSettings | null, "required">()(
+      "messaging:host-status-messages",
+    ),
     setWhatsAppWorkingMessage: request<SetWhatsAppWorkingMessageInput, void>()(
       "messaging:set-whatsapp-working-message",
     ),
     setWhatsAppStatusReactions: request<SetWhatsAppStatusReactionsInput, void>()(
       "messaging:set-whatsapp-status-reactions",
+    ),
+    setWhatsAppFailureNotices: request<SetWhatsAppFailureNoticesInput, void>()(
+      "messaging:set-whatsapp-failure-notices",
     ),
     setWhatsAppSenderReadOnly: request<SetWhatsAppSenderReadOnlyInput, void>()(
       "messaging:set-whatsapp-sender-read-only",
@@ -1461,6 +1514,9 @@ export const IPC_ENDPOINTS = {
     ),
     hostSetWhatsAppStatusReactions: scopedRequest<SetWhatsAppStatusReactionsInput, void, "required">()(
       "messaging:host-set-whatsapp-status-reactions",
+    ),
+    hostSetWhatsAppFailureNotices: scopedRequest<SetWhatsAppFailureNoticesInput, void, "required">()(
+      "messaging:host-set-whatsapp-failure-notices",
     ),
     hostSetWhatsAppSenderReadOnly: scopedRequest<SetWhatsAppSenderReadOnlyInput, void, "required">()(
       "messaging:host-set-whatsapp-sender-read-only",
@@ -1735,6 +1791,7 @@ export const IPC_ENDPOINTS = {
   },
   license: {
     getState: request<undefined, LicenseState>()("license:get-state"),
+    claimReminder: request<string, boolean>()("license:claim-reminder"),
     openCheckout: request<LicenseCheckoutRequest, void>()("license:open-checkout"),
     setUsers: request<LicenseUsersRequest, LicenseState>()("license:set-users"),
     changePlan: request<LicensePlanRequest, LicenseState>()("license:change-plan"),
@@ -1850,6 +1907,7 @@ export const IPC_ENDPOINTS = {
     openSettings: request<undefined, void>()("notifications:open-settings"),
     opened: event<NotificationOpenedEvent>()("notifications:opened-event"),
     followUpsOpened: event<{ serverId: string }>()("notifications:follow-ups-opened-event"),
+    followUpsNotice: event<{ serverId: string }>()("notifications:follow-ups-notice-event"),
     workflowOpened: event<WorkflowNotificationOpenedEvent>()("notifications:workflow-opened-event"),
   },
   agent: {
@@ -1863,6 +1921,7 @@ export const IPC_ENDPOINTS = {
     listModels: scopedQuery<ClientAgentModelOption[]>()("agent:list-models"),
     listAgents: scopedQuery<ClientAgentSummary[]>()("agent:list"),
     readReportingLines: scopedQuery<AgentReportingLines>()("agent:reporting:read"),
+    meetModelSettings: scopedRequest<MeetModelRequest, MeetModelSettings, "required">()("agent:meet-model-settings"),
     readAgentSessionSettings: scopedRequest<string, AgentSessionSettings>()("agent:session-settings:read"),
     setAgentSessionSetting: scopedRequest<SetAgentSessionSettingInput, AgentSessionSettings>()(
       "agent:session-settings:set",
@@ -1893,6 +1952,10 @@ export const IPC_ENDPOINTS = {
     followUpStatus: scopedRequest<FollowUpPreferences | null, FollowUpStatus, "required">()("agent:follow-ups:status"),
     followUpServer: scopedRequest<FollowUpInclusion | null, FollowUpServerStatus, "required">()(
       "agent:follow-ups:server",
+    ),
+    proactiveAssistance: scopedQuery<AssistanceSnapshot, "required">()("agent:proactive-assistance:list"),
+    changeProactiveAssistance: scopedRequest<AssistanceChange, AssistanceSnapshot, "required">()(
+      "agent:proactive-assistance:change",
     ),
     followUps: scopedQuery<FollowUpSnapshot, "required">()("agent:follow-ups:list"),
     changeFollowUps: scopedRequest<FollowUpChange, FollowUpSnapshot, "required">()("agent:follow-ups:change"),
@@ -2008,6 +2071,9 @@ export const IPC_ENDPOINTS = {
     updateMemory: scopedRequest<UpdateAgentMemoryInput, AgentMemory>()("agent:update-memory"),
     deleteMemory: scopedRequest<DeleteAgentMemoryInput, void>()("agent:delete-memory"),
     clearMemories: scopedRequest<string, void>()("agent:clear-memories"),
+    listArchivedMemories: scopedRequest<string, ArchivedAgentMemory[]>()("agent:list-archived-memories"),
+    archiveMemory: scopedRequest<AgentMemoryArchiveInput, void>()("agent:archive-memory"),
+    restoreMemory: scopedRequest<AgentMemoryArchiveInput, void>()("agent:restore-memory"),
   },
   sharedTables: {
     listTables: scopedQuery<SharedTable[]>()("shared:list-tables"),
@@ -2018,6 +2084,7 @@ export const IPC_ENDPOINTS = {
     createRoutine: scopedRequest<CreateRoutineInput, Routine>()("agent:create-routine"),
     updateRoutine: scopedRequest<UpdateRoutineInput, Routine>()("agent:update-routine"),
     deleteRoutine: scopedRequest<DeleteRoutineInput, void>()("agent:delete-routine"),
+    stopRoutineRun: scopedRequest<StopRoutineRunInput, void>()("agent:stop-routine-run"),
     testRoutine: scopedRequest<TestRoutineInput, RoutineRun>()("agent:test-routine"),
     listRoutineRuns: scopedRequest<ListRoutineRunsInput, RoutineRun[]>()("agent:list-routine-runs"),
     automationRunCommand: scopedRequest<TestRoutineInput, string>()("agent:automation-run-command"),
@@ -2174,6 +2241,17 @@ export const IPC_ENDPOINTS = {
     listWorkspaceDirectory: scopedRequest<OpenWorkspaceFileInput, WorkspaceDirectory>()(
       "agent:list-workspace-directory",
     ),
+    readSpreadsheetCell: scopedRequest<SpreadsheetCellInput, SpreadsheetCellValue>()("agent:read-spreadsheet-cell"),
+    editSpreadsheetCell: scopedRequest<EditSpreadsheetCellInput, void>()("agent:edit-spreadsheet-cell"),
+    openSpreadsheetPreview: request<Uint8Array, SpreadsheetPreviewSession>()("agent:open-spreadsheet-preview"),
+    renderSpreadsheetViewport: request<SpreadsheetViewportInput, SpreadsheetViewportFrame>()(
+      "agent:render-spreadsheet-viewport",
+    ),
+    readSpreadsheetMedia: request<SpreadsheetMediaInput, Uint8Array | null>()("agent:read-spreadsheet-media"),
+    readSpreadsheetPreviewCell: request<SpreadsheetPreviewCellInput, SpreadsheetCellValue | null>()(
+      "agent:read-spreadsheet-preview-cell",
+    ),
+    closeSpreadsheetPreview: request<string, void>()("agent:close-spreadsheet-preview"),
   },
   agentFolders: {
     listAgentFolders: scopedRequest<string, AgentFolderList>()("agent:folders:list"),
@@ -2415,6 +2493,9 @@ export const IPC_ENDPOINTS = {
     ),
     getDashboard: scopedQuery<DashboardSnapshot | null, "required">()("storage:get-dashboard"),
     changeDashboard: scopedRequest<DashboardAction, DashboardSnapshot, "required">()("storage:change-dashboard"),
+    refreshDashboardCard: scopedRequest<DashboardRefreshRequest, DashboardRefreshResult, "required">()(
+      "storage:refresh-dashboard-card",
+    ),
     listDashboardPages: scopedQuery<DashboardPageList | null, "required">()("storage:list-dashboard-pages"),
     getDashboardPage: scopedRequest<DashboardPageRead, DashboardPageView | null, "required">()(
       "storage:get-dashboard-page",
@@ -2456,6 +2537,8 @@ export const IPC_ENDPOINTS = {
   marketplace: {
     takePendingListing: request<undefined, MarketplaceListingLink | null>()("marketplace:take-pending-listing"),
     openListing: event<MarketplaceListingLink>()("marketplace:open-listing"),
+    takePendingMcpInstall: request<undefined, McpInstallRequest | null>()("marketplace:take-pending-mcp-install"),
+    openMcpInstall: event<McpInstallRequest>()("marketplace:open-mcp-install"),
   },
   emailLinks: {
     takePending: request<undefined, EmailLink | null>()("email-links:take-pending"),
@@ -2539,6 +2622,7 @@ export const IPC_GROUP_PATHS = {
   voice: "voice",
   dynamicIsland: "dynamicIsland",
   browserDock: "browserDock",
+  selectionSpeech: "selectionSpeech",
   screenAsk: "screenAsk",
   agentDock: "agentDock",
   computerUse: "computerUse",

@@ -153,6 +153,7 @@ interface ToolLog {
 
 interface WebhookToolArgs {
   __tool?: "create_webhook_routine" | "update_webhook_routine" | "list_routines" | "delete_routine" | "test_routine";
+  agentId?: string;
   routineId?: string;
   name?: string;
   instruction?: string;
@@ -211,6 +212,12 @@ const report: {
     keyAfterDelete: boolean;
     pendingKeyGiven: boolean;
     pendingKeyAfterSchedule: boolean;
+  };
+  otherOwner?: {
+    created: { secret: string | undefined; secretKey: string | undefined } | null;
+    updated: { secret: string | undefined; secretKey: string | undefined } | null;
+    callerHasKey: boolean;
+    ownerHasKey: boolean;
   };
   checks: { name: string; passed: boolean }[];
   passed: boolean;
@@ -560,7 +567,7 @@ try {
   pass("A request with another secret is refused", wrong.status === 401);
   pass(
     "A request signed with the card's secret starts the routine",
-    signed.status === 202 && activity.some((item) => item.status === "started"),
+    signed.status === 202 && activity.some((item) => item.deliveryId === signedId && item.status === "started"),
   );
   pass("The run is queued for the agent after the host answers 202", queuedDeliveryId.length > 0);
   pass("The routine list is told when the queued run gets its delivery", listedWithDelivery);
@@ -645,11 +652,15 @@ try {
       return event?.routineId === result.routineId && event?.action === "updated" && Boolean(message.turnId);
     }),
   );
-  const outside = await deliver(secret);
+  const receiptFor = (activity: EventActivity[], deliveryId: string) =>
+    activity.find((item) => item.deliveryId === deliveryId);
+  const outsideId = randomUUID();
+  const outside = await deliver(secret, outsideId);
   const latest = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
+  const outsideReceipt = receiptFor(latest, outsideId);
   pass(
     "The same secret still signs, and a request outside the new filter is ignored",
-    outside.status === 202 && latest[0]?.status === "ignored" && latest[0]?.reason === "filter",
+    outside.status === 202 && outsideReceipt?.status === "ignored" && outsideReceipt.reason === "filter",
   );
 
   const refusal = (secretValue: string, id: string) =>
@@ -680,25 +691,29 @@ try {
         data: { subject: "Invoice" },
       }),
     );
-  const deliverStandard = (key: Buffer | string, payload: Uint8Array) => {
+  const deliverStandard = async (key: Buffer | string, payload: Uint8Array) => {
     const timestamp = String(Math.floor(Date.now() / 1000));
     const deliveryId = `msg_${randomUUID().replaceAll("-", "")}`;
     const digest = createHmac("sha256", key).update(`${deliveryId}.${timestamp}.`).update(payload).digest("base64");
     const signature = `v1,${randomBytes(32).toString("base64")} v1,${digest}`;
-    return Effect.runPromise(
+    const { status } = await Effect.runPromise(
       events.receive({ routeId, deliveryId, timestamp, signature, body: payload, format: STANDARD_WEBHOOKS_FORMAT }),
     );
+    return { status, deliveryId };
   };
   const statuses: Record<string, number> = {};
-  statuses.rawKey = (await deliverStandard(rawSecret, standardBody("GMAIL_NEW_GMAIL_MESSAGE"))).status;
-  statuses.otherSlug = (await deliverStandard(rawSecret, standardBody("SLACK_RECEIVE_MESSAGE"))).status;
+  const raw = await deliverStandard(rawSecret, standardBody("GMAIL_NEW_GMAIL_MESSAGE"));
+  const otherSlug = await deliverStandard(rawSecret, standardBody("SLACK_RECEIVE_MESSAGE"));
+  statuses.rawKey = raw.status;
+  statuses.otherSlug = otherSlug.status;
   statuses.wrongKey = (await deliverStandard("not-the-secret", standardBody("GMAIL_NEW_GMAIL_MESSAGE"))).status;
   statuses.oldSecret = (await deliver(secret)).status;
   const encoded = randomBytes(24);
   await Effect.runPromise(
     events.setSecret({ owner, id: result.routineId, secret: `whsec_${encoded.toString("base64")}` }),
   );
-  statuses.whsecKey = (await deliverStandard(encoded, standardBody("GMAIL_NEW_GMAIL_MESSAGE"))).status;
+  const whsec = await deliverStandard(encoded, standardBody("GMAIL_NEW_GMAIL_MESSAGE"));
+  statuses.whsecKey = whsec.status;
   const malformed = "whsec_!!!!!!!!!!!!!!!!AA==";
   await Effect.runPromise(events.setSecret({ owner, id: result.routineId, secret: malformed }));
   statuses.malformedKey = (
@@ -706,7 +721,9 @@ try {
   ).status;
   const standardActivity = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
   report.standard = { refusals: { shortSecret, scheduleRoutine }, statuses, activity: standardActivity };
-  const [whsecReceipt, slugReceipt, rawReceipt] = standardActivity;
+  const whsecReceipt = receiptFor(standardActivity, whsec.deliveryId);
+  const slugReceipt = receiptFor(standardActivity, otherSlug.deliveryId);
+  const rawReceipt = receiptFor(standardActivity, raw.deliveryId);
   pass(
     "A Standard Webhooks request signed with the raw sender's secret starts the routine",
     statuses.rawKey === 202 && rawReceipt?.status === "started" && rawReceipt.eventType === "composio.trigger.message",
@@ -739,18 +756,25 @@ try {
     }),
   );
   const agentMailStatuses: Record<string, number> = {};
-  for (const eventType of ["message.received", "event", "message.sent"]) {
+  const deliverAgentMail = async (eventType: string) => {
     await callTool(`agentmail ${eventType}`, agent.id, {
       __tool: "update_webhook_routine",
-      routineId: result.routineId,
+      routineId: webhookRoutineId,
       eventType,
       filters: [],
     });
-    agentMailStatuses[eventType] = (await deliverStandard(agentMailSecret, agentMailBody)).status;
-  }
+    const { status, deliveryId } = await deliverStandard(agentMailSecret, agentMailBody);
+    agentMailStatuses[eventType] = status;
+    return deliveryId;
+  };
+  const eventTypeId = await deliverAgentMail("message.received");
+  const typeId = await deliverAgentMail("event");
+  const otherNameId = await deliverAgentMail("message.sent");
   const agentMailActivity = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
   report.agentMail = { statuses: agentMailStatuses, activity: agentMailActivity };
-  const [otherNameReceipt, typeReceipt, eventTypeReceipt] = agentMailActivity;
+  const eventTypeReceipt = receiptFor(agentMailActivity, eventTypeId);
+  const typeReceipt = receiptFor(agentMailActivity, typeId);
+  const otherNameReceipt = receiptFor(agentMailActivity, otherNameId);
   pass(
     "A routine for message.received starts on an AgentMail body with type event",
     agentMailStatuses["message.received"] === 202 &&
@@ -771,11 +795,12 @@ try {
   const senderSecret = randomBytes(24).toString("hex");
   await Effect.runPromise(events.setSecret({ owner, id: result.routineId, secret: senderSecret }));
   const urlToken = (key: string) => createHmac("sha256", key).update(WEBHOOK_URL_TOKEN_LABEL).digest("base64url");
-  const deliverSender = (format: WebhookSignatureFormat, signature: string, payload: string, form = false) =>
-    Effect.runPromise(
+  const deliverSender = async (format: WebhookSignatureFormat, signature: string, payload: string, form = false) => {
+    const deliveryId = randomUUID();
+    const { status } = await Effect.runPromise(
       events.receive({
         routeId,
-        deliveryId: randomUUID(),
+        deliveryId,
         timestamp: String(Math.floor(Date.now() / 1000)),
         signature,
         body: new TextEncoder().encode(payload),
@@ -783,6 +808,8 @@ try {
         ...(form ? { bodyType: "form" as const } : {}),
       }),
     );
+    return { status, deliveryId };
+  };
   const senderRoutineId = result.routineId;
   const setSenderTrigger = (label: string, eventType: string, filters: { pointer: string; value: string }[]) =>
     callTool(label, agent.id, { __tool: "update_webhook_routine", routineId: senderRoutineId, eventType, filters });
@@ -809,8 +836,10 @@ try {
     `sale_id=${randomUUID()}&price=${price}&email=buyer%40example.com&variants%5B%5D=a&variants%5B%5D=b`;
   const formDelivery = (token: string, price: string) =>
     deliverSender(URL_TOKEN_WEBHOOK_FORMAT, token, formPayload(price), true);
-  senderStatuses.form = (await formDelivery(urlToken(senderSecret), "100")).status;
-  senderStatuses.formOtherPrice = (await formDelivery(urlToken(senderSecret), "999")).status;
+  const form = await formDelivery(urlToken(senderSecret), "100");
+  const otherPrice = await formDelivery(urlToken(senderSecret), "999");
+  senderStatuses.form = form.status;
+  senderStatuses.formOtherPrice = otherPrice.status;
   senderStatuses.formWrongToken = (await formDelivery(randomBytes(32).toString("base64url"), "100")).status;
   senderStatuses.formAsJson = (
     await deliverSender(URL_TOKEN_WEBHOOK_FORMAT, urlToken(senderSecret), formPayload("100"))
@@ -830,13 +859,19 @@ try {
     await deliverSender(URL_TOKEN_WEBHOOK_FORMAT, urlToken(senderSecret), orderPayload)
   ).status;
   await setSenderTrigger("any json trigger", "webhook", []);
-  senderStatuses.anyJson = (
-    await deliverSender(URL_TOKEN_WEBHOOK_FORMAT, urlToken(senderSecret), JSON.stringify({ hello: "world" }))
-  ).status;
+  const anyJson = await deliverSender(
+    URL_TOKEN_WEBHOOK_FORMAT,
+    urlToken(senderSecret),
+    JSON.stringify({ hello: "world" }),
+  );
+  senderStatuses.anyJson = anyJson.status;
   await setSenderTrigger("restore trigger", "message.sent", []);
   const senderActivity = await Effect.runPromise(events.listActivity({ owner, routineId: result.routineId }));
   report.sender = { statuses: senderStatuses, activity: senderActivity };
-  const [anyJsonReceipt, tokenJsonReceipt, formIgnoredReceipt, formReceipt] = senderActivity;
+  const anyJsonReceipt = receiptFor(senderActivity, anyJson.deliveryId);
+  const tokenJsonReceipt = receiptFor(senderActivity, orderEventId);
+  const formIgnoredReceipt = receiptFor(senderActivity, otherPrice.deliveryId);
+  const formReceipt = receiptFor(senderActivity, form.deliveryId);
   const tallyReceipts = senderActivity.filter((item) => item.deliveryId === tallyEventId);
   pass(
     "A Tally body with the URL token starts the routine for its eventType",
@@ -988,6 +1023,62 @@ try {
   );
   const keyAfterDelete = (await ownKey()) !== undefined;
   pass("delete_routine removes the agent's key of the routine", !keyAfterDelete);
+
+  const owner2 = await runCauseEffect(
+    agents.createAgent({
+      name: "Deploys",
+      description: "Watches deploys.",
+      avatarSeed: "deploys",
+      avatarHue: null,
+      initialMessage: "Hello.",
+    }),
+  );
+  await waitFor("the first chat turn of the second agent to end", () =>
+    agents
+      .listQueue(owner2.id)
+      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status)),
+  );
+  const forOther = await callTool("create for another agent", agent.id, {
+    agentId: owner2.id,
+    name: "Failed deploys",
+    instruction: "Read the failed deploy.",
+  });
+  const otherId = forOther.body?.routineId ?? "";
+  const otherKey = `WEBHOOK_SECRET_${otherId.replaceAll("-", "").toUpperCase()}`;
+  pass(
+    "A routine for another agent names that agent as the one that gets the key",
+    forOther.entry.result?.success === true &&
+      forOther.body?.secretKey?.includes(`Deploys has the API key ${otherKey}`) === true &&
+      !forOther.body.secretKey.includes("you have the API key") &&
+      forOther.body.secret?.includes("gives it to Deploys") === true,
+    forOther.text,
+  );
+  const updatedOther = await callTool("update for another agent", agent.id, {
+    __tool: "update_webhook_routine",
+    agentId: owner2.id,
+    routineId: otherId,
+    eventType: "deploy.failed",
+  });
+  pass(
+    "An update of another agent's routine keeps the secret and names that agent",
+    updatedOther.entry.result?.success === true &&
+      updatedOther.body?.secret === "The signing secret did not change." &&
+      updatedOther.body.secretKey?.includes(`Deploys has the API key ${otherKey}`) === true,
+    updatedOther.text,
+  );
+  await Effect.runPromise(events.giveSecretToAgent({ owner: { kind: "agent", id: owner2.id }, id: otherId }));
+  const hasKey = async (agentId: string) =>
+    (await Effect.runPromise(apiKeys.list(agentId))).some((key) => key.name === otherKey);
+  const callerHasKey = await hasKey(agent.id);
+  const ownerHasKey = await hasKey(owner2.id);
+  pass("The given key goes to the agent that the result names", ownerHasKey && !callerHasKey);
+  report.otherOwner = {
+    created: forOther.body ? { secret: forOther.body.secret, secretKey: forOther.body.secretKey } : null,
+    updated: updatedOther.body ? { secret: updatedOther.body.secret, secretKey: updatedOther.body.secretKey } : null,
+    callerHasKey,
+    ownerHasKey,
+  };
+
   report.agentKey = {
     name: keyName,
     answer,

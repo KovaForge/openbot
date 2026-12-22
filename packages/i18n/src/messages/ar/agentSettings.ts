@@ -56,6 +56,7 @@ export const messages = {
   "agentSettings.folders.inShared": "{folder} موجود في المجلد المشترك، لذا يمكن لـ {agent} تغييره من قبل",
   "agentSettings.folders.inFolder": "{folder} موجود في {parent}، وهو مضاف من قبل",
   "agentSettings.folders.protected": "لا يمكنك إضافة {folder}: فهو يحتوي على بيانات OpenBot أو ملفات وكلاء آخرين",
+  "agentSettings.folders.wholeDrive": "{folder} قرص كامل. أضف مجلدًا بداخله",
   "agentSettings.folders.missing": "{folder} ليس مجلدًا على هذا الحاسوب",
   "agentSettings.folders.limit": {
     zero: "لا يمكنك إضافة أي مجلد",
@@ -223,11 +224,12 @@ export const messages = {
     "هذا الاختيار لك وحدك ويُطبَّق على كل أجهزتك. عندما يكون الخادم مكتومًا أو مضبوطًا على «لا شيء»، يبقى هذا الوكيل صامتًا أيضًا.",
 
   "agentSettings.newChat.title": "دردشة جديدة",
-  "agentSettings.newChat.description": "يبدأ الوكيل من جديد، ويمكنه البحث في هذه الدردشة عند الحاجة. ويبقى إعداده.",
+  "agentSettings.newChat.description":
+    "يبدأ الوكيل من جديد في الدردشة الرئيسية، ويمكنه البحث في رسائلها السابقة عند الحاجة. وتبقى المحادثات الجانبية وإعداده.",
   "agentSettings.newChat.button": "بدء",
   "agentSettings.newChat.confirmTitle": "هل تريد بدء دردشة جديدة مع {name}؟",
   "agentSettings.newChat.confirmDescription":
-    "يبدأ الوكيل من جديد، ويمكنه البحث في هذه الدردشة عند الحاجة. تبقى الرسائل ظاهرة فوق فاصل. ولا تتغير التعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح.",
+    "يبدأ الوكيل من جديد في الدردشة الرئيسية، ويمكنه البحث في رسائلها السابقة عند الحاجة. تبقى الرسائل ظاهرة فوق فاصل. ولا تتغير المحادثات الجانبية والتعليمات والنموذج والأدوات والذكريات ومساحة العمل والمتصفح.",
   "agentSettings.newChat.confirm": "بدء دردشة جديدة",
   "agentSettings.newChat.failed": "تعذّر بدء دردشة جديدة.",
   "agentSettings.newChat.busy": "الوكيل يعمل الآن. لبدء دردشة جديدة، انتظر حتى ينتهي أو أوقفه.",
@@ -308,7 +310,8 @@ export const messages = {
   "agentSettings.automation.description":
     "السماح للبرامج النصية على المضيف بإرسال الرسائل وتشغيل المهام الدورية والإجابة عن الأسئلة وقبول الموافقات أو رفضها",
   "agentSettings.agentNewChat.title": "الوكيل يبدأ دردشات جديدة",
-  "agentSettings.agentNewChat.description": "السماح للوكيل ببدء دردشة جديدة عندما تطول دردشته. يحفظ ملاحظات أولًا.",
+  "agentSettings.agentNewChat.description":
+    "السماح للوكيل ببدء دردشة جديدة عندما تطول دردشته. يحفظ ملاحظات أولًا. يمكن للوكلاء الآخرين أيضًا بدء دردشة جديدة له.",
   "agentSettings.quickAcknowledgement.title": "عرض الخطة قبل المهام الطويلة",
   "agentSettings.quickAcknowledgement.description": "قبل مهمة طويلة، يعرض الوكيل خطته.",
   "agentSettings.emailSendWithoutAsking.title": "إرسال البريد دون سؤال",
@@ -322,12 +325,30 @@ export const messages = {
   "agentSettings.memorySource.openbot": "OpenBot",
   "agentSettings.memorySource.off": "متوقفة",
   "agentSettings.memorySource.account": "حساب {name}",
+  "agentSettings.memorySource.server": "خادم {name}",
   "agentSettings.memorySource.signedIn": "تم تسجيل الدخول",
+  "agentSettings.memorySource.connected": "متصل",
   "agentSettings.memorySource.signIn": "تسجيل الدخول",
   "agentSettings.memorySource.signingIn": "جارٍ تسجيل الدخول",
+  "agentSettings.memorySource.connect": "اتصال",
+  "agentSettings.memorySource.connecting": "جارٍ الاتصال",
+  "agentSettings.memorySource.cloud": "سحابي",
+  "agentSettings.memorySource.localServer": "خادم محلي",
   "agentSettings.memorySource.signInTitle": "تسجيل الدخول إلى {name} لـ {agent}",
   "agentSettings.memorySource.signInDescription":
     "يحفظ {agent} ذكرياته ويجدها في حساب {name} الخاص بك. يستخدم كل وكيل تسجيل دخول خاصًا به. تبقى الذكريات التي حفظها OpenBot.",
+  "agentSettings.memorySource.localTitle": "توصيل {name} للوكيل {agent}",
+  "agentSettings.memorySource.localDescription":
+    "يحفظ {agent} ذكرياته ويجدها على خادم {name} الخاص بك. تبقى الذكريات التي حفظها OpenBot.",
+  "agentSettings.memorySource.serverAddress": "عنوان الخادم",
+  "agentSettings.memorySource.apiKey": "مفتاح API (اختياري)",
+  "agentSettings.memorySource.apiKeyPlaceholder": "اتركه فارغًا إذا لم يكن مطلوبًا",
+  "agentSettings.memorySource.apiKeySavedPlaceholder": "محفوظ — اتركه فارغًا للاحتفاظ به",
+  "agentSettings.memorySource.removeApiKey": "إزالة مفتاح API المحفوظ",
+  "agentSettings.memorySource.bank": "بنك الذاكرة (اختياري)",
+  "agentSettings.memorySource.bankPlaceholder": "الافتراضي لهذا الوكيل",
+  "agentSettings.memorySource.urlInvalid": "أدخل عنوان خادم يبدأ بـ http:// أو https://.",
+  "agentSettings.memorySource.bankInvalid": "أدخل اسمًا أقصر لبنك الذاكرة.",
   "agentSettings.memorySource.readFailed": "تعذّرت قراءة إعداد الذاكرة.",
   "agentSettings.browserProfile.label": "ملف تعريف المتصفح",
   "agentSettings.browserProfile.shared": "مشترك",

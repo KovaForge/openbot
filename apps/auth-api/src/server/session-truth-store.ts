@@ -57,6 +57,7 @@ export type SessionTruthRead =
   | {
       readonly state: "valid";
       readonly syncedAt: number;
+      readonly tokenHash?: string;
       readonly user: SessionTruthUser;
       readonly expiresAt: number;
       readonly usedAt: number;
@@ -87,6 +88,7 @@ export type SessionTruthTicketRead =
       readonly callerHash: string;
       readonly callerUsedAt: number;
       readonly ownerId: string | null;
+      readonly validUntil: number;
     };
 
 export type SessionTruthCheck =
@@ -450,6 +452,7 @@ export class SessionTruthStore {
     return {
       state: "valid",
       syncedAt: profile.read_at,
+      tokenHash: row.token_hash,
       user: {
         id: profile.id,
         email: profile.email,
@@ -517,6 +520,7 @@ export class SessionTruthStore {
       callerHash: caller.token_hash,
       callerUsedAt: caller.used_at ?? caller.created_at,
       ownerId: owner?.id ?? null,
+      validUntil: owner === null ? caller.expires_at : Math.min(caller.expires_at, owner.expires_at),
     };
   }
 

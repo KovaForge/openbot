@@ -230,13 +230,14 @@ export function isPlanLimitDiagnostic(message: string): boolean {
     /\b(?:GoUsageLimitError|Go usage limit exceeded)\b/u.test(message) ||
     /\busage limit reached for \d+ ?hours?\b/iu.test(message) ||
     /\b(?:daily|weekly|monthly) limit exhausted\b/iu.test(message) ||
+    /\breached your monthly (?:[\w-]+ ){0,6}allowance in third-party apps\b/iu.test(message) ||
     /\bsubscription:free-usage-exhausted\b/u.test(message)
   );
 }
 
 const RESET_DELAY_UNIT = "(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])";
 const RESET_DELAY = new RegExp(
-  String.raw`\bresets? (?:in|after) ((?:\d+(?:\.\d+)?\s*${RESET_DELAY_UNIT}(?:,?\s*(?:and\s+)?))+)`,
+  String.raw`\b(?:resets? (?:in|after)|retry after) ((?:\d+(?:\.\d+)?\s*${RESET_DELAY_UNIT}(?:,?\s*(?:and\s+)?))+)`,
   "iu",
 );
 const RESET_DELAY_PART = new RegExp(String.raw`(\d+(?:\.\d+)?)\s*(${RESET_DELAY_UNIT})`, "giu");
@@ -322,7 +323,7 @@ export function isGeminiLicenseRefusal(provider: string | undefined, message: st
 }
 
 const IMAGE_COUNT_LIMIT =
-  /\b(?:at most|no more than|maximum of) \d+ image(?:s|\(s\))?(?![\w-])|\bmaximum number of images\b/iu;
+  /\b(?:at most|no more than|maximum of) \d+ image(?:s|\(s\))?(?![\w-])|\bmaximum number of images\b|\bnum(?:ber)? of images? is (?:larger|greater|more) than the limit:? \d+\b/iu;
 
 const IMAGE_QUOTA_PERIOD =
   /\b(?:per|a|each|every) (?:second|minute|hour|day|week|month)\b|\b(?:hourly|daily|weekly|monthly|quota)\b/iu;
@@ -339,8 +340,11 @@ const INPUT_TOKEN_CAP_ZH = /输入[^\n]{0,30}超过[^\n]{0,30}token ?上限/iu;
 
 const TOKEN_QUOTA_ZH = /每(?:秒|分钟|小时|天|日|月)|(?:今|本|当)(?:日|天|月)|分钟内|额度|配额|余额|\b[TR]PM\b/iu;
 
+export const GEMINI_MEDIA_BUDGET_EXCEEDED = /\brequest inline media budget exceeded\b/iu;
+
 export function isRequestBodyLimitDiagnostic(message: string): boolean {
   return (
+    GEMINI_MEDIA_BUDGET_EXCEEDED.test(message) ||
     /\brequest body exceeds \d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
       message,
     ) ||

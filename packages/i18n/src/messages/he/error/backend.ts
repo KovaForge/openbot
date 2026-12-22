@@ -153,7 +153,11 @@ export const messages = {
   "error.backend.memoryGone": "הזיכרון הזה כבר אינו קיים.",
   "error.backend.routineGone": "השגרה הזו כבר אינה קיימת.",
   "error.backend.routineCheckScriptInvalid": "סקריפט הבדיקה חייב להיות שם של קובץ בתיקיית הסקריפטים של הסוכן.",
+  "error.backend.routineEndTimeInvalid": "שעת הסיום חייבת להיות תאריך ושעה תקינים.",
+  "error.backend.routineEndTimePassed": "שעת הסיום חייבת להיות בעתיד.",
   "error.backend.routineRunGone": "הרצת השגרה הזו כבר אינה קיימת.",
+  "error.backend.routineProviderFailures":
+    "הבקשות לספק נכשלו בשלוש ההפעלות המתוזמנות האחרונות של ״{name}״. התזמון עדיין פעיל. יש לבדוק את היסטוריית ההפעלות ואת המודל של הסוכן.",
   "error.backend.routineRunFailedNoReason":
     "ההרצה נעצרה עם שגיאה, אך לא התקבלה סיבה. פתחו את ההרצה כדי לראות מה הסוכן עשה.",
   "error.backend.turnNotStarted": "הספק לא התחיל את התור הזה.",
@@ -168,6 +172,10 @@ export const messages = {
   "error.backend.agentMemoryLimit": "לסוכן יכולים להיות עד {limit} זיכרונות.",
   "error.backend.agentMemoryLimitReached":
     "יש לך {saved} מתוך {limit} זיכרונות. כדי לפנות מקום, יש לעדכן זיכרון אחד לפי memoryId עם הטקסט המשולב של שני זיכרונות קשורים ואז לשכוח את השני, או לשכוח זיכרון שאינו נכון עוד. אחר כך יש לנסות שוב.",
+  "error.backend.agentMemoryArchivesLeastUsed":
+    "יש לך {saved} מתוך {limit} זיכרונות. כשהזיכרון הזה יישמר, הזיכרון שלא נעשה בו שימוש הכי הרבה זמן יעבור לארכיון. search_memories מוצא גם זיכרונות בארכיון ומשחזר אותם.",
+  "error.backend.agentMemoryArchiveFull":
+    "לסוכן הזה יש {limit} זיכרונות, ואף אחד מהם לא יכול לעבור לארכיון. יש למחוק זיכרון או להעביר זיכרון לארכיון קודם.",
   "error.backend.agentMemoryLimitExceeded":
     "יש לך {saved} זיכרונות, והמגבלה היא {limit}. המשתמש הגדיר מגבלה הנמוכה ממספר הזיכרונות השמורים. אין לשכוח זיכרונות כדי לפנות מקום. יש לומר למשתמש שהזיכרון הזה לא נשמר.",
   "error.backend.channelHistoryArriving": "הודעה משותפת עדיין מגיעה. יש להמשיך כשהיא תושלם.",
@@ -259,6 +267,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "יש לפתוח המתנה בצ'אט שלך או בשרשור צדדי. שיחת ערוץ או הודעות אינה יכולה להמתין.",
   "error.backend.agentWaitNoteRequired": "יש לכתוב הערה קצרה שאומרת בשביל מה ההמתנה.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: אינו שדה של openbot.await_event. יש לתת רק note, ו-routineId אם צריך. OpenBot יוצר את ה-waitId ומחזיר אותו בתוצאה.",
   "error.backend.agentWaitRoutineGone": "לסוכן הזה אין שגרה עם המזהה הזה.",
   "error.backend.agentWaitNoRoutine":
     "רק הרצה של אחת השגרות שלך מעירה המתנה, ואין לך שגרה. יש ליצור אחת עם openbot.create_routine ואז לפתוח את ההמתנה.",
@@ -335,6 +345,8 @@ export const messages = {
   "error.backend.mcpServerFailedToStart": "השרת לא התחיל: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot לא הצליח להפעיל את שרת ה-MCP {name}, כי התוכנה שלו לא מותקנת במחשב שמריץ את OpenBot. יש להתקין את האפליקציה שמספקת את {name} במחשב הזה, או לכבות את {name} בחנות, אפליקציות.",
+  "error.backend.mcpServerToolNameUnsupported":
+    "{provider} לא יכול להשתמש בשרת ה-MCP ‏{name} כי הוא לא מקבל את שם הכלי {tool}. ספקים אחרים עדיין יכולים להשתמש ב-{name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי לכלי {tool} שלו יש פורמט קלט ש-{provider} לא תומך בו. הסוכנים של {provider} עובדים בלי {name}. סוכנים עם ספקים אחרים עדיין יכולים להשתמש בו.",
   "error.backend.mcpServerToolCheckPending":
@@ -365,6 +377,8 @@ export const messages = {
   "error.backend.mcpOAuthProxyUnavailable":
     "OpenBot לא הצליח להפעיל את חיבור ההתחברות המקומי שלו עבור השרת הזה. יש להפעיל מחדש את OpenBot ולנסות שוב.",
   "error.backend.mcpOAuthSignInNeeded": "ההתחברות לשרת ה-MCP הזה הסתיימה. המשתמש צריך להתחבר אליו שוב ב-OpenBot.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "שרת ה-MCP צריך לבקשה הזו יותר גישה ממה שההתחברות של OpenBot עם Google יכולה לתת. ההתחברות נשמרת עבור הכלים האחרים, והתחברות חדשה לא יכולה לתת את הגישה הזו. המשתמש יכול לבצע את הפעולה הזו באפליקציה עצמה, למשל בדף האינטרנט שלה, או לשמור ב-OpenBot אפליקציית התחברות משלו עבור השרת הזה.",
   "error.backend.mcpServerUnreachable": "OpenBot לא הצליח להגיע אל השרת. יש לבדוק את ה-URL ואת הרשת.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot לא סומך על אישור האבטחה של השרת הזה. יש לוודא שהמחשב שמריץ את OpenBot סומך עליו. אם סימנת אותו כמהימן אחרי ש-OpenBot נפתח, יש לצאת מ-OpenBot במחשב הזה ולפתוח אותו שוב.",
@@ -412,7 +426,7 @@ export const messages = {
   "error.backend.dashboardPageContent":
     "הכותרת או הטקסט של הדף ריקים או ארוכים מדי, או שהמקורות או השגרה שלו אינם תקינים.",
   "error.backend.dashboardPageMasked":
-    "OpenBot מסתיר סודות כשהוא מציג דף, והוא היה מסתיר חלק מהטקסט הזה, למשל את הערך של שדה בשם key. יש לשנות את שם השדה או להסיר את הסוד, ואז לכתוב את הדף שוב.",
+    "OpenBot מסתיר סודות כשהוא מציג דף, והוא היה מסתיר חלק מהטקסט של {field} בשורה {line}, תו {column}. ייתכן שסיסמה, קוד PIN או מפתח שמורים הם שם חלק ממילה או מצבע, או ששדה שם הוא בעל שם סודי כמו key. יש לשנות את החלק הזה, ואז לכתוב את הדף שוב.",
   "error.backend.workflowFolderLimit": "בשרת יכולות להיות לכל היותר {limit} תיקיות של תהליכי עבודה.",
   "error.backend.workflowFolderPlacementLimit": "יש יותר מדי תהליכי עבודה בתיקיות.",
   "error.backend.sectionNameDuplicate": "שמות החלקים חייבים להיות ייחודיים.",
@@ -423,6 +437,9 @@ export const messages = {
   "error.backend.sharedFileOutside": "קובץ משותף חייב להיות בתוך התיקייה המשותפת.",
   "error.backend.sharedPathIsFolder": "הנתיב המשותף הוא תיקייה, לא קובץ.",
   "error.backend.pathIsFolder": "הקישור הזה מוביל לתיקייה, לא לקובץ. בקשו מהסוכן קישור לקובץ בתוך התיקייה.",
+  "error.backend.spreadsheetTooLarge": "חוברת העבודה הזו גדולה מדי לעריכה כאן. פתחו אותה באפליקציה אחרת.",
+  "error.backend.spreadsheetSheetMissing": "הגיליון הזה כבר לא נמצא בחוברת העבודה. פתחו את הקובץ שוב.",
+  "error.backend.spreadsheetEditFailed": "OpenBot לא הצליח לשנות את חוברת העבודה הזו.",
   "error.backend.sharedPathNotFile": "הנתיב המשותף אינו קובץ.",
   "error.backend.workspaceFileOutside": "קובץ בסביבת עבודה חייב להיות בתוך סביבת העבודה של הסוכן.",
   "error.backend.workspacePathNotFile": "נתיב סביבת העבודה אינו קובץ.",
@@ -568,7 +585,10 @@ export const messages = {
   "error.backend.gmailDraftChanged":
     "הטיוטה השתנתה אחרי ש-OpenBot הציג אותה, ולכן היא לא נשלחה. יש לבקש מהסוכן להציג אותה שוב.",
   "error.backend.gmailSendFailed": "Gmail לא שלח את הטיוטה: {reason}",
+  "error.backend.outlookSendFailed": "Outlook לא שלח את הטיוטה: {reason}",
   "error.backend.memorySourceSignedOut": "{name} לא מחובר עבור הסוכן הזה. יש לבקש מהמשתמש להתחבר שוב בהגדרות שלך.",
+  "error.backend.memorySourceUnavailable":
+    "{name} אינו זמין עבור הסוכן הזה. יש לבקש מהמשתמש לחבר אותו שוב בהגדרות שלך.",
   "error.backend.webhookDomainInvalid": "הזן שם דומיין, לדוגמה hooks.example.com.",
   "error.backend.webhookDomainUnreachable":
     "OpenBot לא הצליח להגיע אל https://{domain}. בדוק את רשומת ה-DNS ואת אישור ה-TLS, ונסה שוב.",

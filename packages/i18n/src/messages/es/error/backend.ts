@@ -181,7 +181,11 @@ export const messages = {
   "error.backend.routineGone": "Esta rutina ya no existe.",
   "error.backend.routineCheckScriptInvalid":
     "El script de comprobación debe ser el nombre de un archivo de la carpeta de scripts del agente.",
+  "error.backend.routineEndTimeInvalid": "La hora de fin debe ser una fecha y hora válidas.",
+  "error.backend.routineEndTimePassed": "La hora de fin debe estar en el futuro.",
   "error.backend.routineRunGone": "Esta ejecución de la rutina ya no existe.",
+  "error.backend.routineProviderFailures":
+    "Las solicitudes al proveedor fallaron en las últimas tres ejecuciones programadas de «{name}». La programación sigue activa. Revisa el historial de ejecuciones y el modelo del agente.",
   "error.backend.routineRunFailedNoReason":
     "La ejecución se detuvo con un error, pero no llegó ningún motivo. Abre la ejecución para ver qué hizo el agente.",
   "error.backend.turnNotStarted": "El proveedor no inició este turno.",
@@ -197,6 +201,10 @@ export const messages = {
   "error.backend.agentMemoryLimit": "Un agente puede tener hasta {limit} recuerdos.",
   "error.backend.agentMemoryLimitReached":
     "Tienes {saved} de {limit} recuerdos. Para hacer sitio, actualiza un recuerdo por su memoryId con el texto combinado de dos recuerdos relacionados y olvida el otro, u olvida un recuerdo que ya no sea cierto. Luego vuelve a intentarlo.",
+  "error.backend.agentMemoryArchivesLeastUsed":
+    "Tienes {saved} de {limit} recuerdos. Cuando se guarde este recuerdo, el recuerdo que llevas más tiempo sin usar pasará al archivo. search_memories también encuentra recuerdos archivados y los restaura.",
+  "error.backend.agentMemoryArchiveFull":
+    "Este agente tiene {limit} recuerdos y ninguno puede pasar al archivo. Primero elimina o archiva un recuerdo.",
   "error.backend.agentMemoryLimitExceeded":
     "Tienes {saved} recuerdos y el límite es {limit}. El usuario fijó el límite por debajo del número de recuerdos guardados. No olvides recuerdos para hacer sitio. Dile al usuario que este recuerdo no se guardó.",
   "error.backend.channelHistoryArriving": "Aún se está recibiendo un mensaje compartido. Reanuda cuando esté completo.",
@@ -295,6 +303,8 @@ export const messages = {
   "error.backend.agentWaitOwnChatOnly":
     "Abre una espera en tu propio chat o en un hilo lateral. Una conversación de canal o de mensajería no puede esperar.",
   "error.backend.agentWaitNoteRequired": "Escribe una nota breve que diga para qué es la espera.",
+  "error.backend.agentWaitUnknownFields":
+    "{fields}: no es un campo de openbot.await_event. Indica solo note y, si hace falta, routineId. OpenBot crea el waitId y lo devuelve en el resultado.",
   "error.backend.agentWaitRoutineGone": "Este agente no tiene ninguna rutina con este id.",
   "error.backend.agentWaitNoRoutine":
     "Solo una ejecución de una de tus rutinas despierta una espera, y no tienes ninguna rutina. Crea una con openbot.create_routine y luego abre la espera.",
@@ -379,6 +389,8 @@ export const messages = {
   "error.backend.mcpServerFailedToStart": "El servidor no se inició: {reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot no pudo iniciar el servidor MCP {name}, porque su programa no está instalado en el equipo que ejecuta OpenBot. Instala la aplicación que ofrece {name} en ese equipo, o desactiva {name} en Marketplace, Apps.",
+  "error.backend.mcpServerToolNameUnsupported":
+    "{provider} no puede usar el servidor MCP {name} porque no acepta el nombre de herramienta {tool}. Otros proveedores pueden seguir usando {name}.",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} no puede usar el servidor MCP {name}, porque su herramienta {tool} tiene un formato de entrada que {provider} no admite. Los agentes de {provider} funcionan sin {name}. Los agentes con otros proveedores aún pueden usarlo.",
   "error.backend.mcpServerToolCheckPending":
@@ -410,6 +422,8 @@ export const messages = {
     "OpenBot no pudo iniciar su conexión local de inicio de sesión para este servidor. Reinicia OpenBot y vuelve a intentarlo.",
   "error.backend.mcpOAuthSignInNeeded":
     "El inicio de sesión en este servidor MCP ha terminado. El usuario debe volver a iniciar sesión en OpenBot.",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "El servidor MCP necesita más acceso para esta solicitud del que puede dar el inicio de sesión de Google de OpenBot. El inicio de sesión se mantiene para las otras herramientas, y un nuevo inicio de sesión no puede dar este acceso. El usuario puede hacer esta acción en la propia app, por ejemplo en su página web, o guardar su propia app de inicio de sesión para este servidor en OpenBot.",
   "error.backend.mcpServerUnreachable": "OpenBot no pudo conectar con el servidor. Revisa la URL y tu red.",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot no confía en el certificado de seguridad de este servidor. Asegúrate de que el ordenador que ejecuta OpenBot confíe en él. Si lo marcaste como de confianza después de abrir OpenBot, cierra OpenBot en ese ordenador y vuelve a abrirlo.",
@@ -460,7 +474,7 @@ export const messages = {
   "error.backend.dashboardPageContent":
     "El título o el texto de la página está vacío o es demasiado largo, o sus fuentes o su rutina no son válidas.",
   "error.backend.dashboardPageMasked":
-    "OpenBot oculta los secretos cuando muestra una página y ocultaría parte de este texto, por ejemplo el valor de un campo llamado key. Cambia el nombre del campo o quita el secreto y vuelve a escribir la página.",
+    "OpenBot oculta los secretos cuando muestra una página y ocultaría parte del texto de {field} en la línea {line}, carácter {column}. Allí, una contraseña, un PIN o una clave guardados pueden formar parte de una palabra o de un color, o un campo puede tener un nombre secreto como key. Cambia esa parte y vuelve a escribir la página.",
   "error.backend.workflowFolderLimit": "Un servidor puede tener hasta {limit} carpetas de flujos de trabajo.",
   "error.backend.workflowFolderPlacementLimit": "Hay demasiados flujos de trabajo en las carpetas.",
   "error.backend.sectionNameDuplicate": "Los nombres de las secciones deben ser únicos.",
@@ -472,6 +486,9 @@ export const messages = {
   "error.backend.sharedPathIsFolder": "La ruta compartida es una carpeta, no un archivo.",
   "error.backend.pathIsFolder":
     "Este enlace apunta a una carpeta, no a un archivo. Pide al agente un enlace a un archivo de la carpeta.",
+  "error.backend.spreadsheetTooLarge": "Este libro es demasiado grande para editarlo aquí. Ábrelo en otra app.",
+  "error.backend.spreadsheetSheetMissing": "Esta hoja ya no está en el libro. Vuelve a abrir el archivo.",
+  "error.backend.spreadsheetEditFailed": "OpenBot no pudo cambiar este libro.",
   "error.backend.sharedPathNotFile": "La ruta compartida no es un archivo.",
   "error.backend.workspaceFileOutside":
     "El archivo del espacio de trabajo debe estar dentro del espacio de trabajo del agente.",
@@ -626,8 +643,11 @@ export const messages = {
   "error.backend.gmailDraftChanged":
     "El borrador cambió después de que OpenBot lo mostrara, así que no se envió. Pide al agente que lo muestre de nuevo.",
   "error.backend.gmailSendFailed": "Gmail no envió el borrador: {reason}",
+  "error.backend.outlookSendFailed": "Outlook no envió el borrador: {reason}",
   "error.backend.memorySourceSignedOut":
     "{name} no tiene la sesión iniciada para este agente. Pide al usuario que vuelva a iniciar sesión en tu configuración.",
+  "error.backend.memorySourceUnavailable":
+    "{name} no está disponible para este agente. Pide al usuario que vuelva a conectarlo en tus ajustes.",
   "error.backend.webhookDomainInvalid": "Introduce un nombre de dominio, por ejemplo hooks.example.com.",
   "error.backend.webhookDomainUnreachable":
     "OpenBot no pudo conectar con https://{domain}. Comprueba el registro DNS y el certificado TLS, y vuelve a intentarlo.",

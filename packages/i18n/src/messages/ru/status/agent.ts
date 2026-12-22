@@ -188,10 +188,12 @@ export const messages = {
   "status.agent.gmailSend.attachments": "Вложения",
   "status.agent.gmailSend.noSubject": "(без темы)",
   "status.agent.gmailSend.bodyCut": "Письмо длиннее. Откройте черновик в Gmail, чтобы прочитать его целиком.",
+  "status.agent.outlookSend.bodyCut": "Письмо длиннее. Откройте черновик в Outlook, чтобы прочитать его целиком.",
   "status.agent.gmailSend.textVersion":
     "Почтовые приложения, которые показывают только простой текст, покажут эту версию:",
   "status.agent.gmailSend.send": "Отправить письмо",
   "status.agent.gmailSend.cancel": "Не отправлять",
   "status.agent.gmailSend.sendAlways": "Отправить и больше не спрашивать",
   "status.agent.gmailSend.automaticTitle": "Отправка этого письма",
+  "status.agent.questionLateSkipped": "Пропускаю этот вопрос.",
 } as const satisfies PartialTranslation<typeof source>;

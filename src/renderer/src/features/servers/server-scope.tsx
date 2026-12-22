@@ -34,6 +34,7 @@ import { useSetup } from "../onboarding/onboarding-context";
 import { forgetLoadedSchedules, keepLoadedSchedules } from "../schedule/schedule-cache";
 import { useSidebar } from "../sidebar/sidebar-context";
 import { usePresence } from "../team/team-context";
+import { forgetUsageReports, keepUsageReports } from "../usage/usage-report-cache";
 import { deleteCachedWorkflows, keepCachedWorkflows } from "../workflows/workflow-cache";
 import {
   deleteRemoteWorkspaceFrame,
@@ -463,6 +464,7 @@ const ServerScope = createSimpleContext({
         deleteRemoteWorkspaceFrames(null);
         keepCachedWorkflows(null);
         keepLoadedSchedules(null);
+        keepUsageReports(null);
         clearStorageUsageCache();
       },
     );
@@ -478,6 +480,7 @@ const ServerScope = createSimpleContext({
         deleteRemoteWorkspaceFrames(account, serverIds);
         keepCachedWorkflows(account, serverIds);
         keepLoadedSchedules(account, serverIds);
+        keepUsageReports(account, serverIds);
       },
     );
     createEffect(
@@ -494,6 +497,7 @@ const ServerScope = createSimpleContext({
         deleteRemoteWorkspaceFrame(account, serverId);
         deleteCachedWorkflows(serverId);
         forgetLoadedSchedules(serverId);
+        forgetUsageReports(serverId);
       },
     );
 

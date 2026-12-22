@@ -218,9 +218,11 @@ export const messages = {
   "status.agent.gmailSend.attachments": "المرفقات",
   "status.agent.gmailSend.noSubject": "(بلا موضوع)",
   "status.agent.gmailSend.bodyCut": "الرسالة أطول. افتح المسودة في Gmail لقراءتها كاملة.",
+  "status.agent.outlookSend.bodyCut": "الرسالة أطول. افتح المسودة في Outlook لقراءتها كاملة.",
   "status.agent.gmailSend.textVersion": "تطبيقات البريد التي تعرض النص العادي فقط تعرض هذه النسخة:",
   "status.agent.gmailSend.send": "إرسال الرسالة",
   "status.agent.gmailSend.cancel": "عدم الإرسال",
   "status.agent.gmailSend.sendAlways": "إرسال وعدم السؤال مرة أخرى",
   "status.agent.gmailSend.automaticTitle": "جارٍ إرسال هذه الرسالة",
+  "status.agent.questionLateSkipped": "تخطّيت هذا السؤال.",
 } as const satisfies PartialTranslation<typeof source>;

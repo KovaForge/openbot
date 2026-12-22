@@ -105,6 +105,7 @@ export const messages = {
   "workflow.node.place.choose": "اختيار قناة",
   "workflow.node.result.title": "النتيجة",
   "workflow.node.result.copy": "نسخ النتيجة",
+  "workflow.node.result.empty": "لا توجد مخرجات",
   "workflow.node.result.yes": "نعم",
   "workflow.node.result.no": "لا",
   "workflow.node.result.list": "النتائج",

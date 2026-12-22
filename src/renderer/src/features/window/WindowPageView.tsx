@@ -10,6 +10,7 @@ import {
   WorkflowsPage,
 } from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
+import type { FollowUpSearch } from "../follow-ups/FollowUps";
 import { SchedulePanel } from "../schedule/SchedulePanel";
 import { useServers } from "../servers/servers-context";
 import { TeamPage } from "../team/TeamPage";
@@ -19,7 +20,7 @@ import { CreditsPage } from "./CreditsPage";
 import { SettingsPage } from "./SettingsPage";
 import { type SettingsKind, useWindowPage } from "./window-page-context";
 
-export function WindowPageView(props: { onFollowUps: (() => void) | undefined }) {
+export function WindowPageView(props: { followUps: FollowUpSearch | undefined }) {
   const { t } = useText();
   const windowPage = useWindowPage();
   const usage = useUsage();
@@ -41,7 +42,7 @@ export function WindowPageView(props: { onFollowUps: (() => void) | undefined })
           when={settingsKind() ? null : usage.state.serverId}
           fallback={
             <Show when={settingsKind()} keyed fallback={<SkillsMarketplace />}>
-              {(kind) => <SettingsPage kind={kind} onFollowUps={props.onFollowUps} />}
+              {(kind) => <SettingsPage kind={kind} followUps={props.followUps} />}
             </Show>
           }
         >

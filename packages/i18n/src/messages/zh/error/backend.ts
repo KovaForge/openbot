@@ -141,7 +141,11 @@ export const messages = {
   "error.backend.memoryGone": "这条记忆已不存在。",
   "error.backend.routineGone": "这个自动化任务已不存在。",
   "error.backend.routineCheckScriptInvalid": "检查脚本必须是智能体 scripts 文件夹中的文件名。",
+  "error.backend.routineEndTimeInvalid": "结束时间必须是有效的日期和时间。",
+  "error.backend.routineEndTimePassed": "结束时间必须在将来。",
   "error.backend.routineRunGone": "该自动化任务的此次运行已不存在。",
+  "error.backend.routineProviderFailures":
+    "“{name}”最近三次定时运行时，向提供商发送的请求均失败。计划仍处于启用状态。请检查运行历史记录和智能体的模型。",
   "error.backend.routineRunFailedNoReason": "运行因错误而停止，但没有收到原因。打开这次运行，查看智能体做了什么。",
   "error.backend.turnNotStarted": "服务商没有开始这一轮。",
   "error.backend.turnStartUnconfirmed":
@@ -155,6 +159,9 @@ export const messages = {
   "error.backend.agentMemoryLimit": "一个助手最多可以有 {limit} 条记忆。",
   "error.backend.agentMemoryLimitReached":
     "你已有 {saved} 条记忆，上限为 {limit} 条。要腾出空间，请按 memoryId 把两条相关记忆的合并文本更新到其中一条，再忘掉另一条，或忘掉一条已不再正确的记忆。然后重试。",
+  "error.backend.agentMemoryArchivesLeastUsed":
+    "你已有 {saved} 条记忆，上限为 {limit} 条。保存这条记忆后，最久未使用的记忆会移入归档。search_memories 也能找到已归档的记忆并恢复它们。",
+  "error.backend.agentMemoryArchiveFull": "此助手有 {limit} 条记忆，都无法移入归档。请先删除或归档一条记忆。",
   "error.backend.agentMemoryLimitExceeded":
     "你已有 {saved} 条记忆，上限为 {limit} 条。用户把上限设得低于已保存的记忆数量。不要为了腾出空间而忘掉记忆。请告诉用户这条记忆没有保存。",
   "error.backend.channelHistoryArriving": "有一条共享消息仍在传入。请在它完成后再继续。",
@@ -241,6 +248,8 @@ export const messages = {
   "error.backend.agentWaitNoRequest": "等待需要一条消息才能继续。这一轮没有消息。",
   "error.backend.agentWaitOwnChatOnly": "请在自己的对话或侧边线程中开启等待。频道或消息对话无法等待。",
   "error.backend.agentWaitNoteRequired": "请写一条简短的备注，说明该等待的用途。",
+  "error.backend.agentWaitUnknownFields":
+    "{fields} 不是 openbot.await_event 的字段。只填写 note，需要时再填写 routineId。OpenBot 会创建 waitId，并在结果中返回。",
   "error.backend.agentWaitRoutineGone": "该助手没有这个 ID 的自动化任务。",
   "error.backend.agentWaitNoRoutine":
     "只有你的某个自动化任务的运行才能唤醒等待，而你没有自动化任务。请先用 openbot.create_routine 创建一个，再开启等待。",
@@ -311,6 +320,8 @@ export const messages = {
   "error.backend.mcpServerFailedToStart": "服务器没有启动：{reason}",
   "error.backend.mcpServerProgramMissing":
     "OpenBot 无法启动 MCP 服务器 {name}，因为运行 OpenBot 的电脑上没有安装它的程序。请在那台电脑上安装提供 {name} 的应用，或在 市场、应用 中关闭 {name}。",
+  "error.backend.mcpServerToolNameUnsupported":
+    "{provider} 不接受工具名称 {tool}，因此无法使用 MCP 服务器 {name}。其他提供商仍可使用 {name}。",
   "error.backend.mcpServerToolSchemaUnsupported":
     "{provider} 无法使用 MCP 服务器 {name}，因为它的工具 {tool} 的输入格式不受 {provider} 支持。{provider} 智能体会在没有 {name} 的情况下工作。使用其他提供方的智能体仍可使用它。",
   "error.backend.mcpServerToolCheckPending":
@@ -339,6 +350,8 @@ export const messages = {
     "{provider} 无法启动 Computer Use，所以智能体现在无法使用其他应用。请开始新的聊天再试一次。如果再次失败，请重启 OpenBot，并在 设置、Computer Use 中检查设置。",
   "error.backend.mcpOAuthProxyUnavailable": "OpenBot 无法为该服务器启动本地登录连接。请重启 OpenBot 后重试。",
   "error.backend.mcpOAuthSignInNeeded": "该 MCP 服务器的登录已结束。用户必须在 OpenBot 中重新登录。",
+  "error.backend.mcpOAuthScopeUnavailable":
+    "该 MCP 服务器处理这个请求需要的访问权限超出了 OpenBot Google 登录能提供的范围。登录会为其他工具保留，重新登录也无法获得该权限。用户可以在该应用本身中完成这个操作，例如在其网页上，或在 OpenBot 中为该服务器保存自己的登录应用。",
   "error.backend.mcpServerUnreachable": "OpenBot 无法连接该服务器。请检查 URL 和你的网络。",
   "error.backend.mcpServerCertificateUntrusted":
     "OpenBot 不信任该服务器的安全证书。请确认运行 OpenBot 的电脑信任此证书。如果你是在 OpenBot 启动后才信任它的，请在那台电脑上退出 OpenBot，然后重新打开。",
@@ -384,7 +397,7 @@ export const messages = {
   "error.backend.dashboardPagePublishUnavailable": "请登录 OpenBot 以发布页面。",
   "error.backend.dashboardPageContent": "页面标题或正文为空或过长，或者其来源或例行任务无效。",
   "error.backend.dashboardPageMasked":
-    "OpenBot 显示页面时会隐藏密钥，该文本的一部分（例如名为 key 的字段的值）会被隐藏。请重命名该字段或删除密钥，然后重新写入页面。",
+    "OpenBot 显示页面时会隐藏密钥，{field} 文本中第 {line} 行第 {column} 个字符处的一部分会被隐藏。那里可能有已保存的密码、PIN 或密钥是某个单词或颜色的一部分，或者某个字段的名称是 key 这样的机密名称。请修改该部分，然后重新写入页面。",
   "error.backend.workflowFolderLimit": "一台服务器最多可有 {limit} 个工作流文件夹。",
   "error.backend.workflowFolderPlacementLimit": "文件夹中的工作流过多。",
   "error.backend.sectionNameDuplicate": "分区名称不能重复。",
@@ -395,6 +408,9 @@ export const messages = {
   "error.backend.sharedFileOutside": "共享文件必须放在共享目录里。",
   "error.backend.sharedPathIsFolder": "这个共享路径指向文件夹，而不是文件。",
   "error.backend.pathIsFolder": "此链接指向文件夹，而不是文件。请让助手提供文件夹中某个文件的链接。",
+  "error.backend.spreadsheetTooLarge": "此工作簿太大，无法在此处编辑。请在其他应用中打开。",
+  "error.backend.spreadsheetSheetMissing": "此工作表已不在工作簿中。请重新打开文件。",
+  "error.backend.spreadsheetEditFailed": "OpenBot 无法更改此工作簿。",
   "error.backend.sharedPathNotFile": "这个共享路径指向的不是文件。",
   "error.backend.workspaceFileOutside": "工作区文件必须位于助手的工作区内。",
   "error.backend.workspacePathNotFile": "这个工作区路径指向的不是文件。",
@@ -527,7 +543,9 @@ export const messages = {
   "error.backend.uiBlockActionRunning": "OpenBot 仍在执行此操作。请等待完成。",
   "error.backend.gmailDraftChanged": "OpenBot 显示草稿后草稿已更改，因此未发送。请让智能体再次显示。",
   "error.backend.gmailSendFailed": "Gmail 未发送草稿：{reason}",
+  "error.backend.outlookSendFailed": "Outlook 未发送草稿：{reason}",
   "error.backend.memorySourceSignedOut": "此助手尚未登录 {name}。请让用户在你的设置中重新登录。",
+  "error.backend.memorySourceUnavailable": "此助手无法使用 {name}。请让用户在你的设置中重新连接。",
   "error.backend.webhookDomainInvalid": "请输入域名，例如 hooks.example.com。",
   "error.backend.webhookDomainUnreachable": "OpenBot 无法访问 https://{domain}。请检查 DNS 记录和 TLS 证书，然后重试。",
   "error.backend.webhookDomainNotForwarded":

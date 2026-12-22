@@ -45,6 +45,7 @@ export const messages = {
   "agentSettings.folders.inFolder": "{folder} klasörü, zaten eklenmiş olan {parent} klasörünün içinde",
   "agentSettings.folders.protected":
     "{folder} klasörü eklenemez: OpenBot verilerini veya diğer ajanların dosyalarını içeriyor",
+  "agentSettings.folders.wholeDrive": "{folder} bir sürücünün tamamı. İçindeki bir klasörü ekle",
   "agentSettings.folders.missing": "{folder} bu bilgisayarda bir klasör değil",
   "agentSettings.folders.limit": {
     one: "En fazla {count} klasör ekleyebilirsiniz",
@@ -191,11 +192,11 @@ export const messages = {
     "Bu seçim yalnızca sizin için geçerlidir ve tüm cihazlarınızda uygulanır. Sunucu sessize alınmışsa veya “Hiçbir şey” seçiliyse bu ajan da sessiz kalır.",
   "agentSettings.newChat.title": "Yeni sohbet",
   "agentSettings.newChat.description":
-    "Ajan sıfırdan başlar ve gerektiğinde bu sohbette arama yapabilir. Yapılandırması kalır.",
+    "Ajan ana sohbette sıfırdan başlar ve gerektiğinde eski mesajlarda arama yapabilir. Yan konular ve yapılandırması kalır.",
   "agentSettings.newChat.button": "Başla",
   "agentSettings.newChat.confirmTitle": "{name} ile yeni sohbet başlatılsın mı?",
   "agentSettings.newChat.confirmDescription":
-    "Ajan sıfırdan başlar ve gerektiğinde bu sohbete yine bakabilir. Mesajlar bir ayırıcının üstünde görünmeye devam eder. Talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez.",
+    "Ajan ana sohbette sıfırdan başlar ve gerektiğinde eski mesajlara yine bakabilir. Mesajlar bir ayırıcının üstünde görünmeye devam eder. Yan konular, talimatlar, model, araçlar, anılar, çalışma alanı ve tarayıcı değişmez.",
   "agentSettings.newChat.confirm": "Yeni sohbete başla",
   "agentSettings.newChat.failed": "Yeni sohbet başlatılamadı.",
   "agentSettings.newChat.busy":
@@ -251,7 +252,7 @@ export const messages = {
     "Ana makinedeki betiklerin mesaj göndermesine, rutin çalıştırmasına, soruları yanıtlamasına ve onayları kabul veya reddetmesine izin ver",
   "agentSettings.agentNewChat.title": "Ajan yeni sohbetler başlatır",
   "agentSettings.agentNewChat.description":
-    "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder.",
+    "Sohbeti uzadığında ajanın yeni bir sohbet başlatmasına izin verir. Önce notlarını kaydeder. Diğer ajanlar da onun için yeni bir sohbet başlatabilir.",
   "agentSettings.quickAcknowledgement.title": "Uzun görevlerden önce planı göster",
   "agentSettings.quickAcknowledgement.description": "Uzun bir görevden önce ajan planını gösterir.",
   "agentSettings.emailSendWithoutAsking.title": "E-postaları sormadan gönder",
@@ -265,12 +266,30 @@ export const messages = {
   "agentSettings.memorySource.openbot": "OpenBot",
   "agentSettings.memorySource.off": "Kapalı",
   "agentSettings.memorySource.account": "{name} hesabı",
+  "agentSettings.memorySource.server": "{name} sunucusu",
   "agentSettings.memorySource.signedIn": "Oturum açık",
+  "agentSettings.memorySource.connected": "Bağlı",
   "agentSettings.memorySource.signIn": "Oturum aç",
   "agentSettings.memorySource.signingIn": "Oturum açılıyor",
+  "agentSettings.memorySource.connect": "Bağlan",
+  "agentSettings.memorySource.connecting": "Bağlanıyor",
+  "agentSettings.memorySource.cloud": "Bulut",
+  "agentSettings.memorySource.localServer": "Yerel sunucu",
   "agentSettings.memorySource.signInTitle": "{agent} için {name} oturumu aç",
   "agentSettings.memorySource.signInDescription":
     "{agent}, belleklerini {name} hesabınıza kaydeder ve orada bulur. Her ajan kendi oturumunu kullanır. OpenBot'un kaydettiği bellekler kalır.",
+  "agentSettings.memorySource.localTitle": "{agent} için {name} bağla",
+  "agentSettings.memorySource.localDescription":
+    "{agent}, belleklerini {name} sunucunuza kaydeder ve orada bulur. OpenBot'un kaydettiği bellekler kalır.",
+  "agentSettings.memorySource.serverAddress": "Sunucu adresi",
+  "agentSettings.memorySource.apiKey": "API anahtarı (isteğe bağlı)",
+  "agentSettings.memorySource.apiKeyPlaceholder": "Gerekmiyorsa boş bırakın",
+  "agentSettings.memorySource.apiKeySavedPlaceholder": "Kayıtlı — korumak için boş bırakın",
+  "agentSettings.memorySource.removeApiKey": "Kayıtlı API anahtarını kaldır",
+  "agentSettings.memorySource.bank": "Bellek bankası (isteğe bağlı)",
+  "agentSettings.memorySource.bankPlaceholder": "Bu ajan için varsayılan",
+  "agentSettings.memorySource.urlInvalid": "Bir http:// veya https:// sunucu adresi girin.",
+  "agentSettings.memorySource.bankInvalid": "Daha kısa bir bellek bankası adı girin.",
   "agentSettings.memorySource.readFailed": "Bellek ayarı okunamadı.",
   "agentSettings.browserProfile.label": "Tarayıcı profili",
   "agentSettings.browserProfile.shared": "Paylaşılan",

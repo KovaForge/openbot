@@ -233,8 +233,12 @@ the same account in that case.
 1. The session cache answers first, as before: an entry that is at most 10 minutes old and that the
    change list does not invalidate.
 2. The Worker finds the owner of a token in the token directory. An access token has its user.
-3. It calls `sessionTruthRead` (or `sessionTruthWatchRead` for a watch ticket). `valid` gives the
-   session; `invalid` and `missing` give 401.
+3. It calls `sessionTruthRead` (or `sessionTruthWatchRead` for a watch ticket). The first
+   `sessionTruthRead` for a WebSocket upgrade has a 5 s limit. Other reads keep the 2 s limit.
+   A valid answer gives the session. An invalid or missing session gives 401 after the checks
+   below. For an upgrade the Worker checks session and access token expiry again after the wait. An expired
+   credential gives 401. If the session reaches the idle limit during the read, the Worker
+   returns 503 so the next attempt can check the session again.
 4. For `unsynced`, `stale`, `uncertain`, a change after the sync time, or `missing` for a session
    that is newer than the last repair, the Worker syncs the user from D1 and reads again.
 5. When the object does not answer, or the repair does not make it valid, the Worker uses the
@@ -443,6 +447,11 @@ same object (see [host truth counter sink](host-truth-shadow.md#counter-sink)).
 | `d1` (`preview`) | Each isolate writes its counts to D1 with one upsert. This is the earlier behaviour. |
 | `object` (production since 2026-12-05, and `test`) | Each isolate sends its counts to the sink after 300 s, or by the `*/1` cron. The sink adds them and writes all of them to D1 with one batch about once a minute (alarm). |
 
+- Each isolate has one buffer for all counters of the main Worker that wait: the host, ticket and
+  membership truth reads go to `host_truth_differences`, and the session truth and billing copy
+  counts go to `session_truth_counters`. One flush sends both tables, so an isolate makes at most
+  one sink call for each table in 300 s, plus the `*/1` cron. The objects Worker has its own buffer
+  for the `object.*` counts.
 - The sink uses the same upsert SQL and the same tables (`session_truth_counters`,
   `host_truth_differences`), so the gate queries do not change.
 - The sink removes a count only after the D1 batch succeeds. When the batch fails, it tries again

@@ -549,6 +549,7 @@ export function MessageBody(props: {
     container: () => messageContentResize,
     content: () => messageContent,
     enabled: () => props.message.author === "agent" && streamingBody.smoothHeight(),
+    holdMeasuredHeight: true,
   });
   const namedImageFile = (image: AttachmentSummary) => namedImageFiles().find((file) => fileImageId(file) === image.id);
   const downloadImage = (image: AttachmentSummary) => {

@@ -219,6 +219,7 @@ export const messages = {
   "status.agent.gmailSend.attachments": "ไฟล์แนบ",
   "status.agent.gmailSend.noSubject": "(ไม่มีหัวเรื่อง)",
   "status.agent.gmailSend.bodyCut": "อีเมลยาวกว่านี้ เปิดฉบับร่างใน Gmail เพื่ออ่านทั้งหมด",
+  "status.agent.outlookSend.bodyCut": "อีเมลยาวกว่านี้ เปิดฉบับร่างใน Outlook เพื่ออ่านทั้งหมด",
   "status.agent.gmailSend.textVersion": "แอปอีเมลที่แสดงเฉพาะข้อความธรรมดาจะแสดงเวอร์ชันนี้:",
   "status.agent.gmailSend.send": "ส่งอีเมล",
   "status.agent.gmailSend.cancel": "ไม่ส่ง",
@@ -227,4 +228,5 @@ export const messages = {
   "status.agent.importedChatTitle": "แชทที่นำเข้า",
   "status.agent.takeoverLateCompleted": "ฉันควบคุมเบราว์เซอร์แทนในแท็บ {tabId} เสร็จแล้ว ถ่ายสแนปช็อตใหม่แล้วทำต่อ",
   "status.agent.takeoverLateCancelled": "ฉันยกเลิกการควบคุมเบราว์เซอร์แทนในแท็บ {tabId} แล้ว อย่าลองอีกจนกว่าฉันจะขอ",
+  "status.agent.questionLateSkipped": "ฉันข้ามคำถามนี้",
 } as const satisfies PartialTranslation<typeof source>;

@@ -6,6 +6,8 @@ import { createInviteUrl, selfHostedApiOrigin } from "@openbot/contracts/invite-
 import type {
   AgentEvent,
   AgentTaskReadState,
+  AgentTasksSnapshot,
+  ArchivedAgentTasksPage,
   AvatarImageInput,
   BranchAgentTaskInput,
   CentralAuthUser,
@@ -208,7 +210,10 @@ interface HostServiceOptions {
   appVersion: string;
   store: TeamStore;
   agents: ForwardedApiOptions["agents"] &
-    Pick<AgentService, "adoptConversationReads" | "branchTask" | "listTaskReads" | "markTaskRead" | "readTask">;
+    Pick<
+      AgentService,
+      "adoptConversationReads" | "branchTask" | "listTaskReads" | "markTaskRead" | "readTask" | "tasksForReader"
+    >;
   agentsReady: NonNullable<ForwardedApiOptions["agentsReady"]>;
   skills: NonNullable<ForwardedApiOptions["skills"]>;
   sidebarLayout: NonNullable<ForwardedApiOptions["sidebarLayout"]>;
@@ -701,6 +706,10 @@ export class HostService extends EventEmitter<HostEvents> {
     return this.#webRtcOnline ? (this.#webrtcGateway?.signalHome() ?? null) : null;
   }
 
+  localServerPublished(): boolean {
+    return this.#webRtcOnline;
+  }
+
   followSignalHome(): Effect.Effect<void> {
     return Effect.sync(() => {
       if (this.#webRtcOnline) this.#webrtcGateway?.scheduleSignalHomeFollow();
@@ -709,6 +718,10 @@ export class HostService extends EventEmitter<HostEvents> {
 
   watchTeamApi(): WatchRelayTeamApi {
     return this.#api.watchTeamApi();
+  }
+
+  phase(): HostStatus["phase"] {
+    return this.#status.phase;
   }
 
   getStatus(): HostStatus {
@@ -1493,8 +1506,22 @@ export class HostService extends EventEmitter<HostEvents> {
     );
   }
 
-  readAgentTask(agentId: string, taskId: string) {
-    return this.#options.agents.readTask(agentId, taskId);
+  #routineThreadReader(): string {
+    return this.signedInMessageSenderIds()[0] ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
+  }
+
+  tasksForCurrentReader<T extends AgentTasksSnapshot | ArchivedAgentTasksPage>(snapshot: T): T {
+    if (!snapshot.tasks.some((task) => task.routineId)) return snapshot;
+    return this.#options.agents.tasksForReader(snapshot, this.#routineThreadReader());
+  }
+
+  readAgentTask(agentId: string, taskId: string, openingChat = false) {
+    return this.#options.agents.readTask(
+      agentId,
+      taskId,
+      openingChat ? "chat" : "background",
+      openingChat ? this.#routineThreadReader() : undefined,
+    );
   }
 
   readAgentConversationPage(
@@ -2243,6 +2270,12 @@ export class HostService extends EventEmitter<HostEvents> {
       .every(
         (member) => member.disabled || localIds.has(member.id) || this.#api.agentLevel(member, agentId) === "none",
       );
+  }
+
+  personRole(personId: string): TeamRole | null {
+    if (!this.#options.store.configured) return null;
+    const member = this.#options.store.getMember(personId);
+    return member && !member.disabled ? member.role : null;
   }
 
   personCanAdminister(personId: string): boolean {

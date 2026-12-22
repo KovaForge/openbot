@@ -87,6 +87,8 @@ const PIN_TABLES = {
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   thread_file_history: [],
   proactive_follow_ups: [],
+  proactive_assistance: [],
+  proactive_assistance_accounts: [],
 };
 
 function pinTables(db: DatabaseSync) {

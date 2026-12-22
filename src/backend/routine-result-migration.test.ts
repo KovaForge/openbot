@@ -41,6 +41,8 @@ const RESULT_TABLES = {
   ...THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION,
   thread_file_history: [],
   proactive_follow_ups: [],
+  proactive_assistance: [],
+  proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
 
@@ -103,7 +105,17 @@ function contents(db: DatabaseSync): Contents {
 function withLaterRoutineColumns(tables: Contents): Contents {
   const routines = tables.projection_agent_routines;
   return routines
-    ? { ...tables, projection_agent_routines: routines.map((row) => ({ ...row, run_in: "chat", check_script: null })) }
+    ? {
+        ...tables,
+        projection_agent_routines: routines.map((row) => ({
+          ...row,
+          run_in: "chat",
+          check_script: null,
+          ends_at: null,
+          ended_at: null,
+          end_reason: null,
+        })),
+      }
     : tables;
 }
 

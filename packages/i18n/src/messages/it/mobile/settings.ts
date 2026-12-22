@@ -98,6 +98,9 @@ export const messages = {
   "mobile.settings.dictation.serviceFooter":
     "La lingua che parli, in una conversazione vocale e durante la dettatura. Con «Automatica» il servizio vocale riconosce la lingua da solo.",
   "mobile.settings.dictation.automatic": "Rilevata automaticamente",
+  "mobile.settings.dictation.otherEngineInUse":
+    "{model} è in uso per il riconoscimento vocale. Non usa la lingua del dettato. Per dettare in questa lingua, usa il riconoscimento del telefono.",
+  "mobile.settings.dictation.usePhoneRecognizer": "Usa il riconoscimento del telefono",
   "mobile.settings.appearance.title": "Aspetto",
   "mobile.settings.appearance.footer": "«Sistema» segue l’aspetto del tuo dispositivo.",
   "mobile.settings.appearance.saveFailed": "Impossibile salvare l’aspetto. Riprova.",
@@ -186,9 +189,16 @@ export const messages = {
   "mobile.settings.appearance.showThinking": "Mostra il ragionamento dell'agente",
   "mobile.settings.appearance.showSubagents": "Mostra i subagenti",
   "mobile.settings.appearance.showMemoryChanges": "Mostra i ricordi salvati",
+  "mobile.settings.appearance.showAcpNotes": "Mostra le note degli agenti ACP",
+  "mobile.settings.appearance.showAcpNotesFooter":
+    "Mostra come messaggi della chat le note che Gemini, Grok e altri agenti ACP scrivono tra un passaggio e l'altro. Alcune note contengono il ragionamento dell'agente.",
   "mobile.settings.appearance.fullVisuals": "Mostra anteprime visive complete",
   "mobile.settings.appearance.fullVisualsFooter":
     "Un elemento visivo di un agente appare nella chat a piena altezza. Se è disattivato, un elemento alto viene tagliato: toccalo per vederlo tutto.",
+  "mobile.settings.gestures.title": "Gesti",
+  "mobile.settings.gestures.drawerSwipe": "Scorri indietro per aprire la barra laterale",
+  "mobile.settings.gestures.drawerSwipeFooter":
+    "Se disattivi questa opzione, scorrendo indietro da una scheda principale torni ad Agenti.",
   "mobile.settings.animations.title": "Animazioni",
   "mobile.settings.animations.fullMotion": "Movimento completo",
   "mobile.settings.animations.reduced": "Ridotto",
@@ -706,6 +716,28 @@ export const messages = {
     "Tieni premuta l’icona di OpenBot per vedere queste azioni. Puoi attivarne fino a {count}.",
   "mobile.settings.quickActions.latestChat": "Ultima chat",
   "mobile.settings.quickActions.secondChat": "Penultima chat",
+  "mobile.settings.assistant.title": "Assistente digitale",
+  "mobile.settings.assistant.set": "Imposta come assistente predefinito",
+  "mobile.settings.assistant.selected": "OpenBot è il tuo assistente predefinito.",
+  "mobile.settings.assistant.choose": "In App predefinite, scegli App assistente digitale, poi OpenBot.",
+  "mobile.settings.assistant.voice": "Avvia la voce automaticamente",
+  "mobile.settings.assistant.panel": "Mostra sopra le altre app",
+  "mobile.settings.assistant.screen": "Proponi uno screenshot",
+  "mobile.settings.assistant.screenDetail":
+    "Se attivi questa opzione, Android può fornire a OpenBot uno screenshot e i dati dell’app ogni volta che apri il pannello. OpenBot ignora i dati dell’app. L’agente riceve solo gli screenshot che alleghi e invii.",
+  "mobile.settings.assistant.direct": "Il pulsante o il gesto dell’assistente apre la chat in OpenBot.",
+  "mobile.settings.assistant.attach": "Allega screenshot",
+  "mobile.settings.assistant.askScreen": "Chiedi della schermata",
+  "mobile.settings.assistant.screenshot": "Screenshot",
+  "mobile.settings.assistant.ready": "Pronto per l’invio",
+  "mobile.settings.assistant.followUp": "Fai un’altra domanda",
+  "mobile.settings.assistant.screenUnavailable":
+    "Nessuno screenshot disponibile. Controlla l’accesso allo schermo nelle impostazioni dell’assistente Android. Alcune app bloccano gli screenshot.",
+  "mobile.settings.assistant.detail":
+    "Attiva questa opzione per accendere il microfono con il pulsante o il gesto dell’assistente.",
+  "mobile.settings.assistant.chatOnly":
+    "Android apre solo la chat. Per attivare la voce, scegli un altro assistente e poi di nuovo OpenBot.",
+  "mobile.settings.shortcuts.setup": "Siri e tasto Azione",
   "mobile.settings.shortcuts.title": "Comandi rapidi",
   "mobile.settings.shortcuts.agent": "Agente",
   "mobile.settings.shortcuts.none": "Nessuno",
@@ -740,9 +772,10 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Tutti gli agenti, con pulsanti per voce e messaggi",
   "mobile.settings.shortcuts.useWith": "Usa con",
   "mobile.settings.shortcuts.actionButton.title": "Tasto Azione",
-  "mobile.settings.shortcuts.actionButton.detail": "Impostazioni > Tasto Azione > Comando rapido",
+  "mobile.settings.shortcuts.actionButton.detail":
+    "Impostazioni > Tasto Azione > Comando rapido > OpenBot > Talk to Agent",
   "mobile.settings.shortcuts.siri.title": "Siri",
-  "mobile.settings.shortcuts.siri.detail": "Chiedi a Siri di parlare con il tuo agente",
+  "mobile.settings.shortcuts.siri.detail": "“Siri, talk to my agent in OpenBot”",
   "mobile.settings.shortcuts.app.title": "App Comandi rapidi",
   "mobile.settings.shortcuts.app.detail": "Aggiungi azioni di OpenBot ai tuoi comandi rapidi",
   "mobile.settings.shortcuts.send.sent": "Inviato",

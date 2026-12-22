@@ -1,10 +1,10 @@
 {
-  "version": "0.92.0",
+  "version": "0.94.0",
   "highlights": [
-    "Update your joined server to 0.92.0 to use the new server features.",
-    "OpenBot can check in before a deadline that you mention in a main chat, and you choose the topics in Settings > Proactivity.",
-    "Connect more than one GitHub account, and read the mail of every mailbox in All Inboxes.",
-    "Allow an app tool for a whole request, and set the text weight, spacing and chat text size in Settings > Appearance.",
-    "Long chats and large channels open faster, and Stop ends a turn that stays stuck."
+    "Update your joined server to 0.94.0 to use the new server features and fixes.",
+    "OpenBot starts again when it has a very large message history, and starts faster on a slow disk.",
+    "Use OpenBot in Bahasa Indonesia.",
+    "Let an agent start a new chat for another agent. You turn this on in the settings of the other agent.",
+    "Chats no longer stay on \"Thinking it through…\" after the agent finished its work."
   ]
 }

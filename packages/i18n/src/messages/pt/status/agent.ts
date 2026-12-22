@@ -185,9 +185,11 @@ export const messages = {
   "status.agent.gmailSend.attachments": "Anexos",
   "status.agent.gmailSend.noSubject": "(sem assunto)",
   "status.agent.gmailSend.bodyCut": "O e-mail é mais longo. Abra o rascunho no Gmail para ler tudo.",
+  "status.agent.outlookSend.bodyCut": "O e-mail é mais longo. Abra o rascunho no Outlook para ler tudo.",
   "status.agent.gmailSend.textVersion": "Os apps de e-mail que mostram só texto simples mostram esta versão:",
   "status.agent.gmailSend.send": "Enviar e-mail",
   "status.agent.gmailSend.cancel": "Não enviar",
   "status.agent.gmailSend.sendAlways": "Enviar e não perguntar de novo",
   "status.agent.gmailSend.automaticTitle": "Enviando este e-mail",
+  "status.agent.questionLateSkipped": "Ignorei esta pergunta.",
 } as const satisfies PartialTranslation<typeof source>;

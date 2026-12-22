@@ -74,6 +74,11 @@ import { migration as emailWorkflowsMigration } from "./0079-email-workflows";
 import { migration as workflowConcurrencyMigration } from "./0080-workflow-concurrency";
 import { migration as queryIndexesMigration } from "./0081-query-indexes";
 import { migration as proactiveFollowUpsMigration } from "./0082-proactive-follow-ups";
+import { migration as channelMessageTurnsMigration } from "./0083-channel-message-turns";
+import { migration as deferredMessageSearchMigration } from "./0084-deferred-message-search";
+import { migration as agentMemoryArchiveMigration } from "./0085-agent-memory-archive";
+import { migration as proactiveAssistanceMigration } from "./0086-proactive-assistance";
+import { migration as agentRoutineEndTimeMigration } from "./0087-agent-routine-end-time";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -150,9 +155,13 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   migration0077,
   migration0078,
   migration0079,
-  // Fork: channel board is 79, so each upstream migration from 0079 runs one version later.
   { ...emailWorkflowsMigration, version: 80 },
   { ...workflowConcurrencyMigration, version: 81 },
   { ...queryIndexesMigration, version: 82 },
   { ...proactiveFollowUpsMigration, version: 83 },
+  { ...channelMessageTurnsMigration, version: 84 },
+  { ...deferredMessageSearchMigration, version: 85 },
+  { ...agentMemoryArchiveMigration, version: 86 },
+  { ...proactiveAssistanceMigration, version: 87 },
+  { ...agentRoutineEndTimeMigration, version: 88 },
 ];
