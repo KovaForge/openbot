@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | Merged | Already upstream (`#36541`) |
 | [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | Merged | Yes |
 | [Open a channel in a new window](#open-a-channel-in-a-new-window) | Merged | Yes |
 | [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | Merged | No |
@@ -41,6 +42,13 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 22 December 2026
+
+### Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing
+
+Backports upstream commit `63f181cd25` (`#36541`, landed on `upstream/main` after `v0.94.0`): adds built-in `claude-opus-5-6` and `claude-sonnet-5-6` model entries, defaults both to `medium` effort instead of `high`, adds Anthropic Usage pricing (`$4/$0.20/$20` for Opus 5.6 and `$2/$0.10/$10` for Sonnet 5.6), and enables automatic offload of small background tasks to Claude Haiku 5.5.
+
+- Status: Merged.
+- Upstream PR: Already upstream (`#36541`, drops cleanly on the next upstream release merge).
 
 ### Keep Send enabled during reconnect and self-heal stuck reconnects
 
