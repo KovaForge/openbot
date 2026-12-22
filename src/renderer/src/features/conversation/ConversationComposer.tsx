@@ -78,6 +78,7 @@ import { stopSpokenReply } from "../speech/speech-replies";
 import { ConversationBrowserTabNotice } from "./ConversationBrowserTabNotice";
 import { copyComposerSelection, readComposerCopy } from "./composer-clipboard";
 import { createComposerResize } from "./composer-resize";
+import { isComposerSendDisabled } from "./composer-send-readiness";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
@@ -91,6 +92,7 @@ const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<strin
 export function ConversationComposer() {
   const {
     agentReady,
+    sendReady,
     providerUpdateRequired,
     attachmentAction,
     attachmentBusy,
@@ -442,7 +444,7 @@ export function ConversationComposer() {
     !editingDeliveryId() &&
     composerHasContent() &&
     sharedVoicePhase() === "idle" &&
-    agentReady() &&
+    sendReady() &&
     !attachmentBusy() &&
     !uploadFailed() &&
     !submitting()
@@ -621,17 +623,16 @@ export function ConversationComposer() {
       label={sendLabel()}
       keyShortcuts={sendKeyShortcuts()}
       title={sendTitle()}
-      disabled={
-        attachmentBusy() ||
-        uploadFailed() ||
-        submitting() ||
-        !agentReady() ||
-        Boolean(providerUpdateRequired()) ||
-        threadVoiceBusy() ||
-        voicePhase() === "preparing" ||
-        voicePhase() === "requesting" ||
-        voicePhase() === "transcribing"
-      }
+      disabled={isComposerSendDisabled({
+        sendReady: sendReady(),
+        attachmentBusy: attachmentBusy(),
+        uploadFailed: uploadFailed(),
+        submitting: submitting(),
+        providerUpdateRequired: Boolean(providerUpdateRequired()),
+        threadVoiceBusy: threadVoiceBusy(),
+        voicePhase: voicePhase(),
+        readOnly: channel?.readOnly(),
+      })}
       busy={submitting()}
       onSend={sendFromButton}
     />

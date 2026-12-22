@@ -83,6 +83,7 @@ export function pastePreviewTracker(draftKey: string, setPastePreviews: SetPaste
 export interface ComposerActionsDeps {
   props: ConversationProps;
   agentReady: () => boolean;
+  sendReady: () => boolean;
   attachmentBusy: (target?: ConversationTarget) => boolean;
   uploadFailed: () => boolean;
   syncAttachmentImports: () => void;
@@ -966,7 +967,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.stopVoiceRecording();
       return;
     }
-    if (phase !== "idle" || !deps.agentReady()) return;
+    if (phase !== "idle" || !deps.sendReady()) return;
     void submitMessage();
   }
 
@@ -974,7 +975,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (deps.attachmentBusy()) return "uploading";
     if (deps.uploadFailed()) return "upload-failed";
     if (deps.voicePhase() !== "idle") return "voice";
-    if (!deps.agentReady()) return "agent";
+    if (!deps.sendReady()) return "agent";
     if (deps.submitting()) return "sending";
     return undefined;
   }
@@ -1018,20 +1019,20 @@ export function createComposerActions(deps: ComposerActionsDeps) {
   }
 
   function steerComposer(): void {
-    if (deps.attachmentBusy() || deps.uploadFailed() || deps.voicePhase() !== "idle" || !deps.agentReady()) return;
+    if (deps.attachmentBusy() || deps.uploadFailed() || deps.voicePhase() !== "idle" || !deps.sendReady()) return;
     void submitMessage(undefined, undefined, undefined, undefined, !hostSteers());
   }
 
   async function sendSelectionInstruction(messageId: string, body: string): Promise<boolean> {
     const target = deps.currentTarget();
-    if (!target || deps.submitting() || !deps.agentReady()) return false;
+    if (!target || deps.submitting() || !deps.sendReady()) return false;
     const replyToMessageId = fileQuoteTarget(messageId) ? null : messageId;
     queueSend(target, { text: body, attachments: [], replyToMessageId }, body);
     return true;
   }
 
   function sendCardMessage(body: string, target = deps.currentTarget()): boolean {
-    if (!target || deps.submitting() || !deps.agentReady()) return false;
+    if (!target || deps.submitting() || !deps.sendReady()) return false;
     queueSend(target, { text: body, attachments: [], replyToMessageId: null }, body);
     return true;
   }
@@ -1043,7 +1044,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
 
   async function sendCardFile(body: string, file: File): Promise<boolean> {
     const target = deps.currentTarget();
-    if (!target || deps.submitting() || !deps.agentReady()) return false;
+    if (!target || deps.submitting() || !deps.sendReady()) return false;
     const runtime = conversationRuntime(deps.props);
     const attachments = await importPastedFiles(
       [file],

@@ -1,4 +1,3 @@
-import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import {
   type AgentApproval,
   type AgentEvent,
@@ -40,11 +39,10 @@ import {
   channelWorkers,
   channelWorkingTurns,
   firstUnreadChannelMessageId,
-  laterSentChannelMessageId,
   liveChannelPrompt,
-  sentChannelMessageId,
   waitingChannelPrompt,
 } from "./channel-conversation-rows";
+import { sendChannelMessage } from "./channel-send";
 import { useChannels } from "./channels-context";
 
 export interface ChannelConversationEnvironment {
@@ -52,6 +50,7 @@ export interface ChannelConversationEnvironment {
   channelId: string;
   isOwnSender: (senderId: string) => boolean;
   connectionReady: () => boolean;
+  onReconnect?: (() => void) | undefined;
   routines: ChannelRoutineHost;
   approvals: () => readonly AgentApproval[];
   takeovers: () => readonly BrowserTakeoverRequest[];
@@ -195,38 +194,30 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     },
   );
 
-  async function sendMessage(
+  function sendMessage(
     body: string,
     attachmentDraftIds: string[],
     replyToMessageId: string | null,
     _target?: unknown,
     clientMessageId?: string,
   ): Promise<SendMessageResult> {
-    if (!env.connectionReady()) return { error: t("error.kind.network") };
-    if (readOnly()) return { error: t("error.backend.channelArchived") };
-    const baseline = page()?.throughSequence ?? null;
-    const sequenceBefore = baseline ?? 0;
-    const mention = leadingAddress(body).mentions[0];
-    try {
-      const after = await channels.send({
-        type: "send",
-        operationId: clientMessageId ?? crypto.randomUUID(),
-        channelId,
-        text: body,
-        recipientAgentId: mention?.id ?? null,
-        replyToMessageId,
-        attachmentDraftIds,
-      });
-      const messageId =
-        sentChannelMessageId(after, sequenceBefore, body, env.isOwnSender) ??
-        (await channels.laterSentMessage(channelId, (page) =>
-          laterSentChannelMessageId(page, baseline, body, env.isOwnSender),
-        ));
-      return messageId ? { messageId } : { unconfirmed: true };
-    } catch (error) {
-      const details = errorDetails(error, t("chat.errorStatus.send"));
-      return { error: details.message, reference: details.reference };
-    }
+    return sendChannelMessage({
+      channelId,
+      body,
+      attachmentDraftIds,
+      replyToMessageId,
+      clientMessageId,
+      baseline: page()?.throughSequence ?? null,
+      connectionReady: env.connectionReady,
+      onReconnect: env.onReconnect,
+      readOnly: readOnly(),
+      archivedError: t("error.backend.channelArchived"),
+      sendErrorFallback: t("chat.errorStatus.send"),
+      isOwnSender: env.isOwnSender,
+      send: channels.send,
+      laterSentMessage: channels.laterSentMessage,
+      errorDetails,
+    });
   }
 
   async function respond(action: () => Promise<void>, options?: PromptAnswerOptions): Promise<boolean> {

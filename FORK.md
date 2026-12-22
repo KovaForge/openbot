@@ -301,6 +301,27 @@ whether it could go upstream as a pull request). Update its status when it merge
   `UpdateStatus`, and `HostUpdateStatus` (`host-update-v1`) so Settings -> Updates, Server Settings ->
   Updates, update status details and the macOS menu bar show `X.Y.Z+kovaforge.<N>`. Run
   `bun scripts/fork-version-suffix-e2e.ts`.
+- Never-disabled Send during reconnect and `server-scope` self-healing
+  (`src/renderer/src/features/servers/server-scope.tsx`,
+  `src/renderer/src/features/servers/server-scope-state.ts`,
+  `src/renderer/src/features/conversation/composer-send-readiness.ts`,
+  `src/renderer/src/features/conversation/conversation-scope.ts`,
+  `src/renderer/src/features/conversation/ConversationComposer.tsx`,
+  `src/renderer/src/features/conversation/ConversationView.tsx`,
+  `src/renderer/src/features/conversation/WorkspaceConversation.tsx`,
+  `src/renderer/src/features/conversation/WorkspaceDirectConversation.tsx`,
+  `src/renderer/src/features/conversation/stores/composer-actions.ts`,
+  `src/renderer/src/features/channels/channel-send.ts`,
+  `src/renderer/src/features/channels/channel-conversation.tsx`,
+  `src/renderer/src/features/channels/WorkspaceChannelConversation.tsx`,
+  `packages/ui/src/features/conversation/DirectConversation.tsx`):
+  `readWorkspace` tracks active load ownership via `createWorkspaceLoadCoordinator`, clears stale
+  `connection.loading` on early exits or superseded loads, triggers a bounded refresh when
+  `connectionSequence` advances mid-flight, and self-heals if recovery settles `online` with an
+  unloaded sequence. Across Channel, Agent, and Direct chats, the Send button and submit shortcuts
+  stay enabled during `starting`/`restarting` and when `connectionReady` is false (while keeping real
+  guards such as archived channels, active uploads/submits, voice capture, and required provider
+  updates); sending while unloaded nudges a non-blocking reconnect alongside the real send call.
 - Pop-out channel windows (`packages/contracts/src/ipc-app-auth.ts`, `src/main/main-window.ts`,
   `src/main/renderer-forwarders.ts`, `src/preload/index.ts`,
   `packages/ui/src/features/sidebar/SidebarChannelContextMenu.tsx`,

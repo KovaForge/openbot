@@ -42,6 +42,7 @@ import {
   saveRemoteWorkspaceFrame,
 } from "./remote-workspace-frame";
 import { serverSupportsCapability } from "./server-capabilities";
+import { createWorkspaceLoadCoordinator } from "./server-scope-state";
 import { useServerSwitch } from "./server-switch";
 import { useServers } from "./servers-context";
 import { serversPort } from "./servers-port";
@@ -149,8 +150,16 @@ const ServerScope = createSimpleContext({
         serverOpenTiming.shown(serverId, "live");
       },
     );
+    const coordinator = createWorkspaceLoadCoordinator();
     const recovery = createRemoteConnectionRecovery(
-      () => Promise.resolve().then(loadWorkspace),
+      () => {
+        coordinator.beginRun();
+        return Promise.resolve()
+          .then(loadWorkspace)
+          .finally(() => {
+            coordinator.endRun();
+          });
+      },
       (error) => {
         if (!scopeIsCurrent()) return;
         const text = currentText();
@@ -177,29 +186,36 @@ const ServerScope = createSimpleContext({
     };
     let loadedAccount: string | null | undefined;
 
-    let loadGeneration = 0;
-    let loadingSequence: number | undefined;
     let fullLoad: { serverId: string; account: string | null; sequence: number | undefined } | undefined;
     async function loadWorkspace(): Promise<void> {
       if (!scopeIsCurrent() || !bootstrapReady() || !serversLoaded()) return;
-      loadingSequence = undefined;
+      coordinator.setLoadingSequence(undefined);
       try {
         await readWorkspace((sequence) => {
-          loadingSequence = sequence;
+          coordinator.setLoadingSequence(sequence);
         });
       } finally {
-        loadingSequence = undefined;
+        coordinator.setLoadingSequence(undefined);
       }
     }
 
     async function readWorkspace(started: (sequence: number | undefined) => void): Promise<void> {
-      const generation = ++loadGeneration;
+      const generation = coordinator.nextGeneration();
       const serverId = activeServerId();
       const server = selectedServer();
       const sequence = server?.connectionSequence;
       const isCurrent = () =>
-        scopeIsCurrent() && generation === loadGeneration && sequence === selectedServer()?.connectionSequence;
-      if (!isCurrent() || !transportReady()) return;
+        scopeIsCurrent() &&
+        generation === coordinator.currentGeneration() &&
+        sequence === selectedServer()?.connectionSequence;
+      if (!isCurrent() || !transportReady()) {
+        if (scopeIsCurrent() && !coordinator.hasActiveLoad()) {
+          setConnection((draft) => {
+            draft.loading = false;
+          });
+        }
+        return;
+      }
       if (server?.kind === "remote" && server.compatibility?.hostAppVersion) started(sequence);
       if (server?.kind === "remote") markRemoteSync("workspace-load");
       const account = untrack(signedInAccount);
@@ -211,41 +227,65 @@ const ServerScope = createSimpleContext({
         fullLoad.account === account &&
         fullLoad.sequence !== sequence;
       loadedAccount = account;
+      coordinator.beginLoading(generation);
       setConnection((draft) => {
         draft.failed = false;
         draft.failure = null;
         draft.loading = true;
       });
-      void loadPanels(syncResumes);
-      const [status, models, synced] = await Promise.all([
-        serversPort().agent.getStatus(serverId),
-        serversPort().agent.listModels(serverId),
-        syncResumes ? null : readSyncedWorkspace(serverId),
-      ]);
-      if (!isCurrent()) return;
-      setAgentStatus(status);
-      setModelOptions(models);
-      if (synced?.reads) applyConversationReads(synced.reads);
-      if (synced) {
-        applyStoredAgents(synced.agents);
-        reconcileActiveServerPins(synced.agents.map((agent) => agent.id));
+      try {
+        void loadPanels(syncResumes);
+        const [status, models, synced] = await Promise.all([
+          serversPort().agent.getStatus(serverId),
+          serversPort().agent.listModels(serverId),
+          syncResumes ? null : readSyncedWorkspace(serverId),
+        ]);
+        if (!isCurrent()) {
+          const nextServer = selectedServer();
+          if (
+            scopeIsCurrent() &&
+            generation === coordinator.currentGeneration() &&
+            transportReady() &&
+            nextServer &&
+            nextServer.connectionSequence !== sequence &&
+            coordinator.consumeAutoRefresh({ serverId: nextServer.id, sequence: nextServer.connectionSequence })
+          ) {
+            recovery.refresh();
+          }
+          return;
+        }
+        setAgentStatus(status);
+        setModelOptions(models);
+        if (synced?.reads) applyConversationReads(synced.reads);
+        if (synced) {
+          applyStoredAgents(synced.agents);
+          reconcileActiveServerPins(synced.agents.map((agent) => agent.id));
+        }
+        coordinator.finishLoading(generation);
+        coordinator.resetAutoRefresh();
+        setConnection((draft) => {
+          draft.hasContent = true;
+          draft.loading = false;
+          draft.sequence = sequence;
+        });
+        fullLoad = { serverId, account, sequence };
+        if (server?.kind === "remote" && account)
+          saveRemoteWorkspaceFrame(account, serverId, synced ? { agents: synced.agents, models } : { models });
+        void serversPort()
+          .servers.getPresenceFor(serverId)
+          .then((value) => {
+            if (isCurrent()) setTeamPresence(value);
+          })
+          .catch(() => undefined);
+        void refreshDirectThreads();
+        void refreshDirectConversation();
+      } finally {
+        if (coordinator.finishLoading(generation) && scopeIsCurrent()) {
+          setConnection((draft) => {
+            draft.loading = false;
+          });
+        }
       }
-      setConnection((draft) => {
-        draft.hasContent = true;
-        draft.loading = false;
-        draft.sequence = sequence;
-      });
-      fullLoad = { serverId, account, sequence };
-      if (server?.kind === "remote" && account)
-        saveRemoteWorkspaceFrame(account, serverId, synced ? { agents: synced.agents, models } : { models });
-      void serversPort()
-        .servers.getPresenceFor(serverId)
-        .then((value) => {
-          if (isCurrent()) setTeamPresence(value);
-        })
-        .catch(() => undefined);
-      void refreshDirectThreads();
-      void refreshDirectConversation();
     }
 
     async function readSyncedWorkspace(serverId: string) {
@@ -259,11 +299,13 @@ const ServerScope = createSimpleContext({
     }
 
     async function loadPanels(syncResumes: boolean) {
-      const generation = loadGeneration;
+      const generation = coordinator.currentGeneration();
       const server = selectedServer();
       const sequence = server?.connectionSequence;
       const isCurrent = () =>
-        scopeIsCurrent() && generation === loadGeneration && sequence === selectedServer()?.connectionSequence;
+        scopeIsCurrent() &&
+        generation === coordinator.currentGeneration() &&
+        sequence === selectedServer()?.connectionSequence;
       setConnection((draft) => {
         draft.panelsFailed = false;
         draft.panelsLoading = true;
@@ -362,7 +404,7 @@ const ServerScope = createSimpleContext({
       });
 
       return () => {
-        loadGeneration += 1;
+        coordinator.invalidate();
         recovery.dispose();
         window.removeEventListener("focus", handleWindowFocus);
         window.removeEventListener("online", handleNetworkRestored);
@@ -460,14 +502,22 @@ const ServerScope = createSimpleContext({
       (request) =>
         untrack(() => {
           if (request?.serverId !== activeServerId()) return;
-          if (request.connectionSequence !== undefined && request.connectionSequence === loadingSequence) return;
+          if (
+            request.connectionSequence !== undefined &&
+            request.connectionSequence === coordinator.getLoadingSequence()
+          )
+            return;
+          coordinator.resetAutoRefresh();
           recovery.refresh();
         }),
     );
 
     createEffect(signedInAccount, (account) =>
       untrack(() => {
-        if (account && loadedAccount !== undefined && account !== loadedAccount) recovery.refresh();
+        if (account && loadedAccount !== undefined && account !== loadedAccount) {
+          coordinator.resetAutoRefresh();
+          recovery.refresh();
+        }
       }),
     );
 
@@ -476,11 +526,35 @@ const ServerScope = createSimpleContext({
     createEffect(
       () => ({ ready: bootstrapReady() && serversLoaded() && transportReady(), id: activeServerId() }),
       ({ ready, id }) => {
-        if (!ready) loadGeneration += 1;
+        if (!ready) coordinator.invalidate();
         recovery.setActive(ready);
         if (ready && (!wasReady || id !== readyServerId)) recovery.resetBackoff();
         wasReady = ready;
         readyServerId = id;
+      },
+    );
+
+    createEffect(
+      () => ({
+        ready: bootstrapReady() && serversLoaded() && transportReady(),
+        loading: connection.loading,
+        phase: connection.recovery.phase,
+        hasContent: connection.hasContent,
+        loadedSequence: connection.sequence,
+        serverId: activeServerId(),
+        targetSequence: selectedServer()?.connectionSequence,
+      }),
+      (state) => {
+        untrack(() => {
+          if (
+            coordinator.shouldAutoRefresh({
+              ...state,
+              inFlightSequence: coordinator.getLoadingSequence(),
+            })
+          ) {
+            recovery.refresh();
+          }
+        });
       },
     );
 
@@ -532,7 +606,16 @@ const ServerScope = createSimpleContext({
       },
     );
 
-    return { loaded, connection, frameChannels, retryPanels: () => loadPanels(false), retry: () => recovery.refresh() };
+    return {
+      loaded,
+      connection,
+      frameChannels,
+      retryPanels: () => loadPanels(false),
+      retry: () => {
+        coordinator.resetAutoRefresh();
+        recovery.refresh();
+      },
+    };
   },
 });
 

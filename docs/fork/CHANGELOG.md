@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | Merged | Yes |
 | [Open a channel in a new window](#open-a-channel-in-a-new-window) | Merged | Yes |
 | [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | Merged | No |
 | [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | Merged | Maybe |
@@ -38,6 +39,15 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 22 December 2026
+
+### Keep Send enabled during reconnect and self-heal stuck reconnects
+
+The desktop client can no longer get stuck showing "Reconnecting..." when a server connection sequence advances or transport flickers mid-load: workspace loading now tracks load ownership, always clears stale loading flags, and self-heals if recovery settles online behind the current connection sequence. Across Channel, Agent, and Direct chats, the Send button and Enter shortcut stay enabled while reconnecting or reloading, attempt the send immediately, and nudge reconnection in the background without disabling the composer (real guards such as archived channels, active uploads, voice recording, and required provider updates stay enforced).
+
+- Status: Merged.
+- Upstream PR: Yes (self-contained renderer resilience fix with no wire or schema changes).
 
 ## 20 December 2026
 

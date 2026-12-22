@@ -56,6 +56,7 @@ import { createAttachmentImportSounds } from "./attachment-import-sounds";
 import { createChangeMarkerActions } from "./change-marker-actions";
 import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
+import { isComposerSendReady } from "./composer-send-readiness";
 import { useConversationController } from "./conversation-controller-context";
 import { agentConversationKey, composerDraftKey, promptRequestKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
@@ -183,6 +184,12 @@ export function createConversationViewScope(props: ConversationProps) {
     props.agentStatus.providers?.find(
       (provider) => provider.id === props.agent?.provider && provider.state === "outdated",
     );
+  const sendReady = () =>
+    isComposerSendReady({
+      phase: props.agentStatus.phase,
+      hasTarget: Boolean(props.agent || channel),
+      providerUpdateRequired: Boolean(providerUpdateRequired()),
+    });
   const {
     drafts: agentDrafts,
     setDrafts: setAgentDrafts,
@@ -1495,6 +1502,7 @@ export function createConversationViewScope(props: ConversationProps) {
     setPastePreviews,
     attachmentImports: resources.importTargetAgents,
     agentReady: () => agentReady() && !providerUpdateRequired(),
+    sendReady,
     drafts,
     setDrafts,
     editingAgentId,
@@ -3141,6 +3149,7 @@ export function createConversationViewScope(props: ConversationProps) {
     agentActivity,
     runningTurnRuntime,
     agentReady,
+    sendReady,
     providerUpdateRequired,
     agentActivitySpaceReserved,
     activateBrowserTab,

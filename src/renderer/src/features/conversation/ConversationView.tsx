@@ -27,7 +27,7 @@ function isDragLeavingConversation(currentTarget: HTMLElement, relatedTarget: Ev
 export function ConversationView(props: ConversationProps) {
   const scope = createConversationViewScope(props);
   const {
-    agentReady,
+    sendReady,
     browserSidebarOpen,
     dropActive,
     filePreviewOpen,
@@ -141,7 +141,7 @@ export function ConversationView(props: ConversationProps) {
       >
         <MessageSelectionActions
           contextKey={conversationOwnerId(props)}
-          disabled={!conversationOwnerId(props) || props.channel?.readOnly() === true || !agentReady() || submitting()}
+          disabled={!conversationOwnerId(props) || props.channel?.readOnly() === true || !sendReady() || submitting()}
           onSend={sendMessageSelection}
           onQuote={quoteSelection}
           quoteShortcut={deviceQuoteShortcut(props.platform)}

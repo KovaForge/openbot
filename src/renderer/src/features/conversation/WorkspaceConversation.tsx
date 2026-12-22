@@ -89,7 +89,14 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const serverScope = useServerScope();
   const platform = usePlatform();
   const connectors = useConnectors();
-  const { servers, serversLoaded, activeServer, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const {
+    servers,
+    serversLoaded,
+    activeServer,
+    activeServerSupportsCapability,
+    joinServerOpen,
+    retryServerConnection,
+  } = useServers();
   const { select: selectServer } = useServerActions();
   const { serverSettingsOpen, openServerSettings } = useServerSettings();
   const {
@@ -665,7 +672,30 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         agentTakeoverTabIds={agentTakeoverTabs()}
         onUpdateAgent={updateConversationAgent}
         onSetAgentAvatar={setAgentAvatar}
-        onSendMessage={sendMessage}
+        onSendMessage={(
+          body,
+          attachmentDraftIds,
+          replyToMessageId,
+          target,
+          clientMessageId,
+          voiceRecordingDraftId,
+          spoken,
+        ) => {
+          const server = activeServer();
+          if (server?.kind === "remote" && !serverScope.loaded()) {
+            if (server.state === "online") serverScope.retry();
+            else void retryServerConnection(server.id);
+          }
+          return sendMessage(
+            body,
+            attachmentDraftIds,
+            replyToMessageId,
+            target,
+            clientMessageId,
+            voiceRecordingDraftId,
+            spoken,
+          );
+        }}
         onMarkRead={() => markAgentMessagesRead()}
         onMarkUnread={
           activeServerSupportsCapability(CONVERSATION_UNREAD_FROM_CAPABILITY)

@@ -13,7 +13,7 @@ import { useDirectMessages } from "./direct-messages-context";
 export function WorkspaceDirectConversation(props: { member: TeamPresenceMember }) {
   const platform = usePlatform();
   const scope = useServerScope();
-  const { activeServerSupportsCapability } = useServers();
+  const { activeServer, activeServerSupportsCapability, retryServerConnection } = useServers();
   const { currentTeamMember } = usePresence();
   const {
     directConversations,
@@ -56,7 +56,14 @@ export function WorkspaceDirectConversation(props: { member: TeamPresenceMember 
         loadingOlder={directOlderLoading()[props.member.id] === true}
         olderError={directOlderErrors()[props.member.id] ?? null}
         typing={directTypingMemberIds().has(props.member.id)}
-        onSend={sendDirectMessage}
+        onSend={(text, clientMessageId) => {
+          if (!scope.loaded()) {
+            const server = activeServer();
+            if (server?.state === "online") scope.retry();
+            else if (server) void retryServerConnection(server.id);
+          }
+          return sendDirectMessage(text, clientMessageId);
+        }}
         onMarkRead={() => markDirectMessagesRead(props.member.id)}
         onLoadOlder={() => void loadOlderDirectMessages(props.member.id)}
         onOpenMessage={(messageId) => openDirectMessage(props.member.id, messageId)}

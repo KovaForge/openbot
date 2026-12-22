@@ -55,7 +55,8 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
   const { teamPresence, readerMemberId } = usePresence();
-  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen, retryServerConnection } =
+    useServers();
   const { serverSettingsOpen } = useServerSettings();
   const {
     appSettingsOpen,
@@ -137,6 +138,12 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     channelId: props.channelId,
     isOwnSender,
     connectionReady: () => scope.loaded(),
+    onReconnect: () => {
+      const server = activeServer();
+      if (!server) return;
+      if (server.state === "online") scope.retry();
+      else void retryServerConnection(server.id);
+    },
     routines: {
       localHost: () => activeServer()?.kind === "local",
       onceSchedule: () => serverSupportsCapability(activeServer(), "routines-once-v1"),
