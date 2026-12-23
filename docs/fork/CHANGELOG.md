@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | Merged | Already in the driver: [trycua/cua#10135](https://github.com/trycua/cua/pull/10135) |
 | [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | Merged | Already upstream (`#36541`) |
 | [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | Merged | Yes |
 | [Open a channel in a new window](#open-a-channel-in-a-new-window) | Merged | Yes |
@@ -40,6 +41,15 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 23 December 2026
+
+### Computer Use survives a Hyprland restart
+
+On Linux x64, OpenBot now ships the KovaForge build of the Computer Use driver: the same 0.78.0 that upstream OpenBot uses, plus one fix. When Hyprland restarts, or OpenBot starts without Hyprland's session name, the stock driver keeps calling a socket that is gone and cannot list windows. The fixed driver finds the running Hyprland session itself. macOS, Windows and Linux on ARM keep the stock driver.
+
+- Status: Merged.
+- Upstream PR: No for OpenBot. The driver project has its own fix, so this goes away when OpenBot pins a driver release that has it.
 
 ## 22 December 2026
 

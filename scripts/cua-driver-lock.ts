@@ -82,7 +82,7 @@ const cuaDriverArtifactSchema = z.object({
 
 const cuaDriverLockSchema = z.object({
   cuaDriver: z.object({
-    repository: z.literal("https://github.com/trycua/cua"),
+    repository: z.literal(["https://github.com/trycua/cua", "https://github.com/KovaForge/computer-use"]),
     tag: z.string().regex(/^cua-driver-rs-v\d+\.\d+\.\d+$/u),
     version: z.string().regex(/^\d+\.\d+\.\d+$/u),
     license: z.literal("MIT"),

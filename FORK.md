@@ -148,6 +148,18 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Computer Use driver (`native-runtime.fork.json`, `scripts/cua-driver-fork.ts`, one hook in
+  `scripts/install-cua-driver.ts`, the fork repository in `scripts/cua-driver-lock.ts`): linux-x64 takes
+  the driver from a `kf-cua-driver-<version>-<N>` release of `KovaForge/computer-use`, branch
+  `fork/cua-driver-<version>` (upstream tag plus patch #1 of its `PATCHES.md`). All other targets keep the
+  upstream pin in `native-runtime.lock.json`, which stays unchanged. The install stops when upstream pins
+  another driver version than the fork build. Then check that version for trycua/cua#10135: if it has the
+  fix, delete these files and the hooks; if not, move the patch to the new version, run
+  `scripts/computer-use-stop-e2e.ts` and `scripts/cua-driver-foreground-input-e2e.ts`, and publish a new
+  release. Build with `--features cua-driver/portal-input`, as upstream does, and with
+  `RUSTFLAGS=--remap-path-prefix=$HOME=/build/home` so the public file names no local folders. Never push a
+  `cua-driver-rs-v*` tag to the fork: it starts upstream's release workflows.
+
 - Private GitHub configuration backup (`src/main/config-sync-*.ts`, `src/main/team-api/route-config-sync.ts`,
   `packages/contracts/src/ipc-config-sync.ts`, `packages/contracts/src/team-protocol/config-sync-v1.ts`,
   `src/renderer/src/features/servers/ServerConfigSyncSetting.tsx`, `scripts/config-sync-e2e.ts`): optional

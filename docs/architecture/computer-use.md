@@ -431,6 +431,9 @@ click or key also times out after 150 s (#35846). Since trycua/cua#9434 the clic
 0.81.1 `scripts/cua-driver-foreground-input-e2e.ts` cannot type into an Electron window on Linux X11
 (`foreground_unavailable`). Run both scripts before you pin a newer driver.
 
+This fork ships its own 0.78.0 build on linux-x64 (`native-runtime.fork.json`), which finds the live
+Hyprland session after a compositor restart. `FORK.md` has the details.
+
 On macOS, drivers 0.52.9 to 0.78.0 keep no screenshot frame after a read that ends in
 `ax_window_unresolved`: the window exists, but no accessibility window claims it, as with Premiere
 Pro. Every pixel action on that window is then refused as `window_never_read`, also in the

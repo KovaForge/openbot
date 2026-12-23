@@ -244,6 +244,8 @@ fork_checks() {
     bash -c "$OPENBOT_FORK_CHECKS"
     return
   fi
+  # First, because a new upstream driver pin stops the build until the fork driver follows it.
+  bunx bun scripts/install-cua-driver.ts linux x64 || { echo "Check failed: Computer Use driver" >&2; return 1; }
   for check in "${FORK_CHECKS[@]}"; do
     echo "Check: $check"
     bunx bun "$check" || bunx bun "$check" || { echo "Check failed: $check" >&2; return 1; }

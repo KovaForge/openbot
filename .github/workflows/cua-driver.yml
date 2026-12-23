@@ -11,8 +11,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/cua-driver.yml"
+      - "native-runtime.fork.json"
       - "native-runtime.lock.json"
       - "scripts/cua-driver-archive.ts"
+      - "scripts/cua-driver-fork.ts"
       - "scripts/cua-driver-lock.ts"
       - "scripts/install-cua-driver.ts"
       - "scripts/pin-cua-driver.ts"
