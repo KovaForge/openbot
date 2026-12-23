@@ -6,6 +6,7 @@ import {
 } from "@openbot/contracts/ipc";
 
 export const AWAITING_MIXED_MODELS_TAG = "awaiting-mixed-models";
+export const CORE_MODEL_FAMILIES: ReadonlySet<string> = new Set(["anthropic", "google", "openai"]);
 
 const ANTHROPIC_MODEL_PATTERN = /(?:^|[^a-z0-9])(?:claude|opus|sonnet|haiku)/u;
 const GOOGLE_MODEL_PATTERN = /(?:^|[^a-z0-9])(?:gemini|neon|helium|hydrogen|carbon)/u;
@@ -66,7 +67,7 @@ export function channelModelFamilyAvailability(
     const resetsSeconds = resetsByAgentId.get(agent.id);
     const resetsAt =
       resetsSeconds !== undefined && resetsSeconds !== null ? new Date(resetsSeconds * 1_000).toISOString() : null;
-    if (available) availableFamilySet.add(family);
+    if (available && CORE_MODEL_FAMILIES.has(family)) availableFamilySet.add(family);
     members.push({
       agentId: agent.id,
       name: agent.name,

@@ -249,6 +249,35 @@ describe("modelFamilyOf and channelModelFamilyAvailability", () => {
     expect(mixed.availableFamilies).toEqual(["anthropic", "google"]);
     expect(mixed.mixedAvailable).toBe(true);
   });
+
+  it("ignores non-core low-tier models like MiniMax and Copilot Auto when counting mixed families", () => {
+    const agents = [
+      makeAgent("g1", "Vladislava", "claude", "gemini-4-neon"),
+      makeAgent("g2", "Milena", "claude", "gemini-helium"),
+      makeAgent("v1", "Viktor", "pi", "minimax/MiniMax-M3"),
+      makeAgent("s1", "Sofia", "copilot", "auto"),
+      makeAgent("o1", "Mikhail", "codex", "gpt-6.2-sol"),
+    ];
+    const openLimits = { mayDrain: () => true, limitedAgents: () => [] };
+
+    const onlyGooglePlusLowTier = channelModelFamilyAvailability(
+      { members: [{ agentId: "g1" }, { agentId: "g2" }, { agentId: "v1" }, { agentId: "s1" }] },
+      agents,
+      openLimits,
+    );
+    expect(onlyGooglePlusLowTier.availableFamilies).toEqual(["google"]);
+    expect(onlyGooglePlusLowTier.mixedAvailable).toBe(false);
+    expect(onlyGooglePlusLowTier.members.find((m) => m.agentId === "v1")?.family).toBe("pi");
+    expect(onlyGooglePlusLowTier.members.find((m) => m.agentId === "s1")?.family).toBe("copilot");
+
+    const withSecondCoreFamily = channelModelFamilyAvailability(
+      { members: [{ agentId: "g1" }, { agentId: "v1" }, { agentId: "o1" }] },
+      agents,
+      openLimits,
+    );
+    expect(withSecondCoreFamily.availableFamilies).toEqual(["google", "openai"]);
+    expect(withSecondCoreFamily.mixedAvailable).toBe(true);
+  });
 });
 
 describe("requireMixedModelFamilies contracts, save, protocol, and prompt", () => {
