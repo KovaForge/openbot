@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 
-const FORK_PACKAGE = "openbot-kovaforge";
+// The fork client takes the upstream identity (name, profile, app id). Only the signing pin marks it.
+const FORK_PACKAGE = "openbot";
 
-export const FORK_PRODUCT = "OpenBot KovaForge";
+export const FORK_PRODUCT = "OpenBot";
 export const FORK_TAG = "kf-win-";
 export const FORK_RELEASES_URL = "https://github.com/KovaForge/openbot/releases";
 export const FORK_DOWNLOAD_URL = `${FORK_RELEASES_URL}/latest`;
@@ -28,8 +29,7 @@ function isRecord(value: unknown): value is PackageMetadataRecord {
 
 export function forkPin(metadata: unknown): string | null {
   if (!isRecord(metadata)) throw new Error("Invalid application metadata.");
-  if (metadata.name !== FORK_PACKAGE && metadata.productName !== FORK_PRODUCT && !("kovaForgeSignerSha256" in metadata))
-    return null;
+  if (!("kovaForgeSignerSha256" in metadata)) return null;
   const pin = metadata.kovaForgeSignerSha256;
   if (
     metadata.name !== FORK_PACKAGE ||

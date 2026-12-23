@@ -88,6 +88,11 @@ import {
 } from "@openbot/ui/features/conversation/SelectionActions";
 import { SubagentGroup } from "@openbot/ui/features/conversation/Subagents";
 import type { SendShortcut } from "@openbot/ui/features/conversation/send-shortcut";
+import {
+  localizeTeammateAnswer,
+  localizeTeammateReply,
+  teammateTurnIds,
+} from "@openbot/ui/features/conversation/teammate-reply-labels";
 import { ComposerVoiceControls, type VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
@@ -255,7 +260,13 @@ export interface AgentThreadViewProps {
   onStop: () => void;
   onOpenLink: (url: string) => void;
   onOpenFile?:
-    | ((kind: "shared" | "workspace", agentId: string | undefined, path: string, asWritten?: string) => void)
+    | ((
+        kind: "shared" | "workspace",
+        agentId: string | undefined,
+        path: string,
+        asWritten?: string,
+        cutPath?: string,
+      ) => void)
     | undefined;
   onSelectAgent?: ((agentId: string, tabId?: string) => void) | undefined;
   changeMarkerActions?: ChangeMarkerActions | undefined;
@@ -617,6 +628,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       if (showMessage(focus.messageId)) focusedNonce = focus.nonce;
     },
   );
+  const teammateTurns = createMemo(() => teammateTurnIds(props.messages));
+  const shownTeammateAnswer = (message: AgentMessage | undefined) =>
+    message && localizeTeammateAnswer(message, teammateTurns(), t);
   const messagesById = createMemo(() => new Map(props.messages.map((message) => [message.id, message])));
   const referenced = (message: AgentMessage) => {
     const id = message.replyToMessageId;
@@ -655,7 +669,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const voicePhase = () => props.voice?.phase ?? "idle";
   const recording = () => voicePhase() === "recording";
-  const voiceBusy = () => voicePhase() !== "idle" && !recording();
+  const voiceDownloading = () => voicePhase() === "preparing" && (props.voice?.modelProgress ?? null) !== null;
+  const voiceBusy = () => voicePhase() !== "idle" && !recording() && !voiceDownloading();
   const send = async () => {
     if (!canSend()) return;
     if (recording()) {
@@ -665,6 +680,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const text = props.draft.trim();
     if (draftEmpty() || sending() || voiceBusy()) return;
     setSending(true);
+    if (voiceDownloading()) props.voice?.onCancel();
     try {
       await props.onSend(text);
     } finally {
@@ -710,7 +726,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const sharedFileOpener = (agentId: string | undefined) => {
     const open = props.onOpenFile;
-    return open ? (path: string, asWritten?: string) => open("shared", agentId, path, asWritten) : undefined;
+    return open
+      ? (path: string, asWritten?: string, cutPath?: string) => open("shared", agentId, path, asWritten, cutPath)
+      : undefined;
   };
   const workspaceFileOpener = (agentId: string | undefined) => {
     const open = props.onOpenFile;
@@ -727,7 +745,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             message={{
               id: current().id,
               author: "agent",
-              body: current().body,
+              body: localizeTeammateReply(current().body, t),
               time: current().time,
               ...(current().createdAt === undefined ? {} : { createdAt: current().createdAt }),
               kind: "text",
@@ -1169,7 +1187,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       when={card()}
                       fallback={
                         <ChatMessageRow
-                          message={message()}
+                          message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                           author={author(message())}
                           showAuthor={message().meetSpeaker ? true : undefined}
                           showFull={props.showFullMessage?.(message())}
@@ -1188,7 +1206,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           onDownload={(attachment) => props.onAttachmentAction(attachment, "download")}
                           macWindowControls={props.macWindowControls}
                           remoteContent={props.remoteContent}
-                          referencedMessage={referenced(message())}
+                          referencedMessage={shownTeammateAnswer(referenced(message()))}
                           referencedAuthorName={referenced(message())?.meetSpeaker}
                           onOpenReference={() => {
                             const id = message().replyToMessageId;
@@ -1360,7 +1378,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           <ComposerStackCard when={props.replyTo}>
             {(message) => (
               <ComposerReplyPreview
-                message={message()}
+                message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                 agents={props.agents}
                 skills={props.skills}
                 disabled={sending() || voicePhase() === "transcribing"}

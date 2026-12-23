@@ -10,17 +10,9 @@ if (!certificatePath) throw new Error("Set KOVAFORGE_PUBLIC_CERT to the public W
 const cert = new X509Certificate(readFileSync(certificatePath));
 const publisherName = "KovaForge";
 checkSigningCertificate(cert);
-const productName = "OpenBot KovaForge";
 module.exports = {
   ...base,
-  appId: "com.kovaforge.openbot",
-  productName,
-  extraMetadata: {
-    name: "openbot-kovaforge",
-    productName,
-    kovaForgeSignerSha256: cert.fingerprint256.replaceAll(":", ""),
-  },
-  protocols: [],
+  extraMetadata: { kovaForgeSignerSha256: cert.fingerprint256.replaceAll(":", "") },
   artifactName: `OpenBot-KovaForge-\${version}-\${arch}.\${ext}`,
   publish: { provider: "github", owner: "KovaForge", repo: "openbot" },
   forceCodeSigning: true,
@@ -35,16 +27,5 @@ module.exports = {
       signingHashAlgorithms: ["sha256"],
       publisherName: [publisherName],
     },
-  },
-  nsis: {
-    ...base.nsis,
-    include: "build/installer.kovaforge.nsh",
-    perMachine: false,
-    allowElevation: false,
-    packElevateHelper: false,
-    deleteAppDataOnUninstall: false,
-    shortcutName: productName,
-    uninstallDisplayName: productName,
-    allowToChangeInstallationDirectory: false,
   },
 };

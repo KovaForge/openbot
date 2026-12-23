@@ -4,6 +4,7 @@ import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import type { Plugin } from "vite";
+import { languageCatalogsOnDisk } from "./packages/i18n/src/disk-catalogs-plugin";
 import { lazyLanguageCatalogs } from "./packages/i18n/src/vite-plugin";
 import { devWorktree } from "./scripts/dev-worktree-vite-plugin";
 import { resolveForkVersionSuffix } from "./scripts/fork-version-suffix";
@@ -33,6 +34,7 @@ export default defineConfig({
     define: mainDefine,
     plugins: [
       benchBuildMarker(),
+      languageCatalogsOnDisk(),
       externalizeDepsPlugin({
         exclude: [
           "@openbot/brand",

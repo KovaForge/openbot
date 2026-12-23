@@ -3,7 +3,7 @@ import { parse } from "yaml";
 import { FORK_PRODUCT, FORK_TAG, forkPin, getWindowsForkPin } from "./windows-fork-identity";
 
 export { FORK_PRODUCT, FORK_TAG, forkPin };
-export const FORK_CACHE = "openbot-kovaforge-updater";
+export const FORK_CACHE = "openbot-updater";
 export const FORK_PUBLISHER = "KovaForge";
 export const FORK_FEED = { provider: "github", owner: "KovaForge", repo: "openbot" } as const;
 

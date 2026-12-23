@@ -24,7 +24,7 @@ const output = resolve(".openbot-build/kovaforge-windows-update-e2e");
 await mkdir(output, { recursive: true });
 const dir = await mkdtemp(join(output, "profile-"));
 const app = {
-  name: "OpenBot KovaForge",
+  name: "OpenBot",
   version: "0.88.1",
   isPackaged: true,
   appUpdateConfigPath: join(dir, "app-update.yml"),
@@ -40,12 +40,12 @@ const feed = {
   owner: "KovaForge",
   repo: "openbot",
   publisherName: ["KovaForge"],
-  updaterCacheDirName: "openbot-kovaforge-updater",
+  updaterCacheDirName: "openbot-updater",
 };
 await writeFile(app.appUpdateConfigPath, stringify(feed));
 const certificate = Buffer.from("fixture only");
 const pin = createHash("sha256").update(certificate).digest("hex").toUpperCase();
-const metadata = { name: "openbot-kovaforge", productName: app.name, kovaForgeSignerSha256: pin };
+const metadata = { name: "openbot", productName: app.name, kovaForgeSignerSha256: pin };
 assert.equal(forkPin(metadata), pin);
 assert.equal(forkPin({ name: "openbot", productName: "OpenBot" }), null);
 assert.throws(() => forkPin({ ...metadata, kovaForgeSignerSha256: null }));
@@ -74,7 +74,7 @@ await writeFile(
 );
 await writeFile(
   join(invalidForkResources, "app.asar", "package.json"),
-  JSON.stringify({ name: "openbot-kovaforge", productName: app.name }),
+  JSON.stringify({ ...metadata, name: "openbot-kovaforge" }),
 );
 await writeFile(join(damagedJsonResources, "app.asar", "package.json"), "{damaged");
 
@@ -95,7 +95,7 @@ assert.equal(
   startupDownloadUrl({
     ...winElectron,
     resourcesPath: validUpstreamResources,
-    execPath: "C:\\Apps\\OpenBot KovaForge.exe",
+    execPath: "C:\\Apps\\Other.exe",
   }),
   UPSTREAM_DOWNLOAD_URL,
 );
@@ -103,7 +103,7 @@ assert.equal(
   startupDownloadUrl({
     ...winElectron,
     resourcesPath: damagedJsonResources,
-    execPath: "C:\\Apps\\OpenBot KovaForge.exe",
+    execPath: "C:\\Apps\\OpenBot.exe",
   }),
   FORK_DOWNLOAD_URL,
 );
@@ -111,7 +111,7 @@ assert.equal(
   startupDownloadUrl({
     ...winElectron,
     resourcesPath: missingAsarResources,
-    execPath: "C:\\Apps\\OpenBot.exe",
+    execPath: "C:\\Apps\\Other.exe",
   }),
   UPSTREAM_DOWNLOAD_URL,
 );
@@ -187,7 +187,7 @@ const badFeeds = [
   { host: "example.invalid" },
   { publisherName: [] },
   { publisherName: ["KovaForge", "other"] },
-  { updaterCacheDirName: "openbot-updater" },
+  { updaterCacheDirName: "openbot-kovaforge-updater" },
   { provider: "generic" },
 ];
 for (const bad of badFeeds) assert.throws(() => make(bad), /Unexpected KovaForge/);
@@ -367,7 +367,7 @@ for (const bad of [
   { Product: null },
   { Version: null },
   { Version: "0.88.1" },
-  { Product: "OpenBot" },
+  { Product: "OpenBot KovaForge" },
   { Status: 1 },
   { Path: null },
 ])

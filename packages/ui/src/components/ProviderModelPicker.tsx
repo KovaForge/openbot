@@ -107,6 +107,7 @@ interface ProviderModelPickerProps {
   accountUsage?: AccountUsage | null | undefined;
   workspaceOnly?: boolean | undefined;
   foreignProvider?: ForeignProviderId | undefined;
+  confirmsSelection?: boolean | undefined;
   onChange: (
     model: AgentModelId,
     provider: AgentProviderId,
@@ -555,6 +556,18 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
     props.onChange(option.id, option.provider, account, effort);
   }
 
+  function confirmSelection(option: PickerModel): void {
+    if (
+      props.disabled ||
+      props.foreignProvider !== undefined ||
+      !modelAvailable(option) ||
+      workspaceOnlyBlocked(option)
+    )
+      return;
+    if (!showsReasoningEffort() && !option.variants.length) setOpen(false);
+    props.onChange(props.value, props.provider, undefined, props.reasoningEffort);
+  }
+
   function selectRailProvider(provider: RailKey): void {
     setRailProvider(provider);
     setSearch("");
@@ -644,6 +657,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
         ref={(element) => (popover = element)}
         class={cx("provider-model-popover", props.portalClass)}
         aria-hidden={open() ? undefined : "true"}
+        data-kb-top-layer={props.portalClass === undefined ? undefined : ""}
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
@@ -958,6 +972,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps) {
                             disabled={!modelEnabled(model)}
                             onClick={() => {
                               if (!isSelected()) selectModel(model, accountId(), key);
+                              else if (props.confirmsSelection) confirmSelection(model);
                             }}
                           >
                             <span class="provider-model-option-name">

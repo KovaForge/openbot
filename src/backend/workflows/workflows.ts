@@ -174,8 +174,8 @@ import {
 import { REPEATABLE_GITHUB_ACTIONS, type WorkflowGitHubApi } from "./workflow-github-api";
 import type { WaitingGitHubDelivery, WorkflowGitHubStore } from "./workflow-github-store";
 import { nodeTimezone } from "./workflow-graph";
-import { autoRetryDueAt, autoRetryRequestId } from "./workflow-retry";
 import { publicQueuedEvent, type QueuedTriggerSource, type StoredQueuedEvent } from "./workflow-queue-store";
+import { autoRetryDueAt, autoRetryRequestId } from "./workflow-retry";
 import {
   isOpenRun,
   isOpenStep,

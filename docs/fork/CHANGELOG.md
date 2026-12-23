@@ -95,8 +95,8 @@ When a channel lead hits a usage limit or provider error while routing a new mes
 
 ### Separate Windows client
 
-The optional OpenBot KovaForge installer uses a separate profile, shortcuts and update cache.
-It checks KovaForge releases and verifies the installer against the signing certificate in the app.
+The optional KovaForge Windows installer now installs as plain OpenBot (from `kf-win-0.95.0`): it
+replaces a stock install in place and keeps its profile and sign-in. It checks KovaForge releases and verifies the installer against the signing certificate in the app.
 First signed release `kf-win-0.88.0` is live on `KovaForge/openbot` and deployed on `SHAREX-NB1`.
 
 ## 12 December 2026

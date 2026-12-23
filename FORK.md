@@ -108,11 +108,6 @@ files, cloud storage and clients.
     every user's `Cert:\CurrentUser\Root`, withdraw affected releases, and rekey on a clean host.
   - External-rollout trigger: distributing to external users or a wider fleet requires moving
     signing to a dedicated Windows x64 signing host and testing in a separate disposable Windows VM.
-  - Narrow single-host test gaps: live `HKLM` install-detection refusal and elevated `UAC_IsAdmin`
-    refusal are not mutated against host `HKLM` or run elevated under Mike's daily account; they
-    rely on reviewed NSIS code, `makensis -WX`, a read-only `HKLM` check confirming no
-    `OpenBot KovaForge` key exists, and live non-elevated flag/path/junction refusal checks in
-    `kovaforge-test`.
 - Use a self-signed end-entity certificate with subject `CN=KovaForge`, CA set to false,
   RSA of at least 3072 bits or verified TPM-backed ECDSA (P-256 or P-384), SHA-256 and a
   lifetime of 2 to 3 years. Permit digital signature only. Do not permit certificate or
@@ -136,15 +131,16 @@ files, cloud storage and clients.
   Run `bun run dist:win --config electron-builder.kovaforge.cjs` then
   `bun run verify:package:win --kovaforge`. Neither command publishes a release.
 - Run `bun scripts/kovaforge-windows-update-e2e.ts` for the offline feed and refusal tests.
-  On disposable Windows, check coexistence, rejected signatures, a signed upgrade, reconnection
+  On disposable Windows, check the replacement of a stock install, rejected signatures, a signed upgrade, reconnection
   and recovery with a profile backup before rollout. Windows must report a valid signature.
 - The stable tag is `kf-win-X.Y.Z`. The KovaForge/openbot latest release needs
   `OpenBot-KovaForge-X.Y.Z-x64.exe`, its `.blockmap` and `latest.yml` from the same build.
   Do not mark unrelated releases as latest. A feed failure must leave the existing client installed.
-- The installer and taskbar use `com.kovaforge.openbot`. The default profile is
-  `%APPDATA%\OpenBot KovaForge` and the cache is `%LOCALAPPDATA%\openbot-kovaforge-updater`.
-  It does not claim `openbot://` links or copy credentials. Pair once and enable automatic
-  installation in the new profile. Keep the host updater and default packaging unchanged.
+- The client is called `OpenBot` and takes the upstream identity (Mike, 23 Dec 2026): app id
+  `app.openbot.desktop`, install folder `%LOCALAPPDATA%\Programs\OpenBot`, profile
+  `%APPDATA%\OpenBot`, cache `%LOCALAPPDATA%\openbot-updater` and `openbot://` links. It replaces
+  a stock install in place and keeps its sign-in. Back up the profile first. Only the signing pin
+  and the KovaForge/openbot feed tell the two apart. Keep default packaging unchanged.
 
 ## Fork features
 
