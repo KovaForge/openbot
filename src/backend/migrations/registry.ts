@@ -79,6 +79,7 @@ import { migration as deferredMessageSearchMigration } from "./0084-deferred-mes
 import { migration as agentMemoryArchiveMigration } from "./0085-agent-memory-archive";
 import { migration as proactiveAssistanceMigration } from "./0086-proactive-assistance";
 import { migration as agentRoutineEndTimeMigration } from "./0087-agent-routine-end-time";
+import { migration as channelBoardRepairMigration } from "./0089-channel-board-repair";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -164,4 +165,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...agentMemoryArchiveMigration, version: 86 },
   { ...proactiveAssistanceMigration, version: 87 },
   { ...agentRoutineEndTimeMigration, version: 88 },
+  channelBoardRepairMigration,
 ];
