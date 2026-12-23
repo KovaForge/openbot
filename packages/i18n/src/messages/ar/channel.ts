@@ -88,6 +88,9 @@ export const messages = {
   "channel.settings.folders.toastRemoved": "لم يعد بإمكان أعضاء {channel} تغيير الملفات في {folder}",
   "channel.settings.isolated": "الاحتفاظ بالذكريات في هذه القناة",
   "channel.settings.isolatedDescription": "يحفظ الوكلاء ما يتعلمونه هنا كذكريات للقناة. لا تراها دردشاتهم الأخرى.",
+  "channel.settings.requireMixedModelFamilies": "طلب عائلات نماذج مختلطة",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "تأجيل المهام متعددة الوكلاء إلى اللوحة (Board) عندما تتوفر عائلة نماذج واحدة فقط (Anthropic أو Google أو OpenAI) في هذه القناة.",
   "channel.settings.browser": "المتصفح",
   "channel.settings.browserEveryone": "كل الأعضاء",
   "channel.settings.browserNone": "لا أحد",

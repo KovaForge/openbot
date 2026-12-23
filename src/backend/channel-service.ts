@@ -31,6 +31,7 @@ import {
   type ConversationSnapshot,
   type CreateChannelMemoryInput,
   channelParallelLimit,
+  channelRequiresMixedModelFamilies,
   channelRoutingConversationEventItemType,
   type DeleteChannelMemoryInput,
   type DeleteChannelMessageInput,
@@ -39,6 +40,7 @@ import {
   mcpSignInEvent,
   type QueueHold,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
   sameAgentModelChoice,
   settingLinkEvent,
   type UpdateChannelMemoryInput,
@@ -77,12 +79,15 @@ import {
 import type { ChannelImages } from "./channel-images";
 import {
   CHANNEL_MANAGEMENT_TOOLS,
+  type ChannelBoardToolPort,
   type ChannelChangeNote,
   type ChannelRoutineToolPort,
+  channelBoardTool,
   channelDraftChange,
   channelRequester,
   channelRoutineTool,
   channelWorkOwners,
+  isChannelBoardTool,
   isChannelRoutineTool,
   PERSON_CANCEL_REQUIRED,
   PERSON_REQUEST_REQUIRED,
@@ -152,7 +157,10 @@ export interface ChannelHooks {
   memoriesChanged?(channelId: string): void;
   personAgentLevel?(personId: string, agentId: string): AgentAccessLevel;
   remotePerson?(personId: string): boolean;
+  localActor?(): { id: string; name: string };
+  mixedModelSettingChanged?(channelId: string): void;
   routines?: ChannelRoutineToolPort;
+  board?: ChannelBoardToolPort;
   error(error: unknown): void;
   boardTaskRank?(requestMessageId: string): number | undefined;
   routingFailed?(failure: { channelId: string; taskId: string; lead: AgentSummary | undefined; error: unknown }): void;
@@ -814,6 +822,15 @@ export class ChannelService {
       this.publish(channel.id);
       yield* this.interruptTasks(channel.id, tasks);
       yield* this.wake(channel.id);
+      const nextMembers = new Set(result.members.map((member) => member.agentId));
+      const membersChanged =
+        existing !== null &&
+        (members.size !== nextMembers.size || result.members.some((member) => !members.has(member.agentId)));
+      const settingTurnedOff =
+        existing !== null && channelRequiresMixedModelFamilies(existing) && !channelRequiresMixedModelFamilies(result);
+      if (settingTurnedOff || membersChanged) {
+        this.hooks.mixedModelSettingChanged?.(channel.id);
+      }
       return result;
     }
     const channel = yield* channelSync(() => this.store.get(command.channelId));
@@ -851,6 +868,7 @@ export class ChannelService {
       );
       this.publish(channel.id);
       yield* this.interruptTasks(channel.id, tasks);
+      if (command.type === "restore") this.hooks.mixedModelSettingChanged?.(channel.id);
       return result;
     }
     if (channel.archived) return yield* channelFailure(new Error(sourceText("error.backend.channelArchived")));
@@ -3947,6 +3965,16 @@ export class ChannelService {
       const person = requester();
       if (!person) return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
       return yield* this.#manage(channelId, task.id, agentId, `tool:${turnId}:${callId}`, person, tool, args);
+    }
+    if (isChannelBoardTool(tool)) {
+      const board = this.hooks.board;
+      if (!board) return yield* channelFailure(new Error("Channel Board tools are unavailable on this computer."));
+      const person = requester();
+      if (tool === "channel_board_create" && !person) return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
+      const actor = person ?? this.hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
+      return yield* channelBoardTool(board, channelId, tool, args, { personId: actor.id, name: actor.name }).pipe(
+        Effect.mapError(channelFailure),
+      );
     }
     if (tool === "channel_history") {
       const reset = yield* channelSync(() => this.store.contextResetSequence(channelId));

@@ -84,6 +84,9 @@ export const messages = {
   "channel.settings.isolated": "Erinnerungen in diesem Kanal behalten",
   "channel.settings.isolatedDescription":
     "Agenten speichern, was sie hier lernen, als Kanalerinnerungen. Ihre anderen Chats sehen sie nicht.",
+  "channel.settings.requireMixedModelFamilies": "Gemischte Modellfamilien verlangen",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Multi-Agenten-Aufgaben auf das Board verschieben, wenn in diesem Kanal nur eine Modellfamilie (Anthropic, Google oder OpenAI) verfügbar ist.",
   "channel.settings.browser": "Browser",
   "channel.settings.browserEveryone": "Alle Mitglieder",
   "channel.settings.browserNone": "Niemand",

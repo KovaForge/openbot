@@ -88,6 +88,9 @@ export const messages = {
   "channel.settings.isolated": "Tieni le memorie in questo canale",
   "channel.settings.isolatedDescription":
     "Gli agenti salvano ciò che imparano qui come memorie del canale. Le loro altre chat non le vedono.",
+  "channel.settings.requireMixedModelFamilies": "Richiedi famiglie di modelli miste",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Rimanda le attività multi-agente alla Board quando in questo canale è disponibile una sola famiglia di modelli (Anthropic, Google o OpenAI).",
   "channel.settings.browser": "Browser",
   "channel.settings.browserEveryone": "Tutti i membri",
   "channel.settings.browserNone": "Nessuno",

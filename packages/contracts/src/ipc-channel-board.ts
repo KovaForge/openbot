@@ -148,10 +148,10 @@ const BOARD_STATUSES = new Set<string>([
 
 const BOARD_NEEDS_YOU_KINDS = new Set<string>(["approval", "question", "failure", "channel_unavailable", "stopped"]);
 
-const MAX_BOARD_TITLE = 200;
-const MAX_BOARD_DESCRIPTION = 32_000;
-const MAX_BOARD_TAG = 64;
-const MAX_BOARD_TAGS = 20;
+export const MAX_BOARD_TITLE = 200;
+export const MAX_BOARD_DESCRIPTION = 32_000;
+export const MAX_BOARD_TAG = 64;
+export const MAX_BOARD_TAGS = 20;
 const MAX_BOARD_CARDS = 2_000;
 const MAX_BOARD_PARTS = 64;
 const MAX_BOARD_EVIDENCE = 32;

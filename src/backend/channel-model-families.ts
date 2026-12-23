@@ -1,0 +1,87 @@
+import {
+  type AgentSummary,
+  type ChannelDraft,
+  channelRequiresMixedModelFamilies,
+  decodedModelId,
+} from "@openbot/contracts/ipc";
+
+export const AWAITING_MIXED_MODELS_TAG = "awaiting-mixed-models";
+
+const ANTHROPIC_MODEL_PATTERN = /(?:^|[^a-z0-9])(?:claude|opus|sonnet|haiku)/u;
+const GOOGLE_MODEL_PATTERN = /(?:^|[^a-z0-9])(?:gemini|neon|helium|hydrogen|carbon)/u;
+const OPENAI_MODEL_PATTERN = /(?:^|[^a-z0-9])(?:gpt|astra|sol)(?:[^a-z]|$)|(?:^|[^a-z0-9])o[134](?:[^a-z0-9]|$)/u;
+
+export function modelFamilyOf(provider: string, model: string): string {
+  const normalizedProvider = provider.trim().toLowerCase();
+  const normalizedModel = decodedModelId(model).trim().toLowerCase();
+  if (ANTHROPIC_MODEL_PATTERN.test(normalizedModel)) return "anthropic";
+  if (GOOGLE_MODEL_PATTERN.test(normalizedModel)) return "google";
+  if (OPENAI_MODEL_PATTERN.test(normalizedModel)) return "openai";
+  if (normalizedProvider === "claude" || normalizedProvider === "anthropic") return "anthropic";
+  if (normalizedProvider === "google" || normalizedProvider === "gemini") return "google";
+  if (normalizedProvider === "openai" || normalizedProvider === "codex") return "openai";
+  if (normalizedProvider) return normalizedProvider;
+  const slash = normalizedModel.indexOf("/");
+  if (slash > 0) return normalizedModel.slice(0, slash);
+  return "unknown";
+}
+
+export interface ChannelUsageLimitReader {
+  mayDrain(agentId: string): boolean;
+  limitedAgents(): readonly { agentId: string; resetsAt: number | null }[];
+}
+
+export interface ChannelModelFamilyMember {
+  agentId: string;
+  name: string;
+  provider: string;
+  model: string;
+  family: string;
+  available: boolean;
+  resetsAt: string | null;
+}
+
+export interface ChannelModelFamilyAvailability {
+  requireMixedModelFamilies: boolean;
+  availableFamilies: string[];
+  mixedAvailable: boolean;
+  members: ChannelModelFamilyMember[];
+}
+
+export function channelModelFamilyAvailability(
+  channel: Pick<ChannelDraft, "members" | "requireMixedModelFamilies">,
+  agents: readonly Pick<AgentSummary, "id" | "name" | "provider" | "model">[],
+  usageLimits: ChannelUsageLimitReader,
+): ChannelModelFamilyAvailability {
+  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
+  const resetsByAgentId = new Map<string, number | null>();
+  for (const entry of usageLimits.limitedAgents()) resetsByAgentId.set(entry.agentId, entry.resetsAt);
+  const availableFamilySet = new Set<string>();
+  const members: ChannelModelFamilyMember[] = [];
+  for (const member of channel.members) {
+    const agent = agentsById.get(member.agentId);
+    if (!agent) continue;
+    const family = modelFamilyOf(agent.provider, agent.model);
+    const available = usageLimits.mayDrain(agent.id);
+    const resetsSeconds = resetsByAgentId.get(agent.id);
+    const resetsAt =
+      resetsSeconds !== undefined && resetsSeconds !== null ? new Date(resetsSeconds * 1_000).toISOString() : null;
+    if (available) availableFamilySet.add(family);
+    members.push({
+      agentId: agent.id,
+      name: agent.name,
+      provider: agent.provider,
+      model: agent.model,
+      family,
+      available,
+      resetsAt,
+    });
+  }
+  const availableFamilies = [...availableFamilySet].sort();
+  return {
+    requireMixedModelFamilies: channelRequiresMixedModelFamilies(channel),
+    availableFamilies,
+    mixedAvailable: availableFamilies.length >= 2,
+    members,
+  };
+}

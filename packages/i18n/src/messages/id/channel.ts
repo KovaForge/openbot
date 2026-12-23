@@ -83,6 +83,9 @@ export const messages = {
   "channel.settings.isolated": "Simpan memori di saluran ini",
   "channel.settings.isolatedDescription":
     "Agen menyimpan hal yang dipelajari di sini sebagai memori saluran. Obrolan lain mereka tidak dapat mengaksesnya.",
+  "channel.settings.requireMixedModelFamilies": "Wajibkan keluarga model campuran",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Tunda tugas multi-agen ke Board saat hanya satu keluarga model (Anthropic, Google, atau OpenAI) yang tersedia di saluran ini.",
   "channel.settings.browser": "Browser",
   "channel.settings.browserEveryone": "Semua anggota",
   "channel.settings.browserNone": "Tidak seorang pun",

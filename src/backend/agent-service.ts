@@ -47,6 +47,7 @@ import type {
   AskSideQuestionInput,
   AttachmentDataInput,
   AvatarImageInput,
+  BoardCard,
   BranchAgentTaskInput,
   CancelMcpSignInInput,
   CapabilityState,
@@ -179,6 +180,7 @@ import {
   COMPUTER_USE_MCP_SERVER_NAME,
   CONTEXT_RESET_ITEM_TYPE,
   type CreditsHold,
+  channelRequiresMixedModelFamilies,
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_CHANNEL_TASK_RECOVERY,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
@@ -201,6 +203,7 @@ import {
   type RetryTurnInput,
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
   type ServerRecap,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SkillLearningMode,
   sameAgentBrowserProfile,
   sameAgentModelChoice,
@@ -456,6 +459,22 @@ import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
 import { ChannelBoardService } from "./channel-board-service";
+import { channelModelFamilyAvailability } from "./channel-model-families";
+
+function compactBoardToolCard(card: BoardCard) {
+  return {
+    id: card.id,
+    parentId: card.parentId,
+    title: card.title,
+    description: card.description,
+    status: card.status,
+    released: card.released,
+    tags: card.tags,
+    startAt: card.startAt,
+    dueAt: card.dueAt,
+  };
+}
+
 import { channelSync, toChannelOperationError } from "./channel-effects";
 import { type ChannelImageFile, ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
@@ -694,6 +713,7 @@ export interface AgentServiceOptions {
   extraRoutineSources?: () => Iterable<RoutineDueSource>;
   channelPersonAgentLevel?: (personId: string, agentId: string) => AgentAccessLevel;
   channelRemotePerson?: (personId: string) => boolean;
+  channelLocalActor?: () => { id: string; name: string };
   deleteWithRevokedApproval?: (
     agentId: string,
     remove: () => Effect.Effect<void, AgentRemovalFailed>,
@@ -1667,7 +1687,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#emitProviderQueues(provider);
         },
         onProviderHeld: (provider) => this.#emitProviderQueues(provider),
-        onAccountSignedIn: (provider, accountId) => this.#usageLimits.credentialChanged(provider, accountId),
+        onAccountSignedIn: (provider, accountId) =>
+          this.#usageLimits
+            .credentialChanged(provider, accountId)
+            .pipe(Effect.tap(() => Effect.sync(() => this.#reconcileMixedModelBoard()))),
         onAccountsChanged: () => this.#retryHeldMoves(),
         onProvidersUnready: () => this.#refreshHeldAgents(),
       },
@@ -2371,12 +2394,36 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       memoriesChanged: (channelId) => this.#emit({ type: "channel-memories-changed", channelId }),
       ...(options.channelPersonAgentLevel ? { personAgentLevel: options.channelPersonAgentLevel } : {}),
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
+      localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
+      mixedModelSettingChanged: (channelId) => this.#reconcileMixedModelBoard(channelId),
       routines: {
         list: (channelId) => this.#channelRoutines.list(channelId),
         create: (input) => this.#channelRoutines.create(input),
         update: (input) => this.#channelRoutines.update(input),
         delete: (input) => this.#channelRoutines.delete(input),
         timezone: options.timezone ?? localTimezone,
+      },
+      board: {
+        status: (channelId) => {
+          if (!this.channels.store.exists(channelId)) throw new Error("Channel not found.");
+          const channel = this.channels.store.get(channelId);
+          const modelFamilies = channelModelFamilyAvailability(channel, this.#store.list(), this.#usageLimits);
+          const actor = options.channelLocalActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
+          const cards = this.board
+            .listChannelCards(channelId, { personId: actor.id, name: actor.name })
+            .map(compactBoardToolCard);
+          return { requireMixedModelFamilies: modelFamilies.requireMixedModelFamilies, modelFamilies, cards };
+        },
+        create: (input, actor) =>
+          this.board.create(input, actor).pipe(
+            Effect.map(compactBoardToolCard),
+            Effect.mapError((failure) => failure.cause),
+          ),
+        update: (channelId, input, actor) =>
+          this.board.updateForChannel(channelId, input, actor).pipe(
+            Effect.map(compactBoardToolCard),
+            Effect.mapError((failure) => failure.cause),
+          ),
       },
       queueHoldChanged: () => {
         for (const agent of this.#store.list())
@@ -2463,6 +2510,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }
           return { waiting: true, resetsAt: earliest !== null ? new Date(earliest).toISOString() : null };
         },
+        requireMixedModelFamilies: (channelId) =>
+          this.channels.store.exists(channelId) &&
+          channelRequiresMixedModelFamilies(this.channels.store.get(channelId)),
+        mixedModelFamiliesAvailable: (channelId) =>
+          this.channels.store.exists(channelId) &&
+          channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits)
+            .mixedAvailable,
         pendingAttention: (channelId, agentIds) => {
           if (agentIds.length === 0 || !this.channels.store.exists(channelId)) return null;
           const threadIds = new Set<string>();
@@ -2586,7 +2640,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 { discard: true },
               ),
             ),
-            Effect.andThen(Effect.sync(() => this.#retryHeldMoves())),
+            Effect.andThen(
+              Effect.sync(() => {
+                this.#retryHeldMoves();
+                this.#reconcileMixedModelBoard();
+              }),
+            ),
             Effect.forkIn(this.#scope, { startImmediately: true }),
             Effect.asVoid,
           ),
@@ -5724,6 +5783,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#drain.scheduleDrain(agent.id);
       this.#emitRuntimeSnapshot();
     }
+    if (providerChanged || previous?.model !== agent.model || (wasHeld && !isHeld)) {
+      this.#reconcileMixedModelBoard();
+    }
     return agent;
   }, Effect.uninterruptible);
 
@@ -7603,8 +7665,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (failure) => new AgentLifecycleFailed({ operation: "resetProviderUsage", cause: failure.cause }),
         ),
       );
-    if (outcome === "reset" || outcome === "nothingToReset")
+    if (outcome === "reset" || outcome === "nothingToReset") {
       yield* this.#usageLimits.accountReset(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId);
+      this.#reconcileMixedModelBoard();
+    }
     return outcome;
   }).bind(this);
 
@@ -7930,7 +7994,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           (usedKey || this.#providers.ownSignInUsesKey(provider)
             ? this.#usageLimits.accountReset(provider, null)
             : Effect.void
-          ).pipe(Effect.andThen(this.#usageLimits.credentialChanged(provider, null))),
+          ).pipe(
+            Effect.andThen(this.#usageLimits.credentialChanged(provider, null)),
+            Effect.tap(() => Effect.sync(() => this.#reconcileMixedModelBoard())),
+          ),
         ),
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "changeProviderCredential", cause: failure.cause }),
@@ -7965,6 +8032,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : this.#providers.status();
     yield* this.#usageLimits.accountReset("claude", CLAUDE_API_KEY_ACCOUNT_ID);
     yield* this.#usageLimits.credentialChanged("claude", CLAUDE_API_KEY_ACCOUNT_ID);
+    this.#reconcileMixedModelBoard();
     return status;
   });
 
@@ -8747,12 +8815,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     this.#signInProviders = signIn;
     for (const provider of changed)
-      if (!signIn.has(provider))
-        Effect.runFork(this.#usageLimits.credentialChanged(provider, null).pipe(Effect.forkIn(this.#scope)));
+      if (!signIn.has(provider)) {
+        Effect.runFork(
+          this.#usageLimits.credentialChanged(provider, null).pipe(
+            Effect.tap(() => Effect.sync(() => this.#reconcileMixedModelBoard())),
+            Effect.forkIn(this.#scope),
+          ),
+        );
+      }
     if (changed.length > 0)
       queueMicrotask(() => {
         for (const provider of changed) this.#emitProviderQueues(provider);
       });
+  }
+
+  #reconcileMixedModelBoard(channelId?: string): void {
+    Effect.runFork(
+      this.board.reconcileMixedModelDeferrals(channelId).pipe(
+        Effect.catch((failure) => Effect.sync(() => this.#emitError("board_process_due_failed", failure.cause))),
+        Effect.forkIn(this.#scope, { startImmediately: true }),
+      ),
+    );
   }
 
   listWaits(agentId: string): AgentWaitsSnapshot {

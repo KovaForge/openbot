@@ -84,6 +84,9 @@ export const messages = {
   "channel.settings.isolated": "Garder les souvenirs dans ce canal",
   "channel.settings.isolatedDescription":
     "Les agents enregistrent ce qu’ils apprennent ici comme souvenirs du canal. Leurs autres discussions ne les voient pas.",
+  "channel.settings.requireMixedModelFamilies": "Exiger des familles de modèles mixtes",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Reporter les tâches multi-agents vers le Board lorsqu’une seule famille de modèles (Anthropic, Google ou OpenAI) est disponible dans ce canal.",
   "channel.settings.browser": "Navigateur",
   "channel.settings.browserEveryone": "Tous les membres",
   "channel.settings.browserNone": "Personne",

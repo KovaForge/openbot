@@ -148,6 +148,25 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Mixed model family deferral and agent Board tools (`packages/contracts/src/ipc-chat-channels.ts`,
+  `packages/contracts/src/team-protocol/channel-mixed-models-v1.ts`,
+  `src/backend/channel-model-families.ts`, `src/backend/channel-tools.ts`,
+  `src/backend/channel-management.ts`, `src/backend/channel-board-service.ts`,
+  `src/backend/channel-service.ts`, `src/backend/channel-history.ts`,
+  `src/renderer/src/features/channels/ChannelEditor.tsx`,
+  `src/renderer/src/features/channels/channels-controller.ts`,
+  `src/renderer/src/features/channels/channels-context.tsx`,
+  `src/renderer/src/features/web-client/WebWorkspace.tsx`,
+  `src/renderer/src/features/servers/server-capabilities.ts`): optional V10 capability
+  `channel-mixed-models-v1` carries `requireMixedModelFamilies?: boolean` (default `true` when
+  omitted via `channelRequiresMixedModelFamilies`) across local, desktop remote, and web clients.
+  Adds channel-scoped tools `channel_board_status`, `channel_board_create` (person-started tasks
+  only), and `channel_board_update` (unreleased cards in this channel only). Unreleased Backlog cards
+  tagged `awaiting-mixed-models` automatically release when at least two model families are available
+  or when the setting is turned off (reconciled on `processDue`, setting change, usage-limit release,
+  and account/credential changes); manual Backlog cards without that tag are untouched.
+  `src/backend/channel-mixed-models.test.ts` checks the family helper, setting, tools, and auto-release.
+
 - Computer Use driver (`native-runtime.fork.json`, `scripts/cua-driver-fork.ts`, one hook in
   `scripts/install-cua-driver.ts`, the fork repository in `scripts/cua-driver-lock.ts`): linux-x64 takes
   the driver from a `kf-cua-driver-<version>-<N>` release of `KovaForge/computer-use`, branch

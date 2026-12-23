@@ -2223,6 +2223,7 @@ export function createRemoteTeamPeer(
                       agentTaskUiBlocks: true,
                       promptMultiSelect: true,
                       channelIsolation: true,
+                      channelMixedModels: true,
                       channelPicture: true,
                       channelBrowser: true,
                       channelTaskRetry: true,
@@ -2544,6 +2545,7 @@ export function createRemoteTeamPeer(
             ? yield* peerDecode(() =>
                 sideRoute.request(path, body, {
                   channelIsolation: true,
+                  channelMixedModels: true,
                   channelPicture: true,
                   channelBrowser: true,
                   channelTaskRetry: true,

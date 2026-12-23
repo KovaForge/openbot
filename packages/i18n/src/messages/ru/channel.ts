@@ -89,6 +89,9 @@ export const messages = {
   "channel.settings.isolated": "Хранить память в этом канале",
   "channel.settings.isolatedDescription":
     "Агенты сохраняют то, что узнали здесь, как память канала. Их другие чаты её не видят.",
+  "channel.settings.requireMixedModelFamilies": "Требовать разные семейства моделей",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Откладывать задачи для нескольких агентов на Board, когда в этом канале доступно только одно семейство моделей (Anthropic, Google или OpenAI).",
   "channel.settings.browser": "Браузер",
   "channel.settings.browserEveryone": "Все участники",
   "channel.settings.browserNone": "Никто",

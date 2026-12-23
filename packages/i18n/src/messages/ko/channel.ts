@@ -84,6 +84,9 @@ export const messages = {
   "channel.settings.isolated": "메모리를 이 채널에 유지",
   "channel.settings.isolatedDescription":
     "에이전트가 여기서 배운 내용은 채널 메모리로 저장되며, 다른 채팅에서는 보이지 않습니다.",
+  "channel.settings.requireMixedModelFamilies": "혼합 모델 패밀리 필수",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "이 채널에서 하나의 모델 패밀리(Anthropic, Google 또는 OpenAI)만 사용할 수 있을 때 멀티 에이전트 작업을 Board로 보류합니다.",
   "channel.settings.browser": "브라우저",
   "channel.settings.browserEveryone": "모든 멤버",
   "channel.settings.browserNone": "없음",

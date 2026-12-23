@@ -7,6 +7,7 @@ import {
   type ChannelDraft,
   type ChannelIcon,
   type ChannelRetryRule,
+  channelRequiresMixedModelFamilies,
 } from "@openbot/contracts/ipc";
 import {
   Button,
@@ -479,6 +480,19 @@ export function ChannelEditor(props: ChannelEditorProps) {
           }
           label={t("channel.settings.isolated")}
           description={t("channel.settings.isolatedDescription")}
+        />
+      </Show>
+      <Show when={channels.mixedModelsSupported()}>
+        <SwitchField
+          checked={channelRequiresMixedModelFamilies(channel() ?? {})}
+          disabled={channel()?.archived === true}
+          onChange={(requireMixedModelFamilies) =>
+            void commit((draft) => {
+              draft.requireMixedModelFamilies = requireMixedModelFamilies;
+            })
+          }
+          label={t("channel.settings.requireMixedModelFamilies")}
+          description={t("channel.settings.requireMixedModelFamiliesDescription")}
         />
       </Show>
       <SettingsLinkGroup>

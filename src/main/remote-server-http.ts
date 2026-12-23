@@ -69,6 +69,7 @@ export const requestJson = Effect.fn("RemoteHttp.requestJson")(function* <T>(
         ? JSON.stringify(
             sideRoute.request(path, options.body, {
               channelIsolation: true,
+              channelMixedModels: true,
               channelPicture: true,
               channelBrowser: true,
               channelTaskRetry: true,
@@ -181,6 +182,7 @@ const SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
   agentTaskUiBlocks: true,
   promptMultiSelect: true,
   channelIsolation: true,
+  channelMixedModels: true,
   channelPicture: true,
   channelBrowser: true,
   channelTaskRetry: true,

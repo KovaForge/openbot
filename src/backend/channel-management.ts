@@ -3,31 +3,46 @@ import {
   type AgentAccessLevel,
   type AgentSummary,
   agentAccessRank,
+  type BoardCardStatus,
   type Channel,
   type ChannelDraft,
   type ChannelMessage,
   type ChannelRoutine,
   type ChannelTask,
+  type CreateBoardCardInput,
   type CreateChannelRoutineInput,
   type DeleteChannelRoutineInput,
   isReleasedRoutineSchedule,
+  MAX_BOARD_DESCRIPTION,
+  MAX_BOARD_TAG,
+  MAX_BOARD_TAGS,
+  MAX_BOARD_TITLE,
+  type UpdateBoardCardInput,
   type UpdateChannelRoutineInput,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
+import { Effect } from "effect";
 import {
   routineToolArguments,
   routineToolPolicies,
   routineToolSchedule,
   routineToolString,
 } from "./agent/routine-tools";
+import type { ChannelModelFamilyAvailability } from "./channel-model-families";
 
 const ROUTINE_TOOLS: ReadonlySet<string> = new Set([
   "channel_list_routines",
   "channel_create_routine",
   "channel_update_routine",
   "channel_delete_routine",
+]);
+
+const BOARD_TOOLS: ReadonlySet<string> = new Set([
+  "channel_board_status",
+  "channel_board_create",
+  "channel_board_update",
 ]);
 
 export const CHANNEL_MANAGEMENT_TOOLS: ReadonlySet<string> = new Set([
@@ -39,6 +54,10 @@ export const CHANNEL_MANAGEMENT_TOOLS: ReadonlySet<string> = new Set([
 
 export function isChannelRoutineTool(tool: string): boolean {
   return ROUTINE_TOOLS.has(tool);
+}
+
+export function isChannelBoardTool(tool: string): boolean {
+  return BOARD_TOOLS.has(tool);
 }
 
 export const PERSON_REQUEST_REQUIRED =
@@ -53,6 +72,35 @@ export interface ChannelRoutineToolPort {
   update(input: UpdateChannelRoutineInput): ChannelRoutine;
   delete(input: DeleteChannelRoutineInput): void;
   timezone(): string;
+}
+
+export interface ChannelBoardToolCard {
+  id: string;
+  parentId: string | null;
+  title: string;
+  description: string;
+  status: BoardCardStatus;
+  released: boolean;
+  tags: string[];
+  startAt: string;
+  dueAt: string | null;
+}
+
+export interface ChannelBoardToolPort {
+  status(channelId: string): {
+    requireMixedModelFamilies: boolean;
+    modelFamilies: ChannelModelFamilyAvailability;
+    cards: ChannelBoardToolCard[];
+  };
+  create(
+    input: CreateBoardCardInput & { channelId: string },
+    actor: { personId: string; name: string },
+  ): Effect.Effect<ChannelBoardToolCard, unknown>;
+  update(
+    channelId: string,
+    input: UpdateBoardCardInput,
+    actor: { personId: string; name: string },
+  ): Effect.Effect<ChannelBoardToolCard, unknown>;
 }
 
 export type ChannelChangeNote = (agent: string, person: string) => string;
@@ -255,4 +303,100 @@ function requireFreeName(routines: readonly ChannelRoutine[], name: string): voi
     throw new RoutineInputError(
       `Routine "${existing.name}" already exists with routineId ${existing.id}. Call channel_update_routine to change it instead of creating another.`,
     );
+}
+
+function parseBoardTags(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MAX_BOARD_TAGS)
+    throw new Error(`tags must be an array of at most ${MAX_BOARD_TAGS} strings.`);
+  return value.map((item) => {
+    if (!isString(item) || !item.trim() || item.length > MAX_BOARD_TAG)
+      throw new Error(`Each tag must be a non-empty string of at most ${MAX_BOARD_TAG} characters.`);
+    return item.trim();
+  });
+}
+
+function parseBoardTimestamp(value: unknown, field: "startAt" | "dueAt"): string {
+  if (!isString(value) || !value.trim() || value.length > 64 || Number.isNaN(Date.parse(value)))
+    throw new Error(`${field} must be a valid ISO timestamp.`);
+  return value.trim();
+}
+
+function unwrapBoardError(error: unknown): Error {
+  const cause = error instanceof Error && !error.message && error.cause !== undefined ? error.cause : error;
+  return cause instanceof Error ? cause : new Error(String(cause));
+}
+
+export function channelBoardTool(
+  board: ChannelBoardToolPort,
+  channelId: string,
+  tool: string,
+  value: unknown,
+  actor: { personId: string; name: string },
+): Effect.Effect<unknown, Error> {
+  if (tool === "channel_board_status") {
+    return Effect.try({
+      try: () => {
+        routineToolArguments(value, []);
+        return board.status(channelId);
+      },
+      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+    });
+  }
+  if (tool === "channel_board_create") {
+    return Effect.try({
+      try: () => {
+        const args = routineToolArguments(value, ["title", "description", "tags", "released", "startAt", "dueAt"]);
+        const title = routineToolString(args.title, "title", MAX_BOARD_TITLE, "A Board card title is required.");
+        const description =
+          args.description === undefined
+            ? ""
+            : isString(args.description) && args.description.length <= MAX_BOARD_DESCRIPTION
+              ? args.description
+              : (() => {
+                  throw new Error(`description must be at most ${MAX_BOARD_DESCRIPTION} characters.`);
+                })();
+        const released = args.released ?? false;
+        if (!isBoolean(released)) throw new Error("released must be a boolean.");
+        const startAt =
+          args.startAt === undefined ? new Date().toISOString() : parseBoardTimestamp(args.startAt, "startAt");
+        const dueAt = args.dueAt === undefined || args.dueAt === null ? null : parseBoardTimestamp(args.dueAt, "dueAt");
+        const tags = args.tags === undefined ? undefined : parseBoardTags(args.tags);
+        return { title, description, channelId, released, startAt, dueAt, ...(tags === undefined ? {} : { tags }) };
+      },
+      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+    }).pipe(Effect.flatMap((input) => board.create(input, actor).pipe(Effect.mapError(unwrapBoardError))));
+  }
+  if (tool !== "channel_board_update") return Effect.fail(new Error("Unknown channel board tool."));
+  return Effect.try({
+    try: () => {
+      const args = routineToolArguments(value, [
+        "cardId",
+        "title",
+        "description",
+        "tags",
+        "released",
+        "startAt",
+        "dueAt",
+      ]);
+      const cardId = routineToolString(args.cardId, "cardId", INPUT_LIMITS.identifier, "cardId is required.");
+      const input: UpdateBoardCardInput = { cardId };
+      if (args.title !== undefined)
+        input.title = routineToolString(args.title, "title", MAX_BOARD_TITLE, "A Board card title is required.");
+      if (args.description !== undefined) {
+        if (!isString(args.description) || args.description.length > MAX_BOARD_DESCRIPTION)
+          throw new Error(`description must be at most ${MAX_BOARD_DESCRIPTION} characters.`);
+        input.description = args.description;
+      }
+      if (args.tags !== undefined) input.tags = parseBoardTags(args.tags);
+      if (args.released !== undefined) {
+        if (!isBoolean(args.released)) throw new Error("released must be a boolean.");
+        input.released = args.released;
+      }
+      if (args.startAt !== undefined) input.startAt = parseBoardTimestamp(args.startAt, "startAt");
+      if (args.dueAt !== undefined) input.dueAt = args.dueAt === null ? null : parseBoardTimestamp(args.dueAt, "dueAt");
+      if (Object.keys(input).length === 1) throw new Error("At least one Board card update is required.");
+      return input;
+    },
+    catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+  }).pipe(Effect.flatMap((input) => board.update(channelId, input, actor).pipe(Effect.mapError(unwrapBoardError))));
 }

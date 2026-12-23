@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { MAX_BOARD_DESCRIPTION, MAX_BOARD_TAG, MAX_BOARD_TAGS, MAX_BOARD_TITLE } from "@openbot/contracts/ipc";
 import { z } from "zod";
 import { channelHistoryScopeShape } from "./channel-history-scope";
 import { CHANNEL_REPLY_CHARACTERS, CHANNEL_REPLY_LIMIT } from "./channel-replies";
@@ -139,5 +140,37 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
     name: "channel_delete_routine",
     description: `Delete a scheduled routine of this channel. ${PERSON_ONLY}`,
     shape: { routineId: z.string().min(1).max(INPUT_LIMITS.identifier) },
+  },
+  {
+    name: "channel_board_status",
+    description:
+      "Read this channel's mixed-model-family setting, currently available model families across members, and non-cancelled Board cards for this channel. Works in person tasks and routine runs.",
+    shape: {},
+  },
+  {
+    name: "channel_board_create",
+    description: `Create a Board card in this channel. Defaults to unreleased Backlog (released: false) starting now. Tag deferred single-family tasks with awaiting-mixed-models. ${PERSON_ONLY}`,
+    shape: {
+      title: z.string().min(1).max(MAX_BOARD_TITLE),
+      description: z.string().max(MAX_BOARD_DESCRIPTION).optional(),
+      tags: z.array(z.string().min(1).max(MAX_BOARD_TAG)).max(MAX_BOARD_TAGS).optional(),
+      released: z.boolean().optional(),
+      startAt: z.string().min(1).max(64).optional(),
+      dueAt: z.string().min(1).max(64).nullable().optional(),
+    },
+  },
+  {
+    name: "channel_board_update",
+    description:
+      "Update an existing unreleased Board card belonging to this channel (for example to edit details or release it). Rejects cards from other channels or already-dispatched cards. Works in person tasks and routine runs.",
+    shape: {
+      cardId: z.string().min(1).max(INPUT_LIMITS.identifier),
+      title: z.string().min(1).max(MAX_BOARD_TITLE).optional(),
+      description: z.string().max(MAX_BOARD_DESCRIPTION).optional(),
+      tags: z.array(z.string().min(1).max(MAX_BOARD_TAG)).max(MAX_BOARD_TAGS).optional(),
+      released: z.boolean().optional(),
+      startAt: z.string().min(1).max(64).optional(),
+      dueAt: z.string().min(1).max(64).nullable().optional(),
+    },
   },
 ];

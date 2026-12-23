@@ -21,10 +21,13 @@ import type {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { type BoardCardRow, ChannelBoardStore } from "./channel-board-store";
+import { AWAITING_MIXED_MODELS_TAG } from "./channel-model-families";
 import type { ChannelService } from "./channel-service";
 import { causeHelpers } from "./effect-boundary";
 import { recordRestartActivity } from "./restart-activity";
 import type { RoutineDueSource } from "./routine-timer";
+
+export { AWAITING_MIXED_MODELS_TAG };
 
 export interface BoardActor {
   personId: string;
@@ -49,6 +52,8 @@ export interface ChannelBoardHooks {
   canAccessChannel(personId: string, channelId: string): boolean;
   quotaHold(channelId: string, agentIds: readonly string[]): BoardQuotaHold;
   pendingAttention?(channelId: string, agentIds: readonly string[]): BoardPendingAttention | null;
+  requireMixedModelFamilies?(channelId: string): boolean;
+  mixedModelFamiliesAvailable?(channelId: string): boolean;
   now?: () => Date;
 }
 
@@ -165,6 +170,70 @@ export class ChannelBoardService implements RoutineDueSource {
 
   boardTaskRank(requestMessageId: string): number | undefined {
     return this.#store.rankByRequestMessageId().get(requestMessageId);
+  }
+
+  listChannelCards(channelId: string, actor: BoardActor): BoardCard[] {
+    return this.snapshot(actor).cards.filter((card) => card.channelId === channelId && card.status !== "cancelled");
+  }
+
+  readonly updateForChannel = Effect.fn("ChannelBoardService.updateForChannel")(function* (
+    this: ChannelBoardService,
+    channelId: string,
+    input: UpdateBoardCardInput,
+    actor: BoardActor,
+  ) {
+    yield* boardStep(() => {
+      const existing = this.#store.getCard(input.cardId);
+      if (!existing || existing.channelId !== channelId) {
+        throw new Error("No Board card with that cardId exists in this channel. Call channel_board_status.");
+      }
+      if (existing.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+      if (existing.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
+      if (existing.released) {
+        throw new Error("Only unreleased Backlog cards can be updated with channel_board_update.");
+      }
+    });
+    const { channelId: _ignoredChannelId, ...patch } = input;
+    return yield* this.update(patch, actor);
+  });
+
+  readonly reconcileMixedModelDeferrals = Effect.fn("ChannelBoardService.reconcileMixedModelDeferrals")(function* (
+    this: ChannelBoardService,
+    channelId?: string,
+  ) {
+    const now = this.#now();
+    const released = yield* boardStep(() => this.#releaseDeferredCards(now.toISOString(), channelId));
+    if (released) yield* this.processDue(now, () => true);
+  });
+
+  #releaseDeferredCards(nowIso: string, channelId?: string): boolean {
+    if (!this.#hooks.requireMixedModelFamilies || !this.#hooks.mixedModelFamiliesAvailable) return false;
+    const nowMs = Date.parse(nowIso);
+    const rows = this.#store.listCards();
+    let changed = false;
+    for (const row of rows) {
+      if (channelId && row.channelId !== channelId) continue;
+      if (row.cancelledAt !== null || row.requestMessageId !== null || row.released) continue;
+      if (!row.tags.includes(AWAITING_MIXED_MODELS_TAG)) continue;
+      if (!this.#hooks.canAccessChannel(row.createdByPersonId, row.channelId)) continue;
+      const stillRequired = this.#hooks.requireMixedModelFamilies(row.channelId);
+      const mixedAvailable = this.#hooks.mixedModelFamiliesAvailable(row.channelId);
+      if (stillRequired && !mixedAvailable) continue;
+      const nextTags = row.tags.filter((tag) => tag !== AWAITING_MIXED_MODELS_TAG);
+      const startMs = row.startAt ? Date.parse(row.startAt) : Number.NaN;
+      const nextStartAt = Number.isNaN(startMs) || startMs > nowMs ? nowIso : row.startAt;
+      this.#store.updateCard(row.id, {
+        tags: nextTags,
+        released: true,
+        startAt: nextStartAt,
+        dispatchError: null,
+        dispatchErrorKind: null,
+        nowIso,
+      });
+      changed = true;
+    }
+    if (changed) this.#bump();
+    return changed;
   }
 
   snapshot(actor: BoardActor): BoardSnapshot {
@@ -530,6 +599,7 @@ export class ChannelBoardService implements RoutineDueSource {
   ): Effect.fn.Return<void, { readonly cause: unknown }> {
     const nowMs = now.getTime();
     const nowIso = now.toISOString();
+    yield* boardStep(() => this.#releaseDeferredCards(nowIso));
     const dueCards = yield* boardStep(() => {
       const rows = this.#store.listCards();
       const byId = new Map(rows.map((row) => [row.id, row]));

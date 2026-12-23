@@ -83,6 +83,9 @@ export const messages = {
   "channel.settings.isolated": "メモリーをこのチャンネルに保持",
   "channel.settings.isolatedDescription":
     "エージェントがここで学んだことはチャンネルのメモリーとして保存され、ほかのチャットには表示されません。",
+  "channel.settings.requireMixedModelFamilies": "複数のモデルファミリーを必須にする",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "このチャンネルで利用できるモデルファミリーが1つだけ（Anthropic、Google、またはOpenAI）の場合、マルチエージェントのタスクをBoardに保留します。",
   "channel.settings.browser": "ブラウザー",
   "channel.settings.browserEveryone": "すべてのメンバー",
   "channel.settings.browserNone": "なし",

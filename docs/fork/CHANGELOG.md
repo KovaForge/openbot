@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | Merged | Maybe |
 | [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | Merged | Already in the driver: [trycua/cua#10135](https://github.com/trycua/cua/pull/10135) |
 | [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | Merged | Already upstream (`#36541`) |
 | [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | Merged | Yes |
@@ -43,6 +44,13 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 23 December 2026
+
+### Require mixed model families and agent Board tools
+
+Adds a per-channel setting **Require mixed model families** (on by default, toggleable in Channel settings) and agent tools for reading, creating, and updating unreleased Board cards scoped to the current channel. When the setting is on and only one model family (such as Anthropic, Google, or OpenAI) is available without usage limits, agents can park multi-agent work on the Board in Backlog tagged `awaiting-mixed-models` instead of running single-family. Parked cards release automatically once at least two model families are available again or when the setting is turned off.
+
+- Status: Merged.
+- Upstream PR: Maybe (useful for multi-provider teams; upstream would want mobile app coverage as well).
 
 ### Computer Use survives a Hyprland restart
 

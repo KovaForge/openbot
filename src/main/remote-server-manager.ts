@@ -2918,6 +2918,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       const value = yield* remoteDecode(() =>
         teamSideRouteCodec(path)?.response(path, response.status, json, {
           channelIsolation: true,
+          channelMixedModels: true,
           channelPicture: true,
           channelBrowser: true,
           channelTaskRetry: true,

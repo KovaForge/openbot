@@ -89,6 +89,9 @@ export const messages = {
   "channel.settings.isolated": "Zachowaj wspomnienia w tym kanale",
   "channel.settings.isolatedDescription":
     "Agenci zapisują to, czego się tu nauczą, jako wspomnienia kanału. Ich inne czaty ich nie widzą.",
+  "channel.settings.requireMixedModelFamilies": "Wymagaj różnych rodzin modeli",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Odkładaj zadania wieloagentowe na Board, gdy w tym kanale dostępna jest tylko jedna rodzina modeli (Anthropic, Google lub OpenAI).",
   "channel.settings.browser": "Przeglądarka",
   "channel.settings.browserEveryone": "Każdy członek",
   "channel.settings.browserNone": "Nikt",

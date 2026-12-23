@@ -80,6 +80,9 @@ export const messages = {
   "channel.settings.folders.toastRemoved": "{channel} 的成員不能再更改 {folder} 中的檔案",
   "channel.settings.isolated": "將記憶保留在此頻道",
   "channel.settings.isolatedDescription": "智慧體在此學到的內容會儲存為頻道記憶，它們的其他聊天看不到這些內容。",
+  "channel.settings.requireMixedModelFamilies": "要求混合模型系列",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "當此頻道僅有一個模型系列（Anthropic、Google 或 OpenAI）可用時，將多智慧體任務延後至 Board。",
   "channel.settings.browser": "瀏覽器",
   "channel.settings.browserEveryone": "所有成員",
   "channel.settings.browserNone": "無人",

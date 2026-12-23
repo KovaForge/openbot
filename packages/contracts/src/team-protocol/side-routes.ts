@@ -4,6 +4,7 @@ import { ATTACHMENT_PREVIEW_CODEC, isAttachmentPreviewRoute } from "./attachment
 import { isChannelAttentionRoute, withChannelAttention } from "./channel-attention-v1";
 import { withChannelBrowser, withChannelDraftBrowser } from "./channel-browser-v1";
 import { withChannelDraftIsolation, withChannelIsolation } from "./channel-isolation-v1";
+import { withChannelDraftMixedModels, withChannelMixedModels } from "./channel-mixed-models-v1";
 import { channelParallelLimitRequest, withChannelParallelLimit } from "./channel-parallel-limit-v1";
 import {
   channelPictureRoute,
@@ -43,6 +44,7 @@ export interface TeamSideRouteOptions {
   agentTaskUiBlocks?: boolean;
   promptMultiSelect?: boolean;
   channelIsolation?: boolean;
+  channelMixedModels?: boolean;
   channelPicture?: boolean;
   channelBrowser?: boolean;
   channelTaskRetry?: boolean;
@@ -73,7 +75,8 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     if (parallel) return parallel;
     const projected = channelRequest(path, value);
     const isolated = options?.channelIsolation ? withChannelDraftIsolation(path, projected, value) : projected;
-    const pictured = options?.channelPicture ? withChannelDraftPicture(path, isolated, value) : isolated;
+    const mixed = options?.channelMixedModels ? withChannelDraftMixedModels(path, isolated, value) : isolated;
+    const pictured = options?.channelPicture ? withChannelDraftPicture(path, mixed, value) : mixed;
     return options?.channelBrowser ? withChannelDraftBrowser(path, pictured, value) : pictured;
   },
   response: (path, status, value, options) => {
@@ -86,7 +89,9 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
         ? withChannelHistoryExtent(projected, value)
         : projected;
     const isolated = options?.channelIsolation && status < 400 ? withChannelIsolation(path, extended, value) : extended;
-    const pictured = options?.channelPicture && status < 400 ? withChannelPicture(path, isolated, value) : isolated;
+    const mixed =
+      options?.channelMixedModels && status < 400 ? withChannelMixedModels(path, isolated, value) : isolated;
+    const pictured = options?.channelPicture && status < 400 ? withChannelPicture(path, mixed, value) : mixed;
     const browser = options?.channelBrowser && status < 400 ? withChannelBrowser(path, pictured, value) : pictured;
     const seen = options?.channelSeenSubtasks && status < 400 ? withChannelSeenSubtasks(path, browser, value) : browser;
     const waited =
@@ -119,7 +124,10 @@ const CHANNEL_PICTURE_CODEC: TeamSideRouteCodec = {
     const isolated = options?.channelIsolation
       ? withChannelIsolation(CHANNEL_ROUTES.command, projected, value)
       : projected;
-    const pictured = options?.channelPicture ? withChannelPicture(path, isolated, value) : isolated;
+    const mixed = options?.channelMixedModels
+      ? withChannelMixedModels(CHANNEL_ROUTES.command, isolated, value)
+      : isolated;
+    const pictured = options?.channelPicture ? withChannelPicture(path, mixed, value) : mixed;
     return options?.channelBrowser ? withChannelBrowser(CHANNEL_ROUTES.command, pictured, value) : pictured;
   },
 };

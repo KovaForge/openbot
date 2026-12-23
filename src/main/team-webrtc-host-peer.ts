@@ -41,6 +41,7 @@ import {
   BROWSER_VAULT_SKIP_CAPABILITY,
   CHANNEL_BROWSER_CAPABILITY,
   CHANNEL_ISOLATION_CAPABILITY,
+  CHANNEL_MIXED_MODELS_CAPABILITY,
   CHANNEL_PICTURE_CAPABILITY,
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
   CHANNEL_TASK_WAITS_CAPABILITY,
@@ -1096,6 +1097,7 @@ export class TeamWebRtcHostPeer {
                   return JSON.stringify(
                     sideRoute.request(input.path, input.body, {
                       channelIsolation: peerCapabilities.has(CHANNEL_ISOLATION_CAPABILITY),
+                      channelMixedModels: peerCapabilities.has(CHANNEL_MIXED_MODELS_CAPABILITY),
                       channelPicture: peerCapabilities.has(CHANNEL_PICTURE_CAPABILITY),
                       channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
                       channelTaskRetry: peerCapabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
@@ -1200,6 +1202,7 @@ export class TeamWebRtcHostPeer {
             historyExtent: peerCapabilities.has(TEAM_HISTORY_EXTENT_CAPABILITY),
             channelAttention: peerCapabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY),
             channelIsolation: peerCapabilities.has(CHANNEL_ISOLATION_CAPABILITY),
+            channelMixedModels: peerCapabilities.has(CHANNEL_MIXED_MODELS_CAPABILITY),
             channelPicture: peerCapabilities.has(CHANNEL_PICTURE_CAPABILITY),
             channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
             channelTaskRetry: peerCapabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),

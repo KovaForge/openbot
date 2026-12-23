@@ -58,6 +58,7 @@ export interface ChannelsEnvironment {
   taskRetrySupported: () => boolean;
   parallelLimitSupported: () => boolean;
   isolationSupported: () => boolean;
+  mixedModelsSupported: () => boolean;
   browserSupported: () => boolean;
   pictureSupported: () => boolean;
   contextActionsSupported: () => boolean;
@@ -719,6 +720,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
           }
         : undefined,
     isolationSupported: () => supported() && env.isolationSupported(),
+    mixedModelsSupported: () => supported() && env.mixedModelsSupported(),
     browserSupported: () => supported() && env.browserSupported(),
     messageDeletionSupported,
     deletesAnyMessage: env.deletesAnyMessage,

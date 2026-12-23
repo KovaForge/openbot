@@ -81,6 +81,9 @@ export const messages = {
   "channel.settings.isolated": "שמירת הזיכרונות בערוץ הזה",
   "channel.settings.isolatedDescription":
     "הסוכנים שומרים כאן את מה שלמדו כזיכרונות של הערוץ. הצ'אטים האחרים שלהם לא רואים אותם.",
+  "channel.settings.requireMixedModelFamilies": "דרישת משפחות מודלים מעורבות",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "דחיית משימות מרובות סוכנים ללוח (Board) כשזמינה בערוץ הזה משפחת מודלים אחת בלבד (Anthropic, Google או OpenAI).",
   "channel.settings.browser": "דפדפן",
   "channel.settings.browserEveryone": "כל החברים",
   "channel.settings.browserNone": "אף אחד",

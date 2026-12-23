@@ -82,6 +82,9 @@ export const messages = defineMessages("channel", {
   "channel.settings.isolated": "Keep memories in this channel",
   "channel.settings.isolatedDescription":
     "Agents save what they learn here as channel memories. Their other chats do not see them.",
+  "channel.settings.requireMixedModelFamilies": "Require mixed model families",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Defer multi-agent tasks to the Board when only one model family (Anthropic, Google, or OpenAI) is available in this channel.",
   "channel.settings.browser": "Browser",
   "channel.settings.browserEveryone": "Every member",
   "channel.settings.browserNone": "No one",

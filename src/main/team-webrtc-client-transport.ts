@@ -708,6 +708,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
               sideRoute
                 ? sideRoute.request(path, init.body, {
                     channelIsolation: true,
+                    channelMixedModels: true,
                     channelPicture: true,
                     channelBrowser: true,
                     channelTaskRetry: true,
@@ -836,6 +837,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     agentTaskUiBlocks: true,
                     promptMultiSelect: true,
                     channelIsolation: true,
+                    channelMixedModels: true,
                     channelPicture: true,
                     channelBrowser: true,
                     channelTaskRetry: true,

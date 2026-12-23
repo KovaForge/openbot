@@ -85,6 +85,9 @@ export const messages = {
   "channel.settings.isolated": "Bellekleri bu kanalda tut",
   "channel.settings.isolatedDescription":
     "Ajanlar burada öğrendiklerini kanal belleği olarak kaydeder. Diğer sohbetleri bunları görmez.",
+  "channel.settings.requireMixedModelFamilies": "Karma model aileleri gerektir",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Bu kanalda yalnızca bir model ailesi (Anthropic, Google veya OpenAI) kullanılabilir olduğunda çok ajanlı görevleri Board'a ertele.",
   "channel.settings.browser": "Tarayıcı",
   "channel.settings.browserEveryone": "Tüm üyeler",
   "channel.settings.browserNone": "Hiç kimse",

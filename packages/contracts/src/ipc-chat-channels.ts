@@ -74,8 +74,13 @@ export interface ChannelDraft {
   members: ChannelMember[];
   leadAgentId: string | null;
   isolated?: boolean;
+  requireMixedModelFamilies?: boolean;
   browser?: ChannelBrowser;
   icon?: ChannelIcon | null;
+}
+
+export function channelRequiresMixedModelFamilies(channel: Pick<ChannelDraft, "requireMixedModelFamilies">): boolean {
+  return channel.requireMixedModelFamilies !== false;
 }
 
 export type ChannelBrowser = { kind: "members" } | { kind: "none" } | { kind: "member"; agentId: string };
@@ -309,6 +314,7 @@ export function isChannelDraft(
     isBoundedString(value.title, INPUT_LIMITS.agentTitle) &&
     isBoundedString(value.instructions, instructionsLimit) &&
     (value.isolated === undefined || typeof value.isolated === "boolean") &&
+    (value.requireMixedModelFamilies === undefined || typeof value.requireMixedModelFamilies === "boolean") &&
     (value.browser === undefined || isChannelBrowser(value.browser)) &&
     Array.isArray(value.members) &&
     value.members.length <= INPUT_LIMITS.hostAgents &&
@@ -344,7 +350,7 @@ export function isChannelIcon(value: unknown): value is ChannelIcon {
 }
 
 function draftFields(draft: ChannelDraft): ChannelDraft {
-  const { name, title, instructions, members, leadAgentId, isolated, browser, icon } = draft;
+  const { name, title, instructions, members, leadAgentId, isolated, requireMixedModelFamilies, browser, icon } = draft;
   return {
     name,
     title,
@@ -352,6 +358,7 @@ function draftFields(draft: ChannelDraft): ChannelDraft {
     members,
     leadAgentId,
     ...(isolated === undefined ? {} : { isolated }),
+    ...(requireMixedModelFamilies === undefined ? {} : { requireMixedModelFamilies }),
     ...(browser === undefined ? {} : { browser }),
     ...(icon === undefined ? {} : { icon }),
   };

@@ -170,6 +170,7 @@ import {
   CHANNEL_BROWSER_CAPABILITY,
   CHANNEL_DELETE_CAPABILITY,
   CHANNEL_ISOLATION_CAPABILITY,
+  CHANNEL_MIXED_MODELS_CAPABILITY,
   CHANNEL_PARALLEL_LIMIT_CAPABILITY,
   CHANNEL_PICTURE_CAPABILITY,
   CHANNEL_SEEN_SUBTASKS_CAPABILITY,
@@ -3610,6 +3611,7 @@ export class TeamApiServer {
       historyExtent: route.capabilities.has(TEAM_HISTORY_EXTENT_CAPABILITY),
       channelAttention: route.capabilities.has(TEAM_CHANNEL_ATTENTION_CAPABILITY),
       channelIsolation: route.capabilities.has(CHANNEL_ISOLATION_CAPABILITY),
+      channelMixedModels: route.capabilities.has(CHANNEL_MIXED_MODELS_CAPABILITY),
       channelPicture: route.capabilities.has(CHANNEL_PICTURE_CAPABILITY),
       channelBrowser: route.capabilities.has(CHANNEL_BROWSER_CAPABILITY),
       channelTaskRetry: route.capabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
@@ -4041,6 +4043,7 @@ export class TeamApiServer {
           capability === CHANNEL_TASK_RETRY_CAPABILITY ||
           capability === CHANNEL_PARALLEL_LIMIT_CAPABILITY ||
           capability === CHANNEL_ISOLATION_CAPABILITY ||
+          capability === CHANNEL_MIXED_MODELS_CAPABILITY ||
           capability === CHANNEL_PICTURE_CAPABILITY ||
           capability === CHANNEL_BROWSER_CAPABILITY ||
           capability === CHANNEL_COMPACT_AVAILABILITY_CAPABILITY

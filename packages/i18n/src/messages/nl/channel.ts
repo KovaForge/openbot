@@ -83,6 +83,9 @@ export const messages = {
   "channel.settings.isolated": "Herinneringen in dit kanaal houden",
   "channel.settings.isolatedDescription":
     "Agenten bewaren wat ze hier leren als kanaalherinneringen. Hun andere chats zien ze niet.",
+  "channel.settings.requireMixedModelFamilies": "Gemengde modelfamilies vereisen",
+  "channel.settings.requireMixedModelFamiliesDescription":
+    "Stel multi-agenttaken uit op het Board wanneer in dit kanaal slechts één modelfamilie (Anthropic, Google of OpenAI) beschikbaar is.",
   "channel.settings.browser": "Browser",
   "channel.settings.browserEveryone": "Alle leden",
   "channel.settings.browserNone": "Niemand",

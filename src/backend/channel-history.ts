@@ -6,6 +6,7 @@ import {
   type ChannelTask,
   type ConversationMessageSender,
   channelBrowserAgent,
+  channelRequiresMixedModelFamilies,
   channelRoutingConversationEvent,
   isChannelChangeMarker,
   marketplaceSuggestionEvent,
@@ -56,6 +57,10 @@ const LAST_MESSAGE_PAGE = 50;
 const ISOLATED_MEMORY_RULE =
   "This channel is isolated: openbot.remember saves a channel memory here, not one of your own memories, so your other chats do not get what you learn in this channel.";
 const SHARED_MEMORY_RULE = "This channel is no longer isolated: openbot.remember saves one of your own memories again.";
+const MIXED_MODEL_FAMILIES_ON_RULE =
+  'Before starting multi-agent work, call channel_board_status to check available model families in this channel. If only one model family (such as only Anthropic, only Google, or only OpenAI) is currently available without usage limits, defer the task by creating an unreleased Board card in Backlog (channel_board_create, tagged awaiting-mixed-models) and tell the user why it was deferred instead of running single-family. Single-agent quick questions, tiny Tier 0 tweaks, or explicit "run anyway" overrides may proceed.';
+const MIXED_MODEL_FAMILIES_OFF_RULE =
+  "The mixed-model deferral guard is off for this channel, so single-family work may run immediately.";
 const CHANNEL_FOLDERS_RULE =
   "channel.folders are folders that the user shares with all members of this channel. Every member can change files and run commands in them. Do the shared work of this channel there, keep your own notes in your working directory, and tell the other members which files you changed.";
 const NO_CHANNEL_FOLDERS_RULE =
@@ -648,6 +653,7 @@ export class ChannelHistory {
         instructions: channel.instructions,
         members: channel.members,
         leadAgentId: channel.leadAgentId,
+        requireMixedModelFamilies: channelRequiresMixedModelFamilies(channel),
         ...(channel.folders?.length ? { folders: channel.folders } : {}),
         ...(channel.browser && channel.browser.kind !== "members" ? { browser: channel.browser } : {}),
         ...(channel.isolated ? { isolated: true } : {}),
@@ -720,6 +726,13 @@ export class ChannelHistory {
                 : []),
               ...(channel.isolated && factsChanged ? [ISOLATED_MEMORY_RULE] : []),
               ...(!channel.isolated && wasIsolated ? [SHARED_MEMORY_RULE] : []),
+              ...(factsChanged
+                ? [
+                    channelRequiresMixedModelFamilies(channel)
+                      ? MIXED_MODEL_FAMILIES_ON_RULE
+                      : MIXED_MODEL_FAMILIES_OFF_RULE,
+                  ]
+                : []),
               ...(channel.folders?.length && factsChanged ? [CHANNEL_FOLDERS_RULE] : []),
               ...(!channel.folders?.length && hadFolders ? [NO_CHANNEL_FOLDERS_RULE] : []),
               ...(browserRule && factsChanged ? [browserRule] : []),
