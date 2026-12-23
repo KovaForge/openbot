@@ -312,6 +312,7 @@ import { writeClipboardText } from "../../clipboard";
 import { createGlobalSearchVisibility } from "../../global-search-visibility";
 import { createShortcut } from "../../keyboard-shortcut-preference";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
+import { sendToChannelTargets } from "../channels/send-to-channel-targets";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
@@ -3135,19 +3136,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     };
   });
   const mentionAgents = createMemo(() => workspace.profiles().filter((agent) => !pausedAgentIds().has(agent.id)));
-  const sendToChannel = () => {
-    const hostId = server()?.id;
-    if (!hostId || !channels.supported()) return;
-    const open = channels.state.channels.filter((channel) => !channel.archived);
-    if (open.length === 0) return;
-    return {
-      channels: open.map((channel) => ({ id: channel.id, name: channel.name })),
-      onSend: (channelId: string, text: string) => {
-        controller.appendChannelText({ serverId: hostId, channelId }, text);
-        openChannel(channelId);
-      },
-    };
-  };
+  const sendToChannel = () => (server()?.id ? sendToChannelTargets(channels, openChannel) : undefined);
   async function markAgentUnread(agentId: string, write: () => Promise<void>) {
     const holds = agentId === workspace.state.selectedId;
     if (holds) setHeldUnreadAgentId(agentId);
@@ -5065,6 +5054,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         runtime={runtime}
                         appSettingOpener={webSettingOpener}
                         channel={channelView.source}
+                        sendToChannel={sendToChannel()}
                         notice={<ChannelErrorNotice />}
                         connectors={connectors}
                         onOpenMarketplaceApp={openSuggestedApp}

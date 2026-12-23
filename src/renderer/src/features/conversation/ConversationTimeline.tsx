@@ -122,9 +122,11 @@ import { RoutineChatCard } from "./RoutineChatCard";
 import { createChatWebhookRoutines, RoutineWebhookChatCard } from "./RoutineWebhookChatCard";
 import { createRoutineRunFailures, type RoutineRunFailureSource } from "./routine-run-failures";
 import { desktopChatEventRoutinesApi } from "./routine-webhooks-api";
+import { SendToChannelDialog } from "./SendToChannelDialog";
 import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
+import type { SendToChannelRequest } from "./send-to-channel";
 import { PENDING_SEND_ID_PREFIX, pendingSendRetrySafe } from "./stores/pending-send-store";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
@@ -352,17 +354,20 @@ export function ConversationTimeline() {
     const pinned = messagePins.isPinned(undefined, message.id);
     return { pinned, onToggle: () => messagePins.set(undefined, message.id, !pinned) };
   };
+  const [forward, setForward] = createSignal<SendToChannelRequest | null>(null);
+  const sendForward = (channelId: string, text: string, operationId: string) =>
+    props.sendToChannel?.onSend(channelId, text, operationId) ?? Promise.resolve();
   const sendToChannelAction = (message: AgentMessage) => {
     const target = props.sendToChannel;
-    if (
-      channel ||
-      !target ||
-      message.streaming ||
-      !message.body.trim() ||
-      message.id.startsWith(PENDING_SEND_ID_PREFIX)
-    )
-      return;
-    return { channels: target.channels, onSend: (channelId: string) => target.onSend(channelId, messageText(message)) };
+    if (!target || message.streaming || !message.body.trim() || message.id.startsWith(PENDING_SEND_ID_PREFIX)) return;
+    const channels = target.channels.filter((entry) => entry.id !== channel?.id);
+    return {
+      channels,
+      onSend: (channelId: string) => {
+        const channelName = channels.find((entry) => entry.id === channelId)?.name ?? "";
+        setForward({ channelId, channelName, text: messageText(message) });
+      },
+    };
   };
   const branchPoints = createMemo(() =>
     channel ? new Set<string>() : branchPointIds(timelineMessages(), props.activeTurnId),
@@ -2165,6 +2170,7 @@ export function ConversationTimeline() {
           </div>
         </Show>
       </div>
+      <SendToChannelDialog request={forward()} onSend={sendForward} onClose={() => setForward(null)} />
       <DeleteMessageDialog
         messageId={deleteTargetId()}
         onDelete={deleteMessage}

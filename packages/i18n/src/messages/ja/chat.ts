@@ -443,6 +443,10 @@ export const messages = {
   "chat.pins.missing": "ピン留めしたメッセージを開けませんでした。",
   "chat.menu.sendToChannel": "チャンネルに送信",
   "chat.menu.chooseChannel": "チャンネルを選択",
+  "chat.sendToChannel.title": "#{channel} に送信",
+  "chat.sendToChannel.note": "メッセージを追加（任意）",
+  "chat.sendToChannel.send": "送信",
+  "chat.sendToChannel.tooLong": "このメッセージは長すぎて送信できません。",
   "chat.menu.delete": "削除",
   "chat.deleteMessage.title": "このメッセージを削除しますか？",
   "chat.deleteMessage.body":

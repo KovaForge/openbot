@@ -61,6 +61,7 @@ import type { AppSettingLinkId } from "../settings/setting-link-targets";
 import type { ChannelReplyView } from "../speech/speech-replies";
 import type { ConversationRuntime } from "./conversation-runtime";
 import type { ServerInstallWatch } from "./ServerInstallChatCard";
+import type { SendToChannelTargets } from "./send-to-channel";
 import type { TurnStepLines } from "./turn-step-lines";
 
 export interface RoutinePreset {
@@ -251,9 +252,7 @@ export interface ConversationProps {
   canDeleteMessage?: ((message: AgentMessage) => boolean) | undefined;
   retriesOnOtherModel?: boolean | undefined;
   messagePins?: ConversationMessagePins | undefined;
-  sendToChannel?:
-    | { channels: { id: string; name: string }[]; onSend: (channelId: string, text: string) => void }
-    | undefined;
+  sendToChannel?: SendToChannelTargets | undefined;
   onLoadOlder?: (() => void) | undefined;
   onLoadLatest?: (() => Promise<void>) | undefined;
   onRestAtLatest?: ((stillAtLatest: () => boolean, oldestMessageInView: string | undefined) => void) | undefined;

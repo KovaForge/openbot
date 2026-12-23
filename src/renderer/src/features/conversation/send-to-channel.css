@@ -1,0 +1,14 @@
+.send-to-channel-note {
+  width: 100%;
+  resize: vertical;
+}
+.send-to-channel-preview {
+  margin: var(--openbot-space-2) 0 0;
+  max-height: 160px;
+  overflow: auto;
+  padding-inline-start: var(--openbot-space-2);
+  border-inline-start: 2px solid var(--openbot-text-muted);
+  color: var(--openbot-text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

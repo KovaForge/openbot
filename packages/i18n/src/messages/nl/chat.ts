@@ -465,6 +465,10 @@ export const messages = {
   "chat.pins.missing": "Het vastgemaakte bericht is niet geopend.",
   "chat.menu.sendToChannel": "Naar kanaal sturen",
   "chat.menu.chooseChannel": "Kies een kanaal",
+  "chat.sendToChannel.title": "Naar #{channel} sturen",
+  "chat.sendToChannel.note": "Bericht toevoegen (optioneel)",
+  "chat.sendToChannel.send": "Sturen",
+  "chat.sendToChannel.tooLong": "Dit bericht is te lang om te versturen.",
   "chat.menu.delete": "Verwijderen",
   "chat.deleteMessage.title": "Dit bericht verwijderen?",
   "chat.deleteMessage.body":

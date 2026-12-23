@@ -470,6 +470,10 @@ export const messages = {
   "chat.pins.missing": "Pesan tersemat tidak terbuka.",
   "chat.menu.sendToChannel": "Kirim ke saluran",
   "chat.menu.chooseChannel": "Pilih saluran",
+  "chat.sendToChannel.title": "Kirim ke #{channel}",
+  "chat.sendToChannel.note": "Tambahkan pesan (opsional)",
+  "chat.sendToChannel.send": "Kirim",
+  "chat.sendToChannel.tooLong": "Pesan ini terlalu panjang untuk dikirim.",
   "chat.menu.delete": "Hapus",
   "chat.deleteMessage.title": "Hapus pesan ini?",
   "chat.deleteMessage.body":

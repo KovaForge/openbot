@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Add a message with Send to channel](#add-a-message-with-send-to-channel) | Merged | Yes |
 | [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | Merged | Maybe |
 | [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | Merged | Already in the driver: [trycua/cua#10135](https://github.com/trycua/cua/pull/10135) |
 | [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | Merged | Already upstream (`#36541`) |
@@ -42,6 +43,18 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 24 December 2026
+
+### Add a message with Send to channel
+
+**Send to channel** now opens a small box before anything is posted. You can write an optional message, and
+**Send** (or Ctrl+Enter) posts it above the forwarded text and opens that channel. Before, the text only went
+into the channel's composer. Channel messages now have **Send to channel** too, to any other channel. Text is
+forwarded, attached files are not. The mobile app is unchanged.
+
+- Status: Merged.
+- Upstream PR: Yes (renderer only, no wire or schema changes).
 
 ## 23 December 2026
 

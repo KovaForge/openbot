@@ -47,6 +47,7 @@ import { withHostAccountUsage } from "../agents/host-provider-accounts";
 import { createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agent-admin";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useChannels } from "../channels/channels-context";
+import { sendToChannelTargets } from "../channels/send-to-channel-targets";
 import { useConnectors } from "../connectors/connectors-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
@@ -79,7 +80,6 @@ import { useWindowPage } from "../window/window-page-context";
 import { backgroundWorkKey } from "./background-work-key";
 import { Conversation } from "./Conversation";
 import { useConversation } from "./conversation-context";
-import { useConversationController } from "./conversation-controller-context";
 import type { ConversationThreads } from "./conversation-types";
 import { useDesktopMediaApproval } from "./desktop-media-approval";
 import { FirstChatPrompt } from "./FirstChatPrompt";
@@ -229,20 +229,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const { teamPresence, readerMemberId } = usePresence();
   const { selectAgent, openAgentMessage, messageFocusRequest, globalSearchOpen } = useNavigation();
   const channels = useChannels();
-  const conversationController = useConversationController();
-  const sendToChannel = () => {
-    if (!channels.supported()) return;
-    const open = channels.state.channels.filter((channel) => !channel.archived);
-    if (open.length === 0) return;
-    return {
-      channels: open.map((channel) => ({ id: channel.id, name: channel.name })),
-      onSend: (channelId: string, text: string) => {
-        conversationController.appendChannelText({ serverId: activeServer()?.id ?? "local", channelId }, text);
-        void channels.open(channelId);
-      },
-    };
-  };
-
+  const sendToChannel = () => sendToChannelTargets(channels, (channelId) => void channels.open(channelId));
   const agentWaits = createMemo(() =>
     sidebarAgentWaits({
       agentIds: agentList().map((agent) => agent.id),

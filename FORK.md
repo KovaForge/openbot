@@ -148,6 +148,10 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Send to channel with a message (`src/renderer/src/features/conversation/SendToChannelDialog.tsx`,
+  `send-to-channel.ts`, `ConversationTimeline.tsx`,
+  `src/renderer/src/features/channels/send-to-channel-targets.ts`, and the `chat.sendToChannel.*` i18n keys):
+  renderer only. It sends the normal channel `send` command. `SendToChannelDialog.test.tsx` checks it.
 - Mixed model family deferral and agent Board tools (`packages/contracts/src/ipc-chat-channels.ts`,
   `packages/contracts/src/team-protocol/channel-mixed-models-v1.ts`,
   `src/backend/channel-model-families.ts`, `src/backend/channel-tools.ts`,

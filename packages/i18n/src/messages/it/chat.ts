@@ -511,6 +511,10 @@ export const messages = {
   "chat.pins.missing": "Il messaggio fissato non si è aperto.",
   "chat.menu.sendToChannel": "Invia al canale",
   "chat.menu.chooseChannel": "Scegli un canale",
+  "chat.sendToChannel.title": "Invia a #{channel}",
+  "chat.sendToChannel.note": "Aggiungi un messaggio (facoltativo)",
+  "chat.sendToChannel.send": "Invia",
+  "chat.sendToChannel.tooLong": "Questo messaggio è troppo lungo per essere inviato.",
   "chat.menu.delete": "Elimina",
   "chat.deleteMessage.title": "Eliminare questo messaggio?",
   "chat.deleteMessage.body":

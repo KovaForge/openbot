@@ -487,6 +487,10 @@ export const messages = {
   "chat.pins.missing": "Die angeheftete Nachricht wurde nicht geöffnet.",
   "chat.menu.sendToChannel": "An Kanal senden",
   "chat.menu.chooseChannel": "Kanal auswählen",
+  "chat.sendToChannel.title": "An #{channel} senden",
+  "chat.sendToChannel.note": "Nachricht hinzufügen (optional)",
+  "chat.sendToChannel.send": "Senden",
+  "chat.sendToChannel.tooLong": "Diese Nachricht ist zu lang zum Senden.",
   "chat.menu.delete": "Löschen",
   "chat.deleteMessage.title": "Diese Nachricht löschen?",
   "chat.deleteMessage.body":

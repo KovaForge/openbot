@@ -37,6 +37,7 @@ import { useWindowPage } from "../window/window-page-context";
 import { ChannelErrorNotice } from "./ChannelConversationParts";
 import { createChannelConversation } from "./channel-conversation";
 import { useChannels } from "./channels-context";
+import { sendToChannelTargets } from "./send-to-channel-targets";
 
 export function WorkspaceChannelConversation(props: { account: () => CentralAuthUser }) {
   const channels = useChannels();
@@ -169,6 +170,9 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   return (
     <Conversation
       channel={view.source}
+      sendToChannel={sendToChannelTargets(channels, (channelId) => {
+        if (!platform.channelWindow) void channels.open(channelId);
+      })}
       notice={<ChannelErrorNotice />}
       platform={device()}
       connectors={connectors.active}

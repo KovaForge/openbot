@@ -473,6 +473,10 @@ export const messages = {
   "chat.pins.missing": "Le message épinglé ne s’est pas ouvert.",
   "chat.menu.sendToChannel": "Envoyer dans un canal",
   "chat.menu.chooseChannel": "Choisir un canal",
+  "chat.sendToChannel.title": "Envoyer dans #{channel}",
+  "chat.sendToChannel.note": "Ajouter un message (facultatif)",
+  "chat.sendToChannel.send": "Envoyer",
+  "chat.sendToChannel.tooLong": "Ce message est trop long pour être envoyé.",
   "chat.menu.delete": "Supprimer",
   "chat.deleteMessage.title": "Supprimer ce message ?",
   "chat.deleteMessage.body":
