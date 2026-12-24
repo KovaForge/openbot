@@ -28,8 +28,7 @@ export function modelFamilyOf(provider: string, model: string): string {
 }
 
 export interface ChannelUsageLimitReader {
-  mayDrain(agentId: string): boolean;
-  limitedAgents(): readonly { agentId: string; resetsAt: number | null }[];
+  quotaHold(agentId: string): { resetsAt: number | null } | null;
 }
 
 export interface ChannelModelFamilyMember {
@@ -55,18 +54,15 @@ export function channelModelFamilyAvailability(
   usageLimits: ChannelUsageLimitReader,
 ): ChannelModelFamilyAvailability {
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
-  const resetsByAgentId = new Map<string, number | null>();
-  for (const entry of usageLimits.limitedAgents()) resetsByAgentId.set(entry.agentId, entry.resetsAt);
   const availableFamilySet = new Set<string>();
   const members: ChannelModelFamilyMember[] = [];
   for (const member of channel.members) {
     const agent = agentsById.get(member.agentId);
     if (!agent) continue;
     const family = modelFamilyOf(agent.provider, agent.model);
-    const available = usageLimits.mayDrain(agent.id);
-    const resetsSeconds = resetsByAgentId.get(agent.id);
-    const resetsAt =
-      resetsSeconds !== undefined && resetsSeconds !== null ? new Date(resetsSeconds * 1_000).toISOString() : null;
+    const hold = usageLimits.quotaHold(agent.id);
+    const available = hold === null;
+    const resetsAt = hold && hold.resetsAt !== null ? new Date(hold.resetsAt * 1_000).toISOString() : null;
     if (available && CORE_MODEL_FAMILIES.has(family)) availableFamilySet.add(family);
     members.push({
       agentId: agent.id,

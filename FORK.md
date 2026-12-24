@@ -180,6 +180,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   tagged `awaiting-mixed-models` automatically release when at least two model families are available
   or when the setting is turned off (reconciled on `processDue`, setting change, usage-limit release,
   and account/credential changes); manual Backlog cards without that tag are untouched.
+  `UsageLimitGate.quotaHold` decides availability: a quota limit or quota failure on one Antigravity
+  Gemini model also holds idle agents on the models that share its quota. A return model stays held
+  until `ModelRecovery` reads its quota.
   `src/backend/channel-mixed-models.test.ts` checks the family helper, setting, tools, and auto-release.
 
 - Computer Use driver (`native-runtime.fork.json`, `scripts/cua-driver-fork.ts`, one hook in

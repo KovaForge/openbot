@@ -359,13 +359,20 @@ function usageGroups(output: string, requestedAt: number): QuotaGroup[] | null {
   return null;
 }
 
+const QUOTA_FAMILIES: readonly Family[] = [
+  { key: "gemini-argon", fallbackName: "Gemini Argon", models: ["gemini argon"] },
+  { key: "gemini-carbon", fallbackName: "Gemini Carbon", models: ["gemini carbon"] },
+  { key: "gemini", fallbackName: "Gemini", models: ["gemini"] },
+  { key: "3p", fallbackName: "Claude & GPT", models: ["claude", "gpt"] },
+];
+
+export function antigravityQuotaFamily(model: string): string | null {
+  return usageGroupForModel(QUOTA_FAMILIES, model)?.key ?? null;
+}
+
 function bucketFamily(id: string, groupName: string | undefined): Family {
-  if (id.startsWith("gemini-argon-"))
-    return { key: "gemini-argon", fallbackName: "Gemini Argon", models: ["gemini argon"] };
-  if (id.startsWith("gemini-carbon-"))
-    return { key: "gemini-carbon", fallbackName: "Gemini Carbon", models: ["gemini carbon"] };
-  if (id.startsWith("gemini-")) return { key: "gemini", fallbackName: "Gemini", models: ["gemini"] };
-  if (id.startsWith("3p-")) return { key: "3p", fallbackName: "Claude & GPT", models: ["claude", "gpt"] };
+  const known = QUOTA_FAMILIES.find((family) => id.startsWith(`${family.key}-`));
+  if (known) return known;
   const name = groupName?.trim() || id;
   return { key: `other:${name}`, fallbackName: name, models: [] };
 }

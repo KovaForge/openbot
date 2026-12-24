@@ -3,6 +3,7 @@ import type { AgentEvent, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
 import type { AgentStore } from "../agent-store";
+import { antigravityQuotaFamily } from "../antigravity-usage";
 import { causeHelpers } from "../effect-boundary";
 import type { ModelAccountUsage } from "./account-usage";
 import { ModelRecovery, type ReturnCheck, spentWindowReset } from "./model-recovery";
@@ -121,6 +122,51 @@ export class UsageLimitGate {
   mayDrain(agentId: string): boolean {
     const agent = this.#agent(agentId);
     return !agent || !this.#limits.has(limitKey(providerForAgent(agent), accountOf(agent), agent.model));
+  }
+
+  quotaHold(agentId: string): { resetsAt: number | null } | null {
+    const agent = this.#agent(agentId);
+    if (!agent) return null;
+    const own = { ...runAccountOf(agent), model: agent.model };
+    const held = this.#quotaSuspects().filter((limit) => sharesQuota(limit, own) && this.#lacksQuota(limit));
+    if (held.length === 0) return null;
+    const resets = held.flatMap((limit) => this.#quotaReset(limit) ?? []);
+    return { resetsAt: resets.length > 0 ? Math.max(...resets) : null };
+  }
+
+  #quotaSuspects(): UsageLimitKey[] {
+    const suspects = new Map<string, UsageLimitKey>();
+    const returns = this.#store
+      .list()
+      .flatMap(({ usageLimitReturn }) =>
+        usageLimitReturn && usageLimitReturn.cause === undefined
+          ? [{ ...runAccountOf(usageLimitReturn), model: usageLimitReturn.model }]
+          : [],
+      );
+    for (const { provider, accountId, model } of [
+      ...this.#limits.values(),
+      ...this.#failures.values(),
+      ...this.#recovery.unproven(),
+      ...returns,
+    ])
+      suspects.set(limitKey(provider, accountId, model), { provider, accountId, model });
+    return [...suspects.values()];
+  }
+
+  #lacksQuota(limit: UsageLimitKey): boolean {
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    if (this.#limits.has(key)) return true;
+    const failure = this.#failures.get(key);
+    if (failure) return failure.usageLimit || failure.spent;
+    return this.returnCheck(limit) === "wait";
+  }
+
+  #quotaReset(limit: UsageLimitKey): number | null {
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
+    const recoveryReset = this.#recovery.resetsAt(key);
+    const resetsAt =
+      this.#limits.get(key)?.resetsAt ?? (recoveryReset === null ? null : Math.ceil(recoveryReset / 1_000));
+    return resetsAt !== null && resetsAt * 1_000 > Date.now() ? resetsAt : null;
   }
 
   waitsForBackup(agentId: string): boolean {
@@ -716,6 +762,14 @@ export class UsageLimitGate {
           agent.model === limit.model,
       );
   }
+}
+
+function sharesQuota(left: UsageLimitKey, right: UsageLimitKey): boolean {
+  if (left.provider !== right.provider || left.accountId !== right.accountId) return false;
+  if (left.model === right.model) return true;
+  if (left.provider !== "antigravity") return false;
+  const family = antigravityQuotaFamily(left.model);
+  return family !== null && family === antigravityQuotaFamily(right.model);
 }
 
 function limitKey(provider: AgentProvider, accountId: string | null, model: string): string {

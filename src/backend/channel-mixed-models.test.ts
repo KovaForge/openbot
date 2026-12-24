@@ -20,12 +20,15 @@ import {
 } from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ModelAccountUsage } from "./agent/account-usage";
+import { UsageLimitGate } from "./agent/usage-limit-gate";
+import { AgentStore } from "./agent-store";
 import { AWAITING_MIXED_MODELS_TAG, ChannelBoardService } from "./channel-board-service";
 import { ChannelHistory } from "./channel-history";
 import { ChannelImages } from "./channel-images";
 import { channelBoardTool, PERSON_REQUEST_REQUIRED } from "./channel-management";
-import { channelModelFamilyAvailability, modelFamilyOf } from "./channel-model-families";
+import { type ChannelUsageLimitReader, channelModelFamilyAvailability, modelFamilyOf } from "./channel-model-families";
 import { ChannelService } from "./channel-service";
 import { runCauseEffect } from "./effect-boundary";
 import { MailboxStore } from "./mailbox-store";
@@ -87,7 +90,11 @@ function compactCard(card: BoardCard) {
   };
 }
 
-async function createHarness(options?: { initialNow?: string; agents?: AgentSummary[] }) {
+async function createHarness(options?: {
+  initialNow?: string;
+  agents?: AgentSummary[];
+  usageLimits?: ChannelUsageLimitReader;
+}) {
   const root = await mkdtemp(join(tmpdir(), "openbot-mixed-models-test-"));
   roots.push(root);
   const database = new OpenBotDatabase(root);
@@ -104,9 +111,8 @@ async function createHarness(options?: { initialNow?: string; agents?: AgentSumm
   const limited = new Map<string, number | null>();
   const settingChanges: string[] = [];
   let boardRef: ChannelBoardService | null = null;
-  const usageLimits = {
-    mayDrain: (agentId: string) => !limited.has(agentId),
-    limitedAgents: () => [...limited.entries()].map(([agentId, resetsAt]) => ({ agentId, resetsAt })),
+  const usageLimits = options?.usageLimits ?? {
+    quotaHold: (agentId: string) => (limited.has(agentId) ? { resetsAt: limited.get(agentId) ?? null } : null),
   };
   const localActor = { id: "owner-1", name: "Mike" };
 
@@ -193,8 +199,7 @@ describe("modelFamilyOf and channelModelFamilyAvailability", () => {
     const channel = { members: [{ agentId: "a1" }, { agentId: "a2" }] };
     const resetUnix = Math.floor(Date.parse("2026-12-23T12:00:00.000Z") / 1_000);
     const single = channelModelFamilyAvailability(channel, agents, {
-      mayDrain: (id) => id === "a1",
-      limitedAgents: () => [{ agentId: "a2", resetsAt: resetUnix }],
+      quotaHold: (id) => (id === "a1" ? null : { resetsAt: resetUnix }),
     });
     expect(single.requireMixedModelFamilies).toBe(true);
     expect(single.availableFamilies).toEqual(["anthropic"]);
@@ -205,8 +210,7 @@ describe("modelFamilyOf and channelModelFamilyAvailability", () => {
       { members: [{ agentId: "a1" }, { agentId: "a2" }], requireMixedModelFamilies: false },
       agents,
       {
-        mayDrain: () => true,
-        limitedAgents: () => [],
+        quotaHold: () => null,
       },
     );
     expect(mixed.requireMixedModelFamilies).toBe(false);
@@ -232,7 +236,7 @@ describe("modelFamilyOf and channelModelFamilyAvailability", () => {
       makeAgent("e2", "Sonnet", "antigravity", encodedSonnet),
       makeAgent("e3", "Neon", "antigravity", encodedNeon),
     ];
-    const openLimits = { mayDrain: () => true, limitedAgents: () => [] };
+    const openLimits = { quotaHold: () => null };
 
     const single = channelModelFamilyAvailability(
       { members: [{ agentId: "e1" }, { agentId: "e2" }] },
@@ -259,7 +263,7 @@ describe("modelFamilyOf and channelModelFamilyAvailability", () => {
       makeAgent("s1", "Sofia", "copilot", "auto"),
       makeAgent("o1", "Mikhail", "codex", "gpt-6.2-sol"),
     ];
-    const openLimits = { mayDrain: () => true, limitedAgents: () => [] };
+    const openLimits = { quotaHold: () => null };
 
     const onlyGooglePlusLowTier = channelModelFamilyAvailability(
       { members: [{ agentId: "g1" }, { agentId: "g2" }, { agentId: "v1" }, { agentId: "s1" }] },
@@ -1171,5 +1175,178 @@ describe("channel Board tools and automatic release of deferred cards", () => {
     expect(
       h.board.snapshot({ personId: actor.id, name: actor.name }).cards.find((c) => c.id === modelOnlyCard.id)?.released,
     ).toBe(true);
+  });
+});
+
+describe("model families of idle agents when a quota ends", () => {
+  const minute = 60_000;
+  const gates: UsageLimitGate[] = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: Date.parse("2026-12-24T10:00:00.000Z") });
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    for (const gate of gates.splice(0)) await Effect.runPromise(gate.dispose());
+  });
+
+  const reading = (usedPercent: number): ModelAccountUsage => ({
+    limits: [
+      {
+        id: "quota",
+        primary: null,
+        secondary: {
+          usedPercent,
+          windowDurationMins: 10_080,
+          resetsAt: Math.floor(Date.parse("2026-12-24T16:00:00.000Z") / 1_000),
+        },
+      },
+    ],
+  });
+
+  async function gateFor(agents: AgentSummary[], usage: () => ModelAccountUsage, released: () => void = () => {}) {
+    const root = await mkdtemp(join(tmpdir(), "openbot-mixed-models-gate-"));
+    roots.push(root);
+    const store = new AgentStore(root, root, new OpenBotDatabase(root));
+    vi.spyOn(store, "list").mockImplementation(() => agents);
+    const gate = new UsageLimitGate({
+      store,
+      hooks: {
+        emit: () => {},
+        emitRuntimeSnapshot: () => {},
+        scheduleDrain: () => {},
+        readUsage: () => Effect.sync(usage),
+        held: () => Effect.void,
+        waits: () => false,
+        released: () => Effect.sync(released),
+        signInCoversAccount: () => false,
+        readsUsage: () => true,
+        offeredNoMore: () => {},
+      },
+    });
+    gates.push(gate);
+    return gate;
+  }
+
+  const team = () => [
+    makeAgent("opus", "Vladislava", "claude", "claude-opus-5-6"),
+    makeAgent("sonnet", "Mikhail", "claude", "claude-sonnet-5-6"),
+    makeAgent("neon", "Aoife", "antigravity", "gemini-4-neon"),
+    makeAgent("helium", "Milena", "antigravity", "gemini-helium"),
+    makeAgent("carbon", "Nadia", "antigravity", "gemini-4-carbon"),
+  ];
+  const families = (agents: AgentSummary[], gate: UsageLimitGate, ids: string[]) =>
+    channelModelFamilyAvailability({ members: ids.map((agentId) => ({ agentId })) }, agents, gate).availableFamilies;
+  const quotaFailure = (gate: UsageLimitGate, agentId: string) =>
+    gate.failed(agentId, null, null, false, false, false, null, false, true);
+
+  it("counts out idle agents that share the Gemini quota, after the failed agent moves to a backup", async () => {
+    const agents = team();
+    const gate = await gateFor(agents, () => reading(100));
+    quotaFailure(gate, "helium");
+    const helium = expectDefined(agents[3], "helium");
+    agents[3] = { ...helium, provider: "claude", model: "claude-opus-5-6" };
+
+    expect(families(agents, gate, ["opus", "neon", "helium"])).toEqual(["anthropic"]);
+    expect(families(agents, gate, ["opus", "carbon"])).toEqual(["anthropic", "google"]);
+  });
+
+  it("counts out idle Gemini agents when another agent reaches a held limit", async () => {
+    const agents = team();
+    const gate = await gateFor(agents, () => reading(100));
+    const resetsAt = Math.floor(Date.now() / 1_000) + 3_600;
+    await Effect.runPromise(gate.reached("helium", resetsAt));
+
+    expect(gate.quotaHold("neon")).toEqual({ resetsAt });
+    expect(families(agents, gate, ["opus", "neon"])).toEqual(["anthropic"]);
+  });
+
+  it("does not count out other Claude models or agents with a temporary provider error", async () => {
+    const agents = team();
+    const gate = await gateFor(agents, () => reading(100));
+    quotaFailure(gate, "opus");
+    gate.failed("neon");
+
+    expect(families(agents, gate, ["opus", "neon"])).toEqual(["google"]);
+    expect(families(agents, gate, ["sonnet", "neon"])).toEqual(["anthropic", "google"]);
+  });
+
+  it("checks the quota of a saved return model after a restart", async () => {
+    const agents = team();
+    const helium = expectDefined(agents[3], "helium");
+    agents[3] = {
+      ...helium,
+      provider: "claude",
+      model: "claude-opus-5-6",
+      usageLimitReturn: { provider: "antigravity", model: "gemini-helium", reasoningEffort: "high" },
+    };
+    let used = 100;
+    const gate = await gateFor(agents, () => reading(used));
+
+    expect(families(agents, gate, ["opus", "neon"])).toEqual(["anthropic"]);
+    await vi.advanceTimersByTimeAsync(minute);
+    expect(families(agents, gate, ["opus", "neon"])).toEqual(["anthropic"]);
+    used = 5;
+    await vi.advanceTimersByTimeAsync(20 * minute);
+    expect(families(agents, gate, ["opus", "neon"])).toEqual(["anthropic", "google"]);
+  });
+
+  it("keeps a parked card until the Gemini quota returns, then releases it", async () => {
+    const agents = team();
+    let used = 100;
+    let reconcile: () => void = () => {};
+    const gate = await gateFor(
+      agents,
+      () => reading(used),
+      () => reconcile(),
+    );
+    const h = await createHarness({ agents, usageLimits: gate });
+    const actor = h.localActor;
+    const reconciles: Promise<void>[] = [];
+    reconcile = () => reconciles.push(Effect.runPromise(h.board.reconcileMixedModelDeferrals()));
+    await Effect.runPromise(
+      h.channels.command(
+        {
+          type: "save",
+          operationId: "create-quota-channel",
+          channelId: "quota",
+          draft: {
+            name: "Quota",
+            title: "",
+            instructions: "",
+            members: [{ agentId: "opus" }, { agentId: "neon" }],
+            leadAgentId: "opus",
+          },
+        },
+        actor,
+      ),
+    );
+    quotaFailure(gate, "helium");
+    const card = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Wait for Gemini",
+          description: "",
+          channelId: "quota",
+          startAt: h.now.toISOString(),
+          tags: [AWAITING_MIXED_MODELS_TAG],
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    const isReleased = () =>
+      h.board.snapshot({ personId: actor.id, name: actor.name }).cards.find((item) => item.id === card.id)?.released;
+
+    await vi.advanceTimersByTimeAsync(60 * minute);
+    await Promise.all(reconciles);
+    expect(reconciles.length).toBeGreaterThan(0);
+    expect(isReleased()).toBe(false);
+
+    used = 5;
+    await vi.advanceTimersByTimeAsync(16 * minute);
+    await Promise.all(reconciles);
+    expect(isReleased()).toBe(true);
   });
 });

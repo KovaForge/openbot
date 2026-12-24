@@ -96,6 +96,14 @@ export class ModelRecovery {
     return this.#states.get(key)?.spent === true;
   }
 
+  unproven(): RecoveryKey[] {
+    return [...this.#states.values()].filter((state) => state.needsProof).map((state) => state.limit);
+  }
+
+  resetsAt(key: string): number | null {
+    return this.#states.get(key)?.resetAt ?? null;
+  }
+
   proven(key: string): boolean {
     this.#known.add(key);
     const state = this.#states.get(key);
