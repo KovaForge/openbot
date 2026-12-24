@@ -3159,7 +3159,8 @@ try {
         service.listQueue(agent.id).deliveries.every((delivery) => delivery.status === "completed"),
       );
       const since = events.length;
-      const before = turns().length;
+      // Agents that earlier checks left on hold can try again now, so count only this message.
+      const ran = () => turns().filter((turn) => turn.input.includes(`${form} work`)).length;
       const receipt = await runCauseEffect(service.sendMessage({ agentId: agent.id, text: `${form} work` }));
       const deliveryId = receipt.deliveries[0]?.id;
       assert.ok(deliveryId, "The message has a delivery.");
@@ -3168,7 +3169,7 @@ try {
         "the message to wait for the reset",
         () => mailbox.getDelivery(deliveryId)?.delivery.status === "queued",
       );
-      assert.equal(turns().length - before, 1, "The refused turn ran once.");
+      assert.equal(ran(), 1, "The refused turn ran once.");
       assert.deepEqual(errorsFor(agent.id, since), [], "No error shows.");
       return { status: mailbox.getDelivery(deliveryId)?.delivery.status };
     });
@@ -3189,3 +3190,6 @@ try {
   process.stdout.write(`${report.passed ? "PASS" : "FAIL"} ${join(OUT, "report.json")}\n`);
   if (report.error) process.stdout.write(`${report.error}\n`);
 }
+
+// A held agent can keep the process alive after a failure, and the fork update then waits for hours.
+setTimeout(() => process.exit(), 10_000).unref();
