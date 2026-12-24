@@ -71,6 +71,7 @@ import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { agentNamesById } from "./delivery-content";
 import {
+  AGENT_SCREEN_MCP_SERVER_NAME,
   developerInstructionParts,
   memoryContext,
   type SectionTeammates,
@@ -1552,6 +1553,7 @@ export class ThreadLifecycle {
       ...(folders ? { folders } : {}),
       computerUseNotReady:
         agentComputerUseEnabled(agent) && !mcpServers.some((config) => config.id === COMPUTER_USE_MCP_SERVER_ID),
+      agentScreen: mcpServers.some((config) => config.name === AGENT_SCREEN_MCP_SERVER_NAME),
       mcpTask,
       sideThread,
       passwordVault: this.#passwordVaultConnected(),
