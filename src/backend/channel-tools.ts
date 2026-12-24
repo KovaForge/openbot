@@ -149,7 +149,8 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   },
   {
     name: "channel_board_create",
-    description: `Create a Board card in this channel. Defaults to unreleased Backlog (released: false) starting now. Tag deferred single-family tasks with awaiting-mixed-models. ${PERSON_ONLY}`,
+    description:
+      "Create a Board card in this channel. Defaults to unreleased Backlog (released: false) starting now. Tag deferred single-family tasks with awaiting-mixed-models. Person tasks may pass released: true; scheduled routine runs may only create unreleased Backlog cards (released must be false or omitted). Agent-initiated tasks cannot create cards.",
     shape: {
       title: z.string().min(1).max(MAX_BOARD_TITLE),
       description: z.string().max(MAX_BOARD_DESCRIPTION).optional(),
@@ -162,7 +163,7 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   {
     name: "channel_board_update",
     description:
-      "Update an existing unreleased Board card belonging to this channel (for example to edit details or release it). Rejects cards from other channels or already-dispatched cards. Works in person tasks and routine runs.",
+      "Update an existing unreleased Board card belonging to this channel (for example to edit details or, in person tasks, release it). Rejects cards from other channels, already-dispatched cards, and released: true during scheduled routine runs. Works in person tasks and routine runs.",
     shape: {
       cardId: z.string().min(1).max(INPUT_LIMITS.identifier),
       title: z.string().min(1).max(MAX_BOARD_TITLE).optional(),

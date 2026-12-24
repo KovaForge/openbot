@@ -223,7 +223,7 @@ export interface ChannelBoardRequestCommand {
 
 export interface ChannelBoardRetryCommand {
   type: "board-retry";
-  operationId?: string;
+  operationId: string;
   channelId: string;
   taskId: string;
 }
@@ -3970,7 +3970,25 @@ export class ChannelService {
       const board = this.hooks.board;
       if (!board) return yield* channelFailure(new Error("Channel Board tools are unavailable on this computer."));
       const person = requester();
-      if (tool === "channel_board_create" && !person) return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
+      const root = person ? null : tasks.find((item) => item.id === task.rootTaskId);
+      const request =
+        !person && !isReplyTask(task) && root
+          ? yield* channelSync(() => this.store.message(channelId, root.requestMessageId))
+          : null;
+      const isRoutine = request?.author.kind === "member" && request.author.id.startsWith("routine:");
+      if (tool === "channel_board_create" && !person && !isRoutine)
+        return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
+      if (!person && args.released === true) {
+        return yield* channelFailure(
+          new Error(
+            isRoutine
+              ? tool === "channel_board_create"
+                ? "Scheduled routines can only park unreleased Backlog cards on the Board (released must be false or omitted)."
+                : "Scheduled routines cannot release Board cards (released cannot be true)."
+              : PERSON_REQUEST_REQUIRED,
+          ),
+        );
+      }
       const actor = person ?? this.hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
       return yield* channelBoardTool(board, channelId, tool, args, { personId: actor.id, name: actor.name }).pipe(
         Effect.mapError(channelFailure),

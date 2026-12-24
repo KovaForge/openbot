@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Mirror stopped channel tasks on the Board and raise handoff cap](#mirror-stopped-channel-tasks-on-the-board-and-raise-handoff-cap) | Merged | Maybe |
 | [Add a message with Send to channel](#add-a-message-with-send-to-channel) | Merged | Yes |
 | [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | Merged | Maybe |
 | [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | Merged | Already in the driver: [trycua/cua#10135](https://github.com/trycua/cua/pull/10135) |
@@ -45,6 +46,13 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 24 December 2026
+
+### Mirror stopped channel tasks on the Board and raise handoff cap
+
+Multi-agent channel runs now allow up to 20 automatic handoffs before pausing (raised from 8), so normal batches of builds, reviews, visual checks, and fixes finish without stopping early while keeping a loop guard. Scheduled channel routines can now park unreleased Backlog cards on the Board (releasing cards still requires a person, and agent-initiated handoffs still cannot create cards). Paused and failed channel and routine tasks are automatically mirrored into **Needs you** on the Board without re-dispatching them, retrying a stopped parent task resets its whole branch cleanly, and cancelling syncs both ways between the channel and the Board.
+
+- Status: Merged.
+- Upstream PR: Maybe (small workflow improvement for teams using routines and the Board).
 
 ### Add a message with Send to channel
 

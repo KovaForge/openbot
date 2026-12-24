@@ -1,26 +1,30 @@
 import { randomUUID } from "node:crypto";
-import type {
-  BoardActiveSubtask,
-  BoardCard,
-  BoardCardPart,
-  BoardCardStatus,
-  BoardEvidenceLink,
-  BoardNeedsYouKind,
-  BoardSnapshot,
-  CancelBoardCardInput,
-  CancelBoardCardResult,
-  ChannelMessage,
-  ChannelTask,
-  CreateBoardCardInput,
-  ReorderBoardCardsInput,
-  RetryBoardCardInput,
-  SetBoardCardMyDayInput,
-  StopBoardCardInput,
-  UpdateBoardCardInput,
+import {
+  type BoardActiveSubtask,
+  type BoardCard,
+  type BoardCardPart,
+  type BoardCardStatus,
+  type BoardEvidenceLink,
+  type BoardNeedsYouKind,
+  type BoardSnapshot,
+  type CancelBoardCardInput,
+  type CancelBoardCardResult,
+  type ChannelMessage,
+  type ChannelTask,
+  type CreateBoardCardInput,
+  MAX_BOARD_DESCRIPTION,
+  MAX_BOARD_TITLE,
+  type ReorderBoardCardsInput,
+  type RetryBoardCardInput,
+  type SetBoardCardMyDayInput,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
+  type StopBoardCardInput,
+  type UpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { type BoardCardRow, ChannelBoardStore } from "./channel-board-store";
+import { requestPerson } from "./channel-management";
 import { AWAITING_MIXED_MODELS_TAG } from "./channel-model-families";
 import type { ChannelService } from "./channel-service";
 import { causeHelpers } from "./effect-boundary";
@@ -54,6 +58,7 @@ export interface ChannelBoardHooks {
   pendingAttention?(channelId: string, agentIds: readonly string[]): BoardPendingAttention | null;
   requireMixedModelFamilies?(channelId: string): boolean;
   mixedModelFamiliesAvailable?(channelId: string): boolean;
+  localActor?(): { id: string; name: string };
   now?: () => Date;
 }
 
@@ -95,6 +100,61 @@ function validateDateRange(startAt: string, dueAt: string | null): void {
 
 function maxIso(a: string, b: string): string {
   return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+function firstNonEmptyLine(text: string): string | null {
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const collapsed = rawLine.trim().replace(/\s+/gu, " ");
+    if (collapsed.length > 0) return collapsed;
+  }
+  return null;
+}
+
+function mirroredCardCopy(
+  msg: ChannelMessage | null,
+  stoppedTasks: readonly ChannelTask[],
+  allTasks: readonly ChannelTask[],
+  isRoutine: boolean,
+): { title: string; description: string } {
+  const rawTitle = isRoutine
+    ? msg?.author.name.trim().replace(/\s+/gu, " ") || "Stopped channel task"
+    : (firstNonEmptyLine(msg?.message.text ?? "") ??
+      (() => {
+        const rootIds = new Set(stoppedTasks.map((task) => task.rootTaskId));
+        const root =
+          stoppedTasks.find((task) => task.id === task.rootTaskId) ??
+          allTasks.find((task) => rootIds.has(task.id)) ??
+          stoppedTasks[0];
+        return root ? firstNonEmptyLine(root.instruction) : null;
+      })() ??
+      "Stopped channel task");
+  const title = rawTitle.slice(0, MAX_BOARD_TITLE);
+  const trimmedText = (msg?.message.text ?? "").trim();
+  const description = trimmedText === title ? "" : trimmedText.slice(0, MAX_BOARD_DESCRIPTION);
+  return { title, description };
+}
+
+function topMostTasks(allTasks: readonly ChannelTask[], subset: readonly ChannelTask[]): ChannelTask[] {
+  const subsetIds = new Set(subset.map((task) => task.id));
+  const taskById = new Map(allTasks.map((task) => [task.id, task]));
+  return subset.filter((task) => {
+    const seen = new Set<string>([task.id]);
+    let parentId = task.parentTaskId;
+    while (parentId && !seen.has(parentId)) {
+      seen.add(parentId);
+      if (subsetIds.has(parentId)) return false;
+      parentId = taskById.get(parentId)?.parentTaskId ?? null;
+    }
+    return true;
+  });
+}
+
+function terminalOutcomeForTasks(tasks: readonly ChannelTask[]): "done" | "cancelled" | null {
+  if (tasks.length === 0) return null;
+  if (!tasks.every((task) => task.state === "completed" || task.state === "cancelled")) return null;
+  const roots = tasks.filter((task) => task.parentTaskId === null);
+  const check = roots.length > 0 ? roots : tasks;
+  return check.every((task) => task.state === "completed") ? "done" : "cancelled";
 }
 
 function formatCardPrompt(card: BoardCardRow, parent: BoardCardRow | null): string {
@@ -443,6 +503,7 @@ export class ChannelBoardService implements RoutineDueSource {
         if (this.#hasRunningWork(sub)) {
           yield* this.#stopCardTasks(sub, actor);
         }
+        yield* this.#cancelStoppedCardTasks(sub, actor);
       }
       const toCancel = [target.id, ...subtasks.filter((sub) => sub.completedAt === null).map((sub) => sub.id)];
       yield* boardStep(() => this.#store.markCancelled(toCancel, nowIso));
@@ -465,6 +526,9 @@ export class ChannelBoardService implements RoutineDueSource {
         };
       }
       yield* this.#stopCardTasks(target, actor);
+    }
+    if (target.requestMessageId !== null) {
+      yield* this.#cancelStoppedCardTasks(target, actor);
     }
 
     yield* boardStep(() => this.#store.markCancelled([target.id], nowIso));
@@ -557,10 +621,11 @@ export class ChannelBoardService implements RoutineDueSource {
         throw new Error(sourceText("error.backend.boardCardCannotRetry"));
       });
     }
-    for (const task of retryable) {
+    const targets = input.taskId === undefined ? topMostTasks(tasks, retryable) : retryable;
+    for (const task of targets) {
       yield* this.#channels
         .command(
-          { type: "board-retry", channelId: card.channelId, taskId: task.id },
+          { type: "board-retry", operationId: randomUUID(), channelId: card.channelId, taskId: task.id },
           { id: actor.personId, name: actor.name },
         )
         .pipe(toBoardFailed);
@@ -654,6 +719,7 @@ export class ChannelBoardService implements RoutineDueSource {
 
   reconcileCompletions(channelId?: string): void {
     const nowIso = this.#now().toISOString();
+    let changed = this.#mirrorStoppedTasks(nowIso, channelId);
     const rows = this.#store.listCards();
     const byParent = new Map<string, BoardCardRow[]>();
     for (const row of rows) {
@@ -663,17 +729,18 @@ export class ChannelBoardService implements RoutineDueSource {
         byParent.set(row.parentId, list);
       }
     }
-    let changed = false;
     for (const row of rows) {
       if (byParent.has(row.id)) continue;
       if (channelId && row.channelId !== channelId) continue;
       if (!row.requestMessageId || row.cancelledAt !== null) continue;
-      const tasks = this.#linkedTasks(row);
-      const allDone = tasks.length > 0 && tasks.every((task) => task.state === "completed");
-      if (allDone && row.completedAt === null) {
+      const outcome = terminalOutcomeForTasks(this.#linkedTasks(row));
+      if (outcome === "cancelled") {
+        this.#store.markCancelled([row.id], nowIso);
+        changed = true;
+      } else if (outcome === "done" && row.completedAt === null) {
         this.#store.markCompleted(row.id, nowIso, nowIso);
         changed = true;
-      } else if (!allDone && row.completedAt !== null) {
+      } else if (outcome !== "done" && row.completedAt !== null) {
         this.#store.markCompleted(row.id, null, nowIso);
         changed = true;
       }
@@ -775,6 +842,84 @@ export class ChannelBoardService implements RoutineDueSource {
     this.#bump();
   }, Effect.uninterruptible);
 
+  #mirrorStoppedTasks(nowIso: string, channelId?: string): boolean {
+    const nowMs = Date.parse(nowIso);
+    const archivedIds = channelId ? null : this.#channels.store.archivedIds();
+    const candidateChannelIds = channelId ? [channelId] : this.#channels.store.ids();
+    const fallbackActor = this.#hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
+    let changed = false;
+    for (const id of candidateChannelIds) {
+      if (archivedIds?.has(id)) continue;
+      if (!this.#channels.store.exists(id)) continue;
+      const channel = this.#channels.store.get(id);
+      if (channel.archived) continue;
+      const allTasks = this.#channels.store.tasks(id);
+      const stoppedByRequest = new Map<string, ChannelTask[]>();
+      for (const task of allTasks) {
+        if (task.state !== "paused" && task.state !== "failed") continue;
+        if (!task.requestMessageId) continue;
+        const list = stoppedByRequest.get(task.requestMessageId) ?? [];
+        list.push(task);
+        stoppedByRequest.set(task.requestMessageId, list);
+      }
+      for (const [requestMessageId, stoppedTasks] of stoppedByRequest) {
+        if (this.#store.cardByRequestMessageId(requestMessageId)) continue;
+        const msg = this.#channels.store.message(id, requestMessageId);
+        const isRoutine = msg?.author.kind === "member" && msg.author.id.startsWith("routine:");
+        const { title, description } = mirroredCardCopy(msg, stoppedTasks, allTasks, isRoutine);
+        const createdAt = msg?.message.createdAt;
+        const createdMs = createdAt ? Date.parse(createdAt) : Number.NaN;
+        const startAt = createdAt && !Number.isNaN(createdMs) && createdMs <= nowMs ? createdAt : nowIso;
+        const creator = requestPerson(msg) ?? fallbackActor;
+        this.#store.createCard({
+          parentId: null,
+          title,
+          description,
+          channelId: id,
+          startAt,
+          dueAt: null,
+          tags: isRoutine ? ["routine", "channel-stopped"] : ["channel-stopped"],
+          released: true,
+          requestMessageId,
+          createdByPersonId: creator.id,
+          createdByName: creator.name,
+          nowIso,
+        });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  readonly #cancelStoppedCardTasks = Effect.fn("ChannelBoardService.cancelStoppedCardTasks")(function* (
+    this: ChannelBoardService,
+    card: BoardCardRow,
+    actor: BoardActor,
+  ) {
+    if (!card.requestMessageId) return;
+    if (!this.#channels.store.exists(card.channelId) || this.#channels.store.get(card.channelId).archived) return;
+    const tasks = this.#linkedTasks(card);
+    const stopped = tasks.filter((task) => task.state === "paused" || task.state === "failed");
+    if (stopped.length === 0) return;
+    const cancelledRoots = new Set<string>();
+    for (const task of topMostTasks(tasks, stopped)) {
+      if (cancelledRoots.has(task.rootTaskId)) continue;
+      cancelledRoots.add(task.rootTaskId);
+      yield* this.#channels
+        .command(
+          {
+            type: "cancel",
+            operationId: randomUUID(),
+            channelId: card.channelId,
+            taskId: task.id,
+            recipientAgentId: null,
+          },
+          { id: actor.personId, name: actor.name },
+        )
+        .pipe(toBoardFailed);
+    }
+  });
+
   readonly #stopCardTasks = Effect.fn("ChannelBoardService.stopCardTasks")(function* (
     this: ChannelBoardService,
     card: BoardCardRow,
@@ -870,6 +1015,7 @@ export class ChannelBoardService implements RoutineDueSource {
     let waitingForQuota = false;
     let quotaResetAt: string | null = null;
 
+    const terminalOutcome = row.requestMessageId === null ? null : terminalOutcomeForTasks(tasks);
     if (row.cancelledAt !== null) {
       status = "cancelled";
     } else if (!effectiveReleased) {
@@ -888,8 +1034,8 @@ export class ChannelBoardService implements RoutineDueSource {
       } else {
         status = "ready";
       }
-    } else if (tasks.length > 0 && tasks.every((task) => task.state === "completed")) {
-      status = "done";
+    } else if (terminalOutcome !== null) {
+      status = terminalOutcome;
     } else if (attention) {
       status = "needs_you";
       needsYouKind = attention.kind;

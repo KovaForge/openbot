@@ -3,9 +3,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentSummary } from "@openbot/contracts/ipc";
+import { type AgentSummary, CHANNEL_ASSIGNMENT_LIMIT_ERROR } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type BoardPendingAttention, type BoardQuotaHold, ChannelBoardService } from "./channel-board-service";
 import { ChannelImages } from "./channel-images";
 import { ChannelService } from "./channel-service";
@@ -93,6 +93,7 @@ async function createHarness(options?: {
       },
       quotaHold: () => quotaHold,
       pendingAttention: () => attention,
+      localActor: () => ({ id: "local-owner", name: "Owner" }),
       now: () => now,
     },
   });
@@ -443,5 +444,478 @@ describe("ChannelBoardService (OBIP006)", () => {
     expect(afterBlocked?.status).toBe("needs_you");
     expect(afterBlocked?.needsYouKind).toBe("channel_unavailable");
     expect(h.channels.store.messages(chBlocked.id)).toHaveLength(0);
+  });
+
+  it("auto-mirrors paused and failed channel and routine tasks without duplicating or re-dispatching, and skips archived channels", async () => {
+    const h = await createHarness({ initialNow: "2026-12-24T02:00:00.000Z" });
+    const ch = await h.createChannel("ShareX Blood", ["agent-1", "agent-2"]);
+    const archivedCh = await h.createChannel("Old Channel", ["agent-1"]);
+
+    // Person multi-line paused request
+    h.channels.store.update(h.channels.store.get(ch.id), {
+      messages: [
+        {
+          id: "person-msg-1",
+          channelId: ch.id,
+          sequence: 1,
+          author: { kind: "member", id: "user-1", name: "Alice" },
+          taskId: "person-task-1",
+          superseded: false,
+          message: {
+            id: "person-msg-1",
+            author: "user",
+            text: "\n   Ship   the   patch   \nKeep tests green",
+            createdAt: "2026-12-24T01:00:00.000Z",
+            status: "completed",
+          },
+        },
+        {
+          id: "routine-msg-1",
+          channelId: ch.id,
+          sequence: 2,
+          author: { kind: "member", id: "routine:r-queue", name: "Build queue" },
+          taskId: "routine-task-1",
+          superseded: false,
+          message: {
+            id: "routine-msg-1",
+            author: "user",
+            text: "Run next item in queue",
+            createdAt: "2026-12-24T01:30:00.000Z",
+            status: "completed",
+          },
+        },
+      ],
+      tasks: [
+        {
+          id: "person-task-1",
+          channelId: ch.id,
+          parentTaskId: null,
+          rootTaskId: "person-task-1",
+          ownerAgentId: "agent-1",
+          requestMessageId: "person-msg-1",
+          instruction: "Ship the patch",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["person-msg-1"],
+          dependencies: [],
+          resources: [],
+          state: "paused",
+          revision: 1,
+          assignmentCount: 20,
+          error: CHANNEL_ASSIGNMENT_LIMIT_ERROR,
+        },
+        {
+          id: "routine-task-1",
+          channelId: ch.id,
+          parentTaskId: null,
+          rootTaskId: "routine-task-1",
+          ownerAgentId: "agent-2",
+          requestMessageId: "routine-msg-1",
+          instruction: "Run next item",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["routine-msg-1"],
+          dependencies: [],
+          resources: [],
+          state: "failed",
+          revision: 1,
+          assignmentCount: 3,
+          error: "provider error",
+        },
+      ],
+    });
+
+    // Stopped task in archived channel must be skipped.
+    h.channels.store.update(h.channels.store.get(archivedCh.id), {
+      messages: [
+        {
+          id: "archived-msg-1",
+          channelId: archivedCh.id,
+          sequence: 1,
+          author: { kind: "member", id: "user-1", name: "Alice" },
+          taskId: "archived-task-1",
+          superseded: false,
+          message: {
+            id: "archived-msg-1",
+            author: "user",
+            text: "Should be skipped",
+            createdAt: "2026-12-24T01:00:00.000Z",
+            status: "completed",
+          },
+        },
+      ],
+      tasks: [
+        {
+          id: "archived-task-1",
+          channelId: archivedCh.id,
+          parentTaskId: null,
+          rootTaskId: "archived-task-1",
+          ownerAgentId: "agent-1",
+          requestMessageId: "archived-msg-1",
+          instruction: "Should be skipped",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["archived-msg-1"],
+          dependencies: [],
+          resources: [],
+          state: "paused",
+          revision: 1,
+          assignmentCount: 0,
+          error: "paused",
+        },
+      ],
+    });
+    h.channels.store.update({ ...h.channels.store.get(archivedCh.id), archived: true }, {});
+
+    const messageCountBefore = h.channels.store.messages(ch.id).length;
+    await Effect.runPromise(h.board.reconcileAll());
+    await Effect.runPromise(h.board.reconcileAll());
+    h.board.reconcileCompletions(ch.id);
+
+    expect(h.channels.store.messages(ch.id)).toHaveLength(messageCountBefore);
+
+    const cards = h.board.snapshot(h.actor).cards;
+    expect(cards).toHaveLength(2);
+
+    const personCard = cards.find((card) => card.requestMessageId === "person-msg-1");
+    expect(personCard).toMatchObject({
+      title: "Ship the patch",
+      description: "Ship   the   patch   \nKeep tests green",
+      tags: ["channel-stopped"],
+      released: true,
+      submissionId: null,
+      status: "needs_you",
+      needsYouKind: "stopped",
+      startAt: "2026-12-24T01:00:00.000Z",
+      createdByPersonId: "user-1",
+      createdByName: "Alice",
+      canRetry: true,
+    });
+
+    const routineCard = cards.find((card) => card.requestMessageId === "routine-msg-1");
+    expect(routineCard).toMatchObject({
+      title: "Build queue",
+      description: "Run next item in queue",
+      tags: ["routine", "channel-stopped"],
+      released: true,
+      submissionId: null,
+      status: "needs_you",
+      needsYouKind: "failure",
+      startAt: "2026-12-24T01:30:00.000Z",
+      createdByPersonId: "local-owner",
+      createdByName: "Owner",
+      canRetry: true,
+    });
+  });
+
+  it("retries paused parent+child in one command resetting assignmentCount and syncs cancellation both ways", async () => {
+    const h = await createHarness({ initialNow: "2026-12-24T02:00:00.000Z" });
+    const ch = await h.createChannel("Sync", ["agent-1", "agent-2"]);
+
+    h.channels.store.update(h.channels.store.get(ch.id), {
+      messages: [
+        {
+          id: "req-retry",
+          channelId: ch.id,
+          sequence: 1,
+          author: { kind: "member", id: "user-1", name: "Alice" },
+          taskId: "root-retry",
+          superseded: false,
+          message: {
+            id: "req-retry",
+            author: "user",
+            text: "Batch work",
+            createdAt: "2026-12-24T01:00:00.000Z",
+            status: "completed",
+          },
+        },
+        {
+          id: "req-cancel-channel",
+          channelId: ch.id,
+          sequence: 2,
+          author: { kind: "member", id: "user-1", name: "Alice" },
+          taskId: "root-cc",
+          superseded: false,
+          message: {
+            id: "req-cancel-channel",
+            author: "user",
+            text: "Cancel in channel",
+            createdAt: "2026-12-24T01:05:00.000Z",
+            status: "completed",
+          },
+        },
+      ],
+      tasks: [
+        {
+          id: "root-retry",
+          channelId: ch.id,
+          parentTaskId: null,
+          rootTaskId: "root-retry",
+          ownerAgentId: "agent-1",
+          requestMessageId: "req-retry",
+          instruction: "Batch work",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["req-retry"],
+          dependencies: ["child-retry"],
+          resources: [],
+          state: "paused",
+          revision: 2,
+          assignmentCount: 20,
+          error: CHANNEL_ASSIGNMENT_LIMIT_ERROR,
+        },
+        {
+          id: "child-retry",
+          channelId: ch.id,
+          parentTaskId: "root-retry",
+          rootTaskId: "root-retry",
+          ownerAgentId: "agent-2",
+          requestMessageId: "req-retry",
+          instruction: "Child work",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["req-retry"],
+          dependencies: [],
+          resources: [],
+          state: "paused",
+          revision: 2,
+          assignmentCount: 5,
+          error: CHANNEL_ASSIGNMENT_LIMIT_ERROR,
+        },
+        {
+          id: "root-cc",
+          channelId: ch.id,
+          parentTaskId: null,
+          rootTaskId: "root-cc",
+          ownerAgentId: "agent-1",
+          requestMessageId: "req-cancel-channel",
+          instruction: "Cancel in channel",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["req-cancel-channel"],
+          dependencies: [],
+          resources: [],
+          state: "paused",
+          revision: 1,
+          assignmentCount: 1,
+          error: "paused",
+        },
+      ],
+    });
+
+    h.board.reconcileCompletions(ch.id);
+    const retryCard = h.board.snapshot(h.actor).cards.find((card) => card.requestMessageId === "req-retry");
+    const ccCard = h.board.snapshot(h.actor).cards.find((card) => card.requestMessageId === "req-cancel-channel");
+    if (!retryCard || !ccCard) throw new Error("Expected mirrored cards.");
+    expect(retryCard.description).toBe("");
+
+    // Retry with paused parent + paused child sends only one board-retry for parent and resets assignmentCount.
+    const commandSpy = vi.spyOn(h.channels, "command");
+    await Effect.runPromise(h.board.retry({ cardId: retryCard.id }, h.actor));
+    const retryCalls = commandSpy.mock.calls.filter((call) => call[0].type === "board-retry");
+    expect(retryCalls).toHaveLength(1);
+    const firstRetryOpId = retryCalls[0]?.[0].type === "board-retry" ? retryCalls[0][0].operationId : undefined;
+    expect(typeof firstRetryOpId).toBe("string");
+    expect(firstRetryOpId?.length).toBeGreaterThan(0);
+    expect(retryCalls[0]?.[0]).toMatchObject({ type: "board-retry", channelId: ch.id, taskId: "root-retry" });
+    const retriedTasks = h.channels.store.tasks(ch.id).filter((task) => task.requestMessageId === "req-retry");
+    expect(retriedTasks.every((task) => task.state === "queued" && task.assignmentCount === 0)).toBe(true);
+
+    // Pause both again and retry a second time by the same user -> must get a fresh operationId and not silently no-op.
+    h.channels.store.update(h.channels.store.get(ch.id), {
+      tasks: retriedTasks.map((task) => ({
+        ...task,
+        state: "paused" as const,
+        assignmentCount: 2,
+        error: "paused again",
+      })),
+    });
+    commandSpy.mockClear();
+    await Effect.runPromise(h.board.retry({ cardId: retryCard.id }, h.actor));
+    const secondRetryCalls = commandSpy.mock.calls.filter((call) => call[0].type === "board-retry");
+    expect(secondRetryCalls).toHaveLength(1);
+    const secondRetryOpId =
+      secondRetryCalls[0]?.[0].type === "board-retry" ? secondRetryCalls[0][0].operationId : undefined;
+    expect(typeof secondRetryOpId).toBe("string");
+    expect(secondRetryOpId).not.toBe(firstRetryOpId);
+    const retriedTwiceTasks = h.channels.store.tasks(ch.id).filter((task) => task.requestMessageId === "req-retry");
+    expect(retriedTwiceTasks.every((task) => task.state === "queued" && task.assignmentCount === 0)).toBe(true);
+
+    // Pause both again, then cancel from the Board -> cancels paused channel tasks in one call.
+    h.channels.store.update(h.channels.store.get(ch.id), {
+      tasks: retriedTwiceTasks.map((task) => ({ ...task, state: "paused" as const, error: "paused third time" })),
+    });
+    commandSpy.mockClear();
+    const cancelRes = await Effect.runPromise(h.board.cancel({ cardId: retryCard.id }, h.actor));
+    expect(cancelRes.cancelled).toBe(true);
+    const cancelCalls = commandSpy.mock.calls.filter((call) => call[0].type === "cancel");
+    expect(cancelCalls).toHaveLength(1);
+    expect(cancelCalls[0]?.[0]).toMatchObject({ type: "cancel", channelId: ch.id, taskId: "root-retry" });
+    expect(
+      h.channels.store
+        .tasks(ch.id)
+        .filter((task) => task.requestMessageId === "req-retry")
+        .every((task) => task.state === "cancelled"),
+    ).toBe(true);
+
+    // Cancelled in channel -> projects as cancelled immediately and reconcileCompletions marks card cancelled.
+    const ccTask = h.channels.store.tasks(ch.id).find((task) => task.id === "root-cc");
+    if (!ccTask) throw new Error("Expected ccTask.");
+    h.channels.store.update(h.channels.store.get(ch.id), {
+      tasks: [{ ...ccTask, state: "cancelled", error: null }],
+    });
+    expect(h.board.snapshot(h.actor).cards.find((card) => card.id === ccCard.id)?.status).toBe("cancelled");
+    h.board.reconcileCompletions(ch.id);
+    const ccAfter = h.board.snapshot(h.actor).cards.find((card) => card.id === ccCard.id);
+    expect(ccAfter?.status).toBe("cancelled");
+    expect(ccAfter?.cancelledAt).not.toBeNull();
+  });
+
+  it("handles mixed terminal states by root status for partial cancellations and auto-cancelled reply subtasks", async () => {
+    const h = await createHarness({ initialNow: "2026-12-24T02:00:00.000Z" });
+    const ch = await h.createChannel("MixedTerminal", ["agent-1", "agent-2"]);
+
+    h.channels.store.update(h.channels.store.get(ch.id), {
+      messages: [
+        {
+          id: "req-partial",
+          channelId: ch.id,
+          sequence: 1,
+          author: { kind: "member", id: "user-1", name: "Alice" },
+          taskId: "root-partial",
+          superseded: false,
+          message: {
+            id: "req-partial",
+            author: "user",
+            text: "Multi-agent batch",
+            createdAt: "2026-12-24T01:00:00.000Z",
+            status: "completed",
+          },
+        },
+        {
+          id: "req-done-with-reply",
+          channelId: ch.id,
+          sequence: 2,
+          author: { kind: "member", id: "user-1", name: "Alice" },
+          taskId: "root-done",
+          superseded: false,
+          message: {
+            id: "req-done-with-reply",
+            author: "user",
+            text: "Main request",
+            createdAt: "2026-12-24T01:10:00.000Z",
+            status: "completed",
+          },
+        },
+      ],
+      tasks: [
+        {
+          id: "root-partial",
+          channelId: ch.id,
+          parentTaskId: null,
+          rootTaskId: "root-partial",
+          ownerAgentId: "agent-1",
+          requestMessageId: "req-partial",
+          instruction: "Multi-agent batch",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["req-partial"],
+          dependencies: ["sub-done"],
+          resources: [],
+          state: "paused",
+          revision: 2,
+          assignmentCount: 20,
+          error: CHANNEL_ASSIGNMENT_LIMIT_ERROR,
+        },
+        {
+          id: "sub-done",
+          channelId: ch.id,
+          parentTaskId: "root-partial",
+          rootTaskId: "root-partial",
+          ownerAgentId: "agent-2",
+          requestMessageId: "req-partial",
+          instruction: "First handoff",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["req-partial"],
+          dependencies: [],
+          resources: [],
+          state: "completed",
+          revision: 2,
+          assignmentCount: 0,
+          error: null,
+        },
+        {
+          id: "root-done",
+          channelId: ch.id,
+          parentTaskId: null,
+          rootTaskId: "root-done",
+          ownerAgentId: "agent-1",
+          requestMessageId: "req-done-with-reply",
+          instruction: "Main request",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["req-done-with-reply"],
+          dependencies: [],
+          resources: [],
+          state: "completed",
+          revision: 2,
+          assignmentCount: 0,
+          error: null,
+        },
+        {
+          id: "reply-failed",
+          channelId: ch.id,
+          parentTaskId: "root-done",
+          rootTaskId: "root-done",
+          ownerAgentId: "agent-2",
+          requestMessageId: "req-done-with-reply",
+          instruction: "Follow-up reply",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["channel-reply-1"],
+          dependencies: [],
+          resources: [],
+          state: "failed",
+          revision: 1,
+          assignmentCount: 0,
+          error: "reply failed",
+        },
+      ],
+    });
+
+    h.board.reconcileCompletions(ch.id);
+    const partialCard = h.board.snapshot(h.actor).cards.find((card) => card.requestMessageId === "req-partial");
+    const doneCard = h.board.snapshot(h.actor).cards.find((card) => card.requestMessageId === "req-done-with-reply");
+    if (!partialCard || !doneCard) throw new Error("Expected mirrored cards.");
+    expect(partialCard.status).toBe("needs_you");
+    expect(doneCard.status).toBe("needs_you");
+
+    // Cancel paused root in the channel while completed subtask stays completed -> cancelled (not ready).
+    const rootPartial = h.channels.store.tasks(ch.id).find((task) => task.id === "root-partial");
+    const replyFailed = h.channels.store.tasks(ch.id).find((task) => task.id === "reply-failed");
+    if (!rootPartial || !replyFailed) throw new Error("Expected tasks.");
+    h.channels.store.update(h.channels.store.get(ch.id), {
+      tasks: [
+        { ...rootPartial, state: "cancelled", error: null },
+        { ...replyFailed, state: "cancelled", error: null },
+      ],
+    });
+
+    // Immediate projection checks before reconcileCompletions persists terminal timestamps.
+    const snapBefore = h.board.snapshot(h.actor).cards;
+    expect(snapBefore.find((card) => card.id === partialCard.id)?.status).toBe("cancelled");
+    expect(snapBefore.find((card) => card.id === doneCard.id)?.status).toBe("done");
+
+    h.board.reconcileCompletions(ch.id);
+    const snapAfter = h.board.snapshot(h.actor).cards;
+    const partialAfter = snapAfter.find((card) => card.id === partialCard.id);
+    const doneAfter = snapAfter.find((card) => card.id === doneCard.id);
+    expect(partialAfter?.status).toBe("cancelled");
+    expect(partialAfter?.cancelledAt).not.toBeNull();
+    expect(partialAfter?.completedAt).toBeNull();
+    expect(doneAfter?.status).toBe("done");
+    expect(doneAfter?.completedAt).not.toBeNull();
+    expect(doneAfter?.cancelledAt).toBeNull();
   });
 });

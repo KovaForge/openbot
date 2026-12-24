@@ -2517,6 +2517,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.channels.store.exists(channelId) &&
           channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits)
             .mixedAvailable,
+        localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
         pendingAttention: (channelId, agentIds) => {
           if (agentIds.length === 0 || !this.channels.store.exists(channelId)) return null;
           const threadIds = new Set<string>();

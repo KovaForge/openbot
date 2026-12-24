@@ -37,6 +37,7 @@ export interface CreateBoardCardRowInput {
   dueAt: string | null;
   tags: string[];
   released: boolean;
+  requestMessageId?: string | null;
   createdByPersonId: string;
   createdByName: string;
   nowIso: string;
@@ -204,7 +205,7 @@ export class ChannelBoardStore {
             released, cancelled_at, completed_at, request_message_id, submission_id,
             dispatch_error, dispatch_error_kind, created_by_person_id, created_by_name,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -217,6 +218,7 @@ export class ChannelBoardStore {
           tagsJson,
           rank,
           input.released ? 1 : 0,
+          input.requestMessageId ?? null,
           input.createdByPersonId,
           input.createdByName,
           input.nowIso,

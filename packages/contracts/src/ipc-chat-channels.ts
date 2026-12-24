@@ -29,7 +29,7 @@ export function isChannelParallelLimit(value: unknown): value is number {
 export function channelParallelLimit(channel: { parallelLimit?: number }): number {
   return channel.parallelLimit ?? CHANNEL_PARALLEL_LIMIT;
 }
-export const CHANNEL_ASSIGNMENT_LIMIT = 8;
+export const CHANNEL_ASSIGNMENT_LIMIT = 20;
 export const CHANNEL_ASSIGNMENT_LIMIT_ERROR =
   "The automatic assignment limit was reached. Continue or reassign this task.";
 

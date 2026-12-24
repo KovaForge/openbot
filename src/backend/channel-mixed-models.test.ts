@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   type AgentSummary,
   type BoardCard,
+  CHANNEL_ASSIGNMENT_LIMIT,
   channelRequiresMixedModelFamilies,
   encodedModelId,
   isChannelDraft,
@@ -585,11 +586,35 @@ describe("channel Board tools and automatic release of deferred cards", () => {
 
     await expect(
       runCauseEffect(
-        h.channels.tool("ch-a", "a-opus", "turn-1", "call-create", "channel_board_create", {
+        h.channels.tool("ch-a", "a-opus", "turn-1", "call-create-released", "channel_board_create", {
           title: "Should fail",
+          released: true,
         }),
       ),
-    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+    ).rejects.toThrow(/unreleased Backlog cards/);
+
+    const routineCreated = expectRecord(
+      await runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-1", "call-create", "channel_board_create", {
+          title: "Routine parked task",
+          description: "Waiting for mixed models",
+          tags: [AWAITING_MIXED_MODELS_TAG],
+        }),
+      ),
+    );
+    expect(routineCreated.released).toBe(false);
+    expect(routineCreated.status).toBe("backlog");
+    expect(routineCreated.tags).toEqual([AWAITING_MIXED_MODELS_TAG]);
+    const routineCreatedId = String(routineCreated.id);
+
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-1", "call-update-release", "channel_board_update", {
+          cardId: routineCreatedId,
+          released: true,
+        }),
+      ),
+    ).rejects.toThrow(/cannot release Board cards/);
 
     const routineStatus = expectRecord(
       await runCauseEffect(h.channels.tool("ch-a", "a-opus", "turn-1", "call-status", "channel_board_status", {})),
@@ -597,7 +622,7 @@ describe("channel Board tools and automatic release of deferred cards", () => {
     const routineCardIds = Array.isArray(routineStatus.cards)
       ? routineStatus.cards.map((card) => expectRecord(card).id)
       : [];
-    expect(routineCardIds).toEqual([createdId]);
+    expect(routineCardIds).toEqual([createdId, routineCreatedId]);
 
     const routineUpdated = expectRecord(
       await runCauseEffect(
@@ -608,6 +633,137 @@ describe("channel Board tools and automatic release of deferred cards", () => {
       ),
     );
     expect(routineUpdated.description).toBe("Updated by routine");
+
+    // Agent-initiated handoff tasks must still be rejected from creating Board cards.
+    h.channels.store.update(h.channels.store.get("ch-a"), {
+      messages: [
+        {
+          id: "agent-msg-1",
+          channelId: "ch-a",
+          sequence: 2,
+          author: { kind: "member", id: "agent:a-helium", name: "Helium" },
+          taskId: "agent-task-1",
+          superseded: false,
+          message: {
+            id: "agent-msg-1",
+            author: "user",
+            text: "Handoff",
+            createdAt: h.now.toISOString(),
+            status: "completed",
+          },
+        },
+      ],
+      tasks: [
+        {
+          id: "agent-task-1",
+          channelId: "ch-a",
+          parentTaskId: null,
+          rootTaskId: "agent-task-1",
+          ownerAgentId: "a-opus",
+          requestMessageId: "agent-msg-1",
+          instruction: "Handoff",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["agent-msg-1"],
+          dependencies: [],
+          resources: [],
+          state: "running",
+          revision: 1,
+          assignmentCount: 0,
+          error: null,
+        },
+      ],
+      assignments: [
+        {
+          id: "agent-assign-1",
+          channelId: "ch-a",
+          taskId: "agent-task-1",
+          agentId: "a-opus",
+          taskRevision: 1,
+          requestMessageId: "agent-msg-1",
+          resources: [],
+          deliveryId: "del-agent-1",
+          turnId: "turn-agent-1",
+          state: "running",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+      ],
+    });
+
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-agent-1", "call-agent-create", "channel_board_create", {
+          title: "Agent cannot create",
+        }),
+      ),
+    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-agent-1", "call-agent-release", "channel_board_update", {
+          cardId: routineCreatedId,
+          released: true,
+        }),
+      ),
+    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+
+    // Reply tasks inside a person or routine turn must also be rejected when releasing a Backlog card.
+    h.channels.store.update(h.channels.store.get("ch-a"), {
+      tasks: [
+        {
+          id: "reply-task-1",
+          channelId: "ch-a",
+          parentTaskId: "routine-task-1",
+          rootTaskId: "routine-task-1",
+          ownerAgentId: "a-opus",
+          requestMessageId: "channel-reply-1",
+          instruction: "Quick reply",
+          attachmentDraftIds: [],
+          expectedResult: "Answer",
+          sourceMessageIds: ["channel-reply-1"],
+          dependencies: [],
+          resources: [],
+          state: "running",
+          revision: 1,
+          assignmentCount: 0,
+          error: null,
+        },
+      ],
+      assignments: [
+        {
+          id: "reply-assign-1",
+          channelId: "ch-a",
+          taskId: "reply-task-1",
+          agentId: "a-opus",
+          taskRevision: 1,
+          requestMessageId: "channel-reply-1",
+          resources: [],
+          deliveryId: "del-reply-1",
+          turnId: "turn-reply-1",
+          state: "running",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+      ],
+    });
+
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-reply-1", "call-reply-release", "channel_board_update", {
+          cardId: routineCreatedId,
+          released: true,
+        }),
+      ),
+    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+
+    expect(CHANNEL_ASSIGNMENT_LIMIT).toBe(20);
 
     await Effect.runPromise(
       h.board.update({ cardId: createdId, released: true }, { personId: actor.id, name: actor.name }),

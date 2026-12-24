@@ -148,6 +148,17 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Mirror stopped channel tasks on the Board, allow routine Backlog parking, and raise handoff cap
+  (`packages/contracts/src/ipc-chat-channels.ts`, `src/backend/channel-service.ts`,
+  `src/backend/channel-tools.ts`, `src/backend/channel-board-store.ts`,
+  `src/backend/channel-board-service.ts`, `src/backend/agent-service.ts`): raises
+  `CHANNEL_ASSIGNMENT_LIMIT` from `8` to `20`; lets scheduled routine runs call `channel_board_create`
+  for unreleased Backlog cards only while rejecting `released: true` for all non-person tasks on both
+  create and update; auto-mirrors paused/failed channel and routine tasks into `Needs you` on the Board
+  with `submission_id = NULL` (no duplicate dispatch); deduplicates retry/cancel to top-most tasks with
+  unique `operationId`s on `board-retry`; and syncs terminal `done`/`cancelled` outcomes by root task
+  state across channel and Board. `src/backend/channel-mixed-models.test.ts` and
+  `src/backend/channel-board-service.test.ts` check it.
 - Send to channel with a message (`src/renderer/src/features/conversation/SendToChannelDialog.tsx`,
   `send-to-channel.ts`, `ConversationTimeline.tsx`,
   `src/renderer/src/features/channels/send-to-channel-targets.ts`, and the `chat.sendToChannel.*` i18n keys):
