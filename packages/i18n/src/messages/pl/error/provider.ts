@@ -844,6 +844,8 @@ export const messages = {
     "Inne konta są poza pulą lub osiągnęły limit użycia. Zaloguj się ponownie lub przywróć konto do puli: Ustawienia serwera > Dostawcy.",
   "error.provider.poolNoneReady":
     "Żadne inne konto w puli nie jest gotowe. Zaloguj się ponownie lub sprawdź konta: Ustawienia serwera > Dostawcy.",
+  "error.provider.workflowChatClaudeKey":
+    "Logowanie do Claude wygasło. Zaloguj się ponownie lub użyj klucza API: w sekcji Ustawienia serwera > Dostawcy wybierz „Odłącz” przy wylogowanym koncie Claude. Wszyscy agenci na tym koncie będą wtedy używać klucza.",
   "error.provider.sessionSettingUnavailable": "To ustawienie nie jest dostępne w bieżącej sesji dostawcy.",
   "error.provider.sessionSettingInvalid": "Ta wartość nie jest dostępna dla tego ustawienia.",
   "error.provider.sessionSettingsBusy": "Zaczekaj na zakończenie bieżącej tury, zanim zmienisz ustawienie sesji.",

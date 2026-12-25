@@ -205,12 +205,14 @@ import {
   isAgentAnswer,
   isContextResetMarker,
   isCustomProviderHarness,
+  isWorkflowBuilderAgentId,
   type MacPermissionId,
   type McpServerAccess,
   type MediaApprovalCreditsSetting,
   type MediaApprovalOffer,
   MODEL_SWITCH_ITEM_TYPES,
   type ModelSwitchReason,
+  poolsProviderAccounts,
   type QueueSteerFallback,
   type RespondToCreditsHoldInput,
   type RespondToMediaApprovalInput,
@@ -1932,7 +1934,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         onAccountSignedIn: (provider, accountId) =>
           this.#usageLimits.signedIn(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId),
         onAccountsChanged: () => this.#retryHeldMoves(),
-        poolSignInText: (agent) => this.#poolSignInText(agent),
+        signedOutText: (agent) => this.#builderClaudeKeyText(agent) ?? this.#poolSignInText(agent),
         onProvidersUnready: () => this.#refreshHeldAgents(),
       },
       emit: (event) => this.#emit(event),
@@ -6612,10 +6614,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       returnOnly ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
-      !this.#movesInPool(agent) ||
       !this.#hasWaitingWork(agentId)
         ? null
-        : this.#poolMove(agent);
+        : (this.#poolMove(agent) ?? this.#builderAccountMove(agent));
     if (pooled)
       return {
         input: {
@@ -6829,6 +6830,66 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       model: choice.model,
       ...(pick === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: pick }),
     };
+  }
+
+  #builderAccountMove(agent: AgentSummary): AgentModelChoice | null {
+    const current = agentModelChoice(agent);
+    const { provider, model } = current;
+    if (
+      !isWorkflowBuilderAgentId(agent.id) ||
+      agent.pendingRuntime ||
+      !poolsProviderAccounts(provider) ||
+      this.#providers.accountPool(provider) !== null ||
+      this.#builderKeepsAccount(current)
+    )
+      return null;
+    const ready = this.#providers
+      .readyPlanAccounts(provider)
+      .filter((accountId) =>
+        (accountId === DEFAULT_PROVIDER_ACCOUNT_ID
+          ? this.#endpoints.available()
+          : this.#providers.accountModels(provider, accountId)
+        ).some((option) => option.provider === provider && option.id === model),
+      )
+      .map(
+        (accountId): AgentModelChoice => ({
+          provider,
+          model,
+          ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
+        }),
+      )
+      .filter((choice) => this.#usageLimitReady(choice, agent.id));
+    const first = ready.find((choice) => !choice.providerAccountId);
+    if (first) return current.providerAccountId ? first : null;
+    if (ready.some((choice) => sameAgentModelChoice(choice, current))) return null;
+    if (ready[0]) return ready[0];
+    return this.#addedAccount(current)?.state === "signed-out" && this.#providers.ownSignedOut(provider)
+      ? { provider, model }
+      : null;
+  }
+
+  #addedAccount({ provider, providerAccountId }: AgentModelChoice) {
+    if (!providerAccountId) return undefined;
+    return this.getStatus()
+      .providers?.find((row) => row.id === provider)
+      ?.accounts?.find((account) => account.id === providerAccountId);
+  }
+
+  #builderKeepsAccount(choice: AgentModelChoice): boolean {
+    const { provider, providerAccountId } = choice;
+    if (!providerAccountId) return !this.#providers.ownSignedOut(provider);
+    if (provider === "claude" && providerAccountId === CLAUDE_API_KEY_ACCOUNT_ID) return true;
+    const account = this.#addedAccount(choice);
+    return account?.usesApiKey === true || account?.state === "checking" || account?.state === "connecting";
+  }
+
+  #builderClaudeKeyText(agent: AgentSummary): string | null {
+    return isWorkflowBuilderAgentId(agent.id) &&
+      agentModelChoice(agent).provider === "claude" &&
+      this.#providers.readyPlanAccounts("claude").length === 0 &&
+      this.#providers.accountReady("claude", CLAUDE_API_KEY_ACCOUNT_ID)
+      ? sourceText("error.provider.workflowChatClaudeKey")
+      : null;
   }
 
   #poolMoveWaits(agentId: string): Effect.Effect<boolean> {
@@ -7079,6 +7140,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #poolBackup(agentId: string): boolean {
     const agent = this.#store.get(agentId);
+    if (agent && this.#builderAccountMove(agent)) return true;
     if (!agent || !this.#movesInPool(agent)) return false;
     const choice = agentModelChoice(agent);
     const current = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;

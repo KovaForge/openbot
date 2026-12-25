@@ -806,6 +806,8 @@ export const messages = {
   "error.provider.poolLeftOutOrLimited":
     "שאר החשבונות מחוץ למאגר או הגיעו למגבלת השימוש. יש להתחבר מחדש או להחזיר חשבון למאגר בהגדרות השרת > ספקים.",
   "error.provider.poolNoneReady": "אין חשבון אחר מוכן במאגר. יש להתחבר מחדש או לבדוק את החשבונות בהגדרות השרת > ספקים.",
+  "error.provider.workflowChatClaudeKey":
+    "ההתחברות שלך אל Claude פגה. יש להתחבר שוב, או להשתמש במפתח ה-API: בהגדרות השרת > ספקים, יש לבחור „ניתוק” בחשבון Claude המנותק. לאחר מכן כל הסוכנים בחשבון הזה ישתמשו במפתח.",
   "error.provider.sessionSettingUnavailable": "ההגדרה הזו אינה זמינה בסשן הנוכחי של הספק.",
   "error.provider.sessionSettingInvalid": "הערך הזה אינו זמין עבור ההגדרה.",
   "error.provider.sessionSettingsBusy": "יש להמתין לסיום הפעולה הנוכחית לפני שינוי הגדרת סשן.",

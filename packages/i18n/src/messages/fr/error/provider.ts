@@ -868,6 +868,8 @@ export const messages = {
     "Les autres comptes sont hors du groupe ou ont atteint leur limite d’utilisation. Reconnectez-vous ou remettez un compte dans le groupe dans Réglages du serveur > Fournisseurs.",
   "error.provider.poolNoneReady":
     "Aucun autre compte du groupe n’est prêt. Reconnectez-vous ou vérifiez les comptes dans Réglages du serveur > Fournisseurs.",
+  "error.provider.workflowChatClaudeKey":
+    "Votre connexion à Claude a expiré. Reconnectez-vous ou utilisez votre clé API : dans Réglages du serveur > Fournisseurs, sélectionnez Déconnecter pour le compte Claude dont la session est fermée. Tous les agents de ce compte utilisent alors la clé.",
   "error.provider.sessionSettingUnavailable":
     "Ce réglage n’est pas disponible dans la session actuelle du fournisseur.",
   "error.provider.sessionSettingInvalid": "Cette valeur n’est pas disponible pour ce réglage.",

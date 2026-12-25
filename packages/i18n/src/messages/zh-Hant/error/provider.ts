@@ -755,6 +755,8 @@ export const messages = {
   "error.provider.poolLeftOutOrLimited":
     "其他帳戶已移出帳號池或已達到使用上限。請在「伺服器選項 > 供應商」中再次登入，或將一個帳戶放回帳號池。",
   "error.provider.poolNoneReady": "帳號池中沒有其他可用的帳戶。請在「伺服器選項 > 供應商」中再次登入，或檢查這些帳戶。",
+  "error.provider.workflowChatClaudeKey":
+    "你的 Claude 登入已過期。請重新登入，或使用你的 API 金鑰：在「伺服器選項 > 供應商」中，為已登出的 Claude 帳戶選擇「斷開連線」。之後，該帳戶上的所有智慧體都會使用這個金鑰。",
   "error.provider.sessionSettingUnavailable": "目前供應商會話中無法使用此設定。",
   "error.provider.sessionSettingInvalid": "此設定不能使用這個值。",
   "error.provider.sessionSettingsBusy": "請等目前輪次結束後，再更改會話設定。",

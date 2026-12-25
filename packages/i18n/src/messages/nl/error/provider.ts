@@ -848,6 +848,8 @@ export const messages = {
     "De andere accounts zijn uit de pool gehaald of hebben hun gebruikslimiet bereikt. Log opnieuw in of zet een account terug in de pool bij Serverinstellingen > Aanbieders.",
   "error.provider.poolNoneReady":
     "Geen ander account in de pool is klaar. Log opnieuw in of controleer de accounts bij Serverinstellingen > Aanbieders.",
+  "error.provider.workflowChatClaudeKey":
+    "Je inlog bij Claude is verlopen. Log opnieuw in of gebruik je API-sleutel: kies bij Serverinstellingen > Aanbieders Verbreken voor het uitgelogde Claude-account. Alle agents op dat account gebruiken dan de sleutel.",
   "error.provider.sessionSettingUnavailable":
     "Deze instelling is niet beschikbaar in de huidige sessie van de aanbieder.",
   "error.provider.sessionSettingInvalid": "Deze waarde is niet beschikbaar voor de instelling.",

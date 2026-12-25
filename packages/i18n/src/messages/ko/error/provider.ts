@@ -838,6 +838,8 @@ export const messages = {
     "다른 계정은 풀에서 제외되었거나 사용 한도에 도달했어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 풀에 다시 추가하세요.",
   "error.provider.poolNoneReady":
     "풀에 사용할 수 있는 다른 계정이 없어요. 서버 설정 > 제공자에서 다시 로그인하거나 계정을 확인하세요.",
+  "error.provider.workflowChatClaudeKey":
+    "Claude 로그인이 만료되었어요. 다시 로그인하거나 API 키를 사용하세요. API 키를 사용하려면 서버 설정 > 제공자에서 로그아웃된 Claude 계정의 연결 해제를 선택하세요. 그러면 이 계정의 모든 에이전트가 키를 사용해요.",
   "error.provider.sessionSettingUnavailable": "현재 제공자 세션에서는 이 설정을 사용할 수 없어요.",
   "error.provider.sessionSettingInvalid": "이 설정에 사용할 수 없는 값이에요.",
   "error.provider.sessionSettingsBusy": "세션 설정을 변경하기 전에 현재 턴이 끝날 때까지 기다려 주세요.",

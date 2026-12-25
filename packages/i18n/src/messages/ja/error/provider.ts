@@ -867,6 +867,8 @@ export const messages = {
     "ほかのアカウントはプールから外れているか、使用量の上限に達しています。「サーバーの設定 > プロバイダー」でもう一度サインインするか、アカウントをプールに戻してください。",
   "error.provider.poolNoneReady":
     "プールに使用できるほかのアカウントがありません。「サーバーの設定 > プロバイダー」でもう一度サインインするか、アカウントを確認してください。",
+  "error.provider.workflowChatClaudeKey":
+    "Claude のサインインの有効期限が切れました。もう一度サインインするか、APIキーを使ってください。APIキーを使うには、「サーバーの設定 > プロバイダー」で、サインアウトした Claude アカウントの「切断」を選びます。その後、このアカウントのすべてのエージェントがキーを使います。",
   "error.provider.sessionSettingUnavailable": "この設定は現在のプロバイダーセッションでは利用できません。",
   "error.provider.sessionSettingInvalid": "この値はこの設定では利用できません。",
   "error.provider.sessionSettingsBusy": "セッションの設定を変更する前に、現在のターンが終わるまでお待ちください。",

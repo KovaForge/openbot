@@ -753,6 +753,8 @@ export const messages = {
   "error.provider.poolLeftOutOrLimited":
     "其他账户已移出账号池或已达到使用上限。请在“服务器选项 > 提供商”中再次登录，或将一个账户放回账号池。",
   "error.provider.poolNoneReady": "账号池中没有其他可用的账户。请在“服务器选项 > 提供商”中再次登录，或检查这些账户。",
+  "error.provider.workflowChatClaudeKey":
+    "你的 Claude 登录已过期。请重新登录，或使用你的 API 密钥：在“服务器选项 > 提供商”中，为已退出登录的 Claude 账户选择“断开连接”。之后，该账户上的所有智能体都会使用这个密钥。",
   "error.provider.sessionSettingUnavailable": "当前服务商会话中无法使用此设置。",
   "error.provider.sessionSettingInvalid": "此设置不能使用这个值。",
   "error.provider.sessionSettingsBusy": "请等当前轮次结束后，再更改会话设置。",

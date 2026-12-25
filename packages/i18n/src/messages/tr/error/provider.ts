@@ -848,6 +848,8 @@ export const messages = {
     "Diğer hesaplar havuz dışında veya kullanım sınırına ulaştı. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya bir hesabı havuza geri koy.",
   "error.provider.poolNoneReady":
     "Havuzda hazır başka hesap yok. Sunucunun ayarları > Model sağlayıcıları bölümünde tekrar oturum aç veya hesapları kontrol et.",
+  "error.provider.workflowChatClaudeKey":
+    "Claude oturumunuzun süresi doldu. Yeniden oturum açın veya API anahtarınızı kullanın: Sunucunun ayarları > Model sağlayıcıları bölümünde, oturumu kapanan Claude hesabı için Bağlantıyı kes seçeneğini seçin. Ardından bu hesaptaki tüm ajanlar anahtarı kullanır.",
   "error.provider.sessionSettingUnavailable": "Bu ayar mevcut sağlayıcı oturumunda kullanılamıyor.",
   "error.provider.sessionSettingInvalid": "Bu değer bu ayar için kullanılamıyor.",
   "error.provider.sessionSettingsBusy": "Bir oturum ayarını değiştirmeden önce mevcut turun bitmesini bekleyin.",

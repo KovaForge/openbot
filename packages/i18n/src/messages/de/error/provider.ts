@@ -869,6 +869,8 @@ export const messages = {
     "Die anderen Konten sind aus dem Pool genommen oder haben ihr Nutzungslimit erreicht. Melde dich unter Servereinstellungen > Anbieter erneut an oder nimm dort ein Konto zurück in den Pool.",
   "error.provider.poolNoneReady":
     "Kein anderes Konto im Pool ist bereit. Melde dich unter Servereinstellungen > Anbieter erneut an oder prüfe dort die Konten.",
+  "error.provider.workflowChatClaudeKey":
+    "Deine Anmeldung bei Claude ist abgelaufen. Melde dich erneut an oder nutze deinen API-Schlüssel: Wähle unter Servereinstellungen > Anbieter beim abgemeldeten Claude-Konto „Trennen“. Dann nutzen alle Agenten dieses Kontos den Schlüssel.",
   "error.provider.sessionSettingUnavailable": "Diese Einstellung ist in der aktuellen Anbietersitzung nicht verfügbar.",
   "error.provider.sessionSettingInvalid": "Dieser Wert ist für die Einstellung nicht verfügbar.",
   "error.provider.sessionSettingsBusy":

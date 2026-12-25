@@ -862,6 +862,8 @@ export const messages = {
     "Gli altri account sono fuori dal pool o hanno raggiunto il limite di utilizzo. Accedi di nuovo o rimetti un account nel pool in Impostazioni server > Provider.",
   "error.provider.poolNoneReady":
     "Nessun altro account del pool è pronto. Accedi di nuovo o controlla gli account in Impostazioni server > Provider.",
+  "error.provider.workflowChatClaudeKey":
+    "L'accesso a Claude è scaduto. Accedi di nuovo o usa la tua chiave API: in Impostazioni server > Provider, seleziona Disconnetti per l'account Claude disconnesso. Tutti gli agenti di quell'account useranno quindi la chiave.",
   "error.provider.sessionSettingUnavailable": "Questa impostazione non esiste nella sessione corrente del provider.",
   "error.provider.sessionSettingInvalid": "Questo valore non è disponibile per l’impostazione.",
   "error.provider.sessionSettingsBusy":

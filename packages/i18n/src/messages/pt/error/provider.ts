@@ -848,6 +848,8 @@ export const messages = {
     "As outras contas estão fora do grupo ou atingiram o limite de uso. Entre novamente ou volte uma conta ao grupo em Configurações de servidor > Provedores.",
   "error.provider.poolNoneReady":
     "Nenhuma outra conta do grupo está pronta. Entre novamente ou verifique as contas em Configurações de servidor > Provedores.",
+  "error.provider.workflowChatClaudeKey":
+    "Seu login em Claude expirou. Entre novamente ou use sua chave de API: em Configurações de servidor > Provedores, selecione Desconectar na conta Claude sem login. Todos os agentes dessa conta passam a usar a chave.",
   "error.provider.sessionSettingUnavailable": "Esta configuração não está disponível na sessão atual do provedor.",
   "error.provider.sessionSettingInvalid": "Este valor não está disponível para a configuração.",
   "error.provider.sessionSettingsBusy": "Aguarde o turno atual terminar antes de mudar uma configuração de sessão.",

@@ -829,6 +829,8 @@ export const messages = defineMessages("error.provider", {
     "The other accounts are left out of the pool or at their usage limit. Sign in again, or put an account back in the pool, in Server settings > Providers.",
   "error.provider.poolNoneReady":
     "No other account in the pool is ready. Sign in again, or check the accounts, in Server settings > Providers.",
+  "error.provider.workflowChatClaudeKey":
+    "Your Claude sign-in expired. Sign in again, or use your API key: in Server settings > Providers, select Disconnect for the signed-out Claude account. All agents on that account then use the key.",
   "error.provider.sessionSettingUnavailable": "This setting is not available in the current provider session.",
   "error.provider.sessionSettingInvalid": "This value is not available for the setting.",
   "error.provider.sessionSettingsBusy": "Wait for the current turn to finish before changing a session setting.",

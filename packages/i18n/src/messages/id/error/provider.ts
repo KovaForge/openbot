@@ -847,6 +847,8 @@ export const messages = {
     "Akun lain berada di luar kumpulan atau mencapai batas penggunaan. Masuk lagi atau kembalikan akun ke kumpulan di Pengaturan server > Penyedia.",
   "error.provider.poolNoneReady":
     "Tidak ada akun lain yang siap di kumpulan. Masuk lagi atau periksa akun di Pengaturan server > Penyedia.",
+  "error.provider.workflowChatClaudeKey":
+    "Sesi masuk Claude Anda kedaluwarsa. Masuk lagi, atau gunakan kunci API Anda: di Pengaturan server > Penyedia, pilih Putuskan koneksi untuk akun Claude yang sudah keluar. Semua agen di akun itu lalu memakai kunci tersebut.",
   "error.provider.sessionSettingUnavailable": "Pengaturan ini tidak tersedia dalam sesi penyedia saat ini.",
   "error.provider.sessionSettingInvalid": "Nilai ini tidak tersedia untuk pengaturan tersebut.",
   "error.provider.sessionSettingsBusy": "Tunggu hingga giliran saat ini selesai sebelum mengubah pengaturan sesi.",
