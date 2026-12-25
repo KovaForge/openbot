@@ -44,7 +44,9 @@ base64 data only for frames that the frame pacer selects. The gateway keeps the 
 on each connection. If the viewer has acknowledged that frame, the gateway skips a new frame
 with the same JPEG bytes and the same viewport size. A change in size must reach the viewer
 because the host uses the frame size to calculate click coordinates. A new connection always
-gets its first frame.
+gets its first frame. The WebRTC bridge sends the payloads of the `desktop` channel one at a time
+(`sendInOrder` in `team-webrtc.ts`). Otherwise a small new frame overtakes the parts of a large older
+one, the viewer names a frame that the gateway has forgotten, and the gateway ignores each click.
 
 An owner or admin gets the host controls of a desktop remote admin. Shared components keep their
 desktop port as the default and take injected calls: `web-server-settings.ts` gives
