@@ -743,6 +743,8 @@ export const messages = {
     "Gemini ne peut pas ouvrir le fichier de réglages de ce compte, donc il ne peut pas se connecter. Supprimez ce compte, puis ajoutez-le à nouveau.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini ne peut pas ouvrir son fichier de réglages sur cet ordinateur, donc il ne peut pas se connecter. Quittez les autres apps qui utilisent Gemini, puis quittez et rouvrez OpenBot.",
+  "error.provider.geminiAccountDisabled":
+    "Google a désactivé ce compte Google pour Gemini. Le blocage concerne le compte, pas votre message. Choisissez un modèle d’un autre fournisseur ou demandez à Google de réactiver le compte : {link}",
   "error.provider.geminiVerificationRequired":
     "Google doit vérifier votre compte avant que Gemini puisse répondre. Vérifiez votre compte Google dans un navigateur, puis renvoyez votre message.",
   "error.provider.geminiSignInVerifyAccount":

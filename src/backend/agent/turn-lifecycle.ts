@@ -160,8 +160,9 @@ import {
   GEMINI_INVALID_CREDENTIALS,
   isBalanceDiagnostic,
   isCodexAccountSettingsFailure,
-  isGeminiLicenseRefusal,
+  isGeminiAccountDisabled,
   isImageCountDiagnostic,
+  isLastingGeminiRefusal,
   isPlanLimitDiagnostic,
   isUsageLimitDiagnostic,
   isWorkspaceCreditsDiagnostic,
@@ -2340,6 +2341,7 @@ export class TurnLifecycle {
     return (
       failover.context.causeCode === "authentication" &&
       !failover.quiet &&
+      !isGeminiAccountDisabled(failover.context.provider, failover.message) &&
       this.#taskForThread(agentId, threadId) === null
     );
   }
@@ -3134,7 +3136,7 @@ export class TurnLifecycle {
       spent: failover.quiet === true && resetDelayMs === null && isBalanceDiagnostic(failover.message),
       refused: causeCode === "authentication",
       notOffered: causeCode === "model_not_found" && provider === "claude",
-      unlicensed: isGeminiLicenseRefusal(provider, failover.message),
+      unlicensed: isLastingGeminiRefusal(provider, failover.message),
       usageLimit: causeCode === "usage_limit",
     };
   }

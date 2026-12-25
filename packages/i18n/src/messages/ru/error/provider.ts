@@ -720,6 +720,8 @@ export const messages = {
     "Gemini не может открыть файл настроек этого аккаунта, поэтому не может войти. Удалите этот аккаунт и добавьте его снова.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini не может открыть свой файл настроек на этом компьютере, поэтому не может войти. Закройте другие приложения, которые используют Gemini, затем закройте и снова откройте OpenBot.",
+  "error.provider.geminiAccountDisabled":
+    "Google отключил этот аккаунт Google для Gemini. Блокировка касается аккаунта, а не вашего сообщения. Выберите модель другого провайдера или попросите Google снова включить аккаунт: {link}",
   "error.provider.geminiVerificationRequired":
     "Google нужно подтвердить ваш аккаунт, прежде чем Gemini сможет ответить. Подтвердите аккаунт Google в браузере, затем отправьте сообщение снова.",
   "error.provider.geminiSignInVerifyAccount":

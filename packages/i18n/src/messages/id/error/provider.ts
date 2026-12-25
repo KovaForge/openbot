@@ -722,6 +722,8 @@ export const messages = {
     "Gemini tidak dapat membuka file pengaturan akun ini sehingga tidak dapat masuk. Hapus akun ini dan tambahkan kembali.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini tidak dapat membuka file pengaturannya di komputer ini sehingga tidak dapat masuk. Tutup aplikasi lain yang menggunakan Gemini, lalu tutup dan buka kembali OpenBot.",
+  "error.provider.geminiAccountDisabled":
+    "Google menonaktifkan akun Google ini untuk Gemini. Pemblokiran berlaku untuk akun, bukan untuk pesan Anda. Pilih model dari penyedia lain, atau minta Google mengaktifkan kembali akun ini: {link}",
   "error.provider.geminiVerificationRequired":
     "Google harus memverifikasi akun Anda sebelum Gemini dapat menjawab. Verifikasi akun Google di browser, lalu kirim ulang pesan Anda.",
   "error.provider.geminiSignInVerifyAccount":

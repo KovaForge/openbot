@@ -708,6 +708,8 @@ export const messages = defineMessages("error.provider", {
     "Gemini cannot open the settings file of this account, so it cannot sign in. Remove this account and add it again.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini cannot open its settings file on this computer, so it cannot sign in. Quit the other apps that use Gemini, then quit and open OpenBot again.",
+  "error.provider.geminiAccountDisabled":
+    "Google disabled this Google account for Gemini. The block is on the account, not on your message. Choose a model from another provider, or ask Google to enable the account again: {link}",
   "error.provider.geminiVerificationRequired":
     "Google must verify your account before Gemini can answer. Verify your Google account in a browser, then send your message again.",
   "error.provider.geminiSignInVerifyAccount":

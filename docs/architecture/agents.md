@@ -2390,6 +2390,12 @@ while a refused hold of the account lasts. Pi, OpenCode and other providers that
 key for each model keep the hold on the one model. `TurnLifecycle` records the hold when the error comes, before the end of the turn picks a backup,
 so no backup model on the refused account runs, and a backup on another provider or account takes over.
 A completed turn on that account, or a new sign-in (`credentialChanged`), ends the hold (#19025).
+A Google account that Google disabled for a Terms of Service violation (`isGeminiAccountDisabled`) has the
+same account-wide hold, but with no end time, and the agent does not go back by itself
+(`isLastingGeminiRefusal`): a saved return to a model of that account is dropped. A new sign-in, a completed turn
+on the account, or a user who selects a model of it ends the hold or tries it again. The hold is in memory, so an
+app restart also ends it. The error keeps Google's appeal link. A second Google account runs only when the
+user put it in the backup order, because Google can suspend accounts that a tool switches (#39472).
 A message in the agent's own chat, in a task or from a routine that waits because the provider needs a
 sign-in (the `sign-in` hold) also moves to the first ready backup when the agent switches without
 asking (`DrainScheduler.waitsForMissingSignIn`, #37945). The return check for the agent's own model

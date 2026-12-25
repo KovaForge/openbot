@@ -722,6 +722,8 @@ export const messages = {
     "Gemini kan het instellingenbestand van dit account niet openen en kan dus niet inloggen. Verwijder dit account en voeg het opnieuw toe.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini kan zijn instellingenbestand op deze computer niet openen en kan dus niet inloggen. Sluit de andere apps die Gemini gebruiken en sluit en open OpenBot daarna opnieuw.",
+  "error.provider.geminiAccountDisabled":
+    "Google heeft dit Google-account uitgeschakeld voor Gemini. De blokkade geldt voor het account, niet voor je bericht. Kies een model van een andere provider of vraag Google om het account weer in te schakelen: {link}",
   "error.provider.geminiVerificationRequired":
     "Google moet je account verifiëren voordat Gemini kan antwoorden. Verifieer je Google-account in een browser en stuur je bericht daarna opnieuw.",
   "error.provider.geminiSignInVerifyAccount":

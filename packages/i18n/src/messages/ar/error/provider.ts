@@ -695,6 +695,8 @@ export const messages = {
     "لا يستطيع Gemini فتح ملف إعدادات هذا الحساب، لذا لا يمكنه تسجيل الدخول. أزل هذا الحساب ثم أضفه مرة أخرى.",
   "error.provider.geminiSettingsUnreadable":
     "لا يستطيع Gemini فتح ملف إعداداته على هذا الكمبيوتر، لذا لا يمكنه تسجيل الدخول. أغلق التطبيقات الأخرى التي تستخدم Gemini، ثم أغلق OpenBot وافتحه مرة أخرى.",
+  "error.provider.geminiAccountDisabled":
+    "عطّلت Google حساب Google هذا لاستخدام Gemini. الحظر على الحساب، وليس على رسالتك. اختر نموذجًا من مزوّد آخر، أو اطلب من Google تفعيل الحساب مرة أخرى: {link}",
   "error.provider.geminiVerificationRequired":
     "يجب أن يتحقق Google من حسابك قبل أن يتمكن Gemini من الرد. تحقق من حساب Google في متصفح، ثم أرسل رسالتك مرة أخرى.",
   "error.provider.geminiSignInVerifyAccount":

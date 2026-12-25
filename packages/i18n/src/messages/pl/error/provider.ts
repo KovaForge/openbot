@@ -719,6 +719,8 @@ export const messages = {
     "Gemini nie może otworzyć pliku ustawień tego konta, więc nie może się zalogować. Usuń to konto i dodaj je ponownie.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini nie może otworzyć swojego pliku ustawień na tym komputerze, więc nie może się zalogować. Zamknij inne aplikacje, które używają Gemini, a następnie zamknij i otwórz ponownie OpenBot.",
+  "error.provider.geminiAccountDisabled":
+    "Google wyłączył to konto Google dla Gemini. Blokada dotyczy konta, a nie Twojej wiadomości. Wybierz model innego dostawcy albo poproś Google o ponowne włączenie konta: {link}",
   "error.provider.geminiVerificationRequired":
     "Google musi zweryfikować twoje konto, zanim Gemini będzie mógł odpowiedzieć. Zweryfikuj konto Google w przeglądarce, a następnie wyślij wiadomość ponownie.",
   "error.provider.geminiSignInVerifyAccount":

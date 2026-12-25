@@ -650,6 +650,8 @@ export const messages = {
     "Gemini 無法開啟此帳號的設定檔案，因此無法登入。請移除此帳號，然後重新新增。",
   "error.provider.geminiSettingsUnreadable":
     "Gemini 無法開啟此電腦上的設定檔案，因此無法登入。請退出其他使用 Gemini 的應用，然後退出並重新開啟 OpenBot。",
+  "error.provider.geminiAccountDisabled":
+    "Google 已停用此 Google 帳戶的 Gemini 使用權限。受限的是帳戶，而不是你的訊息。請選擇其他供應商的模型，或請 Google 重新啟用該帳戶：{link}",
   "error.provider.geminiVerificationRequired":
     "Gemini 回答前，Google 需要驗證你的帳號。在瀏覽器中驗證你的 Google 帳號，然後重新發送訊息。",
   "error.provider.geminiSignInVerifyAccount":

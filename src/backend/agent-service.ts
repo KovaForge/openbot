@@ -419,8 +419,10 @@ import { hasRoom, pickPoolAccount, pickSpreadPoolAccount } from "./agent/provide
 import type { ProviderAccountStore } from "./agent/provider-account-store";
 import { ProviderAccounts } from "./agent/provider-accounts";
 import {
+  geminiAppealLink,
   isBalanceDiagnostic,
-  isGeminiLicenseRefusal,
+  isGeminiAccountDisabled,
+  isLastingGeminiRefusal,
   isPlanLimitDiagnostic,
   providerResetDelayMs,
   reportedRetryAfter,
@@ -2557,7 +2559,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                               refused,
                               false,
                               failed.message,
-                              isGeminiLicenseRefusal(lead.provider, failed.message),
+                              isLastingGeminiRefusal(lead.provider, failed.message),
                               failed.causeCode === "usage_limit",
                               run,
                               failed.causeCode,
@@ -2580,7 +2582,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 const ended =
                   failure instanceof ProfileGenerationFailed && failure.cause instanceof Error ? failure.cause : null;
                 const exited = ended?.message === sourceText("error.agent.profileDisconnected");
-                const cause = failed?.causeCode ?? "unknown";
+                const cause =
+                  failed && isGeminiAccountDisabled(selected.provider, failed.message)
+                    ? "permission"
+                    : (failed?.causeCode ?? "unknown");
                 const connectionFailed =
                   certificateFailure && (cause === "provider_unavailable" || cause === "unknown");
                 const shown =
@@ -6439,6 +6444,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       failingOver && previousChoice !== undefined && this.#usageLimits.isSpent(usageLimitOf(previousChoice));
     const unlicensed =
       failingOver && previousChoice !== undefined && this.#usageLimits.isUnlicensed(usageLimitOf(previousChoice));
+    const accountDisabled =
+      failingOver && previousChoice !== undefined && this.#usageLimits.isAccountDisabled(usageLimitOf(previousChoice));
     const leavesBackupWait = !failingOver && this.#usageLimits.waitsForBackup(input.agentId);
     const noAnswer =
       failingOver &&
@@ -6453,7 +6460,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#usageLimits.isUsageLimitFailure(usageLimitOf(previousChoice), input.agentId)
         ));
     const keptReturn =
-      previous?.usageLimitReturn && !this.#returnIsGone(previous.usageLimitReturn, input.agentId)
+      previous?.usageLimitReturn &&
+      !this.#returnIsGone(previous.usageLimitReturn, input.agentId) &&
+      !this.#usageLimits.isAccountDisabled(usageLimitOf(previous.usageLimitReturn))
         ? previous.usageLimitReturn
         : undefined;
     const returnTo =
@@ -6522,7 +6531,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                       ? "usage-limit-trial"
                       : "usage-limit-ended",
         previousChoice,
-        !leaving ? null : spentBalance ? "spent" : unlicensed ? "unlicensed" : noAnswer ? "no-answer" : null,
+        !leaving
+          ? null
+          : spentBalance
+            ? "spent"
+            : accountDisabled
+              ? "account-disabled"
+              : unlicensed
+                ? "unlicensed"
+                : noAnswer
+                  ? "no-answer"
+                  : null,
         leaving && (failingOver || leavesBackupWait),
         leaving && continuesStartedWork,
       );
@@ -7734,7 +7753,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agent: AgentSummary,
     reason: ModelSwitchNote,
     left: AgentModelChoice | undefined,
-    held: "spent" | "unlicensed" | "no-answer" | null,
+    held: "spent" | "account-disabled" | "unlicensed" | "no-answer" | null,
     showsError: boolean,
     continuedStartedWork = false,
   ): void {
@@ -7764,6 +7783,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       const model = name(joined, email);
       if (held === "spent" && left)
         return sourceText("status.agent.modelSwitchedForSpentBalance", { previous: name(left, email), model });
+      if (held === "account-disabled")
+        return sourceText("status.agent.modelSwitchedForDisabledAccount", {
+          model,
+          link: geminiAppealLink(failureReason),
+        });
       if (held === "unlicensed" && left)
         return sourceText("status.agent.modelSwitchedForNoLicense", { previous: name(left, email), model });
       if (held === "no-answer" && left)

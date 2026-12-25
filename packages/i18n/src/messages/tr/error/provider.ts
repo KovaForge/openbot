@@ -724,6 +724,8 @@ export const messages = {
     "Gemini bu hesabın ayar dosyasını açamıyor, bu yüzden oturum açamıyor. Bu hesabı kaldırın ve yeniden ekleyin.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini bu bilgisayarda ayar dosyasını açamıyor, bu yüzden oturum açamıyor. Gemini kullanan diğer uygulamaları kapatın, ardından OpenBot'u kapatıp yeniden açın.",
+  "error.provider.geminiAccountDisabled":
+    "Google, bu Google hesabını Gemini için devre dışı bıraktı. Engel mesajınızla değil, hesapla ilgili. Başka bir sağlayıcının modelini seçin veya Google’dan hesabı yeniden etkinleştirmesini isteyin: {link}",
   "error.provider.geminiVerificationRequired":
     "Gemini'nin yanıt verebilmesi için Google'ın hesabınızı doğrulaması gerekiyor. Google hesabınızı bir tarayıcıda doğrulayın, ardından mesajınızı yeniden gönderin.",
   "error.provider.geminiSignInVerifyAccount":

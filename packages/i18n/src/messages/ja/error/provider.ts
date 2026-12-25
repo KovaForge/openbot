@@ -736,6 +736,8 @@ export const messages = {
     "Gemini がこのアカウントの設定ファイルを開けないため、サインインできません。このアカウントを削除してから、もう一度追加してください。",
   "error.provider.geminiSettingsUnreadable":
     "Gemini がこのコンピューターで設定ファイルを開けないため、サインインできません。Gemini を使うほかのアプリを終了してから、OpenBot を終了してもう一度開いてください。",
+  "error.provider.geminiAccountDisabled":
+    "Google がこの Google アカウントでの Gemini の利用を停止しました。停止の対象はアカウントで、メッセージではありません。別のプロバイダーのモデルを選ぶか、アカウントの再有効化を Google に依頼してください: {link}",
   "error.provider.geminiVerificationRequired":
     "Gemini が応答するには、Google でアカウントの確認が必要です。ブラウザーで Google アカウントを確認してから、もう一度メッセージを送信してください。",
   "error.provider.geminiSignInVerifyAccount":

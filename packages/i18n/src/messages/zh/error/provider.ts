@@ -649,6 +649,8 @@ export const messages = {
     "Gemini 无法打开此账号的设置文件，因此无法登录。请移除此账号，然后重新添加。",
   "error.provider.geminiSettingsUnreadable":
     "Gemini 无法打开此电脑上的设置文件，因此无法登录。请退出其他使用 Gemini 的应用，然后退出并重新打开 OpenBot。",
+  "error.provider.geminiAccountDisabled":
+    "Google 已停用此 Google 账户的 Gemini 使用权限。受限的是账户，而不是你的消息。请选择其他服务商的模型，或请 Google 重新启用该账户：{link}",
   "error.provider.geminiVerificationRequired":
     "Gemini 回答前，Google 需要验证你的账号。在浏览器中验证你的 Google 账号，然后重新发送消息。",
   "error.provider.geminiSignInVerifyAccount":

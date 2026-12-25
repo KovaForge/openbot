@@ -652,6 +652,8 @@ export const messages = {
     "Gemini เปิดไฟล์การตั้งค่าของบัญชีนี้ไม่ได้ จึงลงชื่อเข้าใช้ไม่ได้ นำบัญชีนี้ออกแล้วเพิ่มอีกครั้ง",
   "error.provider.geminiSettingsUnreadable":
     "Gemini เปิดไฟล์การตั้งค่าบนคอมพิวเตอร์เครื่องนี้ไม่ได้ จึงลงชื่อเข้าใช้ไม่ได้ ปิดแอปอื่นที่ใช้ Gemini แล้วปิดและเปิด OpenBot อีกครั้ง",
+  "error.provider.geminiAccountDisabled":
+    "Google ปิดใช้งาน Gemini สำหรับบัญชี Google นี้ การบล็อกมีผลกับบัญชี ไม่ใช่กับข้อความของคุณ เลือกโมเดลจากผู้ให้บริการรายอื่น หรือขอให้ Google เปิดใช้งานบัญชีอีกครั้ง: {link}",
   "error.provider.geminiVerificationRequired":
     "Google ต้องยืนยันบัญชีของคุณก่อน Gemini จะตอบได้ ยืนยันบัญชี Google ในเบราว์เซอร์ แล้วส่งข้อความอีกครั้ง",
   "error.provider.geminiSignInVerifyAccount":

@@ -716,6 +716,8 @@ export const messages = {
     "Gemini가 이 계정의 설정 파일을 열 수 없어서 로그인할 수 없어요. 이 계정을 제거한 후 다시 추가하세요.",
   "error.provider.geminiSettingsUnreadable":
     "Gemini가 이 컴퓨터에서 설정 파일을 열 수 없어서 로그인할 수 없어요. Gemini를 사용하는 다른 앱을 종료한 후 OpenBot을 종료하고 다시 여세요.",
+  "error.provider.geminiAccountDisabled":
+    "Google이 이 Google 계정의 Gemini 사용을 중지했어요. 차단 대상은 메시지가 아니라 계정이에요. 다른 제공자의 모델을 선택하거나 Google에 계정을 다시 활성화해 달라고 요청해 주세요: {link}",
   "error.provider.geminiVerificationRequired":
     "Gemini가 답하려면 Google에서 계정을 인증해야 해요. 브라우저에서 Google 계정을 인증한 후 메시지를 다시 보내세요.",
   "error.provider.geminiSignInVerifyAccount":
