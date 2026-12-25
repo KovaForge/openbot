@@ -480,6 +480,7 @@ import { openStudioStarter } from "./agent/studio-starter";
 import { TeammateQuestionRelay } from "./agent/teammate-question-relay";
 import {
   agentProviderAccount,
+  codexRunningTurnId,
   isCodexTurnNotRunning,
   isRequestTimeout,
   providerForAgent,
@@ -11909,6 +11910,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             this.#startedTurnLostItsThread(client, session, turnId, agentId)),
         () => Effect.succeed({ turnActive: false }),
       ),
+      Effect.catch((failure) => {
+        const runningTurnId = mayStop ? null : codexRunningTurnId(failure.cause);
+        return runningTurnId === null
+          ? Effect.fail(failure)
+          : this.#stopReplacedTurn(agentId, client, session, turnId, runningTurnId, stopsCommands);
+      }),
       Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "interrupt turn", cause: failure.cause })),
     );
     if (stopsCommands) yield* this.#stopTurnCommands(agentId, { client, externalThreadId: session }, turnId);
@@ -11941,6 +11948,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     return true;
   }, Effect.uninterruptible);
+
+  readonly #stopReplacedTurn = Effect.fn("AgentService.stopReplacedTurn")(function* (
+    this: AgentService,
+    agentId: string,
+    client: AgentClient,
+    session: string,
+    shownTurnId: string,
+    runningTurnId: string,
+    stopsCommands: boolean,
+  ) {
+    yield* this.#queuedNotificationsHandled(client, session);
+    if (this.#turn.hasEnded(shownTurnId)) return { turnActive: false };
+    if (this.#turn.turnStartedAt(runningTurnId) === null) {
+      logger.warn("Stop found a running turn that the chat does not show. It stops that turn too.", {
+        agentId,
+        turnId: shownTurnId,
+        runningTurnId,
+      });
+      yield* client.request("turn/interrupt", { threadId: session, turnId: runningTurnId }, decodeRecordResponse).pipe(
+        Effect.catchIf(
+          (failure) => isCodexTurnNotRunning(failure.cause),
+          () => Effect.void,
+        ),
+      );
+      if (stopsCommands) yield* this.#stopTurnCommands(agentId, { client, externalThreadId: session }, runningTurnId);
+    }
+    client.endReplacedTurn?.(session, shownTurnId);
+    return { turnActive: false };
+  });
 
   #runningTurnClient(turnId: string): AgentClient | null {
     const client = this.#turn.turnClient(turnId);

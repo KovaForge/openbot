@@ -686,6 +686,11 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   agent (`interrupt_agent`) ends the commands of the turn that it stopped, on that turn's own thread, and only after
   the stop is allowed (#33406). A task Stop and the welcome skip do not use it; closing a task is a separate path
   (#25650) (#32760).
+- Codex refuses a Stop when it runs a different turn from the one that the chat shows ("expected active turn id
+  … but found …"). `AgentService.interrupt` then sends `turn/interrupt` once more with the turn that Codex named, and ends
+  the shown turn too (`AgentService.stopReplacedTurn`), so waiting messages start. It does not stop the named turn
+  when OpenBot already runs it, or when the shown turn has ended: that work began later. `interrupt_agent` does
+  not do this (#39738).
 - The Codex app server keeps the tool list of each MCP server in memory for 30 minutes. With a valid
   list, a resumed thread does not wait for its MCP servers to start; without one, the first turn waits
   up to `mcp_optional_startup_grace_ms` (10 s) for each slow server. So `ProviderRuntime` stops an
