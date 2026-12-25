@@ -2166,7 +2166,11 @@ check gives no result, or the agent has no finish check, the step continues as i
 teammate's reply to the request of the wait gets no such continuation. Retries after an empty answer and
 recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
 `start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
-reports there when its turn ends on the wait, also when a routine started the task.
+reports there when its turn ends on the wait, also when a routine started the task. A wait that a routine
+run opened counts for the main chat and for the thread of the routine, because the run shows its report in
+the main chat (#40604). This rule is only for the finish check: `AgentWaits.#requestChatOf` still decides
+where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
+continues.
 
 A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
 with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap

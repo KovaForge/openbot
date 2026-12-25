@@ -8,6 +8,7 @@ import {
   type AgentEvent,
   type AgentStepActivity,
   type AgentSummary,
+  type AgentWait,
   agentProviderDescriptor,
   agentStepActivity,
   type BrowserControlState,
@@ -556,7 +557,7 @@ export interface TurnHooks {
   awaitsChannelResult(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   briefedTaskWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
   workflowRunWorks(agentId: string, taskId: string | null, turnIds: ReadonlySet<string> | null): boolean;
-  waitOpenInChat(agentId: string, taskId: string | null): boolean;
+  openWaitsInChat(agentId: string, taskId: string | null): readonly AgentWait[];
   waitServesRequests(agentId: string, deliveryIds: readonly string[]): boolean;
   routineRunEndedQuiet?(agentId: string, turnId: string, nothingNew: boolean): void;
   routineRunFailed?(turnId: string): void;
@@ -1955,6 +1956,9 @@ export class TurnLifecycle {
       message.turnId !== undefined && requestTurnIds.has(message.turnId) ? shownFileNames(message).map(redact) : [],
     );
     const turnModel = this.#hooks.turnModel(agentId, turnId);
+    const openWaits = this.#hooks
+      .openWaitsInChat(agentId, taskId)
+      .map(({ note, requestText }) => ({ note: redact(note), request: redact(requestText) }));
     const input: FinishCheckInput = {
       request,
       ...(requestAttachments.length > 0 ? { requestAttachments } : {}),
@@ -1985,7 +1989,7 @@ export class TurnLifecycle {
       continuations,
       ...([...requestTurnIds].some((id) => this.#searchTurns.has(id)) ? { searched: true } : {}),
       ...(awaitsTeammate ? { awaitsTeammate } : {}),
-      ...(this.#hooks.waitOpenInChat(agentId, taskId) ? { awaitsEvent: true } : {}),
+      ...(openWaits.length > 0 ? { openWaits } : {}),
       ...(this.#briefedThread(agentId, taskId, deliveries) ? { briefedThread: true } : {}),
       ...(onlyStopsPlan ? { decidesOpenPlan: true } : {}),
       ...(onlyStopsPlan && openStep !== undefined ? { openStep: redact(openStep) } : {}),
@@ -5901,7 +5905,7 @@ export class TurnLifecycle {
           ? "no"
           : continueMode;
       const canCheckFinish = this.#hooks.checkFinish !== undefined && this.#hooks.skipsFinishCheck?.(agentId) !== true;
-      const eventWaitOpen = this.#hooks.waitOpenInChat(agentId, laneTaskId);
+      const eventWaitOpen = this.#hooks.openWaitsInChat(agentId, laneTaskId).length > 0;
       const proposed = mayContinueRoutineRun
         ? this.#planContinuation.considerRoutineRun({
             agentId,
