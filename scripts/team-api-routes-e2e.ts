@@ -30362,7 +30362,8 @@ try {
         text(deniedResult).includes("denied") &&
         askTimedOut.status === 200 &&
         !unansweredResult.success &&
-        text(unansweredResult) === askReason &&
+        text(unansweredResult).includes("open the OpenBot side panel in Chrome") &&
+        !text(unansweredResult).includes(askReason) &&
         extensionLate.status === 200 &&
         !queuedTooLongResult.success &&
         text(queuedTooLongResult).includes("sent no answer in time") &&
