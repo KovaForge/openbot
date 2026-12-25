@@ -117,10 +117,14 @@ export const messages = {
     "다른 프로그램이 런타임 파일을 열고 있어서 설치할 수 없었어요. 해당 프로그램을 닫은 후 다시 시도해 주세요.",
   "error.provider.runtimeInstallFailed":
     "다운로드는 완료되었지만 OpenBot이 파일을 설치하지 못했어요. 백신 프로그램이나 다른 프로그램이 파일을 차단할 수 있어요. 다시 시도해 주세요.",
+  "error.provider.runtimeFilesNotInstalled":
+    "다운로드는 완료되었지만 OpenBot이 이 컴퓨터에 파일을 설치하지 못했어요. 다시 시도해 주세요. 오류가 계속되면 OpenBot에 문제를 신고해 주세요.",
   "error.provider.runtimeSetupFailed": "OpenBot이 설정을 마치지 못했어요. 다시 시도해 주세요.",
   "error.provider.metadataHttp": "런타임 메타데이터 다운로드가 HTTP {status}(으)로 실패했어요.",
   "error.provider.metadataIntegrity": "런타임 메타데이터가 무결성 검사에 실패했어요.",
   "error.provider.diskSpace": "이 제공자를 설치할 디스크 공간이 부족해요.",
+  "error.provider.storageLimit":
+    "OpenBot이 이 컴퓨터의 저장 공간 한도에 도달했어요. 공간을 비운 후 다시 시도해 주세요.",
   "error.provider.unexpectedVersion": "제공자 런타임이 예상하지 못한 버전을 반환했어요.",
   "error.provider.metadataNoData": "런타임 메타데이터 다운로드에서 데이터가 반환되지 않았어요.",
   "error.provider.metadataTooLarge": "런타임 메타데이터가 너무 커요.",
@@ -391,6 +395,8 @@ export const messages = {
     "OpenBot의 실시간 CPU 제한이 0이어서 Linux가 공급자를 중지했습니다. 이 제한은 시스템에서 옵니다. rtkit을 설치하고 시작한 다음(`rtkit-daemon`), `systemctl --user restart xdg-desktop-portal`을 실행하고 OpenBot을 다시 시작하세요. rtkit이 없으면 xdg-desktop-portal만 다시 시작해서는 해결되지 않습니다.",
   "error.provider.cpuUnsupported":
     "이 컴퓨터의 프로세서에서는 이 제공자를 실행할 수 없어요. 다른 제공자를 사용해 주세요.",
+  "error.provider.programNotAllowed":
+    "이 컴퓨터에서는 OpenBot이 데이터 폴더의 프로그램을 시작할 수 없어요. 이 컴퓨터를 관리하는 사람에게 허용해 달라고 요청해 주세요.",
   "error.provider.programRefused":
     "이 컴퓨터의 운영 체제에서는 이 제공자를 시작할 수 없어요. 다른 제공자를 사용해 주세요.",
   "error.provider.programRefusedUpdate":

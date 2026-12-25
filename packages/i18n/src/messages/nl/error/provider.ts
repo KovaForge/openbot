@@ -117,10 +117,14 @@ export const messages = {
     "De runtime kon niet worden geïnstalleerd, omdat een ander programma de bestanden open heeft. Sluit het en probeer het opnieuw.",
   "error.provider.runtimeInstallFailed":
     "De download is voltooid, maar OpenBot kon de bestanden niet installeren. Antivirussoftware of een ander programma kan ze blokkeren. Probeer het opnieuw.",
+  "error.provider.runtimeFilesNotInstalled":
+    "De download is voltooid, maar OpenBot kon de bestanden niet op deze computer installeren. Probeer het opnieuw. Als de fout blijft, meld het probleem dan aan OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot kon het instellen niet voltooien. Probeer het opnieuw.",
   "error.provider.metadataHttp": "Download van de runtime-metadata is mislukt met HTTP {status}.",
   "error.provider.metadataIntegrity": "De runtime-metadata hebben de integriteitscontrole niet doorstaan.",
   "error.provider.diskSpace": "Er is niet genoeg vrije schijfruimte voor deze aanbieder.",
+  "error.provider.storageLimit":
+    "OpenBot heeft zijn opslaglimiet op deze computer bereikt. Maak ruimte vrij en probeer het opnieuw.",
   "error.provider.unexpectedVersion": "De runtime van de aanbieder gaf een onverwachte versie.",
   "error.provider.metadataNoData": "Download van de runtime-metadata gaf geen gegevens.",
   "error.provider.metadataTooLarge": "De runtime-metadata zijn te groot.",
@@ -396,6 +400,8 @@ export const messages = {
     "Linux heeft de provider gestopt, omdat OpenBot een realtime-CPU-limiet van 0 heeft. De limiet komt van je systeem. Installeer en start rtkit (`rtkit-daemon`), voer `systemctl --user restart xdg-desktop-portal` uit en start OpenBot daarna opnieuw. Alleen xdg-desktop-portal opnieuw starten helpt niet zolang rtkit ontbreekt.",
   "error.provider.cpuUnsupported":
     "De processor van deze computer kan deze aanbieder niet uitvoeren. Gebruik een andere aanbieder.",
+  "error.provider.programNotAllowed":
+    "Deze computer staat niet toe dat OpenBot programma’s start vanuit zijn gegevensmap. Vraag de persoon die deze computer beheert om dit toe te staan.",
   "error.provider.programRefused":
     "Het besturingssysteem van deze computer kan deze aanbieder niet starten. Gebruik een andere aanbieder.",
   "error.provider.programRefusedUpdate":

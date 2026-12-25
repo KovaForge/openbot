@@ -123,12 +123,16 @@ export const messages = {
     "Impossible d’installer l’environnement d’exécution, car un autre programme a ses fichiers ouverts. Fermez-le et réessayez.",
   "error.provider.runtimeInstallFailed":
     "Le téléchargement est terminé, mais OpenBot n’a pas pu installer les fichiers. Un antivirus ou un autre programme peut les bloquer. Réessayez.",
+  "error.provider.runtimeFilesNotInstalled":
+    "Le téléchargement est terminé, mais OpenBot n’a pas pu installer les fichiers sur cet ordinateur. Réessayez. Si l’erreur persiste, signalez le problème à OpenBot.",
   "error.provider.runtimeSetupFailed": "OpenBot n’a pas pu terminer la configuration. Réessayez.",
   "error.provider.metadataHttp":
     "Le téléchargement des métadonnées de l’environnement d’exécution a échoué avec HTTP {status}.",
   "error.provider.metadataIntegrity":
     "Les métadonnées de l’environnement d’exécution ont échoué au contrôle d’intégrité.",
   "error.provider.diskSpace": "L’espace disque libre est insuffisant pour ce fournisseur.",
+  "error.provider.storageLimit":
+    "OpenBot a atteint sa limite de stockage sur cet ordinateur. Libérez de l’espace, puis réessayez.",
   "error.provider.unexpectedVersion": "L’environnement d’exécution du fournisseur a renvoyé une version inattendue.",
   "error.provider.metadataNoData":
     "Le téléchargement des métadonnées de l’environnement d’exécution n’a renvoyé aucune donnée.",
@@ -412,6 +416,8 @@ export const messages = {
     "Linux a arrêté le fournisseur, car OpenBot a une limite de CPU en temps réel de 0. Cette limite vient de votre système. Installez et démarrez rtkit (`rtkit-daemon`), exécutez `systemctl --user restart xdg-desktop-portal`, puis redémarrez OpenBot. Redémarrer seulement xdg-desktop-portal ne suffit pas tant que rtkit est absent.",
   "error.provider.cpuUnsupported":
     "Le processeur de cet ordinateur ne peut pas exécuter ce fournisseur. Utilisez un autre fournisseur.",
+  "error.provider.programNotAllowed":
+    "Cet ordinateur ne permet pas à OpenBot de démarrer des programmes depuis son dossier de données. Demandez à la personne qui gère cet ordinateur de l’autoriser.",
   "error.provider.programRefused":
     "Le système d’exploitation de cet ordinateur ne peut pas démarrer ce fournisseur. Utilisez un autre fournisseur.",
   "error.provider.programRefusedUpdate":

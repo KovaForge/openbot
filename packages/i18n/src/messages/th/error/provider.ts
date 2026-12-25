@@ -103,10 +103,13 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "ติดตั้งรันไทม์ไม่ได้เพราะโปรแกรมอื่นเปิดไฟล์ของรันไทม์อยู่ ปิดโปรแกรมนั้นแล้วลองอีกครั้ง",
   "error.provider.runtimeInstallFailed":
     "ดาวน์โหลดเสร็จแล้ว แต่ OpenBot ติดตั้งไฟล์ไม่ได้ ซอฟต์แวร์ป้องกันไวรัสหรือโปรแกรมอื่นอาจบล็อกไฟล์ ลองอีกครั้ง",
+  "error.provider.runtimeFilesNotInstalled":
+    "ดาวน์โหลดเสร็จแล้ว แต่ OpenBot ติดตั้งไฟล์บนคอมพิวเตอร์เครื่องนี้ไม่ได้ ลองอีกครั้ง หากยังเกิดข้อผิดพลาด ให้รายงานปัญหาไปยัง OpenBot",
   "error.provider.runtimeSetupFailed": "OpenBot ตั้งค่าไม่เสร็จ ลองอีกครั้ง",
   "error.provider.metadataHttp": "ดาวน์โหลดเมทาดาทาของรันไทม์ไม่สำเร็จ HTTP {status}",
   "error.provider.metadataIntegrity": "เมทาดาทาของรันไทม์ไม่ผ่านการตรวจสอบความสมบูรณ์",
   "error.provider.diskSpace": "พื้นที่ดิสก์ว่างไม่เพียงพอสำหรับผู้ให้บริการนี้",
+  "error.provider.storageLimit": "OpenBot ใช้พื้นที่จัดเก็บถึงขีดจำกัดบนคอมพิวเตอร์เครื่องนี้แล้ว เพิ่มพื้นที่ว่าง แล้วลองอีกครั้ง",
   "error.provider.unexpectedVersion": "รันไทม์ของผู้ให้บริการส่งเวอร์ชันที่ไม่คาดคิดกลับมา",
   "error.provider.metadataNoData": "การดาวน์โหลดเมทาดาทาของรันไทม์ไม่ได้ส่งข้อมูลกลับมา",
   "error.provider.metadataTooLarge": "เมทาดาทาของรันไทม์ใหญ่เกินไป",
@@ -353,6 +356,8 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "Linux หยุดผู้ให้บริการเพราะ OpenBot มีขีดจำกัด CPU แบบเรียลไทม์เป็น 0 ขีดจำกัดนี้มาจากระบบของคุณ ติดตั้งและเริ่ม rtkit (`rtkit-daemon`) รัน `systemctl --user restart xdg-desktop-portal` แล้วรีสตาร์ต OpenBot การรีสตาร์ต xdg-desktop-portal อย่างเดียวไม่ช่วยหากไม่มี rtkit",
   "error.provider.cpuUnsupported": "โปรเซสเซอร์ของคอมพิวเตอร์เครื่องนี้รันผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
+  "error.provider.programNotAllowed":
+    "คอมพิวเตอร์เครื่องนี้ไม่อนุญาตให้ OpenBot เริ่มโปรแกรมจากโฟลเดอร์ข้อมูลของตน ขอให้ผู้ที่ดูแลคอมพิวเตอร์เครื่องนี้อนุญาต",
   "error.provider.programRefused": "ระบบปฏิบัติการของคอมพิวเตอร์เครื่องนี้เริ่มผู้ให้บริการนี้ไม่ได้ ใช้ผู้ให้บริการอื่น",
   "error.provider.programRefusedUpdate":
     "ระบบปฏิบัติการของคอมพิวเตอร์เครื่องนี้เริ่ม {provider} เวอร์ชันใหม่ไม่ได้ OpenBot ยังคงใช้เวอร์ชันปัจจุบัน",

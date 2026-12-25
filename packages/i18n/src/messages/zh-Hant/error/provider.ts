@@ -103,10 +103,13 @@ export const messages = {
   "error.provider.runtimeFilesInUse": "無法安裝執行環境，因為另一個程式正開啟著它的檔案。請關閉該程式後重試。",
   "error.provider.runtimeInstallFailed":
     "下載已完成，但 OpenBot 無法安裝這些檔案。防毒軟體或其他程式可能阻止了它們。請重試。",
+  "error.provider.runtimeFilesNotInstalled":
+    "下載已完成，但 OpenBot 無法在這台電腦上安裝這些檔案。請重試。如果錯誤仍然出現，請向 OpenBot 報告問題。",
   "error.provider.runtimeSetupFailed": "OpenBot 無法完成設定。請重試。",
   "error.provider.metadataHttp": "執行環境後設資料下載失敗，HTTP {status}。",
   "error.provider.metadataIntegrity": "執行環境後設資料未通過完整性檢查。",
   "error.provider.diskSpace": "磁碟可用空間不足，無法安裝此供應商。",
+  "error.provider.storageLimit": "OpenBot 在這台電腦上已達到儲存上限。請釋放一些空間，然後重試。",
   "error.provider.unexpectedVersion": "供應商執行環境返回了意外的版本。",
   "error.provider.metadataNoData": "執行環境後設資料下載沒有返回資料。",
   "error.provider.metadataTooLarge": "執行環境後設資料太大。",
@@ -350,6 +353,7 @@ export const messages = {
   "error.provider.realtimeLimitZero":
     "由於 OpenBot 的即時 CPU 限制為 0，Linux 停止了該提供方。此限制來自你的系統。請安裝並啟動 rtkit（`rtkit-daemon`），執行 `systemctl --user restart xdg-desktop-portal`，然後重新啟動 OpenBot。缺少 rtkit 時，僅重新啟動 xdg-desktop-portal 沒有作用。",
   "error.provider.cpuUnsupported": "這台電腦的處理器無法執行此供應商。請使用其他供應商。",
+  "error.provider.programNotAllowed": "這台電腦不允許 OpenBot 從其資料資料夾啟動程式。請讓管理這台電腦的人允許此操作。",
   "error.provider.programRefused": "這台電腦的作業系統無法啟動該供應商。請使用其他供應商。",
   "error.provider.programRefusedUpdate": "這台電腦的作業系統無法啟動 {provider} 的新版本。OpenBot 會繼續使用目前版本。",
   "error.provider.largeMemoryPages":
