@@ -665,5 +665,6 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   inventedPrompt: matchAntigravityPrompt,
   noModelsAfterRetry: antigravityNoModels,
   accountWithoutModels: geminiAccountWithoutModels,
+  accountRefused: geminiRefusedAccount,
   unreachableWithoutModels: (reason) => reason === GEMINI_UNREACHABLE,
 };

@@ -184,6 +184,7 @@ export interface AcpFlavor {
   partialModelsAtStart?: true;
   noModelsAfterRetry?(argv: readonly string[], process: { pid: number | null; startedAt: number }): string;
   accountWithoutModels?(reason: string): boolean;
+  accountRefused?(reason: string): boolean;
   unreachableWithoutModels?(reason: string): boolean;
   processWideModel?: true;
   setsConfigOnlyOnChange?: true;

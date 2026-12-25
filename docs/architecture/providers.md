@@ -2014,6 +2014,13 @@ toward the limit of 3 failed starts. After the last retry, the next message or a
 A start retry waits while a sign-in of that provider is open, so it does not end the sign-in.
 `scripts/antigravity-start-e2e.ts` checks this, and that a refused account gets no retry.
 
+A chat session has its own CLI process, so it can also open with no models while Gemini runs. One failed
+`loadCodeAssist` is enough. The CLI does not ask Google again by itself and sends no late list (seen with 1.6.4,
+#40401), so a wait in the same session does not help. `#openThreadUntilModels` opens the session again in a new
+process (a custom Antigravity agent uses its shared process): at once, after 5 s and after 15 s more. A stop of
+the provider ends the wait. When the log says that Google refuses the account, there is no retry and the message
+fails with that text. The same script checks this.
+
 All these texts except the network text mean that the account has no models
 (`geminiAccountWithoutModels`), not that the CLI is bad (#19964). When Gemini has an added account, the
 shared process then runs without the own sign-in, as after a Disconnect: the own account row is signed out

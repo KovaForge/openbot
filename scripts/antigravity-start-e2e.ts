@@ -5,6 +5,7 @@ import { join, resolve, sep } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { teeLogLines } from "@openbot/logging";
 import { Effect, Result } from "effect";
+import { SESSION_MODELS_RETRY_DELAYS_MS } from "../src/backend/acp-client";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
 import type { AgentClient, AgentProvider } from "../src/backend/agent-client";
@@ -19,6 +20,7 @@ import {
 } from "../src/backend/provider-drivers";
 import { sweepProviderTemp } from "../src/backend/provider-temp";
 import { completeLines } from "./complete-lines";
+import { startThread } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-start-e2e");
 const WAIT_MS = 15_000;
@@ -30,6 +32,7 @@ const FAKE_VERSION = "1.5.4";
 const NETWORK_FAILURE =
   'failed to get load code assist response: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": net/http: TLS handshake timeout';
 const ACCOUNT_REFUSED = "failed to get load code assist response: PERMISSION_DENIED (code 403): not eligible";
+const SERVICE_BUSY = "failed to get load code assist response: UNAVAILABLE (code 503): The service is unavailable.";
 const START_RETRIES_MS = 5_000 + 10_000 + 20_000;
 
 const FAKE_AGY = `#!/usr/bin/env node
@@ -136,6 +139,13 @@ interface OutageView {
   signInPending?: boolean | undefined;
 }
 
+interface ChatSessionOpen {
+  opened: boolean;
+  error: string | null;
+  elapsedMs: number;
+  spawns: number;
+}
+
 interface Report {
   passed: boolean;
   outages?: {
@@ -144,6 +154,7 @@ interface Report {
     refusedAccount: { first: OutageView; after: OutageView };
     signInDuringOutage: { afterRetryTime: OutageView; afterCancel: OutageView };
   };
+  chatSessionOutages?: Record<"short" | "long" | "refused" | "providerStopped", ChatSessionOpen>;
   stoppedProcess?: { tempRoot: string; envInRoot: boolean; unpackedWhileRunning: boolean; leftAfterStop: string[] };
   startCap?: { attempts: number; spawns: number; state: string | undefined; message: string | null | undefined };
   automaticRefresh?: { spawns: number };
@@ -322,6 +333,43 @@ async function startInOutage(name: string, cause: string) {
   };
   await runCauseEffect(providers.ensureProvider("antigravity").pipe(Effect.ignore));
   return { providers, view, first: await view(), end: () => rm(outage) };
+}
+
+async function openChatInOutage(
+  name: string,
+  cause: string,
+  during: (outage: {
+    end: () => Promise<void>;
+    providers: ProviderRuntime;
+    emptySessions: (count: number) => Promise<void>;
+  }) => Promise<void>,
+): Promise<ChatSessionOpen> {
+  const tempRoot = join(root, `temp-chat-outage-${name}`);
+  const outage = `${tempRoot}.outage`;
+  const { providers } = runtime(tempRoot, () => Number.MAX_SAFE_INTEGER);
+  await runCauseEffect(providers.ensureProvider("antigravity"));
+  const client = providers.clientFor("antigravity");
+  assert.ok(client, "Gemini starts before the outage.");
+  const spawned = async () => (await starts()).filter((entry) => entry.TMP.startsWith(`${tempRoot}${sep}`));
+  const before = (await spawned()).length;
+  const emptySessions = (count: number) =>
+    waitFor(`${count} chat sessions with no models`, async () => {
+      const logs = await entries(join(root, "gemini", "antigravity-acp", "log"));
+      const answered = (await spawned()).filter(({ pid }) => logs.some((name) => name.endsWith(`-${pid}.log`)));
+      return answered.length === count;
+    });
+  await writeFile(outage, cause);
+  const startedAt = Date.now();
+  const [opened] = await Promise.all([
+    startThread(client, { cwd: root, model: "gemini-fake" }).then(
+      () => ({ opened: true, error: null }),
+      (error: unknown) => ({ opened: false, error: error instanceof Error ? error.message : String(error) }),
+    ),
+    during({ end: () => rm(outage), providers, emptySessions }),
+  ]);
+  const result = { ...opened, elapsedMs: Date.now() - startedAt, spawns: (await spawned()).length - before };
+  await stopAll(providers);
+  return result;
 }
 
 const executable = join(root, "agy", FAKE_VERSION, "bin", "antigravity");
@@ -518,6 +566,34 @@ try {
   assert.equal(report.outages.long.nextRequest.state, "available", "the next request starts Gemini");
   assert.equal(refusedAccount.first.message, sourceText("error.provider.geminiModelsAccountRefused"));
   assert.deepEqual(report.outages.refusedAccount.after, refusedAccount.first, "a refused account gets no retry");
+
+  const [chatShort, chatLong, chatRefused, chatStopped] = await Promise.all([
+    openChatInOutage("short", SERVICE_BUSY, async ({ end, emptySessions }) => {
+      await emptySessions(2);
+      await end();
+    }),
+    openChatInOutage("long", NETWORK_FAILURE, async () => undefined),
+    openChatInOutage("refused", ACCOUNT_REFUSED, async () => undefined),
+    openChatInOutage("stopped", NETWORK_FAILURE, async ({ providers, emptySessions }) => {
+      await emptySessions(2);
+      await stopAll(providers);
+    }),
+  ]);
+  report.chatSessionOutages = {
+    short: chatShort,
+    long: chatLong,
+    refused: chatRefused,
+    providerStopped: chatStopped,
+  };
+  assert.equal(chatShort.error, null, "a chat opens after a short outage");
+  assert.equal(chatShort.spawns, 3, "the try after 5 s has the models");
+  assert.equal(chatLong.error, sourceText("error.provider.acpModelsNotLoaded", { provider: "Gemini" }));
+  assert.equal(chatLong.spawns, SESSION_MODELS_RETRY_DELAYS_MS.length + 1, "each try is a new process");
+  assert.equal(chatRefused.error, sourceText("error.provider.geminiModelsAccountRefused"));
+  assert.equal(chatRefused.spawns, 1, "a chat of a refused account gets no retry");
+  assert.equal(chatStopped.opened, false);
+  assert.equal(chatStopped.spawns, 2, "a stopped provider starts no more session processes");
+  assert.ok(chatStopped.elapsedMs < 4_000, "a stop ends the 5 s wait");
 
   process.env.FAKE_AGY_UNPACK_MS = "2000";
   await rm(log, { force: true });
