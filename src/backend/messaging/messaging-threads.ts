@@ -654,9 +654,10 @@ export class MessagingThreads {
       );
     if ("error" in answer) return openBotToolFailure(answer.error);
     if (call.tool === "messaging_post" && "posted" in answer)
-      this.#turnOrigins
-        .get(turn.turnId)
-        ?.posts.push({ connectionId: record.connectionId, platformChannelId: call.place });
+      this.#turnOrigins.get(turn.turnId)?.posts.push({
+        connectionId: record.connectionId,
+        platformChannelId: answer.ping?.platformChannelId ?? call.place,
+      });
     if (!("posted" in answer) || !answer.ping) return openBotToolResult(answer);
     const { ping: _sentPing, ...result } = answer;
     return openBotToolResult(result);

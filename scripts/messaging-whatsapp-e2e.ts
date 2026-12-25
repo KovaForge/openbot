@@ -115,6 +115,14 @@ const BRAZIL_TYPED = "5531988887777";
 const BRAZIL_ACCOUNT = "553188887777";
 const MEXICO_TYPED = "525512345678";
 const MEXICO_ACCOUNT = "5215512345678";
+const BRAZIL_LEAD = { saved: "5521977776666", account: "552177776666" };
+const MEXICO_LEAD = { saved: "528112345678", account: "5218112345678" };
+const BRAZIL_BUYER = { saved: "5521966665555", account: "552166665555" };
+const ACCOUNT_FORMS = new Map([
+  [BRAZIL_TYPED, BRAZIL_ACCOUNT],
+  [MEXICO_TYPED, MEXICO_ACCOUNT],
+  ...[BRAZIL_LEAD, MEXICO_LEAD, BRAZIL_BUYER].map(({ saved, account }) => [saved, account] as const),
+]);
 const GROUP = "120363000000000001@g.us";
 const OTHER_GROUP = "120363000000000002@g.us";
 const HANDOFF_GROUP = "120363000000029430@g.us";
@@ -344,7 +352,7 @@ class FakeSocket implements WhatsAppSocket {
     this.#phone.lookups.push(...phoneNumbers);
     if (this.#phone.lookupFails) throw new Error("usync failed");
     return phoneNumbers.map((number) => ({
-      jid: `${number === BRAZIL_TYPED ? BRAZIL_ACCOUNT : number === MEXICO_TYPED ? MEXICO_ACCOUNT : number}@s.whatsapp.net`,
+      jid: `${ACCOUNT_FORMS.get(number) ?? number}@s.whatsapp.net`,
       exists: !this.#phone.noAccount.has(number),
     }));
   }
@@ -706,6 +714,63 @@ async function leadReply(
   return { agentId: link.agentId, prompt: prepared?.text ?? "" };
 }
 
+async function leadSavedInOtherForm(
+  agents: AgentService,
+  mailbox: MailboxStore,
+  agentId: string,
+  lead: { saved: string; account: string },
+) {
+  const savedJid = `${lead.saved}@s.whatsapp.net`;
+  const accountJid = `${lead.account}@s.whatsapp.net`;
+  const lookupsBefore = phone.lookups.length;
+  agents.messaging.store.addAllowedSender(connectionId(agents), { id: lead.saved, kind: "contact", name: "Lead" });
+  phone.lookupFails = true;
+  await postAs(agents, agentId, savedJid, "Sent while WhatsApp does not answer.");
+  phone.lookupFails = false;
+  assert.equal(phone.textsTo(savedJid).length, 1, "A failed lookup changed the number of the post.");
+  const post = "Hello, do you still need the offer?";
+  const reply = await leadReply(agents, mailbox, lead.account, agentId, post);
+  assert.equal(reply.agentId, agentId, "The reply did not reach the agent that posted.");
+  assert.ok(reply.prompt.includes(`OpenBot, a post of yours: ${post}`), "The agent does not see its own post.");
+  await postAs(agents, agentId, savedJid, "Here is the offer.");
+  const folder = await mkdtemp(join(tmpdir(), "openbot-wa-other-form-"));
+  try {
+    const file = { name: "offer.txt", path: join(folder, "offer.txt"), mimeType: "text/plain" };
+    writeFileSync(file.path, "The offer");
+    const sent = await runCauseEffect(
+      agents.messaging.outboundTool(
+        agentId,
+        { threadId: `thread-${agentId}`, turnId: `turn-${agentId}` },
+        "messaging_post",
+        { connection: connectionId(agents), place: accountJid, files: [file.name] },
+        () => Effect.succeed([file]),
+      ),
+    );
+    assert.ok(sent.success, sent.contentItems[0]?.text);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+  const sentTo = (jid: string) => phone.sent.filter((sent) => sent.jid === jid && !("react" in sent.content)).length;
+  assert.equal(sentTo(savedJid), 1, "A post went to the number with no account.");
+  assert.equal(sentTo(accountJid), 3, "A post did not reach the number with the account.");
+  assert.equal(phone.lookups.length - lookupsBefore, 6, "OpenBot asked WhatsApp too often about one contact.");
+  const expected = [
+    "Sent while WhatsApp does not answer.",
+    post,
+    "Yes, please send it.",
+    "Here is the offer.",
+    "Files: offer.txt",
+  ];
+  for (const place of [savedJid, accountJid]) {
+    const texts = (await readHistory(agents, { place })).messages.map((entry) => entry.text);
+    assert.deepEqual(texts.toSorted(), expected.toSorted(), "The history of the contact is not complete.");
+  }
+  const contacts = agents.messaging.store.allowedSenders(connectionId(agents)).map((sender) => sender.id);
+  assert.ok(contacts.includes(lead.saved) && !contacts.includes(lead.account), "The saved contact changed.");
+  agents.messaging.store.removeAllowedSender(connectionId(agents), lead.saved);
+  return { saved: lead.saved, sentTo: lead.account };
+}
+
 const OLD_ID = "IN-OLD";
 let oldCopy = "";
 
@@ -962,6 +1027,18 @@ async function run() {
       );
       return { agent: "Sales", ownChat: "setup text" };
     });
+
+    await step(
+      "contact saved in the number form with no account: posts, files, replies and history use the account (#40278)",
+      async () => {
+        const sales = agents.listAgents().find((agent) => agent.name === "Sales");
+        assert.ok(sales, "No Sales agent.");
+        return [
+          await leadSavedInOtherForm(agents, mailbox, sales.id, BRAZIL_LEAD),
+          await leadSavedInOtherForm(agents, mailbox, sales.id, MEXICO_LEAD),
+        ];
+      },
+    );
 
     await reactionStep("orchestrator: one WhatsApp Orchestrator answers new conversations", async () => {
       const added = await runCauseEffect(messaging.addWhatsAppOrchestrator({}));
@@ -2594,6 +2671,29 @@ async function run() {
           await check("group message, post to another chat", HANDOFF_GROUP, post(direct), { done: false, texts: 0 });
           await check("group message ignored", HANDOFF_GROUP, ignore, { done: false, texts: 0 });
           await check("direct reply posted by number", direct, post(`+${MENU_CONTACT}`), { done: true, texts: 1 });
+          const buyer = `${BRAZIL_BUYER.account}@s.whatsapp.net`;
+          agents.messaging.store.addAllowedSender(connectionId(agents), {
+            id: BRAZIL_BUYER.saved,
+            kind: "contact",
+            name: "Buyer",
+          });
+          await check("direct reply posted to a contact saved in the other number form", buyer, post(buyer), {
+            done: true,
+            texts: 1,
+          });
+          agents.messaging.store.addAllowedSender(connectionId(agents), {
+            id: BRAZIL_BUYER.account,
+            kind: "contact",
+            name: "Buyer",
+          });
+          await check(
+            "direct reply posted to a contact saved in both number forms",
+            buyer,
+            post(`${BRAZIL_BUYER.saved}@s.whatsapp.net`),
+            { done: true, texts: 1 },
+          );
+          agents.messaging.store.removeAllowedSender(connectionId(agents), BRAZIL_BUYER.account);
+          agents.messaging.store.removeAllowedSender(connectionId(agents), BRAZIL_BUYER.saved);
           await check("direct turn with no answer keeps its notice", direct, ignore, { done: true, texts: 1 }, null);
           await check("direct handoff keeps its status text", direct, handOff("open"), { done: true, texts: 1 });
           await runCauseEffect(messaging.setWhatsAppOwnNumber(OWNER, true));
