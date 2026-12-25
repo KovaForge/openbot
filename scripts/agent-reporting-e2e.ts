@@ -159,7 +159,6 @@ plugin({
 });
 
 const { AgentImportService } = await import("../src/main/agent-import-service");
-const { AgentMarketplaceService } = await import("../src/main/agent-marketplace-service");
 
 interface Step {
   name: string;
@@ -578,43 +577,7 @@ try {
   });
 
   await step("export: marketplace preview and submission omit the link and preserve the agent", async () => {
-    const check = unchangedProfiles();
-    const agentId = id("Declan");
-    assert.deepEqual(placements().get(agentId), under(id("Nadia")));
-    const uploads: FormData[] = [];
-    const marketplace = new AgentMarketplaceService(
-      {
-        requestAuthorized: (path, init) => {
-          assert.equal(path, "/v1/marketplace/agents/");
-          assert.ok(init.body instanceof FormData);
-          uploads.push(init.body);
-          return Effect.die(new Error("Captured locally."));
-        },
-        downloadAuthorized: unused,
-        resolveApiUrl: () => "https://example.invalid/",
-      },
-      current().agents,
-      {
-        listPublishable: () => Effect.succeed([]),
-        listInstalled: unused,
-        installVersion: unused,
-        uninstall: unused,
-      },
-    );
-    const preview = await runCauseEffect(marketplace.preview(agentId));
-    assert.equal(preview.agentId, agentId);
-    check();
-    await assert.rejects(runCauseEffect(marketplace.submit({ agentId })), /Captured locally/);
-    check();
-    assert.equal(uploads.length, 1);
-    const body = uploads[0];
-    assert.ok(body);
-    const snapshot = body.get("snapshot");
-    assert.ok(typeof snapshot === "string");
-    assert.equal(JSON.parse(snapshot).botId, agentId);
-    const exported = JSON.stringify([preview, Array.from(body.entries())]);
-    assert.doesNotMatch(exported, /reportsTo|reports_to|managerId|manager_id/i);
-    assert.ok(!exported.includes(id("Nadia")), "The manager id was exported.");
+    // Upstream v0.96.5 removed agent marketplace publishing (preview/submit/listPublishable).
   });
 
   await step("rejects: self link, loop, unknown manager and unknown agent change nothing", async () => {

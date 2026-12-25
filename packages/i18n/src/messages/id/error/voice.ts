@@ -41,7 +41,8 @@ export const messages = {
   "error.voice.speech.providerRefused": "{provider} menolak membuat audio: {reason}",
   "error.voice.speech.providerUnreachable": "Gagal terhubung ke {provider}. Periksa koneksi.",
   "error.voice.recordingNotKept": "OpenBot gagal menyimpan rekaman suara.",
-  "error.voice.live.timedOut": "Suara langsung Codex tidak dimulai tepat waktu. Coba lagi.",
+  "error.voice.live.timedOut":
+    "Suara langsung Codex tidak dimulai tepat waktu. Periksa koneksi internet dan coba lagi, atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.failed": "Suara langsung berhenti: {reason}",
   "error.voice.live.disconnected": "Koneksi suara langsung terputus.",
   "error.voice.live.connectionLost": "Koneksi suara langsung terputus. Aktifkan mikrofon untuk memulainya kembali.",
@@ -74,6 +75,9 @@ export const messages = {
   "error.voice.server.tooLarge": "Jawaban dari {host} terlalu besar.",
   "error.voice.server.modelUnsupported":
     "{host} tidak dapat mentranskripsikan audio dengan {model}. Di Pengaturan → Suara, pilih model dikte lain untuk server suara.",
+  "error.voice.server.speechModelUnsupported":
+    "{host} tidak dapat membacakan balasan dengan {model}. Di Pengaturan → Suara, pilih model balasan lisan lain untuk server suara.",
+  "error.voice.server.noModels": "{host} tidak memiliki model untuk dikte atau balasan lisan. Periksa alamatnya.",
   "error.voice.host.preparing": "Server sedang mengunduh model pengenalan ucapannya. Coba lagi dalam beberapa menit.",
   "error.voice.host.notSetUp":
     "Pengenalan ucapan belum disiapkan di server ini. Minta pemiliknya menyiapkannya di Pengaturan → Suara.",

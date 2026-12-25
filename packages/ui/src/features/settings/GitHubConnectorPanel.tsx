@@ -37,6 +37,7 @@ import {
   TriangleAlert,
   UserAvatar,
 } from "@openbot/ui";
+import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
 import { GitHubTile } from "./brand-marks";
@@ -51,6 +52,7 @@ import {
 } from "./IntegrationLayout";
 
 export interface GitHubConnectorPanelProps extends IntegrationPageSlots {
+  agents?: JSX.Element;
   hostName?: string | undefined;
   status: GitHubConnectorStatus;
   busy: boolean;
@@ -67,7 +69,6 @@ export interface GitHubConnectorPanelProps extends IntegrationPageSlots {
 
 export type GitHubConnection = Pick<
   GitHubConnectorPanelProps,
-  | "hostName"
   | "status"
   | "busy"
   | "repositories"
@@ -199,7 +200,6 @@ export function GitHubConnectorPanel(props: GitHubConnectorPanelProps) {
         </Show>
       }
       tagline={props.tagline}
-      intro={props.intro}
       details={props.details}
       danger={
         <Show when={hasAccount()}>
@@ -240,6 +240,7 @@ export function GitHubConnectorPanel(props: GitHubConnectorPanelProps) {
             onRemove={setRemoving}
           />
         </Show>
+        {props.agents}
       </Show>
 
       <Show when={accountsState() === "connected" && props.status.postAs !== null}>
@@ -675,9 +676,7 @@ function ConnectDialog(
               >
                 {(list) => (
                   <Text variant="caption" tone="muted">
-                    {props.hostName
-                      ? t("connector.github.connectedSummaryHost", { count: list().total, host: props.hostName })
-                      : t("connector.github.connectedSummary", { count: list().total })}
+                    {t("connector.github.connectedSummary", { count: list().total })}
                   </Text>
                 )}
               </Show>

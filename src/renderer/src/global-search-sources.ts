@@ -12,6 +12,8 @@ import { appPort } from "./app-port";
 import { useAgents } from "./features/agents/agents-context";
 import { useChannels } from "./features/channels/channels-context";
 import { globalSearchChannels } from "./features/channels/global-search-channels";
+import { useConnectors } from "./features/connectors/connectors-context";
+import { globalSearchConnectors } from "./features/connectors/global-search-connectors";
 import {
   activeServerHasProviderSettings,
   serverCanAdminister,
@@ -36,7 +38,8 @@ export function useGlobalSearchSources(open: () => boolean, proactivity: () => b
   const { selectAgent, globalSearchOpener } = useNavigation();
   const { activeServer } = useServers();
   const { openServerSettings } = useServerSettings();
-  const { openAppSettings, setSkillsMarketplaceOpen } = useSettings();
+  const { openAppSettings, setPendingPluginConnect, setPendingPluginSlug, setSkillsMarketplaceOpen } = useSettings();
+  const connectors = useConnectors();
   const { openSchedule, openTeam } = useUsage();
   const [routines, setRoutines] = createSignal<GlobalSearchRoutine[]>([]);
   const [routinesLoading, setRoutinesLoading] = createSignal(false);
@@ -144,6 +147,13 @@ export function useGlobalSearchSources(open: () => boolean, proactivity: () => b
         icon: Store,
         run: () => setSkillsMarketplaceOpen(true),
       });
+      list.push(
+        ...globalSearchConnectors(connectors.active, t, (appId) => {
+          setPendingPluginConnect(false);
+          setPendingPluginSlug(appId);
+          setSkillsMarketplaceOpen(true);
+        }),
+      );
       if (server) {
         list.push({
           id: "schedule",
@@ -207,6 +217,19 @@ export function useGlobalSearchSources(open: () => boolean, proactivity: () => b
           list.push({
             id: "server:memory-review",
             label: t("server.settings.memoryReview"),
+            detail: server.name,
+            group: "settings",
+            icon: BookMarked,
+            run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
+          });
+        }
+        if (
+          serverCanAdminister(server, "agent-skill-limit-v1") &&
+          (server.kind === "local" || server.state === "online")
+        ) {
+          list.push({
+            id: "server:skill-limit",
+            label: t("server.settings.skillLimit"),
             detail: server.name,
             group: "settings",
             icon: BookMarked,

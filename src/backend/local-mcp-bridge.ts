@@ -44,6 +44,7 @@ export interface LocalMcpSession {
     headers: Array<{ name: string; value: string }>;
   }>;
   setThreadId(threadId: string): void;
+  linkChildSession(sessionId: string): void;
   reached(): boolean;
   dropped(sentAt: number, limitMs: number): boolean;
   unlistedSince(sentAt: number): boolean;
@@ -80,6 +81,8 @@ const LOCAL_MCP_PROGRESS_INTERVAL_MS = 20_000;
 
 const LOCAL_MCP_UNEXTENDED_DETACH_MS = 45_000;
 
+const LOCAL_MCP_JSON_KEEP_ALIVE_MS = 15_000;
+
 const OPENCODE_SESSION_META = "ai.opencode/sessionID";
 
 const DROP_JUDGE_MARGIN_MS = 2_000;
@@ -92,10 +95,14 @@ const LOCAL_MCP_KEEP_ALIVE_MS = 95_000;
 
 const EXCHANGES_KEPT = 12;
 
+const MAX_CLOSED_ROUTES = 256;
+
 const TRAFFIC_EVENTS_KEPT = 64;
 
 const RPC_METHOD_PATTERN = /^[a-z][a-z/_]{0,63}$/i;
 const DISCOVER_METHOD = "server/discover";
+
+const MAX_CHILD_SESSIONS = 512;
 
 function keepIdleConnections(server: HttpServer): HttpServer {
   server.keepAliveTimeout = LOCAL_MCP_KEEP_ALIVE_MS;
@@ -115,6 +122,7 @@ function keepIdleConnections(server: HttpServer): HttpServer {
 class BridgeMember {
   readonly namespaces: ReadonlyMap<string, DynamicToolNamespace>;
   calledAt: number | null = null;
+  readonly #childSessions = new Set<string>();
 
   constructor(
     public threadId: string,
@@ -122,6 +130,19 @@ class BridgeMember {
     tools: DynamicToolNamespace[],
   ) {
     this.namespaces = new Map(tools.map((group) => [group.name, group]));
+  }
+
+  linkChildSession(sessionId: string): void {
+    this.#childSessions.delete(sessionId);
+    this.#childSessions.add(sessionId);
+    for (const oldest of this.#childSessions) {
+      if (this.#childSessions.size <= MAX_CHILD_SESSIONS) break;
+      this.#childSessions.delete(oldest);
+    }
+  }
+
+  startedSession(sessionId: unknown): boolean {
+    return typeof sessionId === "string" && this.#childSessions.has(sessionId);
   }
 
   invocation() {
@@ -170,6 +191,8 @@ export class LocalMcpBridge {
   readonly #closedShared = new Map<string, BridgeRoute>();
   #trafficEvents: Array<{ at: number; kind: TrafficKind }> = [];
   readonly #silentSockets = new Map<Socket, number>();
+
+  constructor(private readonly jsonKeepAliveMs = LOCAL_MCP_JSON_KEEP_ALIVE_MS) {}
 
   readonly createSession = Effect.fn("LocalMcpBridge.createSession")(function* (
     this: LocalMcpBridge,
@@ -247,6 +270,7 @@ export class LocalMcpBridge {
       setThreadId(threadId) {
         member.threadId = threadId;
       },
+      linkChildSession: (sessionId) => member.linkChildSession(sessionId),
       reached: () => routes.every((route) => route.reached),
       dropped: (sentAt, limitMs) => {
         const now = Date.now();
@@ -315,6 +339,10 @@ export class LocalMcpBridge {
     if (shareKey === null || this.#openShared.get(shareKey) !== route) return;
     this.#openShared.delete(shareKey);
     this.#closedShared.set(shareKey, route);
+    for (const oldest of this.#closedShared.keys()) {
+      if (this.#closedShared.size <= MAX_CLOSED_ROUTES) break;
+      this.#closedShared.delete(oldest);
+    }
   }
 
   #renewToken(route: BridgeRoute, member: BridgeMember): void {
@@ -472,7 +500,9 @@ export class LocalMcpBridge {
       runCauseEffect(
         Effect.gen({ self: this }, function* (): Effect.fn.Return<CallToolResult, McpOperationError> {
           const caller = extra._meta?.[OPENCODE_SESSION_META];
-          const named = route.members.find(({ threadId }) => threadId === caller);
+          const named =
+            route.members.find(({ threadId }) => threadId === caller) ??
+            route.members.find((session) => session.startedSession(caller));
           const active = route.members.filter((session) => session.activeTurnId() !== null);
           const namespace = route.namespace.name;
           if (!named && active.length > 1)
@@ -562,6 +592,7 @@ export class LocalMcpBridge {
           if (requestId !== undefined) route.running.get(requestId)?.abort(PROVIDER_STOPPED_WAITING);
         }
         const enableJsonResponse = !route.streamsProgress || !hasProgressToken(body);
+        if (!route.streamsProgress && isToolCall(body)) keepJsonResponseAlive(response, this.jsonKeepAliveMs);
         const currentTransport = new StreamableHTTPServerTransport({ enableJsonResponse });
         transport = currentTransport;
         mcpResult(yield* Effect.result(mcpCall(() => mcp.connect(currentTransport))));
@@ -580,6 +611,8 @@ export class LocalMcpBridge {
               error: { code: -32603, message: "Internal MCP bridge error." },
             }),
           );
+        } else {
+          response.end();
         }
       }
     }).pipe(
@@ -672,6 +705,23 @@ function hasProgressToken(body: JSONRPCMessage | JSONRPCMessage[] | undefined): 
       message.method === "tools/call" &&
       message.params?._meta?.progressToken !== undefined,
   );
+}
+
+function isToolCall(body: JSONRPCMessage | JSONRPCMessage[] | undefined): boolean {
+  return isJSONRPCRequest(body) && body.method === "tools/call";
+}
+
+function keepJsonResponseAlive(response: ServerResponse, intervalMs: number): void {
+  if (response.destroyed || response.closed) return;
+  const timer = setInterval(() => {
+    if (response.writableEnded || response.destroyed) return;
+    if (!response.headersSent) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.writeHead = () => response;
+    }
+    response.write("\n");
+  }, intervalMs);
+  response.once("close", () => clearInterval(timer));
 }
 
 function handleBridgeRequest(

@@ -9,18 +9,14 @@ import {
   openHarnessDatabase,
   query,
   readTableRows,
-  releasedDatabaseCases,
+  schemaVersionsThatChange,
   seedEveryTable,
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
 // Fork: the channel board is 79, so this upstream migration runs as 83.
 const VERSION = 83;
-const SOURCES = new Set([VERSION - 1]);
-for (const released of releasedDatabaseCases()) {
-  const version = released.migrations.at(-1);
-  if (version && version >= 8 && version < VERSION) SOURCES.add(version);
-}
+const SOURCES = schemaVersionsThatChange({ tables: [], from: 8, through: 82 });
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -45,7 +41,7 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("proactive follow-up migration", () => {
-  it.each([...SOURCES])("keeps all data from schema %i and starts with no member enrolled", (version) => {
+  it.each(SOURCES)("keeps all data from schema %i and starts with no member enrolled", (version) => {
     const db = open(version);
     const expected = readTableRows(db);
     expected.set("proactive_follow_ups", { columns: ["member_id", "state_json", "next_due_at"], rows: [] });

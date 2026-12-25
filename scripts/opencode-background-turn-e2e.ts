@@ -16,6 +16,9 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-background-
 const WAIT_MS = 60_000;
 const HELD_READ_MS = 1_000;
 const HELD_STALL_MS = 3_000;
+const OWN_COMMAND_MS = HELD_STALL_MS * 3;
+const SLOW_REPLY_MS = 18_000;
+const REPLY_STALL_MS = 30_000;
 
 interface Event {
   method: string;
@@ -30,6 +33,7 @@ interface Event {
     status: string | null;
   } | null;
   subagents: string[] | null;
+  subagentErrors: (string | null)[] | null;
 }
 
 interface Report {
@@ -37,12 +41,21 @@ interface Report {
   events: Record<string, Event[]>;
   heldRead: { reply: string; elapsedMs: number } | null;
   heldReopen: { failure: string; elapsedMs: number } | null;
+  ownCommands: Record<string, { status: string | null; lastText: string | null }> | null;
+  slowReplies: Record<string, { status: string | null; lastText: string | null; endedAfterStepMs: number }> | null;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-background-turn-e2e-"));
 const release = join(root, "release");
 const log = join(root, "fake.jsonl");
-const report: Report = { passed: false, events: {}, heldRead: null, heldReopen: null };
+const report: Report = {
+  passed: false,
+  events: {},
+  heldRead: null,
+  heldReopen: null,
+  ownCommands: null,
+  slowReplies: null,
+};
 const clients: AgentClient[] = [];
 
 function record(client: AgentClient, thread: string) {
@@ -69,6 +82,10 @@ function record(client: AgentClient, thread: string) {
       subagents:
         isRecord(params) && Array.isArray(params.subagents)
           ? params.subagents.map((subagent) => getString(subagent, "status") ?? "")
+          : null,
+      subagentErrors:
+        isRecord(params) && Array.isArray(params.subagents)
+          ? params.subagents.map((subagent) => getString(subagent, "error"))
           : null,
     });
     for (const waiter of waiters) waiter();
@@ -246,6 +263,160 @@ async function polledJob(workspace: string): Promise<void> {
   );
 }
 
+async function subagentAnswers(workspace: string): Promise<void> {
+  const executable = join(root, "subagent-answers", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-background-turn", {
+    FAKE_LOG: join(root, "subagent-answers.jsonl"),
+    FAKE_RELEASE: release,
+  });
+  const cli: AgentCliInfo = { executable, version: "2.2.0", source: "managed" };
+  const client = requireProviderDriver("opencode").createClient(cli, 10_000, NO_PROVIDER_CREDENTIALS);
+  clients.push(client);
+  client.start();
+  const noAnswer = sourceText("error.provider.opencodeSubagentNoAnswer");
+  const ends = async (text: string, statuses: string[], errors: (string | null)[], message: string) => {
+    const thread = await startThread(client, { cwd: workspace });
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const ended = await events.until(
+      `the subagents of "${text}" to end`,
+      (event) => event.subagents?.length === 2 && !event.subagents.includes("running"),
+    );
+    assert.deepEqual([ended.subagents, ended.subagentErrors], [statuses, errors], message);
+  };
+  await Promise.all([
+    ends(
+      "silent child",
+      ["failed", "failed"],
+      [noAnswer, noAnswer],
+      "A subagent with no text after its last tool call, or with no text at all, fails with a reason.",
+    ),
+    ends(
+      "structured child",
+      ["completed", "failed"],
+      [null, noAnswer],
+      "An accepted structured result is an answer, also before another tool call. A refused one is not.",
+    ),
+  ]);
+}
+
+async function ownCommandTurn(workspace: string, version: string, env: Readonly<Record<string, string>>) {
+  const executable = join(root, `own-command-${version}`, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-background-turn", {
+    FAKE_LOG: join(root, `own-command-${version}.jsonl`),
+    FAKE_VERSION: version,
+    ...env,
+  });
+  const client = new AcpAgentClient({ executable, version, source: "managed" }, 10_000, {
+    provider: "opencode",
+    flavor: { ...OPENCODE_ACP_FLAVOR, openToolStallMs: HELD_STALL_MS },
+    argv: ["acp"],
+    env: {},
+    signInMessage: "Sign in to the fake agent.",
+    turnStallMs: HELD_STALL_MS,
+  });
+  clients.push(client);
+  client.on("request", (request) => client.respond(request.id, { decision: "accept" }));
+  client.start();
+  const thread = await startThread(client, { cwd: workspace });
+  const events = record(client, thread);
+  assert.equal((await runTurn(client, thread, { text: "background shell long" })).status, "completed");
+  const own = await events.until("OpenCode's own turn", (event) => event.method === "turn/started" && event.unprompted);
+  const ended = await events.until(
+    "the end of OpenCode's own turn",
+    (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+  );
+  return { status: ended.status, lastText: events.items(own.turnId ?? "").at(-1)?.text ?? null };
+}
+
+async function ownCommands(workspace: string): Promise<void> {
+  const [sent, polled] = await Promise.all([
+    ownCommandTurn(workspace, "2.6.7", {
+      FAKE_SENDS_OWN_TURNS: "1",
+      FAKE_OWN_COMMAND_MS: String(OWN_COMMAND_MS),
+    }),
+    ownCommandTurn(workspace, "2.3.0", {}),
+  ]);
+  report.ownCommands = { sent, polled };
+  assert.deepEqual(
+    sent,
+    { status: "completed", lastText: "The background task finished: DONE." },
+    "OpenCode's own turn waits for a command that runs past the open step limit, and gets its answer.",
+  );
+  assert.equal(polled.status, "failed", "A turn that OpenBot loads ends when its command waits for a lost approval.");
+}
+
+async function slowReplies(workspace: string): Promise<void> {
+  const executable = join(root, "slow-replies", "bin", "opencode");
+  await installFakeAgent(executable, "opencode-background-turn", {
+    FAKE_LOG: join(root, "slow-replies.jsonl"),
+    FAKE_VERSION: "2.6.6",
+    FAKE_SENDS_OWN_TURNS: "1",
+    FAKE_REPLY_DELAY_MS: String(SLOW_REPLY_MS),
+  });
+  const client = new AcpAgentClient({ executable, version: "2.6.6", source: "managed" }, 10_000, {
+    provider: "opencode",
+    flavor: OPENCODE_ACP_FLAVOR,
+    argv: ["acp"],
+    env: {},
+    signInMessage: "Sign in to the fake agent.",
+    turnStallMs: REPLY_STALL_MS,
+  });
+  clients.push(client);
+  client.start();
+  const answered = await startThread(client, { cwd: workspace });
+  const declined = await startThread(client, { cwd: workspace });
+  const failing = await startThread(client, { cwd: workspace });
+  client.on("request", (request) =>
+    client.respond(request.id, { decision: getString(request.params, "threadId") === declined ? "decline" : "accept" }),
+  );
+  const ownTurn = async (thread: string, text: string) => {
+    const events = record(client, thread);
+    assert.equal((await runTurn(client, thread, { text })).status, "completed");
+    const own = await events.until(
+      "OpenCode's own turn",
+      (event) => event.method === "turn/started" && event.unprompted,
+    );
+    await events.until(
+      "the step of OpenCode's own turn",
+      (event) => event.method === "item/completed" && event.turnId === own.turnId && event.item?.type === "toolCall",
+    );
+    const stepEndedAt = Date.now();
+    const ended = await events.until(
+      "the end of OpenCode's own turn",
+      (event) => event.method === "turn/completed" && event.turnId === own.turnId,
+    );
+    return {
+      status: ended.status,
+      lastText: events.items(own.turnId ?? "").findLast((item) => item?.phase === "final_answer")?.text ?? null,
+      ownTurns: events.events.filter((event) => event.method === "turn/started" && event.unprompted).length,
+      subagents: events.events.findLast((event) => event.subagents)?.subagents ?? [],
+      endedAfterStepMs: Date.now() - stepEndedAt,
+    };
+  };
+  const [slow, refused, failed] = await Promise.all([
+    ownTurn(answered, "background shell sibling"),
+    ownTurn(declined, "background shell"),
+    ownTurn(failing, "background shell refused model"),
+  ]);
+  report.slowReplies = { slow, refused, failed };
+  assert.deepEqual(
+    [slow.status, slow.lastText, slow.ownTurns, slow.subagents],
+    ["completed", "The background task finished: DONE.", 1, ["running"]],
+    "A reply that starts late after a step stays in the same turn, also while another subagent runs.",
+  );
+  for (const [reason, turn] of [
+    ["the user declined a step", refused],
+    ["the model refused the call after a step", failed],
+  ] as const) {
+    assert.deepEqual([turn.status, turn.lastText], ["completed", null]);
+    assert.ok(
+      turn.endedAfterStepMs < REPLY_STALL_MS,
+      `OpenBot does not wait for a reply when ${reason}: ${turn.endedAfterStepMs} ms.`,
+    );
+  }
+}
+
 async function heldReadThread(
   name: string,
   workspace: string,
@@ -274,7 +445,14 @@ try {
   const workspace = join(root, "workspace");
   await mkdir(workspace);
   await mkdir(release);
-  const versions = Promise.all([sentTurns(workspace, "2.6.7"), sentTurns(workspace, "2.4.0"), polledJob(workspace)]);
+  const versions = Promise.all([
+    sentTurns(workspace, "2.6.7"),
+    sentTurns(workspace, "2.4.0"),
+    polledJob(workspace),
+    ownCommands(workspace),
+    subagentAnswers(workspace),
+    slowReplies(workspace),
+  ]);
   versions.catch(() => undefined);
   const executable = join(root, "opencode", "bin", "opencode");
   await installFakeAgent(executable, "opencode-background-turn", { FAKE_RELEASE: release, FAKE_LOG: log });

@@ -9,7 +9,11 @@ import type { AgentStore } from "../src/backend/agent-store";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import { ConversationReadStore } from "../src/backend/conversation-read-store";
 import { withTransaction } from "../src/backend/database/sqlite-transaction";
-import { storagePlacementPage, storageThreadSize, storageThreads } from "../src/backend/database/storage-usage-queries";
+import {
+  storagePlacementPage,
+  storageThreadSizePage,
+  storageThreads,
+} from "../src/backend/database/storage-usage-queries";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import type { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -251,7 +255,9 @@ function readChat(database: OpenBotDatabase, agentId: string, threadId: string) 
   database.deleteThreadFileHistory(threadId);
   database.deleteAgentFileHistory(agentId);
   storageThreads(database.connection);
-  storageThreadSize(database.connection, threadId);
+  const firstSizes = storageThreadSizePage(database.connection, threadId, null, 1);
+  assert(firstSizes.nextId);
+  assert.equal(storageThreadSizePage(database.connection, threadId, firstSizes.nextId).nextId, null);
   storagePlacementPage(database.connection, "", threadId);
 }
 
@@ -272,7 +278,19 @@ export async function conversations(root: string, database: OpenBotDatabase, sto
   database.listProviderSessionIds(externalSessionId);
   database.listExternalSessionIds();
   database.activeProviderSessionThreads(agentId);
+  const configEvents = () =>
+    database.connection
+      .prepare(
+        "SELECT count(*) AS total FROM orchestration_events WHERE aggregate_id = ? AND event_type = 'provider-session.config-updated'",
+      )
+      .get(threadId)?.total;
+  for (const effort of ["high", "medium", "high"]) {
+    database.updateProviderSessionConfig(session.id, threadId, model, effort);
+    assert.equal(database.activeProviderSession(threadId, provider)?.effort, effort);
+  }
+  assert.equal(configEvents(), 3);
   database.updateProviderSessionConfig(session.id, threadId, model, "high");
+  assert.equal(configEvents(), 3);
   const base = { agentId, threadId, activeTurnId: null };
   const snapshot = {
     ...base,
@@ -305,6 +323,7 @@ export async function conversations(root: string, database: OpenBotDatabase, sto
     mailbox: new MailboxStore(root, join(root, "shared"), database),
     mainThread: () => threadId,
     registerTaskThread: () => {},
+    threadModel: () => null,
   });
   assert(transfer.readThreads(agentId, threadId).length);
   database.connection

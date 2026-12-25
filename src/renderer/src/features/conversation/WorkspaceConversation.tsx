@@ -16,7 +16,7 @@ import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/mess
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { withWholePromptText } from "@openbot/team-client/runtime-attention";
-import type { AgentMessage } from "@openbot/ui/data";
+import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
 import { sidebarAgentWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
@@ -38,7 +38,9 @@ import { useAuth } from "../account/account-context";
 import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { conversationThreads } from "../agent-threads/conversation-threads";
+import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import { useAgentActions } from "../agents/agent-actions";
+import { createWorkingTurns } from "../agents/agent-activity";
 import { attentionKey } from "../agents/agent-runtime-snapshot";
 import { agentTakeoverTabIds, agentThreadAttention } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
@@ -48,6 +50,7 @@ import { createRemoteAgentAdmin, updateRemoteAgent } from "../agents/remote-agen
 import { useBrowserTabs } from "../browser/browser-context";
 import { useChannels } from "../channels/channels-context";
 import { sendToChannelTargets } from "../channels/send-to-channel-targets";
+import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConnectors } from "../connectors/connectors-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { useCustomProviders } from "../custom-providers/custom-providers-context";
@@ -96,9 +99,11 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     serversLoaded,
     activeServer,
     activeServerSupportsCapability,
+    hostStatus,
     joinServerOpen,
     retryServerConnection,
   } = useServers();
+  const chatLinks = useDesktopChatLinks();
   const { select: selectServer } = useServerActions();
   const { serverSettingsOpen, openServerSettings } = useServerSettings();
   const {
@@ -167,7 +172,10 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     waitedUsageLimits,
     setWaitedUsageLimits,
     failedModels,
+    agentFailedModels,
+    agentsWithPoolRoom,
     queues,
+    workingAgentIds,
   } = useTurns();
 
   const {
@@ -230,9 +238,13 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const { selectAgent, openAgentMessage, messageFocusRequest, globalSearchOpen } = useNavigation();
   const channels = useChannels();
   const sendToChannel = () => sendToChannelTargets(channels, (channelId) => void channels.open(channelId));
+  const workingTurns = createWorkingTurns();
   const agentWaits = createMemo(() =>
     sidebarAgentWaits({
       agentIds: agentList().map((agent) => agent.id),
+      activeTurns: workingTurns(),
+      queues: queues(),
+      workingAgentIds: new Set(workingAgentIds()),
       ...agentThreadAttention({ agents: agentList(), pendingPrompts: pendingPrompts(), approvals: approvals() }),
       usageLimits: usageLimits(),
     }),
@@ -299,10 +311,9 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   });
 
   const compactTaskContext = createMemo(() => {
-    const agent = activeAgent();
     const server = activeServer();
-    if (!agent || !server || !serverSupportsCapability(server, "context-compact-v1")) return undefined;
-    return (taskId: string) => turnsPort().agent.compactTaskContext({ agentId: agent.id, taskId }, server.id);
+    if (!server || !serverSupportsCapability(server, "context-compact-v1")) return undefined;
+    return (agentId: string, taskId: string) => turnsPort().agent.compactTaskContext({ agentId, taskId }, server.id);
   });
 
   const conversationAgent = createMemo(() => {
@@ -409,20 +420,22 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
   const usageLimited = (choice: AgentModelChoice) =>
     usageLimitedModels().some((limited) => sameAgentModelChoice(limited, choice));
   const providerFailed = (choice: AgentModelChoice) =>
-    failedModels().some((failed) => sameAgentModelChoice(failed, choice));
+    failedModels().some((failed) => sameAgentModelChoice(failed, choice)) ||
+    agentFailedModels().some((failed) => failed.agentId === activeAgent()?.id && sameAgentModelChoice(failed, choice));
 
   const isOwnSender = (senderId: string) => {
     const state = auth.centralAuth();
     return isReaderAuthor(senderId, {
       memberId: readerMemberId(),
+      formerMemberIds: hostStatus().formerMemberIds,
       accountUserId: state.status === "signed_in" ? state.user.id : null,
       onOwnComputer: activeServer()?.kind === "local",
     });
   };
   const messageDeleteSupported = () => activeServerSupportsCapability(MESSAGE_DELETE_CAPABILITY);
-  const canDeleteAgentMessage = (message: AgentMessage) =>
+  const canDeleteAgentMessage = (message: AgentMessage, agentId = activeAgent()?.id) =>
     readerCanDeleteMessage(message, {
-      deleteAny: deletesAnyAgentMessage(activeAgent()?.id),
+      deleteAny: deletesAnyAgentMessage(agentId),
       isOwnSender,
     });
   const deleteActiveAgentMessage = (messageId: string) => {
@@ -487,11 +500,12 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     const queue = activeQueue();
     return agent && queue ? withoutSideThreadTurns(queue, agentTasks.snapshot(agent.id)?.tasks ?? []) : queue;
   });
-  const threads = createMemo((): ConversationThreads | undefined => {
-    const agent = activeAgent();
+  const threadsOf = (agent: AgentProfile | undefined): ConversationThreads | undefined => {
     if (!agent || !agentTasks.available()) return undefined;
+    const compactContext = compactTaskContext();
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
+      canManage: deletesAnyAgentMessage(agent.id),
       agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
       tasks: agentTasks,
       tabs: agentThreads,
@@ -502,10 +516,28 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       onRespondApproval: (approval, decision, options) =>
         respondToApprovalRequest(approval.agentId, approval.requestId, decision, options),
       contextStates: threadContextStates,
-      onCompactContext: compactTaskContext(),
+      onCompactContext: compactContext && ((taskId) => compactContext(agent.id, taskId)),
       onOpenMainMessage: (messageId) => openAgentMessage(agent.id, messageId),
+      chatLinks: platform.landingPreview ? undefined : chatLinks(),
     });
-  });
+  };
+  const threads = createMemo(() => threadsOf(activeAgent()));
+  createTeammateThreadLoading({ tasks: () => agentTasks, messages: activeMessages });
+  const shownTeammateThreads = createMemo(() =>
+    agentTasks.available()
+      ? teammateThreads({
+          tasks: agentTasks,
+          tabs: agentThreads,
+          waits: {
+            approvals: approvals(),
+            prompts: Object.values(pendingPrompts()).filter((event) => event?.type === "prompt"),
+            takeovers: pendingTakeovers(),
+          },
+          canChat: canChatWithAgent,
+          threads: (agentId) => threadsOf(agentList().find((agent) => agent.id === agentId)),
+        })
+      : undefined,
+  );
   const openThreadId = () => threads()?.open?.threadId;
   const shownThreadId = () => {
     const open = threads()?.open;
@@ -572,6 +604,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         meetEnabled={platform.appInfo()?.meetEnabled}
         platform={platform.appInfo()?.platform}
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
+        onOpenTable={platform.secondaryWindow ? undefined : (name) => windowPage.openTables(null, name)}
         connectors={connectors.active}
         onOpenMarketplaceApp={openMarketplaceApp}
         appSettingOpener={appSettingRowOpener(
@@ -593,7 +626,8 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         })()}
         mcpSignedIn={(mcpServerId) => {
           const known = mcpSignIns();
-          return known?.serverId === activeServer()?.id && known?.states[mcpServerId]?.signedIn === true;
+          if (!known || known.serverId !== activeServer()?.id) return undefined;
+          return known.states[mcpServerId]?.signedIn === true;
         }}
         refreshMcpSignIns={() => refreshMcpSignIns(activeServer()?.id)}
         serverInstall={{
@@ -677,6 +711,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         usageLimitAsk={usageLimitAsk()}
         usageLimited={usageLimitsShown() ? usageLimited : undefined}
         providerFailed={usageLimitsShown() ? providerFailed : undefined}
+        poolHasRoom={(agentId) => agentsWithPoolRoom().includes(agentId)}
         browserTakeover={activeBrowserTakeover()}
         activeTurnId={activeAgent() ? activeTurns()[activeAgent()?.id ?? ""] : null}
         subagentTurnId={stoppableSubagentTurn(activeAgent())}
@@ -704,6 +739,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         messageFocusRequest={messageFocusRequest()}
         onSelectAgent={selectAgent}
         agentWaits={agentWaits()}
+        teammateThreads={shownTeammateThreads()}
         agentTakeoverTabIds={agentTakeoverTabs()}
         takeoverTabIds={pendingTakeovers().map((request) => request.tabId)}
         onUpdateAgent={updateConversationAgent}
@@ -746,6 +782,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         retriesOnOtherModel={activeServer()?.kind !== "remote" || deletesAnyAgentMessage(activeAgent()?.id)}
         messagePins={messagePinsAction()}
         sendToChannel={sendToChannel()}
+        onOpenChannel={platform.chatWindow ? undefined : (channelId) => void channels.open(channelId)}
         onLoadOlder={() => void loadOlderAgentMessages()}
         onLoadLatest={() => (activeAgent() ? loadLatestAgentMessages(activeAgent()?.id ?? "") : Promise.resolve())}
         onRestAtLatest={(stillAtLatest, oldestMessageInView) =>

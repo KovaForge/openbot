@@ -3,6 +3,7 @@ import {
   expandAttachmentReferences,
   removeAttachmentReferences,
 } from "@openbot/contracts/attachment-references";
+import { withChatPageTitles } from "@openbot/contracts/chat-page-links";
 import {
   chatTagReferences,
   expandChatTagReferences,
@@ -10,13 +11,15 @@ import {
   serializeChatTagReference,
 } from "@openbot/contracts/chat-tag-references";
 import type { ConversationReaction, InstalledSkill, MessageReaction } from "@openbot/contracts/ipc";
+import { markdownCopyText } from "@openbot/contracts/markdown-preview-text";
 import type { AgentMessage } from "@openbot/ui/data";
+import { replyTokens, sentMessageTokens } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { copiedFileRead, copyChatMessage } from "../composer-clipboard";
 import type { StoredQueueEdit } from "../composer-draft";
-import { conversationRuntime } from "../conversation-runtime";
+import { conversationRuntime, discardDraft } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
 import { conversationOwnerId } from "./composer-store";
 
@@ -181,7 +184,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
         .map((skill) => [skill.skillId, skill.name]),
     );
     return expandAttachmentReferences(
-      expandChatTagReferences(message.body, (reference) =>
+      expandChatTagReferences(withChatPageTitles(message.body), (reference) =>
         reference.kind === "agent" ? agentNames.get(reference.id) : skillNames.get(reference.id),
       ),
       (reference) => attachmentNames.get(reference.attachmentId),
@@ -194,7 +197,8 @@ export function createMessageActions(deps: MessageActionsDeps) {
     const agentId = conversationOwnerId(deps.props);
     const target = agentId ? { agentId, serverId: deps.props.server?.id ?? "local" } : undefined;
     try {
-      await copyChatMessage(message, text, deps.props.runtime?.previewAttachment);
+      const shownText = markdownCopyText(text, message.author === "agent" ? replyTokens : sentMessageTokens);
+      await copyChatMessage(message, shownText, deps.props.runtime?.previewAttachment);
       deps.setCopiedMessageId(message.id);
       window.setTimeout(() => {
         if (deps.copiedMessageId() === message.id) deps.setCopiedMessageId(null);
@@ -220,7 +224,7 @@ export function createMessageActions(deps: MessageActionsDeps) {
       text: removeAttachmentReferences(deps.currentDraft().text, id),
     });
     const runtime = conversationRuntime(deps.props);
-    void copiedFileRead(id).then(() => runtime.agent.discardDraftAttachment(id, serverId));
+    void copiedFileRead(id).then(() => discardDraft(runtime.agent, id, serverId));
   }
 
   function draftAttachmentIds(): Set<string> {

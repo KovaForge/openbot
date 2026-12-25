@@ -170,9 +170,122 @@ async function checkIsolation() {
   for (const session of directories) session.close();
 }
 
+async function checkWaitingJsonCall(mcpHeaders: Record<string, string>) {
+  const eagerBridge = new LocalMcpBridge(20);
+  const waiting = new Map<unknown, (text: string) => void>();
+  const stopped: unknown[] = [];
+  const openWaiting = (id: string, streamsProgress: boolean) =>
+    runCauseEffect(
+      eagerBridge.createSession(
+        id,
+        [namespace],
+        () => `turn-${id}`,
+        (_call, signal) =>
+          Effect.callback((resume) => {
+            const answer = (text: string) =>
+              resume(Effect.succeed({ success: true, contentItems: [{ type: "inputText", text }] }));
+            waiting.set(id, answer);
+            signal.addEventListener(
+              "abort",
+              () => {
+                stopped.push(signal.reason);
+                answer("stopped");
+              },
+              { once: true },
+            );
+          }),
+        undefined,
+        streamsProgress,
+      ),
+    );
+  const call = (session: LocalMcpSession, signal: AbortSignal, progressToken?: string) =>
+    fetch(session.servers[0]?.url ?? "", {
+      method: "POST",
+      headers: { ...mcpHeaders, Authorization: authorization(session), "MCP-Protocol-Version": "2025-11-25" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 8,
+        method: "tools/call",
+        params: { name: "whoami", arguments: {}, ...(progressToken ? { _meta: { progressToken } } : {}) },
+      }),
+      signal,
+    });
+
+  const other = await openWaiting("thread-other-client", true);
+  const otherResponse = call(other, AbortSignal.timeout(5_000));
+  await untilTrue(() => waiting.has("thread-other-client"));
+
+  const session = await openWaiting("thread-waiting", false);
+  const response = await call(session, AbortSignal.timeout(5_000), "tok-3");
+  assert.ok(waiting.has("thread-waiting"), "The response starts while the tool call still waits.");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") ?? "", /^application\/json\b/i, "A waiting call answers as JSON.");
+  waiting.get("thread-waiting")?.("Zażółć");
+  const text = await response.text();
+  assert.match(text, /^\n+\{/, "Only line breaks come before the JSON of a waiting call.");
+  assert.deepEqual(
+    JSON.parse(text),
+    { jsonrpc: "2.0", id: 8, result: { isError: false, content: [{ type: "text", text: "Zażółć" }] } },
+    "A call that waited carries its whole result.",
+  );
+
+  const leaving = new AbortController();
+  const left = await call(session, leaving.signal, "tok-4");
+  leaving.abort();
+  await left.text().catch(() => undefined);
+  await untilTrue(() => stopped.length === 1);
+  assert.deepEqual(stopped, [PROVIDER_STOPPED_WAITING], "A client that leaves after the headers still stops waiting.");
+  session.close();
+
+  waiting.get("thread-other-client")?.("done");
+  assert.match(await (await otherResponse).text(), /^\{/, "Other clients get their JSON reply with no line breaks.");
+  other.close();
+  await runCauseEffect(eagerBridge.close());
+}
+
+async function unnamed(session: LocalMcpSession, caller?: string): Promise<boolean> {
+  return whoami(session, caller).then(
+    () => false,
+    (cause) => {
+      const reason = redactText(String(cause));
+      refusals.push(reason);
+      return reason.includes("did not name its session");
+    },
+  );
+}
+
+async function checkChildSessions() {
+  const path = "/agents/children";
+  const parent = "thread-parent";
+  const other = "thread-other-parent";
+  const first = await open(parent, path);
+  const second = await open(other, path);
+  const elsewhere = await open("thread-elsewhere", "/agents/elsewhere");
+  turns.set(parent, "turn-parent");
+  turns.set(other, "turn-other");
+  assert.ok(await unnamed(first), "A call with no session is refused while two chats are busy.");
+  assert.ok(await unnamed(first, "ses-child"), "An unknown session is refused while two chats are busy.");
+  first.linkChildSession("ses-child");
+  second.linkChildSession("ses-other-child");
+  assert.equal(await whoami(second, "ses-child"), parent, "A subagent's call goes to the chat that started it.");
+  assert.equal(await whoami(first, "ses-other-child"), other, "Each chat gets the calls of its own subagents.");
+  second.linkChildSession(parent);
+  assert.equal(await whoami(second, parent), parent, "A chat's own session wins over a subagent link.");
+  elsewhere.linkChildSession("ses-stray");
+  assert.ok(await unnamed(first, "ses-stray"), "A subagent of a chat in another folder is refused.");
+  for (let index = 0; index < 512; index += 1) second.linkChildSession(`ses-many-${index}`);
+  assert.ok(await unnamed(first, "ses-other-child"), "A chat forgets its oldest subagents after 512.");
+  first.close();
+  const reopened = await open(parent, path);
+  assert.ok(await unnamed(second, "ses-child"), "A closed chat's subagents are forgotten.");
+  for (const id of [parent, other]) turns.set(id, null);
+  for (const session of [reopened, second, elsewhere]) session.close();
+}
+
 try {
   await checkDirectory();
   await checkIsolation();
+  await checkChildSessions();
   const slow = await open("thread-slow", "/agents/slow");
   const firstToken = authorization(slow);
   assert.equal(slow.dropped(Date.now(), 30_000), false, "A session request that just left has not given up.");
@@ -371,6 +484,8 @@ try {
   );
   assert.deepEqual(detachTimes, [undefined], "A progress token still means that a question can wait in its call.");
   quietSession.close();
+
+  await checkWaitingJsonCall(mcpHeaders);
 
   let disconnectReason: unknown;
   let callStarted = false;

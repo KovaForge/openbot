@@ -15,9 +15,12 @@ import {
   CUSTOM_PROVIDER_REASONING_EFFORTS,
   composedCustomModelId,
   customModelOutputFitsWindow,
+  customProviderEndpointKey,
   isAgentModel,
+  isCustomProviderApiKeyText,
   isCustomProviderContextWindow,
   isCustomProviderHeaderName,
+  isCustomProviderHeaderValueText,
   isCustomProviderMaxOutput,
 } from "@openbot/contracts/ipc";
 import type { AppFormat, AppTranslate } from "@openbot/i18n";
@@ -207,8 +210,11 @@ export function validateCustomProvider(
 
   errors.baseUrl = baseUrlError(draft.baseUrl.trim(), t);
 
+  const apiKey = draft.apiKey.trim();
   if (draft.apiKey.length > CUSTOM_PROVIDER_LIMITS.apiKey) {
     errors.apiKey = t("customProvider.error.apiKeyLength", { max: CUSTOM_PROVIDER_LIMITS.apiKey });
+  } else if (apiKey && !isCustomProviderApiKeyText(apiKey)) {
+    errors.apiKey = t("error.provider.keyInvalidCharacters");
   }
 
   const filled = draft.models.filter((model) => !blankModel(model));
@@ -254,6 +260,8 @@ export function validateCustomProvider(
       errors.headerRows[index] = t("customProvider.error.headerDuplicate", { name });
     else if (!header.value.trim() && !keepsHeaderValue(header))
       errors.headerRows[index] = t("customProvider.error.headerValueRequired");
+    else if (!isCustomProviderHeaderValueText(header.value.trim()))
+      errors.headerRows[index] = t("error.provider.headerValueCharacter");
     else headerNames.add(name.toLowerCase());
   });
   if (draft.headers.filter((header) => !blankHeader(header)).length > CUSTOM_PROVIDER_LIMITS.headers) {
@@ -395,11 +403,22 @@ export function fillFoundValues(
   }
 }
 
+export interface FoundModels {
+  baseUrl?: string | undefined;
+  models: readonly DiscoveredModel[];
+}
+
 export type ModelDiscovery =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "found"; models: readonly DiscoveredModel[] }
+  | ({ status: "found" } & FoundModels)
   | { status: "failed"; message: string };
+
+export function versionedBaseUrl(typed: string, found: string | undefined): string | undefined {
+  if (!found) return undefined;
+  const key = customProviderEndpointKey(typed);
+  return key !== null && customProviderEndpointKey(found) === `${key}/v1` ? found : undefined;
+}
 
 export function customProviderEndpoint(draft: CustomProviderDraft): CustomProviderEndpoint {
   const value = customProviderValue(draft);

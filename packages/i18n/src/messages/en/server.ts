@@ -44,7 +44,10 @@ export const messages = defineMessages("server", {
   "server.mcp.copyUrl": "Copy URL",
   "server.mcp.copyConfig": "Copy stdio configuration",
   "server.mcp.keyHint": "Copy the key now. Use it as the bearer token for this URL. You cannot see it again.",
-  "server.mcp.remoteKey": "Use the public HTTPS address for this key",
+  "server.mcp.place": "Where the app runs",
+  "server.mcp.placeLocal": "On this server's computer",
+  "server.mcp.placeLocalHint": "Uses a local address. Other computers cannot connect.",
+  "server.mcp.placeRemote": "On another computer or in the cloud",
   "server.mcp.relayHint": "Requests and replies pass through OpenBot. OpenBot does not store them.",
   "server.mcp.config": "App configuration",
   "server.mcp.link": "One-time invitation",
@@ -93,6 +96,7 @@ export const messages = defineMessages("server", {
   "server.connection.panelsFailed": "Some workspace panels could not load. Try again.",
   "server.connection.retry": "Retry",
   "server.connection.manage": "Open settings",
+  "server.connection.switchAccount": "Switch account",
   "server.connection.restored": "Connection to {name} restored",
   "server.connection.details": "Details",
 
@@ -449,6 +453,10 @@ export const messages = defineMessages("server", {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Show the CRM page to owners and admins, let agents read the CRM, and sync Stripe. When you turn it off, the data stays.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Show App Studio to all members of this server. They can make apps by chat. When you turn it off, the apps stay. Members on other computers see the change when they connect again.",
+  "server.settings.appStudioLoadFailed": "Could not load the App Studio setting of this server.",
   "server.settings.backgroundCompaction": "Background compaction",
   "server.settings.backgroundCompactionDescription":
     "Claude and Pi agents prepare a compaction while they work, so a long chat does not wait for it. Each prepared compaction is one more model call.",
@@ -609,6 +617,9 @@ export const messages = defineMessages("server", {
   "server.settings.memoryReviewOff": "Off",
   "server.settings.memoryReviewTurns": { one: "Every {count} turn", other: "Every {count} turns" },
   "server.settings.memoryReviewLoadFailed": "Could not load the memory review setting.",
+  "server.settings.skillLimit": "Skills per agent",
+  "server.settings.skillLimitDescription": "How many skills each agent on this server can have.",
+  "server.settings.skillLimitLoadFailed": "Could not load the skill limit of this server.",
   "server.settings.skillLearning": "Skill learning",
   "server.settings.skillLearningDescription": "Whether agents on this server save what they learn as skills.",
   "server.settings.skillLearningAutomatic": "Automatic",
@@ -627,6 +638,7 @@ export const messages = defineMessages("server", {
     "Changes to the members, roles and agent access of this server, newest first. The host keeps the newest 500 changes.",
   "server.settings.remoteOnline": "The host is online. Publication is controlled by its owner.",
   "server.settings.remoteOffline": "The host is offline. Publication is controlled by its owner.",
+  "server.settings.thisComputerPublication": "OpenBot publishes the servers on this computer while you are signed in.",
   "server.settings.reachable": "Reachable online. Only invited people can sign in.",
   "server.settings.notReachable": "Not reachable online. Existing members and invitations remain.",
   "server.settings.notPublished": "Not reachable online.",
@@ -643,6 +655,14 @@ export const messages = defineMessages("server", {
   "server.settings.hostKeyChanged": "Last change",
   "server.settings.hostKeyChangedDescription": "{date}. The previous key and the new key both signed this change.",
   "server.settings.hostKeyOwnerOnly": "Only the owner can change the server key.",
+  "server.settings.newServerTitle": "Make this a new server",
+  "server.settings.newServerDescription":
+    "Use this when this computer was copied from another computer, for example with Migration Assistant, and the two computers do not see each other’s server.",
+  "server.settings.newServerAction": "Make new server",
+  "server.settings.newServerConfirmTitle": "Make this computer a new server?",
+  "server.settings.newServerConfirmDescription":
+    "This computer gets a new server identity. Its agents, chats and files stay here. The old server stays on the other computer with its members, invitations, credits, published sites, webhook links, links to other servers, and Slack, Discord and Telegram connections. On the new server, invite people, publish sites and connect servers and chat apps again.",
+  "server.settings.newServerDone": "This computer is now a new server",
   "server.settings.removeTitle": "Remove server",
   "server.settings.removeDescription":
     "Remove this server from the account service for all members. Use this when its computer is no longer available.",
@@ -782,6 +802,17 @@ export const messages = defineMessages("server", {
     one: "This server has the maximum of {count} member. Remove a member to invite a new person.",
     other: "This server has the maximum of {count} members. Remove a member to invite a new person.",
   },
+  "server.invite.planFull": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, change the plan in Billing.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, change the plan in Billing.",
+  },
+  "server.invite.planFullAskOwner": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
+  },
+  "server.invite.planFullLicense": "Your license has no free user, so a new person also adds 1 user to your license.",
   "server.invite.qrLabel": "Invitation QR code",
   "server.invite.qrDescription": "Scan this code in OpenBot Mobile to join this server.",
   "server.invite.accepted": "Invitation accepted",
@@ -921,6 +952,7 @@ export const messages = defineMessages("server", {
   "server.update.dialog.downloadPreparing": "Preparing the download…",
   "server.update.dialog.downloadRunning": "{progress} · Agents keep working.",
   "server.update.dialog.downloadDone": "Downloaded.",
+  "server.update.dialog.downloadFailed": "The last download failed. If it fails again, contact the host administrator.",
   "server.update.dialog.restartStep": "Restart {name}",
   "server.update.dialog.restartPending": "Members lose the connection for about a minute.",
   "server.update.dialog.restartWaiting": "Waiting for {reasons} to finish.",
@@ -953,6 +985,7 @@ export const messages = defineMessages("server", {
   "server.update.reason.fileTransfer": "a file transfer",
   "server.update.reason.browserControl": "browser control by an agent",
   "server.update.reason.updateOperation": "another update step",
+  "server.update.reason.temporarySpace": "free space for temporary files on the server",
   "server.update.reason.initialization": "the start of OpenBot",
   "server.update.reason.openQuestion": "an answer to an agent's question",
   "server.update.reason.other": "other work",

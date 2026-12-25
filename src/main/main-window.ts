@@ -10,6 +10,7 @@ import {
   type EmailWindowTarget,
   type HostStatus,
   IPC_ENDPOINTS,
+  isFilePreviewPageUrl,
   LOCAL_SERVER_ID,
   type MacPermissionId,
   type QuitGuard,
@@ -45,13 +46,16 @@ import {
   isSelectAllShortcut,
   isToggleDevToolsShortcut,
 } from "../backend/browser-shortcuts";
-import { allowPinchZoom } from "../backend/pinch-zoom";
+import { allowPinchZoom, resetPinchZoom } from "../backend/pinch-zoom";
+import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
 import { shouldShowDevelopmentWindow } from "./development-profile";
 import { dynamicIslandNotchSizeForDisplay } from "./dynamic-island-window";
+import { filePreviewPages } from "./file-preview-pages";
 import { type InterfaceSizeService, type InterfaceSizeStep, interfaceSizeShortcut } from "./interface-size-service";
 import { withLocalHostSummary } from "./ipc/team-handlers";
+import { noFilePickerIsOpen } from "./linux-file-picker-portal";
 import { keepOverlayOnAllHyprlandWorkspaces } from "./linux-hyprland-overlay";
 import {
   desktopLayoutZoomFactor,
@@ -79,6 +83,7 @@ import {
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
+import type { RendererEntryHold } from "./renderer-entry-hold";
 import { sendToRenderer } from "./renderer-ipc";
 import { isTrustedRendererUrl } from "./trusted-renderer";
 import type { UpdateService } from "./update-service";
@@ -165,7 +170,17 @@ export interface MainWindowContext {
   onHiddenWhileWorking: (hidden: boolean) => void;
 }
 
+interface AgentWindow {
+  target: ChatWindowTarget;
+  window: BrowserWindow;
+}
+
 export class BlockedWindowError extends Error {}
+
+interface EarlyRendererLoad {
+  loaded: Promise<void>;
+  release: () => void;
+}
 
 export interface MainWindowController {
   getMainWindow: () => BrowserWindow | null;
@@ -179,11 +194,17 @@ export interface MainWindowController {
   channelWindowTarget: (window: BrowserWindow) => ChannelWindowTarget | null;
   channelWindowTargets: () => ChannelWindowTarget[];
   openChannelWindow: (target: ChannelWindowTarget) => void;
+  gameWindowTargets: () => ChatWindowTarget[];
+  isGameWindow: (contents: WebContents) => boolean;
+  openGameWindow: (target: ChatWindowTarget) => void;
+  closeGameWindow: (target: ChatWindowTarget) => Promise<void>;
+  toggleGameFullScreen: (contents: WebContents) => void;
   openEmailWindow: (target: EmailWindowTarget) => void;
   openDashboardWindow: (target: DashboardWindowTarget) => void;
   openMainWindow: () => BrowserWindow;
   ensureMainWindow: () => Promise<BrowserWindow>;
   loadRenderer: (window: BrowserWindow) => Promise<void>;
+  loadRendererEarly: (window: BrowserWindow, entryHold: RendererEntryHold) => EarlyRendererLoad;
   restoreMainWindowBounds: () => Effect.Effect<void>;
   flushMainWindowBounds: () => Effect.Effect<void, RemoteWorkflowError>;
   handleQuitShortcut: (window: BrowserWindow, input: Input) => boolean;
@@ -233,6 +254,7 @@ export function createMainWindowController({
   let firstLoadPending = false;
   let firstLoadRendererExits: boolean[] = [];
   let firstRendererStopped = false;
+  let earlyEntryHold: RendererEntryHold | null = null;
   let rendererStoppedDialogOpen = false;
   let closeConfirmationOpen = false;
   let closeConfirmed = false;
@@ -378,7 +400,9 @@ export function createMainWindowController({
     hideMenuBar(window);
     followWindowGlass(window, MAIN_WINDOW_DARK_BACKGROUND);
 
-    window.once("ready-to-show", () => {
+    window.once("ready-to-show", async () => {
+      await earlyEntryHold?.released;
+      if (window.isDestroyed()) return;
       performance.mark("openbot:window-ready");
       if (startWindowsShow(developmentRemoteRole, developmentTestClientEnabled)) {
         if (backgroundWindows) window.showInactive();
@@ -411,6 +435,7 @@ export function createMainWindowController({
       if (holder.current === window) holder.current = null;
       for (const chat of chatWindows.values()) chat.window.close();
       for (const channel of channelWindows.values()) channel.window.close();
+      for (const game of gameWindows.values()) game.window.close();
       for (const email of emailWindows.values()) email.close();
       for (const dashboard of dashboardWindows.values()) dashboard.close();
     });
@@ -444,6 +469,7 @@ export function createMainWindowController({
       reloadStoppedRenderer(window);
     });
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: true, quitShortcut });
+    if (process.platform === "darwin") followNavigationSwipes(window);
     allowPinchZoom(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -469,7 +495,8 @@ export function createMainWindowController({
     return window;
   }
 
-  const chatWindows = new Map<string, { target: ChatWindowTarget; window: BrowserWindow }>();
+  const chatWindows = new Map<string, AgentWindow>();
+  const gameWindows = new Map<string, AgentWindow>();
 
   function chatWindowTargets(): ChatWindowTarget[] {
     return [...chatWindows.values()].map(({ target }) => target);
@@ -481,21 +508,34 @@ export function createMainWindowController({
     return [...channelWindows.values()].map(({ target }) => target);
   }
 
-  function syncRemoteWindowServers(): void {
-    const serverIds = new Set<string>();
-    for (const { target } of chatWindows.values()) serverIds.add(target.serverId);
-    for (const { target } of channelWindows.values()) serverIds.add(target.serverId);
-    getServices()?.remoteServers.setChatWindowServers(serverIds);
-  }
-
   function announceChatWindows(): void {
     sendToRenderer(holder.current, IPC_ENDPOINTS.app.chatWindows, chatWindowTargets());
-    syncRemoteWindowServers();
+    followWindowServers();
   }
 
   function announceChannelWindows(): void {
     sendToRenderer(holder.current, IPC_ENDPOINTS.app.channelWindows, channelWindowTargets());
-    syncRemoteWindowServers();
+    followWindowServers();
+  }
+
+  function gameWindowTargets(): ChatWindowTarget[] {
+    return [...gameWindows.values()].map(({ target }) => target);
+  }
+
+  function announceGameWindows(): void {
+    followWindowServers();
+  }
+
+  function followWindowServers(): void {
+    const serverIds = new Set<string>();
+    for (const { target } of chatWindows.values()) serverIds.add(target.serverId);
+    for (const { target } of channelWindows.values()) serverIds.add(target.serverId);
+    for (const { target } of gameWindows.values()) serverIds.add(target.serverId);
+    getServices()?.remoteServers.setChatWindowServers(serverIds);
+  }
+
+  function gameWindowOf(contents: WebContents): BrowserWindow | undefined {
+    return gameWindowList().find((window) => window.webContents === contents);
   }
 
   const emailWindows = new Map<string, BrowserWindow>();
@@ -511,7 +551,13 @@ export function createMainWindowController({
   }
 
   function secondaryWindowList(): BrowserWindow[] {
-    return [...chatWindowList(), ...channelWindowList(), ...emailWindowList(), ...dashboardWindowList()];
+    return [
+      ...chatWindowList(),
+      ...channelWindowList(),
+      ...gameWindowList(),
+      ...emailWindowList(),
+      ...dashboardWindowList(),
+    ];
   }
 
   function chatWindowList(): BrowserWindow[] {
@@ -520,6 +566,10 @@ export function createMainWindowController({
 
   function channelWindowList(): BrowserWindow[] {
     return [...channelWindows.values()].map((channel) => channel.window).filter((window) => !window.isDestroyed());
+  }
+
+  function gameWindowList(): BrowserWindow[] {
+    return [...gameWindows.values()].map((game) => game.window).filter((window) => !window.isDestroyed());
   }
 
   function focusExistingWindow(window: BrowserWindow | undefined): boolean {
@@ -626,6 +676,46 @@ export function createMainWindowController({
     loadSecondaryWindow(window, query, "Could not load the channel window");
   }
 
+  function openGameWindow(target: ChatWindowTarget): void {
+    const key = chatWindowKey(target);
+    if (focusExistingWindow(gameWindows.get(key)?.window)) return;
+    const previewPages = new Set<string>();
+    const window = createSecondaryWindow({
+      width: 1100,
+      height: 720,
+      minWidth: 380,
+      minHeight: 320,
+      onClosed: () => {
+        for (const page of previewPages) filePreviewPages.release(page);
+        if (gameWindows.get(key)?.window === window) gameWindows.delete(key);
+        announceGameWindows();
+      },
+    });
+    window.webContents.on("did-frame-navigate", (_event, url, _code, _status, isMainFrame) => {
+      if (isMainFrame || !URL.canParse(url)) return;
+      const page = new URL(url);
+      page.search = "";
+      page.hash = "";
+      if (isFilePreviewPageUrl(page.href)) previewPages.add(page.href);
+    });
+    window.webContents.on("will-prevent-unload", (event) => event.preventDefault());
+    window.on("enter-full-screen", () => sendToRenderer(window, IPC_ENDPOINTS.gameStudio.fullScreen, true));
+    window.on("leave-full-screen", () => sendToRenderer(window, IPC_ENDPOINTS.gameStudio.fullScreen, false));
+    gameWindows.set(key, { target: { serverId: target.serverId, agentId: target.agentId }, window });
+    announceGameWindows();
+    const query = { window: "game", server: target.serverId, agent: target.agentId };
+    loadSecondaryWindow(window, query, "Could not load the game window");
+  }
+
+  function closeGameWindow(target: ChatWindowTarget): Promise<void> {
+    const window = gameWindows.get(chatWindowKey(target))?.window;
+    if (!window || window.isDestroyed()) return Promise.resolve();
+    return new Promise((resolve) => {
+      window.once("closed", () => resolve());
+      window.close();
+    });
+  }
+
   function openEmailWindow(target: EmailWindowTarget): void {
     const key = target.serverId;
     if (focusExistingWindow(emailWindows.get(key))) return;
@@ -696,6 +786,22 @@ export function createMainWindowController({
     }
   }
 
+  function loadRendererEarly(window: BrowserWindow, entryHold: RendererEntryHold): EarlyRendererLoad {
+    earlyEntryHold = entryHold;
+    const loaded = loadRenderer(window);
+    loaded.catch(() => undefined);
+    return {
+      loaded,
+      release: () => {
+        if (!window.isDestroyed()) {
+          applyMainWindowZoom(window);
+          applyMainWindowMinimumSize(window);
+        }
+        entryHold.release();
+      },
+    };
+  }
+
   function loadRendererOnce(window: BrowserWindow, options: { restarted?: boolean } = {}): Promise<void> {
     stopFirstRendererForTest(window);
     onRendererLoadStarted();
@@ -744,22 +850,41 @@ export function createMainWindowController({
       for (const window of secondaryWindowList()) window.webContents.setZoomFactor(zoomFactor);
     },
     chatWindowTarget: (window: BrowserWindow) =>
-      [...chatWindows.values()].find((chat) => chat.window === window)?.target ?? null,
+      [...chatWindows.values(), ...gameWindows.values()].find((entry) => entry.window === window)?.target ?? null,
     chatWindowTargets,
     openChatWindow,
     channelWindowTarget: (window: BrowserWindow) =>
       [...channelWindows.values()].find((channel) => channel.window === window)?.target ?? null,
     channelWindowTargets,
     openChannelWindow,
+    gameWindowTargets,
+    isGameWindow: (contents) => gameWindowOf(contents) !== undefined,
+    openGameWindow,
+    closeGameWindow,
+    toggleGameFullScreen: (contents) => {
+      const window = gameWindowOf(contents);
+      window?.setFullScreen(!window.isFullScreen());
+    },
     openEmailWindow,
     openDashboardWindow,
     openMainWindow,
     ensureMainWindow,
     loadRenderer,
+    loadRendererEarly,
     restoreMainWindowBounds,
     flushMainWindowBounds,
     handleQuitShortcut: (window, input) => quitShortcut?.handleInput(window, input) ?? false,
   };
+}
+
+function followNavigationSwipes(window: BrowserWindow): void {
+  window.on("swipe", (_event, swipe) => {
+    const direction = swipe === "left" ? "back" : swipe === "right" ? "forward" : null;
+    if (!direction) return;
+    const focused = webContents.getFocusedWebContents();
+    if (focused && focused !== window.webContents) return;
+    sendToRenderer(window, IPC_ENDPOINTS.app.navigationSwipe, direction);
+  });
 }
 
 function attachAppInput(
@@ -785,6 +910,7 @@ function attachAppInput(
     const sizeKeyInMenu = !input.shift && input.key !== "+";
     if (!(frameFocused && sizeKeyInMenu) && sizeStep && interfaceSize) {
       event.preventDefault();
+      if (sizeStep === "default") resetPinchZoom(window.webContents);
       Effect.runFork(interfaceSize.step(sizeStep));
       return;
     }
@@ -860,7 +986,9 @@ function attachAppInput(
           return {
             label: t("menu.copyImage"),
             click: () => {
-              if (!window.isDestroyed()) window.webContents.copyImageAt(params.x, params.y);
+              if (window.isDestroyed()) return;
+              window.webContents.copyImageAt(params.x, params.y);
+              void Effect.runPromise(keepOnlyCopiedPicture(window.webContents.session, params.srcURL));
             },
           };
         if (item.kind === "spelling")
@@ -1017,7 +1145,7 @@ export function createComputerUseHighlightWindow(bounds: Rectangle): BrowserWind
     hasShadow: false,
     skipTaskbar: true,
     acceptFirstMouse: false,
-    type: "panel",
+    type: process.platform === "linux" ? "notification" : "panel",
     backgroundColor: "#00000000",
     webPreferences: {
       preload: join(__dirname, "../preload/index.cjs"),
@@ -1340,6 +1468,20 @@ export function showMainWindow(window: BrowserWindow): void {
   });
 }
 
+function shownWithoutFocus(window: BrowserWindow): boolean {
+  return !window.isMinimized() && window.isVisible() && !window.isFocused() && window.isEnabled();
+}
+
+export async function bringBackMainWindow(window: BrowserWindow): Promise<void> {
+  const wayland = process.platform === "linux" && !usesX11Windows();
+  const maybeMinimizedByDesktop = wayland && !onTilingLinuxDesktop && shownWithoutFocus(window);
+  showMainWindow(window);
+  if (!maybeMinimizedByDesktop || !(await Effect.runPromise(noFilePickerIsOpen()))) return;
+  if (windowsKeptHidden || window.isDestroyed() || !shownWithoutFocus(window)) return;
+  window.hide();
+  showMainWindow(window);
+}
+
 export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl(process.env.ELECTRON_RENDERER_URL);
   url.searchParams.set("surface", "selection-speech");
@@ -1383,6 +1525,7 @@ function closeFocusedDevTools(): void {
 
 function zoomFocusedContents(interfaceSize: InterfaceSizeService, step: InterfaceSizeStep): void {
   const focused = webContents.getFocusedWebContents();
+  if (focused && step === "default") resetPinchZoom(focused);
   if (!focused || focused.session === session.defaultSession) {
     Effect.runFork(interfaceSize.step(step));
     return;

@@ -90,7 +90,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Tło nie zostało zapisane.",
   "settings.chatBackdrop.removeFailed": "Tło nie zostało usunięte.",
   "settings.chatColor.title": "Kolor czatu",
-  "settings.chatColor.description": "Barwi dymki twoich wiadomości. Widzą go też osoby na twoich serwerach.",
+  "settings.chatColor.description":
+    "Barwi dymki twoich wiadomości. Widzą go też osoby na twoich serwerach. Przy opcji „Brak” twoje dymki mogą mieć kolor agenta.",
   "settings.chatColor.yours": "Twój kolor czatu",
   "settings.chatColor.agentLabel": "Kolor czatu: {name}",
   "settings.chatColor.none": "Brak",
@@ -109,7 +110,8 @@ export const messages = {
   "settings.chatColor.green": "Zielony",
   "settings.chatColor.blue": "Niebieski",
   "settings.bubbleStyle.title": "Twoje dymki",
-  "settings.bubbleStyle.description": "W czacie z agentem twoje dymki mają kolor agenta. Widzisz to tylko ty.",
+  "settings.bubbleStyle.description":
+    "W czacie z agentem „Pełny” i „Odcień” używają twojego koloru czatu. Przy opcji „Brak” używają koloru agenta. Ten styl widzisz tylko ty.",
   "settings.bubbleStyle.solid": "Pełny",
   "settings.bubbleStyle.tint": "Odcień",
   "settings.bubbleStyle.classic": "Klasyczny",
@@ -157,6 +159,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Użyj",
   "settings.externalLinks.fallback.title": "Nie udało się otworzyć {name}",
   "settings.externalLinks.fallback.description": "Link otworzył się w domyślnej przeglądarce.",
+  "settings.linkSource.title": "Informuj strony, że wchodzisz z OpenBot",
+  "settings.linkSource.description": "Dodaje utm_source=openbot do linków internetowych otwieranych z czatu.",
   "settings.sendShortcut.title": "Skrót wysyłania",
   "settings.sendShortcut.description":
     "Wybierz klawisze, które wysyłają wiadomość na tym urządzeniu i w tej przeglądarce.",
@@ -176,7 +180,7 @@ export const messages = {
     "Pokazuje Reaguj, Odpowiedz i Więcej obok wiadomości, a godzinę między wiadomościami. Gdy jest wyłączone, wszystkie akcje i godzina są pod każdą wiadomością.",
   "settings.busyMessage.title": "Kieruj agentami podczas pracy",
   "settings.busyMessage.description":
-    "Nowe wiadomości dołączają do bieżącej pracy agenta, a nie do kolejki. W przypadku agentów, które tego nie obsługują, czekają w kolejce.",
+    "Nowe wiadomości dołączają do bieżącej pracy agenta, a nie do kolejki. W przypadku agentów, które tego nie obsługują, czekają w kolejce. Gdy agent pracuje nad prośbą innego agenta, twoja wiadomość czeka w kolejce.",
   "settings.agentDefaults.title": "Domyślne",
   "settings.agentDefaults.description": "Agenci stosują te ustawienia, chyba że zmienisz je dla agenta.",
   "settings.agentDefaults.value": "Domyślnie: {value}",
@@ -219,6 +223,13 @@ export const messages = {
     other: "Zmień {count} agenta",
   },
   "settings.agentModels.newModel": "Nowy model",
+  "settings.agentModels.keepEffort": "Zachowaj obecny",
+  "settings.agentModels.effortReplaced": {
+    one: "{count} agent dostanie poziom {effort}, bo {model} nie ma jego obecnego poziomu wysiłku.",
+    few: "{count} agentów dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+    many: "{count} agentów dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+    other: "{count} agenta dostanie poziom {effort}, bo {model} nie ma ich obecnego poziomu wysiłku.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "{count} agent już go używa.",
     few: "{count} agentów już go używa.",
@@ -422,10 +433,13 @@ export const messages = {
   "settings.notch.xwayland.title": "Wymagane ponowne uruchomienie",
   "settings.notch.xwayland.description":
     "W Wayland OpenBot musi używać XWayland, aby pokazać Dynamic Island nad innymi aplikacjami. Do tego czasu wyspa się nie pokazuje.",
+  "settings.notch.xwayland.unsupportedTitle": "Niewidoczne na tym pulpicie",
   "settings.notch.xwayland.unsupported": "Na tym pulpicie Wayland Dynamic Island nie może być nad innymi aplikacjami.",
   "settings.notch.xwayland.restart": "Uruchom ponownie",
   "settings.notch.idle.title": "Pokazuj bezczynną wyspę",
   "settings.notch.idle.description": "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny.",
+  "settings.notch.idle.descriptionNotch":
+    "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny. Na ekranie z wycięciem przesuń wskaźnik na wycięcie, aby je zobaczyć.",
   "settings.notch.displays.title": "Pokazuj na dodatkowych ekranach",
   "settings.notch.displays.description": "Pokazuj Dynamic Island na podłączonych ekranach zewnętrznych.",
   "settings.notch.haptics.title": "Reakcja haptyczna",
@@ -722,11 +736,11 @@ export const messages = {
     other: "Płacisz za {count} planu. Anuluj je w sekcji Rozliczenia i poczekaj, aż skończą się opłacone okresy.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Masz {count} serwer, z którego korzystają inne osoby. Usuń inne osoby lub przekaż serwer nowemu właścicielowi.",
-    few: "Masz {count} serwery, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
-    many: "Masz {count} serwerów, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
+    one: "Masz {count} serwer, z którego korzystają inne osoby. Usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać serwer nowemu właścicielowi.",
+    few: "Masz {count} serwery, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
+    many: "Masz {count} serwerów, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
     other:
-      "Masz {count} serwera, z których korzystają inne osoby. Usuń inne osoby lub przekaż serwery nowym właścicielom.",
+      "Masz {count} serwera, z których korzystają inne osoby. Na każdym serwerze usuń inne osoby w sekcji Ustawienia serwera > Członkowie. Jeśli widzisz tam „Przekaż własność”, możesz zamiast tego przekazać ten serwer nowemu właścicielowi.",
   },
   "settings.profile.deletion.openBilling": "Otwórz Rozliczenia",
   "settings.profile.deletion.action": "Usuń konto",
@@ -966,7 +980,7 @@ export const messages = {
   "settings.voice.language.automatic": "Automatycznie",
   "settings.voice.pause.title": "Pauza przed wysłaniem",
   "settings.voice.pause.description":
-    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex sam rozpoznaje koniec.",
+    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex i Gemini sam rozpoznaje koniec.",
   "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.pause.custom": "Własna",
   "settings.voice.pause.range": "Wpisz czas od {min} do {max} sekund.",
@@ -1019,8 +1033,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Wciśnij klawisze",
   "settings.voice.talkKey.refused": "Dodaj kolejny klawisz",
   "settings.voice.talkKey.reset": "Resetuj",
+  "settings.voice.talkKey.typesNote":
+    "Ten klawisz wpisuje tekst. Nie zaczyna mówienia, gdy kursor jest w polu tekstowym. Dodaj kolejny klawisz, na przykład Ctrl, albo go zresetuj.",
+  "settings.voice.talkKey.pressesNote":
+    "Ten klawisz wpisuje tekst i naciska przyciski. Nie zaczyna mówienia, gdy kursor jest w polu tekstowym lub na przycisku. Dodaj kolejny klawisz, na przykład Ctrl, albo go zresetuj.",
   "settings.tab.keyboard.title": "Klawiatura",
   "settings.tab.keyboard.description": "Zmień skróty klawiszowe na tym urządzeniu.",
+  "settings.tab.readAloud.title": "Czytanie na głos",
+  "settings.tab.readAloud.description": "Słuchaj tekstu, który zaznaczysz w dowolnej aplikacji na tym komputerze.",
+  "settings.readAloud.voice.title": "Głos czytania",
+  "settings.readAloud.cloudNotice":
+    "OpenBot wysyła czytany tekst do {provider}. Wcześniej usuwa rozpoznane hasła i klucze API.",
+  "settings.readAloud.checkKey": "Sprawdź klucz API {provider} w Ustawienia > Czytanie na głos.",
+  "settings.readAloud.keepLoaded.title": "Trzymaj model w pamięci",
+  "settings.readAloud.keepLoaded.description": "Czytanie zaczyna się szybciej, ale OpenBot używa więcej pamięci.",
   "settings.shortcuts.section": "Skróty",
   "settings.shortcuts.fixed.section": "Stałe skróty",
   "settings.shortcuts.command.readSelection": "Czytaj zaznaczony tekst na głos",
@@ -1064,6 +1090,10 @@ export const messages = {
   "settings.voice.live.accountAutomatic": "Automatycznie",
   "settings.voice.live.accountDescription":
     "Konto ChatGPT, którego używa głos na żywo. Wybierz konto, którego plan obejmuje głos.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Automatyczny",
+  "settings.voice.live.modelDescription":
+    "Dotyczy następnej rozmowy głosowej. Opcja Automatyczny zachowuje model standardowy. Serwer ze starszą wersją OpenBot też używa modelu standardowego.",
   "settings.voice.recognition.title": "Rozpoznawanie mowy",
   "settings.voice.recognition.changeLabel": "Zmień model rozpoznawania mowy",
   "settings.voice.replyVoice.title": "Głos odpowiedzi",
@@ -1095,6 +1125,7 @@ export const messages = {
   "settings.voice.model.results": "Wyniki",
   "settings.voice.model.noMatches": "Żaden model nie pasuje do wyszukiwania.",
   "settings.voice.model.noSuggested": "Żaden model tutaj nie zna dobrze wszystkich Twoich języków.",
+  "settings.voice.model.noneKnowsWell": "Żaden model tutaj nie zna jeszcze dobrze tych języków: {languages}.",
   "settings.voice.model.gradeHelp":
     "Oceny to szacunek OpenBot, jak dobrze model zna każdy z Twoich języków, od A (najlepiej) do C. Przy 3 lub więcej językach wiersz pokazuje najsłabszą ocenę. Kreska oznacza, że model nie obsługuje języka.",
   "settings.voice.model.parakeetUltra.description":
@@ -1111,7 +1142,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open rozpoznaje tylko tajski. Aby ustawić język, użyj Whisper, Cohere lub ElevenLabs.",
   "settings.voice.languages.title": "Preferowane języki",
-  "settings.voice.languages.description": "Modele, które dobrze znają te języki, są na górze, jako sugerowane.",
+  "settings.voice.languages.description":
+    "Modele, które dobrze znają te języki, są na górze, jako sugerowane. Głos na żywo Codex też spodziewa się tych języków.",
   "settings.voice.languages.edit": "Edytuj preferowane języki",
   "settings.voice.languages.dialogDescription": "OpenBot sugeruje modele mowy, które najlepiej znają te języki.",
   "settings.voice.languages.search": "Szukaj języków",
@@ -1253,6 +1285,12 @@ export const messages = {
     "{server} ma już agentów o tych nazwach: {names}. Kopiowanie doda drugiego agenta dla każdego z nich. Każda kopia to osobny agent z własnymi czatami, plikami i wspomnieniami.",
   "settings.transfer.copy.duplicatesConfirm": "Kopiuj duplikaty",
   "settings.transfer.copy.copying": "Kopiowanie…",
+  "settings.transfer.copy.preparing": "Przygotowywanie agentów na {server}…",
+  "settings.transfer.copy.downloading": "Odbieranie agentów z {server}…",
+  "settings.transfer.copy.uploading": "Wysyłanie agentów do {server}…",
+  "settings.transfer.copy.installing": "Dodawanie agentów do {server}…",
+  "settings.transfer.copy.stalled":
+    "Od 30 sekund nie dotarły żadne dane. OpenBot próbuje ponownie. Jeśli serwer nie odpowie, kopiowanie zatrzyma się i pokaże błąd.",
   "settings.transfer.copy.done": {
     one: "Skopiowano {count} agenta na {server}.",
     few: "Skopiowano {count} agentów na {server}.",

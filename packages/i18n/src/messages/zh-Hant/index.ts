@@ -48,6 +48,7 @@ import { messages as sidebar } from "./sidebar";
 import { messages as sitePage } from "./sitePage";
 import { messages as skill } from "./skill";
 import { source } from "./source";
+import { messages as starterApp } from "./starterApp";
 import { messages as startup } from "./startup";
 import { messages as team } from "./team";
 import { messages as uiBlock } from "./uiBlock";
@@ -66,6 +67,7 @@ export const zhHant = {
   ...notification,
   ...dialog,
   ...startup,
+  ...starterApp,
   ...window,
   ...settings,
   ...billing,

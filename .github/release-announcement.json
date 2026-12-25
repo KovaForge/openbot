@@ -1,10 +1,10 @@
 {
-  "version": "0.95.0",
+  "version": "0.96.5",
   "highlights": [
-    "Update your joined server to 0.95.0 to use the new server features and fixes.",
-    "Set the model and effort of all your agents on one page in Server settings > Agent defaults.",
-    "Set up OpenBot on a new computer in a short chat, with your AI plan or a free model.",
-    "OpenBot no longer closes soon after each start when a Codex or Claude chat has a very large turn.",
-    "Hosted servers no longer restart again and again when agents leave large temporary files."
+    "Update your joined server to 0.96.5 to use the new server features and fixes.",
+    "Connect an app on another computer or in the cloud to any server that is signed in to OpenBot, with MCP access.",
+    "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
+    "An agent can no longer change or delete every row of a shared table by mistake.",
+    "The built-in browser keeps you signed in to Discord and similar websites."
   ]
 }

@@ -10,6 +10,11 @@ export const EMAIL_ERROR_KEYS = {
   tls: "error.email.tls",
   timeout: "error.email.timeout",
   server: "error.email.server",
+  "sender-refused": "error.email.senderRefused",
+  "recipient-refused": "error.email.recipientRefused",
+  "message-refused": "error.email.messageRefused",
+  busy: "error.email.busy",
+  "maybe-sent": "error.email.maybeSent",
   keywords: "error.email.keywords",
   duplicate: "error.email.duplicate",
   missing: "error.email.missing",
@@ -55,4 +60,5 @@ export const EMAIL_PROVIDER_NAMES: Readonly<Record<string, string>> = {
   outlook: "Outlook",
   proton: "Proton",
   privateemail: "Private Email",
+  ionos: "IONOS",
 };

@@ -8,6 +8,7 @@ import { useProviderDetection } from "./features/custom-providers/provider-detec
 import { createLanguageStep } from "./features/onboarding/language-step";
 import { useSetup } from "./features/onboarding/onboarding-context";
 import { SetupReadError } from "./features/onboarding/SetupReadError";
+import { SignInScene } from "./features/onboarding/SignInScene";
 import { useSetupProviderProps } from "./features/onboarding/setup-provider-props";
 import { useServerScope } from "./features/servers/server-scope";
 import { useServerSelection } from "./features/servers/server-selection";
@@ -22,6 +23,7 @@ import { startupWindow } from "./features/window/startup-window";
 import { forgetSavedWindow } from "./features/window/startup-window-store";
 import { useI18n } from "./i18n-context";
 import { AccountLogin, InitialSetup, LanguageStep, WorkspaceFirstRun } from "./lazy-views";
+import { nativeBrowserPageShown } from "./native-browser-page";
 import { usePlatform } from "./platform";
 import { reportWorkspaceReady } from "./renderer-timing";
 import { startupLoadingScene } from "./startup-animation-preference";
@@ -49,7 +51,7 @@ export function AppAccessGate() {
   const detection = useProviderDetection();
   const settings = useSettings();
   const { joinRemoteDuringSetup, openServerDuringSetup } = useServerSelection();
-  const { servers, activeServerId } = useServers();
+  const { servers, activeServerId, holdVersionNotices } = useServers();
   const resume = createMemo(() => {
     const target = setup.firstChat();
     return target?.action === "resuming" &&
@@ -59,6 +61,8 @@ export function AppAccessGate() {
       ? target
       : undefined;
   });
+  const startedDuringJoin = untrack(setup.joiningServer);
+  const openingJoinedServer = () => startedDuringJoin && setup.joiningServer();
   const accountServers = createMemo(() =>
     servers().filter((server) => server.kind === "remote" && server.thisComputer !== true),
   );
@@ -67,17 +71,39 @@ export function AppAccessGate() {
   const updateRequired = () => updates.status().requiredVersion !== undefined && !requiredUpdateDismissed();
   const languageLoaded = createMemo<boolean>((was) => was === true || i18n.ready());
   const started = () => setup.setupLoaded() && platform.appInfo() !== null && languageLoaded();
-  const splashShownAtMount = !platform.landingPreview && !startsAfterRestart();
+  const splashShownAtMount = !startupSplashPlayed && !platform.landingPreview && !startsAfterRestart();
   if (!splashShownAtMount) startupSplashPlayed = true;
   const [splashShown, setSplashShown] = createSignal(splashShownAtMount);
+  createEffect(
+    () => splashShown() || nativeBrowserPageShown(),
+    (toastsCovered) => {
+      holdVersionNotices(toastsCovered);
+    },
+  );
   const splashExit = () => {
     if (platform.secondaryWindow) return undefined;
-    if (startupSplashPlayed) return "fade";
     return setup.setupState()?.completed === true ? "holdThenFade" : "playToEnd";
   };
   const [splashOpen, setSplashOpen] = createSignal(false);
   const splashMoving = () => splashShown() && !splashOpen();
   const [workspaceReady, setWorkspaceReady] = createSignal(false);
+  const JoinSetup = (props: { accountEmail: string; onBack?: () => void }) => (
+    <Loading fallback={<LoadingScreen />}>
+      <InitialSetup
+        {...setupProviders}
+        state={setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }}
+        platform={platform.appInfo()?.platform ?? "darwin"}
+        accountEmail={props.accountEmail}
+        inviteUrl={setup.pendingInviteUrl()}
+        onSave={setup.saveSetup}
+        onPreviewInvite={setup.previewInvite}
+        onJoinRemote={joinRemoteDuringSetup}
+        onLogout={auth.logoutCentralAccount}
+        onRestartWhenIdle={updates.restartWhenIdle}
+        onBack={props.onBack}
+      />
+    </Loading>
+  );
   const workspaceShown = () =>
     !!auth.visibleSignedInAccount() && (setup.setupState()?.completed === true || !scope.connection.hasContent);
   const splashReady = () =>
@@ -109,6 +135,12 @@ export function AppAccessGate() {
       (updateRequired() || !workspaceShown()),
     (asked) => {
       if (asked) setAskedBeforeWorkspace(true);
+    },
+  );
+  createEffect(
+    () => started() && !auth.visibleSignedInAccount(),
+    (signingIn) => {
+      if (signingIn) void WorkspaceFirstRun.preload();
     },
   );
   createEffect(workspaceReady, (ready) => {
@@ -144,23 +176,20 @@ export function AppAccessGate() {
                     onReset={auth.logoutCentralAccount}
                     onOpenCompanySignIn={auth.openCompanySignIn}
                     onOpenHumanCheck={() => auth.openHumanCheck()}
+                    scene={() => <SignInScene />}
                     language={i18n.locale()}
                     onChangeLanguage={languageStep.reopen}
                   />
                 }
               >
-                <LanguageStep
-                  variant={platform.appInfo()?.variant ?? "production"}
-                  reopened={languageStep.reopened()}
-                  onDone={languageStep.complete}
-                />
+                <LanguageStep reopened={languageStep.reopened()} onDone={languageStep.complete} />
               </Show>
             </Loading>
           }
         >
           {(account) => (
             <Show
-              when={setup.setupState()?.completed && !resume()}
+              when={(setup.setupState()?.completed || openingJoinedServer()) && !resume()}
               fallback={
                 <Show
                   when={scope.connection.hasContent}
@@ -196,26 +225,12 @@ export function AppAccessGate() {
                             logoVariant={platform.appInfo()?.variant ?? "production"}
                             existingServers={accountServers()}
                             onOpenServer={openServerDuringSetup}
+                            joinScreen={(onBack) => <JoinSetup accountEmail={account().email} onBack={onBack} />}
                           />
                         </Loading>
                       }
                     >
-                      <Loading fallback={<LoadingScreen />}>
-                        <InitialSetup
-                          {...setupProviders}
-                          state={
-                            setup.setupState() ?? { completed: false, preferredProvider: null, preferredModel: null }
-                          }
-                          platform={platform.appInfo()?.platform ?? "darwin"}
-                          accountEmail={account().email}
-                          inviteUrl={setup.pendingInviteUrl()}
-                          onSave={setup.saveSetup}
-                          onPreviewInvite={setup.previewInvite}
-                          onJoinRemote={joinRemoteDuringSetup}
-                          onLogout={auth.logoutCentralAccount}
-                          onRestartWhenIdle={updates.restartWhenIdle}
-                        />
-                      </Loading>
+                      <JoinSetup accountEmail={account().email} />
                     </Show>
                   </Show>
                 </Show>

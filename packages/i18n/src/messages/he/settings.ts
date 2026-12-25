@@ -88,7 +88,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "הרקע לא נשמר.",
   "settings.chatBackdrop.removeFailed": "הרקע לא הוסר.",
   "settings.chatColor.title": "צבע הצ'אט",
-  "settings.chatColor.description": "צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו.",
+  "settings.chatColor.description":
+    'צובע את הבועות של ההודעות שלך. גם אנשים בשרתים שלך רואים אותו. עם "ללא", הבועות שלך יכולות לקבל את הצבע של הסוכן.',
   "settings.chatColor.yours": "צבע הצ'אט שלך",
   "settings.chatColor.agentLabel": "צבע הצ'אט של {name}",
   "settings.chatColor.none": "ללא",
@@ -107,7 +108,8 @@ export const messages = {
   "settings.chatColor.green": "ירוק",
   "settings.chatColor.blue": "כחול",
   "settings.bubbleStyle.title": "הבועות שלך",
-  "settings.bubbleStyle.description": "בצ'אט עם סוכן, הבועות שלך מקבלות את הצבע של הסוכן. זה מוצג רק לך.",
+  "settings.bubbleStyle.description":
+    'בצ\'אט עם סוכן, "מלא" ו"גוון" משתמשים בצבע הצ\'אט שלך. אם הוא "ללא", הם משתמשים בצבע של הסוכן. הסגנון הזה מוצג רק לך.',
   "settings.bubbleStyle.solid": "מלא",
   "settings.bubbleStyle.tint": "גוון",
   "settings.bubbleStyle.classic": "קלאסי",
@@ -153,6 +155,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "שימוש",
   "settings.externalLinks.fallback.title": "לא ניתן לפתוח את {name}",
   "settings.externalLinks.fallback.description": "הקישור נפתח בדפדפן ברירת המחדל.",
+  "settings.linkSource.title": "לספר לאתרים שהגעת מ-OpenBot",
+  "settings.linkSource.description": "מוסיף utm_source=openbot לקישורי אינטרנט שנפתחים מצ'אט.",
   "settings.sendShortcut.title": "קיצור שליחה",
   "settings.sendShortcut.description": "בחירת המקשים ששולחים הודעה במכשיר ובדפדפן הזה.",
   "settings.chatOrder.description":
@@ -171,7 +175,7 @@ export const messages = {
     "הצגת תגובה, מענה ועוד לצד הודעה, ואת השעה בין הודעות. כשההגדרה כבויה, כל הפעולות והשעה מוצגות מתחת לכל הודעה.",
   "settings.busyMessage.title": "הכוונת סוכנים בזמן שהם עובדים",
   "settings.busyMessage.description":
-    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור.",
+    "הודעות חדשות מצטרפות לעבודה הנוכחית של הסוכן ולא לתור. בסוכנים שלא תומכים בזה, ההודעות ממתינות בתור. כשהסוכן עובד על בקשה של סוכן אחר, ההודעה שלך ממתינה בתור.",
   "settings.agentDefaults.title": "ברירות מחדל",
   "settings.agentDefaults.description": "הסוכנים פועלים לפי ברירות המחדל האלה, אלא אם משנים אותן לסוכן.",
   "settings.agentDefaults.value": "ברירת מחדל: {value}",
@@ -211,6 +215,12 @@ export const messages = {
     other: "שינוי {count} סוכנים",
   },
   "settings.agentModels.newModel": "מודל חדש",
+  "settings.agentModels.keepEffort": "שמירה על הנוכחי",
+  "settings.agentModels.effortReplaced": {
+    one: "סוכן {count} יעבור ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלו.",
+    two: "{count} סוכנים יעברו ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלהם.",
+    other: "{count} סוכנים יעברו ל־{effort}, כי ל־{model} אין את רמת המאמץ הנוכחית שלהם.",
+  },
   "settings.agentModels.alreadyUse": {
     one: "סוכן {count} כבר משתמש בו.",
     two: "{count} סוכנים כבר משתמשים בו.",
@@ -401,11 +411,14 @@ export const messages = {
   "settings.notch.xwayland.title": "נדרשת הפעלה מחדש",
   "settings.notch.xwayland.description":
     "ב-Wayland, ‏OpenBot צריך להשתמש ב-XWayland כדי להציג את ה-Dynamic Island מעל אפליקציות אחרות. עד אז, האי לא מוצג.",
+  "settings.notch.xwayland.unsupportedTitle": "לא מוצג בשולחן העבודה הזה",
   "settings.notch.xwayland.unsupported":
     "בשולחן העבודה הזה של Wayland, ה-Dynamic Island לא יכול להופיע מעל אפליקציות אחרות.",
   "settings.notch.xwayland.restart": "הפעלה מחדש",
   "settings.notch.idle.title": "הצגת האי במצב סרק",
   "settings.notch.idle.description": "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל.",
+  "settings.notch.idle.descriptionNotch":
+    "הצגת הלוגו של OpenBot וברכה כשאין סטטוס פעיל. בתצוגה עם חריץ, הזזת המצביע אל החריץ מציגה אותם.",
   "settings.notch.displays.title": "הצגה בתצוגות נוספות",
   "settings.notch.displays.description": "הצגת Dynamic Island בתצוגות חיצוניות מחוברות.",
   "settings.notch.haptics.title": "משוב haptic",
@@ -684,9 +697,10 @@ export const messages = {
     other: "יש לך {count} תוכניות בתשלום. יש לבטל אותן בחיוב ולהמתין עד שתקופת התשלום שלהן תסתיים.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "יש לך שרת אחד שאנשים אחרים משתמשים בו. יש להסיר את האנשים האחרים, או להעביר את השרת לבעלים חדשים.",
-    two: "יש לך שני שרתים שאנשים אחרים משתמשים בהם. יש להסיר את האנשים האחרים, או להעביר את השרתים לבעלים חדשים.",
-    other: "יש לך {count} שרתים שאנשים אחרים משתמשים בהם. יש להסיר את האנשים האחרים, או להעביר את השרתים לבעלים חדשים.",
+    one: "יש לך שרת אחד שאנשים אחרים משתמשים בו. יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את השרת לבעלים חדשים.",
+    two: "יש לך שני שרתים שאנשים אחרים משתמשים בהם. בכל שרת יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את אותו שרת לבעלים חדשים.",
+    other:
+      "יש לך {count} שרתים שאנשים אחרים משתמשים בהם. בכל שרת יש להסיר את האנשים האחרים תחת הגדרות השרת > חברים. אם מופיע שם „העברת בעלות”, אפשר במקום זאת להעביר את אותו שרת לבעלים חדשים.",
   },
   "settings.profile.deletion.openBilling": "פתיחת חיוב",
   "settings.profile.deletion.action": "מחיקת החשבון",
@@ -901,7 +915,7 @@ export const messages = {
   "settings.voice.language.automatic": "אוטומטי",
   "settings.voice.pause.title": "השהיה לפני שליחה",
   "settings.voice.pause.description":
-    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של Codex מזהה את הסוף בעצמו.",
+    "בשיחה קולית, OpenBot שולח את המילים שלך כשמפסיקים לדבר למשך הזמן הזה. מומלץ לבחור השהיה ארוכה יותר אם מדברים לאט או עוצרים לחשוב. הקול החי של Codex ושל Gemini מזהה את הסוף בעצמו.",
   "settings.voice.pause.seconds": "{seconds} שנ'",
   "settings.voice.pause.custom": "מותאם אישית",
   "settings.voice.pause.range": "יש להזין ערך בין {min} ל־{max} שניות.",
@@ -953,8 +967,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "לחץ על המקשים",
   "settings.voice.talkKey.refused": "הוסף עוד מקש",
   "settings.voice.talkKey.reset": "איפוס",
+  "settings.voice.talkKey.typesNote":
+    "המקש הזה מקליד טקסט. הוא לא מתחיל דיבור כשהסמן נמצא בתיבת טקסט. הוסף עוד מקש, כמו Ctrl, או אפס אותו.",
+  "settings.voice.talkKey.pressesNote":
+    "המקש הזה מקליד טקסט ולוחץ על כפתורים. הוא לא מתחיל דיבור כשהסמן נמצא בתיבת טקסט או על כפתור. הוסף עוד מקש, כמו Ctrl, או אפס אותו.",
   "settings.tab.keyboard.title": "מקלדת",
   "settings.tab.keyboard.description": "שנו את קיצורי המקלדת במכשיר הזה.",
+  "settings.tab.readAloud.title": "הקראה",
+  "settings.tab.readAloud.description": "האזנה לטקסט שבחרתם בכל יישום במחשב הזה.",
+  "settings.readAloud.voice.title": "קול ההקראה",
+  "settings.readAloud.cloudNotice":
+    "הטקסט המוקרא נשלח מ-OpenBot אל {provider}. לפני כן מוסרים ממנו סיסמאות ומפתחות API מזוהים.",
+  "settings.readAloud.checkKey": "יש לבדוק את מפתח ה-API של {provider} בהגדרות > הקראה.",
+  "settings.readAloud.keepLoaded.title": "השארת המודל טעון",
+  "settings.readAloud.keepLoaded.description": "ההקראה מתחילה מהר יותר, אבל OpenBot משתמש ביותר זיכרון.",
   "settings.shortcuts.section": "קיצורים",
   "settings.shortcuts.fixed.section": "קיצורים קבועים",
   "settings.shortcuts.command.readSelection": "הקראת הטקסט שנבחר",
@@ -995,6 +1021,10 @@ export const messages = {
   "settings.voice.live.account": "חשבון",
   "settings.voice.live.accountAutomatic": "אוטומטי",
   "settings.voice.live.accountDescription": "חשבון ChatGPT שבו משתמש הקול החי. יש לבחור חשבון שהמינוי שלו כולל קול.",
+  "settings.voice.live.model": "מודל",
+  "settings.voice.live.modelAutomatic": "אוטומטי",
+  "settings.voice.live.modelDescription":
+    "חל על השיחה הקולית הבאה שלכם. במצב אוטומטי נשאר המודל הרגיל. גם שרת עם גרסה ישנה יותר של OpenBot משתמש במודל הרגיל.",
   "settings.voice.server.section": "שרת קול",
   "settings.voice.server.title": "שרת תואם OpenAI",
   "settings.voice.server.notSetUp": "לא הוגדר",
@@ -1015,6 +1045,7 @@ export const messages = {
   "settings.voice.server.route.speechModel": "מודל תשובות מוקראות",
   "settings.voice.server.route.voice": "קול",
   "settings.voice.server.route.missing": "לא קיים בשרת הזה",
+  "settings.voice.server.route.other": "מודלים אחרים בשרת הזה",
   "settings.voice.server.connect": "חיבור",
   "settings.voice.server.connecting": "מתחבר…",
   "settings.voice.server.probeFailed": "לא ניתן להתחבר לשרת הקול.",
@@ -1051,6 +1082,7 @@ export const messages = {
   "settings.voice.model.results": "תוצאות",
   "settings.voice.model.noMatches": "אין מודל שמתאים לחיפוש.",
   "settings.voice.model.noSuggested": "אין כאן מודל שמכיר היטב את כל השפות שלך.",
+  "settings.voice.model.noneKnowsWell": "עדיין אין כאן מודל שמכיר היטב את השפות האלה: {languages}.",
   "settings.voice.model.gradeHelp":
     "הציונים הם הערכה של OpenBot לכמה טוב המודל מכיר כל אחת מהשפות שלך, מ-A (הכי טוב) עד C. עם 3 שפות או יותר, השורה מציגה את הציון החלש ביותר. מקף אומר שהמודל לא תומך בשפה.",
   "settings.voice.model.parakeetUltra.description":
@@ -1066,7 +1098,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open מזהה תאית בלבד. כדי להגדיר שפה, יש להשתמש ב-Whisper, ב-Cohere או ב-ElevenLabs.",
   "settings.voice.languages.title": "שפות מועדפות",
-  "settings.voice.languages.description": "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים.",
+  "settings.voice.languages.description":
+    "מודלים שמכירים היטב את השפות האלה מופיעים ראשונים, כמוצעים. גם הקול החי של Codex מצפה לשמוע את השפות האלה.",
   "settings.voice.languages.edit": "עריכת שפות מועדפות",
   "settings.voice.languages.dialogDescription": "OpenBot מציע את מודלי הדיבור שמכירים את השפות האלה הכי טוב.",
   "settings.voice.languages.search": "חיפוש שפות",
@@ -1187,6 +1220,12 @@ export const messages = {
     "ב-{server} כבר יש סוכנים בשמות האלה: {names}. ההעתקה מוסיפה סוכן שני לכל אחד מהם. כל עותק הוא סוכן נפרד עם צ'אטים, קבצים וזיכרונות משלו.",
   "settings.transfer.copy.duplicatesConfirm": "העתקת כפילויות",
   "settings.transfer.copy.copying": "מעתיק…",
+  "settings.transfer.copy.preparing": "מכין את הסוכנים ב-{server}…",
+  "settings.transfer.copy.downloading": "מקבל את הסוכנים מ-{server}…",
+  "settings.transfer.copy.uploading": "שולח את הסוכנים ל-{server}…",
+  "settings.transfer.copy.installing": "מוסיף את הסוכנים ל-{server}…",
+  "settings.transfer.copy.stalled":
+    "לא הגיעו נתונים במשך 30 שניות. OpenBot מנסה שוב. אם השרת לא עונה, ההעתקה נעצרת ומציגה שגיאה.",
   "settings.transfer.copy.done": {
     one: "סוכן אחד הועתק אל {server}.",
     two: "שני סוכנים הועתקו אל {server}.",

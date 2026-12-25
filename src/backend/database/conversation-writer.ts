@@ -9,8 +9,9 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { perfTimed } from "../perf-probe-hooks";
+import { shortMessageId } from "../short-message-id";
 import type { AgentRoster } from "./agent-roster";
-import { recordUsageMessage } from "./agent-usage";
+import { recordThreadUsageMessage } from "./agent-usage";
 import { type DatabaseCore, deleteReceiptsOf, deleteThreadAttachments } from "./database-core";
 import {
   databaseRow,
@@ -26,8 +27,9 @@ import {
   recordDeletedThreadMessage,
   withoutDeletedMessages,
 } from "./deleted-thread-messages";
-import { currentConversationMessage } from "./legacy-conversation-message";
+import { storedConversationMessage } from "./legacy-conversation-message";
 import { cachedStatement } from "./statement-cache";
+import { storedMessageId, storedMessageIds, withStoredIds } from "./stored-message-ids";
 import {
   keepNewMessagesAfterStored,
   readOrderInputs,
@@ -131,7 +133,7 @@ export class ConversationWriter {
           VALUES (?, 'thread-message', ?, ?, '', ?, ?, ?)
         `);
         snapshot.messages.forEach((message, ordinal) => {
-          recordUsageMessage(db, agent.id, message, agent.provider, agent.model);
+          recordThreadUsageMessage(db, agent, snapshot.threadId, message);
           upsert.run(
             snapshot.threadId,
             message.id,
@@ -208,13 +210,15 @@ export class ConversationWriter {
     detail?: unknown;
     commandId?: string;
   }): number {
-    const { snapshot, messageId } = input;
+    const { snapshot } = input;
     const threadId = snapshot.threadId;
+    const messageId = threadId ? storedMessageId(this.#core.connection, threadId, input.messageId) : input.messageId;
     if (threadId && isDeletedThreadMessage(this.#core.connection, threadId, messageId)) {
       return this.#threadRevision(threadId);
     }
     if (!threadId) return snapshot.revision;
-    const message = snapshot.messages.find((candidate) => candidate.id === messageId);
+    const live = snapshot.messages.filter((candidate) => candidate.id === input.messageId);
+    const [message] = withStoredIds(this.#core.connection, threadId, live);
     if (!message) return this.#threadRevision(threadId);
     keepNewMessagesAfterStored(this.#core.connection, threadId, [message]);
     return this.#core.dispatch(
@@ -282,7 +286,7 @@ export class ConversationWriter {
             );
         }
         refreshChangedOrder(db, threadId, orderBefore, [message.id]);
-        recordUsageMessage(db, agent.id, message, agent.provider, agent.model);
+        recordThreadUsageMessage(db, agent, threadId, message);
         this.#core
           .statement(
             `UPDATE projection_threads
@@ -350,7 +354,7 @@ export class ConversationWriter {
             sequence,
           );
         refreshChangedOrder(db, input.threadId, new Map(), [input.message.id]);
-        recordUsageMessage(db, agent.id, input.message, agent.provider, agent.model);
+        recordThreadUsageMessage(db, agent, input.threadId, input.message);
         for (const attachment of input.message.attachments ?? []) {
           this.#core
             .statement(
@@ -399,7 +403,9 @@ export class ConversationWriter {
     written: readonly ConversationMessage[],
     known: ReadonlyMap<string, ConversationMessage> = new Map(),
   ): ConversationMessage[] {
-    const messages = withoutDeletedMessages(this.#core.connection, threadId, written);
+    const stored = withStoredIds(this.#core.connection, threadId, written);
+    const kept = new Set(withoutDeletedMessages(this.#core.connection, threadId, stored));
+    const messages = written.filter((_message, index) => stored[index] && kept.has(stored[index]));
     if (messages.length === 0) return [];
     const unknown = messages.filter((message) => !known.has(message.id));
     const fetched = new Map<string, ConversationMessage | null>();
@@ -410,11 +416,11 @@ export class ConversationWriter {
             `SELECT message_id, message_json FROM projection_thread_messages
              WHERE thread_id = ? AND message_id IN (${unknown.map(() => "?").join(", ")})`,
           )
-          .all(threadId, ...unknown.map((message) => message.id)),
+          .all(threadId, ...withStoredIds(this.#core.connection, threadId, unknown).map((message) => message.id)),
       ))
         fetched.set(
-          requiredStringColumn(row, "message_id"),
-          currentConversationMessage(JSON.parse(requiredStringColumn(row, "message_json"))),
+          shortMessageId(requiredStringColumn(row, "message_id")),
+          storedConversationMessage(JSON.parse(requiredStringColumn(row, "message_json"))),
         );
     return messages.filter((message) => {
       const existing = known.get(message.id) ?? fetched.get(message.id);
@@ -436,16 +442,17 @@ export class ConversationWriter {
     detail?: unknown;
     commandId?: string;
     deletedMessageIds?: readonly string[];
+    scrubEvents?: boolean;
   }): number {
-    const deletedMessageIds = input.deletedMessageIds ?? [];
-    const removedMessageIds = [...new Set([...(input.removedMessageIds ?? []), ...deletedMessageIds])];
+    const stored = (ids: readonly string[] = []) => storedMessageIds(this.#core.connection, input.threadId, ids);
+    const deletedMessageIds = stored(input.deletedMessageIds);
+    const written = withStoredIds(this.#core.connection, input.threadId, input.changedMessages);
+    const removedMessageIds = [...new Set([...stored(input.removedMessageIds), ...deletedMessageIds])];
     const pendingDeletions = new Set(deletedMessageIds);
     const changedMessages = withoutDeletedMessages(
       this.#core.connection,
       input.threadId,
-      pendingDeletions.size
-        ? input.changedMessages.filter((message) => !pendingDeletions.has(message.id))
-        : input.changedMessages,
+      pendingDeletions.size ? written.filter((message) => !pendingDeletions.has(message.id)) : written,
     );
     keepNewMessagesAfterStored(this.#core.connection, input.threadId, changedMessages);
     const result = this.#core.dispatch(
@@ -511,7 +518,7 @@ export class ConversationWriter {
         for (const imported of changedMessages) {
           const existingRow = databaseRow(findOrdinal.get(input.threadId, imported.id));
           const existing = existingRow
-            ? currentConversationMessage(JSON.parse(requiredStringColumn(existingRow, "message_json")))
+            ? storedConversationMessage(JSON.parse(requiredStringColumn(existingRow, "message_json")))
             : null;
           const message = existing ? mergeLiveMessage(existing, imported) : imported;
           let ordinal: number;
@@ -537,7 +544,7 @@ export class ConversationWriter {
             JSON.stringify(message),
             sequence,
           );
-          recordUsageMessage(db, agent.id, message, agent.provider, agent.model);
+          recordThreadUsageMessage(db, agent, input.threadId, message);
           deleteAttachments.run(`${input.threadId}:${message.id}`);
           for (const attachment of message.attachments ?? []) {
             insertAttachment.run(
@@ -554,7 +561,8 @@ export class ConversationWriter {
           "DELETE FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
         );
         const deletedAt = new Date().toISOString();
-        for (const messageId of deletedMessageIds) recordDeletedThreadMessage(db, input.threadId, messageId, deletedAt);
+        for (const messageId of deletedMessageIds)
+          recordDeletedThreadMessage(db, input.threadId, messageId, deletedAt, input.scrubEvents);
         for (const messageId of removedMessageIds) {
           if (!pendingDeletions.has(messageId)) moveReadCursorsBeforeRemoval(db, input.threadId, messageId);
           deleteAttachments.run(`${input.threadId}:${messageId}`);
@@ -692,7 +700,7 @@ export class ConversationWriter {
         .get(input.threadId, input.message.id),
     );
     if (existingBeforeWrite && input.activeTurnId === undefined) {
-      const existingMessage = currentConversationMessage(
+      const existingMessage = storedConversationMessage(
         JSON.parse(requiredStringColumn(existingBeforeWrite, "message_json")),
       );
       if (
@@ -744,7 +752,7 @@ export class ConversationWriter {
             .get(input.threadId, input.message.id),
         );
         const existing = existingRow
-          ? currentConversationMessage(JSON.parse(requiredStringColumn(existingRow, "message_json")))
+          ? storedConversationMessage(JSON.parse(requiredStringColumn(existingRow, "message_json")))
           : null;
         const message = existing ? mergeImportedMessage(existing, input.message) : input.message;
         const orderBefore = readOrderInputs(db, input.threadId, [message.id]);
@@ -780,7 +788,7 @@ export class ConversationWriter {
             sequence,
           );
         refreshChangedOrder(db, input.threadId, orderBefore, [message.id]);
-        recordUsageMessage(db, agent.id, message, agent.provider, agent.model);
+        recordThreadUsageMessage(db, agent, input.threadId, message);
         for (const attachment of message.attachments ?? []) {
           this.#core
             .statement(
@@ -870,11 +878,13 @@ function keptUnsavedImage(
   )
     return {};
   const stored = existing.imageGeneration;
+  const providerFailure =
+    existing.status === "failed" && imported.status === "failed" ? imageGeneration?.error : undefined;
   return {
     status: existing.status,
     ...(stored?.error === undefined
       ? {}
-      : { imageGeneration: { ...(imageGeneration ?? stored), error: stored.error } }),
+      : { imageGeneration: { ...(imageGeneration ?? stored), error: providerFailure ?? stored.error } }),
   };
 }
 
@@ -935,9 +945,9 @@ export function mergeImportedMessage(
   };
 }
 
-function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMessage): ConversationMessage {
+export function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMessage): ConversationMessage {
   const turnId = updated.turnId ?? existing.turnId;
-  return {
+  const merged: ConversationMessage = {
     ...existing,
     ...updated,
     id: existing.id,
@@ -945,6 +955,8 @@ function mergeLiveMessage(existing: ConversationMessage, updated: ConversationMe
     createdAt: updated.delivery ? updated.createdAt : existing.createdAt,
     ...(turnId === undefined ? {} : { turnId }),
   };
+  if (updated.delivery && !updated.steered) delete merged.steered;
+  return merged;
 }
 
 function mergeValues<T>(

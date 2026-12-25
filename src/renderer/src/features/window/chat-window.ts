@@ -21,6 +21,14 @@ export function readChannelWindowTarget(search: string): ChannelWindowTarget | n
   return { serverId, channelId };
 }
 
+export function readGameWindowTarget(search: string): ChatWindowTarget | null {
+  const query = new URLSearchParams(search);
+  const serverId = query.get("server");
+  const agentId = query.get("agent");
+  if (query.get("window") !== "game" || !serverId || !agentId) return null;
+  return { serverId, agentId };
+}
+
 export function readEmailWindowTarget(search: string): EmailWindowTarget | null {
   const query = new URLSearchParams(search);
   const serverId = query.get("server");

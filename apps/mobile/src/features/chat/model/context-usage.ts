@@ -1,4 +1,9 @@
-import { AGENT_CONTEXT_CATEGORIES, type AgentContextCategory, type AgentContextState } from "@openbot/contracts/ipc";
+import {
+  AGENT_CONTEXT_CATEGORIES,
+  type AgentContextCategory,
+  type AgentContextState,
+  contextWindowAssumed,
+} from "@openbot/contracts/ipc";
 import type { MobileTextKey } from "@openbot/i18n/mobile";
 
 const WARNING_SHARE_OF_COMPACTION = 0.875;
@@ -35,7 +40,7 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
   if (!state) return undefined;
   const { usage, compaction } = state;
   if (!usage)
-    return compaction === null || compaction.status === "running"
+    return compaction === null || compaction.status === "running" || compaction.beforeTokens !== undefined
       ? {
           usedTokens: 0,
           windowTokens: 0,
@@ -43,7 +48,7 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
           nativeManaged: false,
           estimated: false,
           sizeUnknown: true,
-          compacting: compaction !== null,
+          compacting: compaction?.status === "running",
           lastCompaction: null,
           lastCompactionFellShort: false,
           categories: [],
@@ -86,7 +91,7 @@ export function contextMeterLevel(usage: ContextUsageView): ContextMeterLevel {
 }
 
 export function canCompact(usage: ContextUsageView): boolean {
-  return usage.sizeUnknown || usage.autoCompactAt !== null;
+  return usage.sizeUnknown || usage.autoCompactAt !== null || contextWindowAssumed(usage);
 }
 
 export const CONTEXT_CATEGORY_LABEL = {

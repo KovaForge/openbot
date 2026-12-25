@@ -14,6 +14,7 @@ export interface AppPort {
   onAppLogoColorPreference: OpenBotDesktopApi["onAppLogoColorPreference"];
   openExternal: OpenBotDesktopApi["openExternal"];
   getSentMessageStats: OpenBotDesktopApi["getSentMessageStats"];
+  fileWindowsWork: OpenBotDesktopApi["fileWindowsWork"];
   reportRendererTiming: OpenBotDesktopApi["reportRendererTiming"];
   openUrl: OpenBotDesktopApi["openUrl"];
   openChatWindow: OpenBotDesktopApi["openChatWindow"];
@@ -25,6 +26,7 @@ export interface AppPort {
   getChannelWindows: OpenBotDesktopApi["getChannelWindows"];
   onChannelWindows: OpenBotDesktopApi["onChannelWindows"];
   onQuitShortcutHint: OpenBotDesktopApi["onQuitShortcutHint"];
+  onNavigationSwipe: OpenBotDesktopApi["onNavigationSwipe"];
   setAppAppearancePreference: OpenBotDesktopApi["setAppAppearancePreference"];
   setAppInterfaceSizePreference: OpenBotDesktopApi["setAppInterfaceSizePreference"];
   setAppLanguagePreference: OpenBotDesktopApi["setAppLanguagePreference"];
@@ -73,6 +75,7 @@ export interface AppPort {
     "onOpenListing" | "takePendingListing" | "onOpenMcpInstall" | "takePendingMcpInstall"
   >;
   emailLinks: Pick<OpenBotDesktopApi["emailLinks"], "onOpen" | "takePending" | "openInMainWindow">;
+  chatLinks: Pick<OpenBotDesktopApi["chatLinks"], "onOpen" | "takePending" | "openInMainWindow">;
   servers: Pick<
     OpenBotDesktopApi["servers"],
     "onInvite" | "takePendingInvite" | "getOwnerTransfer" | "startOwnerTransfer" | "cancelOwnerTransfer"

@@ -3,6 +3,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "應用執行位置",
+  "server.mcp.placeLocal": "在此伺服器的電腦上",
+  "server.mcp.placeLocalHint": "使用本機地址。其他電腦無法連線。",
+  "server.mcp.placeRemote": "在另一台電腦或雲端",
   "server.mcp.relayHint": "請求和回覆會經過 OpenBot。OpenBot 不會儲存它們。",
   "server.connection.planEnded": "{name} 的方案已到期",
   "server.connection.wakeFailed": "{name} 啟動失敗",
@@ -30,6 +34,7 @@ export const messages = {
   "server.connection.panelsFailed": "部分工作區面板無法載入。請重試。",
   "server.connection.retry": "再試一次",
   "server.connection.manage": "前往設定",
+  "server.connection.switchAccount": "切換帳戶",
   "server.connection.restored": "與 {name} 的連線已恢復",
   "server.connection.details": "檢視詳情",
   "server.status.steps": "連線過程",
@@ -367,6 +372,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "向所有者和管理員顯示 CRM 頁面，允許智慧體讀取 CRM，並同步 Stripe。關閉後資料仍會保留。",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "向此伺服器的所有成員顯示 App Studio。他們可以透過聊天製作應用。關閉後應用仍會保留。其他電腦上的成員在重新連線後會看到更改。",
+  "server.settings.appStudioLoadFailed": "無法載入此伺服器的 App Studio 設定。",
   "server.settings.backgroundCompaction": "背景壓縮",
   "server.settings.backgroundCompactionDescription":
     "Claude 和 Pi 助手會在工作時準備壓縮，這樣長對話無需等待壓縮。每次準備的壓縮都會多一次模型呼叫。",
@@ -473,6 +482,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "關閉",
   "server.settings.memoryReviewTurns": { other: "每 {count} 輪" },
   "server.settings.memoryReviewLoadFailed": "無法載入記憶整理設定。",
+  "server.settings.skillLimit": "每個助手的技能數",
+  "server.settings.skillLimitDescription": "此伺服器上每個助手最多可擁有的技能數量。",
+  "server.settings.skillLimitLoadFailed": "無法載入此伺服器的技能上限。",
   "server.settings.skillLearning": "技能學習",
   "server.settings.skillLearningDescription": "此伺服器上的智慧體是否將學到的內容儲存為技能。",
   "server.settings.skillLearningAutomatic": "自動",
@@ -491,6 +503,7 @@ export const messages = {
     "該伺服器的成員、角色和智慧體存取權限的變更，最新的在前。主機保留最近 500 條變更。",
   "server.settings.remoteOnline": "主機線上。發布狀態由其所有者控制。",
   "server.settings.remoteOffline": "主機離線。發布狀態由其所有者控制。",
+  "server.settings.thisComputerPublication": "你登入期間，OpenBot 會發布這台電腦上的伺服器。",
   "server.settings.reachable": "可透過網路存取。只有受邀的人可以登入。",
   "server.settings.notReachable": "無法透過網路存取。現有成員和邀請仍然保留。",
   "server.settings.notPublished": "無法透過網路存取。",
@@ -506,6 +519,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "上次更改",
   "server.settings.hostKeyChangedDescription": "{date}。之前的金鑰和新金鑰都為這次更改簽了名。",
   "server.settings.hostKeyOwnerOnly": "只有所有者可以更改伺服器金鑰。",
+  "server.settings.newServerTitle": "設為新伺服器",
+  "server.settings.newServerDescription":
+    "如果這台電腦是從另一台電腦複製而來（例如使用遷移助理），並且兩台電腦看不到對方的伺服器，請使用此項。",
+  "server.settings.newServerAction": "設為新伺服器",
+  "server.settings.newServerConfirmTitle": "將這台電腦設為新伺服器？",
+  "server.settings.newServerConfirmDescription":
+    "這台電腦會獲得新的伺服器身份。它的智慧體、聊天和檔案保留在這裡。舊伺服器及其成員、邀請、點數、已上線的站點、webhook 連結、與其他伺服器的連結以及 Slack、Discord 和 Telegram 連線保留在另一台電腦上。請在新伺服器上重新邀請成員、重新發布站點，並重新連線伺服器和聊天應用。",
+  "server.settings.newServerDone": "這台電腦現在是新伺服器",
   "server.settings.removeTitle": "移除此伺服器",
   "server.settings.removeDescription": "從帳號服務中為所有成員移除此伺服器。當它所在的電腦不再可用時使用。",
   "server.settings.removeConfirmTitle": "要移除 {name} 嗎？",
@@ -645,6 +666,13 @@ export const messages = {
   "server.invite.full": {
     other: "該伺服器成員已達上限 {count} 人，請先移除成員再邀請新成員。",
   },
+  "server.invite.planFull": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請在「帳單與付款」中更改方案。",
+  },
+  "server.invite.planFullAskOwner": {
+    other: "此伺服器的方案最多允許 {count} 名成員（含擁有者）。如需邀請更多人，請讓擁有者更改方案。",
+  },
+  "server.invite.planFullLicense": "你的許可證沒有空餘使用者，因此邀請新成員時還會為許可證增加 1 個使用者。",
   "server.invite.qrLabel": "邀請用的QR 碼",
   "server.invite.qrDescription": "在 OpenBot 手機版中掃描此QR 碼，即可加入此伺服器。",
   "server.invite.accepted": "邀請已接受",
@@ -775,6 +803,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "下載準備中…",
   "server.update.dialog.downloadRunning": "{progress} · 助手繼續工作。",
   "server.update.dialog.downloadDone": "下載完畢。",
+  "server.update.dialog.downloadFailed": "上次下載失敗。如果再次失敗，請聯絡主機管理員。",
   "server.update.dialog.restartStep": "重新啟動 {name}",
   "server.update.dialog.restartPending": "成員會斷開連線約一分鐘。",
   "server.update.dialog.restartWaiting": "正在等待{reasons}完成。",
@@ -807,6 +836,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "檔案傳輸結束",
   "server.update.reason.browserControl": "助手對瀏覽器的控制",
   "server.update.reason.updateOperation": "另一個更新步驟完成",
+  "server.update.reason.temporarySpace": "伺服器臨時檔案空間的釋放",
   "server.update.reason.initialization": "OpenBot 的啟動",
   "server.update.reason.openQuestion": "助手所提問題的回答",
   "server.update.reason.other": "其他工作結束",

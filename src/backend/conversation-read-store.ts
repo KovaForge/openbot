@@ -15,8 +15,10 @@ import {
   ORDERED_THREAD_MESSAGES,
 } from "./database/conversation-queries";
 import { supersedeAggregateEvents } from "./database/database-core";
+import { decodeConversationMessageJson } from "./database/database-rows";
 import { cachedStatement } from "./database/statement-cache";
 import type { OpenBotDatabase } from "./openbot-database";
+import { shortMessageId } from "./short-message-id";
 
 export type { ConversationMarkerExclusions } from "./database/conversation-queries";
 
@@ -99,9 +101,11 @@ export class ConversationReadStore {
 
   readState(memberId: string, snapshot: ConversationSnapshot): ConversationReadState {
     if (!snapshot.threadId) return emptyReadState();
-    const stored = this.#storedCursor(snapshot.threadId, memberId);
+    const cursor = this.#storedCursor(snapshot.threadId, memberId);
+    const stored = cursor && this.#shownCursor(snapshot, snapshot.threadId, cursor);
     if (stored === undefined) {
-      const baseline = this.#migrationCursor(snapshot.threadId);
+      const migrated = this.#migrationCursor(snapshot.threadId);
+      const baseline = migrated && shortMessageId(migrated);
       const initialCursor =
         baseline && !snapshot.messages.some((message) => message.id === baseline)
           ? (snapshot.messages.at(-1)?.id ?? null)
@@ -137,10 +141,11 @@ export class ConversationReadStore {
   markReadForThread(
     memberId: string,
     threadId: string | null,
-    throughMessageId: string | null,
+    shownMessageId: string | null,
     options: ConversationMarkerExclusions = {},
   ): ConversationReadState {
     if (!threadId) return emptyReadState();
+    const throughMessageId = shownMessageId && this.database.storedMessageId(threadId, shownMessageId);
     const requestedKey = throughMessageId ? this.#messageOrderKey(threadId, throughMessageId) : undefined;
     if (throughMessageId && !requestedKey) return this.readStateForThread(memberId, threadId, options);
     const stored = this.#storedCursor(threadId, memberId);
@@ -161,10 +166,11 @@ export class ConversationReadStore {
   markUnreadForThread(
     memberId: string,
     threadId: string | null,
-    fromMessageId: string | null = null,
+    shownMessageId: string | null = null,
     options: ConversationMarkerExclusions = {},
   ): ConversationReadState {
     if (!threadId) return emptyReadState();
+    const fromMessageId = shownMessageId && this.database.storedMessageId(threadId, shownMessageId);
     const fromKey = fromMessageId ? this.#messageOrderKey(threadId, fromMessageId) : undefined;
     if (fromMessageId && !fromKey) throw new Error(sourceText("error.backend.readBoundaryUnavailable"));
     const throughMessageId = fromKey ? this.#messageBefore(threadId, fromKey) : null;
@@ -172,14 +178,99 @@ export class ConversationReadStore {
     return this.#withSupportedCursor(threadId, this.#stateFromDatabase(threadId, throughMessageId), options);
   }
 
+  markTurnsRead(
+    threadId: string,
+    turnIds: readonly string[],
+    waitingSince: string | null,
+    skipsMember: (memberId: string) => boolean,
+  ): string[] {
+    const throughMessageId = this.#lastMessageOfTurns(threadId, turnIds);
+    if (!throughMessageId) return [];
+    const [turnStartedAt] = this.#messageOrderKey(threadId, throughMessageId) ?? [];
+    if (turnStartedAt === undefined || (waitingSince !== null && waitingSince <= turnStartedAt)) return [];
+    return this.#memberIds().filter((memberId) => {
+      if (skipsMember(memberId)) return false;
+      const stored = this.#storedCursor(threadId, memberId);
+      const cursor = stored === undefined ? this.#migrationCursor(threadId) : stored;
+      const { firstUnreadMessageId } = this.#stateFromDatabase(threadId, cursor);
+      if (!firstUnreadMessageId) return false;
+      const unreadTurnId = this.#turnOfMessage(threadId, firstUnreadMessageId);
+      if (!unreadTurnId || !turnIds.includes(unreadTurnId)) return false;
+      if (this.#hasUnreadOfOtherTurns(threadId, firstUnreadMessageId, throughMessageId, turnIds)) return false;
+      this.#saveCursor(threadId, memberId, throughMessageId, "marked");
+      return true;
+    });
+  }
+
+  #memberIds(): string[] {
+    return cachedStatement(this.database.connection, "SELECT DISTINCT member_id FROM projection_thread_reads")
+      .all()
+      .map((row) => {
+        if (!isDynamicRecord(row) || !isString(row.member_id)) {
+          throw new Error("The conversation read member is malformed.");
+        }
+        return row.member_id;
+      });
+  }
+
+  #turnOfMessage(threadId: string, messageId: string): string | null {
+    const row = cachedStatement(
+      this.database.connection,
+      "SELECT turn_id FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
+    ).get(threadId, messageId);
+    return isDynamicRecord(row) && isString(row.turn_id) ? row.turn_id : null;
+  }
+
+  #hasUnreadOfOtherTurns(
+    threadId: string,
+    fromMessageId: string,
+    throughMessageId: string,
+    turnIds: readonly string[],
+  ): boolean {
+    const from = this.#messageOrderKey(threadId, fromMessageId);
+    const through = this.#messageOrderKey(threadId, throughMessageId);
+    if (!from || !through) return false;
+    return Boolean(
+      cachedStatement(
+        this.database.connection,
+        `${ORDERED_THREAD_MESSAGES}
+           SELECT 1 FROM ordered
+           WHERE (${ORDER_KEY_COLUMNS}) > (?, ?, ?, ?, ?, ?, ?)
+             AND (${ORDER_KEY_COLUMNS}) < (?, ?, ?, ?, ?, ?, ?)
+             AND ${UNREAD_FILTER}
+             AND message_id IN (
+               SELECT message_id FROM projection_thread_messages
+               WHERE thread_id = ? AND (turn_id IS NULL OR turn_id NOT IN (SELECT value FROM json_each(?)))
+             )
+           LIMIT 1`,
+      ).get(threadId, ...from, ...through, threadId, JSON.stringify(turnIds)),
+    );
+  }
+
+  #lastMessageOfTurns(threadId: string, turnIds: readonly string[]): string | null {
+    const row = cachedStatement(
+      this.database.connection,
+      `${ORDERED_THREAD_MESSAGES}
+         SELECT message_id FROM ordered
+         WHERE message_id IN (
+           SELECT message_id FROM projection_thread_messages WHERE thread_id = ? AND turn_id IN (SELECT value FROM json_each(?))
+         )
+         ORDER BY ${ORDER_KEY_DESC} LIMIT 1`,
+    ).get(threadId, threadId, JSON.stringify(turnIds));
+    return isDynamicRecord(row) && isString(row.message_id) ? row.message_id : null;
+  }
+
   #withSupportedCursor(
     threadId: string,
     state: ConversationReadState,
     options: ConversationMarkerExclusions,
   ): ConversationReadState {
+    const through = this.#supportedCursor(threadId, state.throughMessageId, options);
+    const { unreadCount, firstUnreadMessageId: firstUnread } = this.#fromReadable(threadId, state);
     return {
-      ...state,
-      throughMessageId: this.#supportedCursor(threadId, state.throughMessageId, options),
+      unreadCount,
+      firstUnreadMessageId: firstUnread && shortMessageId(firstUnread),
+      throughMessageId: through && shortMessageId(through),
     };
   }
 
@@ -225,6 +316,29 @@ export class ConversationReadStore {
     const value = row.through_message_id;
     if (value === null || isString(value)) return value;
     throw new Error("The stored conversation read cursor is malformed.");
+  }
+
+  #shownCursor({ messages }: ConversationSnapshot, threadId: string, cursor: string): string | null {
+    const shownIds = new Set(messages.map((message) => message.id));
+    let id: string | null = cursor;
+    while (id && !shownIds.has(shortMessageId(id))) {
+      const key = this.#messageOrderKey(threadId, id);
+      if (!key) return cursor;
+      id = this.#messageBefore(threadId, key);
+    }
+    return id && shortMessageId(id);
+  }
+
+  #fromReadable(threadId: string, state: ConversationReadState): ConversationReadState {
+    const next = state.firstUnreadMessageId;
+    if (!next) return state;
+    const row = cachedStatement(
+      this.database.connection,
+      "SELECT message_json FROM projection_thread_messages WHERE thread_id = ? AND message_id = ?",
+    ).get(threadId, next);
+    const unreadable =
+      isDynamicRecord(row) && isString(row.message_json) && !decodeConversationMessageJson(row.message_json).length;
+    return unreadable ? this.#fromReadable(threadId, this.#stateFromDatabase(threadId, next)) : state;
   }
 
   #messageExists(threadId: string, messageId: string): boolean {
@@ -353,7 +467,8 @@ export class ConversationReadStore {
     throughMessageId: string | null,
   ): ConversationReadState {
     if (!snapshot.threadId) return emptyReadState();
-    this.#saveCursor(snapshot.threadId, memberId, throughMessageId, "initialized");
+    const stored = throughMessageId && this.database.storedMessageId(snapshot.threadId, throughMessageId);
+    this.#saveCursor(snapshot.threadId, memberId, stored, "initialized");
     return stateFromSnapshot(snapshot, throughMessageId);
   }
 

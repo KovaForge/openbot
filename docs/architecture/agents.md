@@ -55,6 +55,55 @@ trigger changed or if the due time moved. Otherwise, it uses the latest instruct
 The scheduler commits the run record before it advances or completes the trigger. After a
 restart, recovery can reuse the same run and mailbox delivery.
 
+### A busy database
+
+A write waits up to 5 seconds for `openbot.db`. When another connection holds the file for longer, the
+write fails with "database is locked". The agent and channel schedulers then keep the routine due, and
+the routine timer tries again after about 2 seconds (`src/backend/database/busy-database.ts`). A run
+that is saved but not yet in a queue stays pending and starts later as the same run, with the same
+idempotency key and the first result of its check script. A routine at its end date also waits, so its
+end notice is not lost. Each failed try is in the log. The chat gets one message (`error.kind.databaseBusy`)
+when the database stays busy for about 1 minute. A Test run and all other errors show at once.
+
+A run that a local script or Test starts never starts later, because its caller got the error and can start
+it again. When the database also refuses the "failed" status, the scheduler keeps the run in memory, and the
+routine timer saves the status and cancels the queued message of the run when the database is free
+(`#refusedRuns`). Until then the run counts as work before a restart.
+
+The end of a run and its report in the source chat are two separate writes. Before the first one, the
+host records that the report is due (command receipt `routine:report-due:`), and it removes the record when
+the report is in the chat (`src/backend/agent/routine-report-retries.ts`). When the database is busy at the
+second write, the run stays "Succeeded" and the routine timer tries the report again after 2 seconds, then
+at longer times up to 1 minute. After another error, or when OpenBot stops first, the next start adds the
+report. The report has the same message ID on each try, so the chat never gets it two times. The late report
+quotes its run card. The routine digest for the agent is written only one time, with the first try.
+
+## A computer clock that was wrong
+
+When OpenBot starts, it records each routine time that passed while it was closed as a missed run
+(`skipMissed` in `src/backend/routine-store.ts`). If the clock is ahead at that moment, the record covers
+times that did not come yet, and it would keep the real run from starting. A missed run with a time after
+the current time is thus false. OpenBot removes it and sets the routine back to the first time that it
+covered, but not to a time before the last change of the routine. The rule for missed runs then applies
+as usual. Runs that started, and skips that have a reason other than "OpenBot was not running", stay.
+
+The record says "Skipped: OpenBot was not running" when the first missed time is after the last time that
+the run marker (`src/main/run-marker.ts`) saw OpenBot run and before this start. The marker must also show
+a quit or a computer shutdown, or the computer must have started again after that time. In all other cases,
+OpenBot does not know the reason and the record has none: for example, when the routine timer stopped while
+OpenBot was open, when the computer slept and OpenBot did not run again before this start, or when the
+process was killed. A killed process leaves the same marker as a process that was open but frozen.
+
+The clock can also be behind, for example in 2020 after a power cut. The missed runs are then real. When the
+current time is before the creation, the last change or an earlier run of the routine, OpenBot keeps them.
+
+OpenBot does this at each start. While it is open, the routine timer compares the computer clock with a
+clock that only moves forward (`src/backend/routine-timer.ts`). When the computer clock moved back more
+than 1 minute, the timer does the same check and calculates the next run of each repeating routine
+again. The timer wakes at least once a minute, so a restart is not necessary. A restored time that is more
+than 2 minutes old follows the missed run setting of the routine, the same as at a start. Both checks also
+remove the false record of a paused routine, so it does not block a run after the routine is on again.
+
 ## How a routine can finish without a message
 
 A scheduled, script or webhook run of an agent routine can end without news, in two ways. No person
@@ -64,9 +113,13 @@ and is read as a Test run. The agent calls the
 `routine_no_update` tool, which the run prompt names, or the user asks in the routine task
 for an answer of only `[[no-update]]`. An answer of only `[SILENT]`, the Hermes Agent cron token
 that the Hermes import copies, is also the marker. Models often write a short sentence instead of an exact
-token, so the tool is the main path. After the tool, an Antigravity or Hermes agent, also a custom agent
-with the `hermes` command, is asked to answer only `[[no-update]]` outside a channel routine run: both
-refuse an empty answer and make the model try again (#14939, #18813). There is no setting. The tool and the marker do not
+token, so the tool is the main path. After the tool, an Antigravity, Hermes or Devin agent, also a custom agent
+with the `hermes` or `devin` command, is asked to answer only `[[no-update]]` outside a channel routine run:
+Antigravity and Hermes refuse an empty answer and make the model try again (#14939, #18813), and a Devin
+model does not end with no text and repeats a no-op step until OpenBot stops the turn (#25664). An agent can also run without
+OpenBot's tools, for example a custom agent that refuses MCP servers. So the prompt of a run that can end
+quiet also tells the agent to answer only `[[no-update]]` when it does not have the tool (#37954). When a next
+agent continues the routine, such an agent writes its full result instead, so the next agent gets it. There is no setting. The tool and the marker do not
 depend on the language of the answer (`src/backend/agent/routine-quiet-runs.ts`). The tool call is
 held in memory until the turn completes; the history import finds it again by the tool name, as
 it finds the marker by its text. When a turn that ran only quiet routine runs completes and every
@@ -81,6 +134,50 @@ preview from memory. If OpenBot restarts first, the task stays in the preview.
 The `turn-completed` event sets `quiet: true`. The desktop app then suppresses both the notification
 and the completion sound. The run marker and history remain visible. A longer answer that contains
 a marker is a report and stays visible. A Test run is never quiet.
+
+Some models write their own placeholder. In a quiet routine run, a whole answer that is only a short
+marker-shaped placeholder, such as `[NO_UPDATE]`, `[no output]` or `(empty)`, also ends the run quiet
+(`isRoutineNoUpdateLookalike`). Its text stays readable under the run. The same words with no brackets, such
+as "No output.", are a report and show. A whole answer that is only the `routine_no_update` call written as text,
+for example in a code block, also ends the run quiet (`isNoUpdateCallText`). It stays a report when the call has
+input for the next agent, when the run paused its own routine, and in a workflow or channel run. For these answers, the
+OpenCode check for actions written as text does not fail the run. An answer of only invisible characters, such
+as U+200B, is removed, because there is nothing to read.
+
+A Claude model sometimes answers only "No response requested.", the placeholder text of Claude Code. In a
+quiet routine run this answer is the marker. In a turn that ended background work started, with no
+message from anybody, OpenBot removes this answer and the turn ends quiet (#37414). In a thread that
+the agent started, the turn does not end quiet: its report closes the wait of the agent and of a
+teammate whose request the thread holds. When the agent answered a teammate's request before that work
+ended, OpenBot tells the teammate that the work ended and that there is nothing to add
+(`nothingToAddNote`), so the teammate does not wait. When other background work of the agent still runs,
+the note says so and tells the teammate not to send the request again. In a teammate's
+update or result it also removes it. It holds the text back until the turn ends, except in a teammate's
+turn, so the chat and a channel do not show it first. A Test run, a turn that a person started or joined,
+and the only answer to a teammate's request keep it. The history import uses the same rules
+(`selfStartedClaudeTurn`).
+
+The run history shows "Nothing new" for a run that ended quiet, and for a run that its check script
+skipped. The host keeps this in the receipt `routine:quiet-run:<run ID>`, so it needs no migration, and
+lists it as `quiet` on the run. It is set only from the tool, the marker, an answer that stands for the
+marker or the check script, never from missing text. It is not set when the run showed a result with a tool, sent a message to a teammate, or
+still waits for an event or for work that it started. A run that a usage limit stopped keeps with its
+message what it left (`outcome`), so its continued turn is judged with the earlier turns. The Team API
+sends `quiet` in the admin run history to a client with `routine-quiet-runs-v1`. A run from before this
+change, and a run that came with a server transfer, stays "Succeeded".
+
+A run that did steps and then ended with no text and no no-update signal did not report, so it is a
+failed run with a reason (`#noteRunWithoutReport`, #21359). Its delivery stays completed: the steps do
+not run again and memory changes stay. This applies to the providers in `NO_ANSWER_CHECKED_PROVIDERS`.
+The run does not fail when it shows a file, an image or a question, sends a message to a teammate, or
+waits for work that it started (`#runDeliveredOrWaits`). It also does not fail when an OpenBot tool left
+an outcome (`routine-run-outcome.ts`): "shown" is a result that people see, such as a chat-app post, an
+email, or a Dashboard page or widget that it refreshed, and "saved" is stored work, such as table rows,
+Library files or sorted mail. Only "shown" keeps "Nothing new" off. An action that only reads leaves no
+outcome. For a tool with such actions, the tool router reports the action, because not each provider sends
+the arguments of a tool call. Steps of a workflow or of a routine handoff do not get this failure. A result
+that the agent sent with a tool of another MCP server is not known, so such a run fails when it also ends
+with no text and no signal; the run prompt tells the agent this.
 
 A teammate update ends quiet in the same way. It is a teammate's message with `expectsReply` false
 that does not reply to a message of the agent (`quietTeammateDelivery`), so nobody waits for the
@@ -98,6 +195,13 @@ request always shows.
 
 A teammate's request that does not reply to a message of the agent can end quiet in the same way after
 the agent sent its result to that teammate with `send_message` (`quietTeammateTurnDelivery`, #7465).
+A request (`expectsReply` true) that replies to the agent's own answer is a follow-up request when its
+sender started the exchange (`followsUpOwnAnswer`, `chainOriginAgentId`). It is not a result for the
+agent and is handled as such a request (`teammateRequest`, #18340): its prompt asks for the work and a
+result to the sender, and the desktop chat folds its quiet answers under its marker. When the agent
+started the exchange and only answered a question of the teammate, the reply stays a result.
+A request that `send_message` sends with a `replyToMessageId` of a user's message is stored with no
+reply reference (`isUserMessage`, #38017), so it is a new request and its result goes to the sender.
 It ends quiet when the agent wrote no answer text, or called `routine_no_update`. A written answer
 stays in the chat (`writesNoAnswer`, #14353). So the request prompt tells the agent that the user can
 read its written answer, to end with what the request asks it to tell the user, and else with at most
@@ -115,6 +219,13 @@ the relayed result (`MailboxStore.hasSentResultFor`), so both decide the same. T
 request and a reply from a later turn do not count. The import also reads the stored file and question
 messages of the turn, because the provider history does not hold them. A reply to a message of the
 agent can hold the result that the user asked for, so it is never quiet.
+A teammate result that comes after the agent already answered in the same chat
+(`#resultsAfterAnswer`, #19898) is the exception: it ends quiet after a `routine_no_update` call. Text
+that the agent writes in that turn becomes quiet answers too, because the tool told it that the turn
+ends without a message (#35580). A file, an image or a question keeps the turn shown. So does an
+answer that the turn wrote before its first `routine_no_update` call, such as the answer to an earlier
+result steered into the same turn, and a message that was steered into the turn
+(`steeredIntoOtherWork`), because the text can be its answer: the turn then ends as it did before #35580.
 
 A quiet turn can start background work, such as a background command or subagent. When it ends while
 no turn runs, Claude starts a turn of its own to answer it, and no delivery started that turn. The
@@ -142,7 +253,17 @@ keeps the newest quiet turns and the newest such turns in memory only, so after 
 shows.
 
 A completed turn that a teammate's message started (`origin: "agent"`: a request from another agent,
-or its answer) is work between agents. Its answer shows in the chat and counts as unread, but the
+or its answer) is work between agents. When its result goes back to the agent that asked, the host
+moves the read mark of each person over the turn (`ConversationReader.keepTurnsRead`), so the chat
+shows the work but gets no unread badge: only the agent that the person asked has a new message. The
+host follows each delivery of the turn back, also through answers and the results of side threads
+(`MailboxStore.turnWorksForTeammate`). The turn stays unread when one of them leads to a person or a
+routine, when an answer or a side thread started the turn and the turn sent nothing to the agent that
+asked, when the message was an update (`expectsReply: false`), when the message answered this agent's
+own request with a question, when the asking agent is deleted, when the turn failed or stopped, when
+the person had an earlier unread message, when a message that waits has an earlier place in the chat
+(its answer would go behind the read mark), or when the person marked the chat as unread during the
+turn. Side threads keep their own marks. The rule is on the host, so older clients also get it. The
 desktop, the web client and the phone show no notification for it and play no completion sound
 (`teammateTurnCompleted` in `packages/team-client/src/agent-notifications.ts`). A prompt, an
 approval, a browser step and a failed turn still notify. So does the result of a task: its turn has
@@ -177,16 +298,29 @@ the Dynamic Island shows no new reply. A client without the capability gets the 
 A run's status comes from its queue delivery (`routineStatusForDelivery`), so a completed turn is a
 `succeeded` run, also when the task inside it failed. Every run prompt names the
 `routine_report_failure` tool, the Test run and a flow handoff too. The agent calls it with a short
-`reason` when the task could not be done. The reason is held in memory until the turn completes.
-When the turn completes, each routine delivery of the turn ends `completed` with the reason in its
-`error` column (redacted as other errors). The agent did answer, so the answer, the chat digest and
-the notification are as before. `routineStatusForDelivery` maps a completed delivery with an error to
-a `failed` run with that error, so the run goes from `running` to `failed` in one step, and every
-later reconcile keeps it failed. No column was added. A failed run is never quiet, also after a call
-to `routine_no_update`: that call then answers `shown`, and the history import keeps the answers. A provider error or an interrupt still wins: the delivery then ends `failed`
-or `interrupted` with its own error. The run history shows the error of a failed run. A result
-destination gets the answer of a failed run whose delivery completed; a provider failure has no
-answer and sends nothing. Outside a routine run the tool returns the same error as
+`reason` when the task could not be done. Models also call it after they did the task, with a reason
+that their steps do not support (#39228). So the first call in a turn does not fail the run: its result
+has the status `not-failed-yet` and asks the agent to compare the reason with its step results. A second
+call in the same turn confirms the failure. When the agent gives an answer, a picture or a file and does
+not call again, the run is a success. So is a run with no text that delivered its result with a tool,
+such as `channel_result`, `messaging_post` or `workflow_answer`, or that waits for a teammate or a
+channel member (`#ownWorkDeliveredOrWaits`, `ChannelService.deliveredOrWaits`). When it gives no answer
+or only a no-update marker, the run fails with the first reason. A routine that the run paused is on
+again when the run fails or stops. After the first call, `routine_no_update` answers `shown`. The
+history import keeps the answer of such a turn too: it looks for an accepted `routine_report_failure`
+call (`isAcceptedFailureReport`), because a withdrawn failure leaves no error on the delivery. A
+workflow step that OpenBot already refused because its reason says that nothing failed is not asked
+again. The question works in the same way for channel routines, flow handoffs and workflow steps. The
+confirmed reason is held in memory until the turn completes. When the turn completes, each routine
+delivery of the turn ends `completed` with the reason in its `error` column (redacted as other errors).
+The agent did answer, so the answer, the chat digest and the notification are as before.
+`routineStatusForDelivery` maps a completed delivery with an error to a `failed` run with that error, so
+the run goes from `running` to `failed` in one step, and every later reconcile keeps it failed. No
+column was added. A failed run is never quiet, also after a call to `routine_no_update`: that call then
+answers `shown`, and the history import keeps the answers. A provider error or an interrupt still wins:
+the delivery then ends `failed` or `interrupted` with its own error. The run history shows the error of
+a failed run. A result destination gets the answer of a failed run whose delivery completed; a provider
+failure has no answer and sends nothing. Outside a routine run the tool returns the same error as
 `routine_no_update`.
 
 The scheduler counts consecutive provider failures for each active agent routine. A scheduled
@@ -244,6 +378,60 @@ host route `routeRoutineCheckScripts` in `src/main/team-api/route-routine-check-
 released routine routes and the once routes do not carry the field, so the remote adapters merge the
 scripts from the capability's list route and send a removal to its remove route. Instance transfer
 keeps the script name.
+
+## Routine models
+
+An agent routine can have its own model (#3409). The table `agent_routine_models` (migration 88) holds
+one row for each routine with an explicit choice: provider, model, account and reasoning effort. A
+routine with no row follows its agent: a change of the agent's model, provider or effort applies to the
+next run. A routine with a row keeps its choice until a person clears it. Channel routines have no
+choice of their own. `RoutineModels` (`src/backend/agent/routine-models.ts`) owns the table.
+
+A run resolves its model when it starts, not when it is queued. A change thus applies to a queued
+run, so a person can start a run that waits at a limit on another model. #3409 asked for the opposite. `RoutineModels.runAgent` returns a copy
+of the agent with the model of the run. `DrainScheduler` uses that copy for the holds, the provider
+process and the turn of the routine's lane, so a run on another provider can work beside the main chat.
+An agent with its own provider process (Workspace only, an added account or withheld GitHub access) has
+one process. A run on another provider then waits until the other turns end, and the main chat waits for the run.
+
+`RoutineModels.lastRunAgent` gives the model that the last run started on. Use it, and not the agent,
+to find the session, the provider process or a running turn of a routine thread.
+A person can change the choice during a run, and the run then still ends on the model that it started on.
+
+A choice with no account uses the agent's account when the provider is the same. The value `default` names the
+own sign-in. When an account is removed, its routines use the own sign-in, as its agents do. A routine that an
+older client keeps in the main chat moves to its own thread when it gets a model. A run that continues a wait
+in another thread uses the agent's model, because that thread is not the routine's.
+
+A usage limit or a provider failure on the routine's own model does not move the agent. With automatic
+backup models, the run uses the first ready backup, and later runs return to the routine's model when its
+hold ends. With no ready backup, the run waits, or the routine skips it, as `limitPolicy` says.
+An agent with Workspace only access does not use a routine model of a provider that cannot enforce
+that access. The routine then follows the agent.
+
+Clients read and set the choice through the `routineModels` IPC group. A joined host uses the routes of
+`routine-models-v1`. An instance transfer keeps the choice, without the account, when the new server
+offers the model.
+
+## Thread models
+
+A thread can have its own model (#20060): provider, model, account and reasoning effort. The table
+`agent_thread_models` (migration 90) holds one row for each thread with an explicit choice. A thread with
+no row follows its agent. A choice in a thread does not change the agent, its main chat or its other
+threads. `ThreadModels` (`src/backend/agent/thread-models.ts`) owns the table. It shares `LaneModels`
+(`src/backend/agent/lane-models.ts`) with `RoutineModels`, so [Routine models](#routine-models) also says
+how a thread's run resolves its model, waits at a limit, uses a backup and handles a removed account.
+
+A person makes the choice when the thread starts or later. An agent makes it with the optional
+model parameters of `openbot.start_task`. Follow-ups and restarts keep the choice. A routine's thread
+refuses a choice, because the routine owns its model.
+
+Clients read the choice in `model` of the agent task and set it through `agent.setTaskModel`. A joined
+host uses the routes of `thread-models-v1`, which need the `manage` permission, and sends `model` only
+to a peer that has the capability. The desktop and the web client show the choice in the chat header, or
+in the message box when the thread is open beside the chat. A new thread that continues another thread
+gets its choice. An instance transfer keeps the choice, without the account. When the new server does not
+offer the model, the import gives a warning and the thread follows its agent.
 
 ## Routine end times
 
@@ -344,6 +532,9 @@ switch it at each connection. A joined server
 starts automatic checks for a member after the first status request from a supported client.
 A direct, completed chat usually queues that person's new messages for review after one minute.
 A welcome message, a routine, a channel message and an agent reply do not start a review.
+One exception: when a delivery from another agent starts a main chat turn, the host reviews the
+delivered result and the answer. This review can only close an open item as done, with an exact
+quote as evidence. It cannot add, change or dismiss an item.
 The host skips short acknowledgements and empty sources. With no custom priorities, it can
 skip an unrelated question before a standard review. Different project references keep
 unrelated plans out of the review. If a chat review fails, later messages in the same
@@ -442,6 +633,12 @@ to a specific post. The host checks the provider, account and sole viewer again 
 It omits a combined post if any item changed, closed, disappeared, or belongs to a paused topic.
 The data gives no permission to act.
 
+A routine owns a request to be reminded, such as "remind me at 15:00". The chat agent makes a one-time
+routine for it, and Proactivity makes no item, so the user gets one reminder at the requested time. When
+the request has only a day, the agent chooses a time and says so. When it has neither, the agent asks. The
+review model marks such a request with `reminder`, in any language, and `mergeReview` drops the marked
+item. A wait for a reply and a change to an open item stay in Proactivity.
+
 For a possible plan or change in the main chat, the agent can get a short instruction about
 Proactivity. When the user shares or changes a plan, the agent should reply in one short line.
 It can mention a check-in for a new plan if the message fits in the source quote and
@@ -490,6 +687,9 @@ version to each host on connection and when the profile changes. A disconnected 
 latest version after it reconnects to a current client. An earlier version cannot reverse a later
 one. A disconnected server can continue to use its last settings until a client reconnects.
 A host cannot set another host's preferences. A user who signs out has a separate local identity.
+An [additional server](servers.md#additional-servers) has no account session and no window, so nobody
+can open that identity there. Such a server does not review messages that have no sender, for example
+from local scripts, and it runs no check for that identity.
 A server exclusion stays in effect after a personal pause and resume. The account service keeps
 only the control values described in [Session truth](session-truth.md#data-the-object-owns).
 The Servers list uses `POST /v1/follow-ups/server` on each connected host with the
@@ -497,6 +697,42 @@ The Servers list uses `POST /v1/follow-ups/server` on each connected host with t
 the revision from the last read. A stale revision returns 409. The host identifies the member
 from the session. The response has no message content, agent list or source settings.
 A signed-out desktop also reads its local preferences through this operation.
+
+The optional `follow-up-controls-v1` capability adds the attention level, more than one mailbox,
+calendars, meetings, Clear and Restore. Its routes are in `src/main/team-api/route-follow-ups.ts`. A
+client hides these controls when the host does not have the capability. The `follow-ups-v1` response
+does not change: it contains no meetings, and it reports the first mailbox only. If an older client
+removes that mailbox, the host also removes the other mailboxes. The host refuses a `follow-ups-v1`
+edit of a meeting. The new settings are optional fields of the saved state, so there is no migration.
+
+The attention level applies to one server and one member:
+
+| Level | Alerts |
+| --- | --- |
+| Off | None. The list still fills. |
+| Low | One summary at the start of the alert hours, with up to six items. An item that cannot wait alerts at its normal time. |
+| Normal | The adaptive times in this section, with up to three items. |
+| High | As normal. A deadline with a date and no time also alerts at the start of the alert hours. The shortest pause between alerts is 5 minutes and not 15. |
+
+Notify me is above the attention level: when it is off, no server sends alerts. No level sets a daily
+limit.
+
+A calendar source is a connected Google Calendar or Outlook Calendar app
+(`src/backend/follow-ups/calendar-apps.ts`). The host reads up to 10 events of the next two days, every
+two hours, after a change to the settings and on Check now. It uses no model, and it keeps only
+timed events with other guests. It skips cancelled, declined and private events, focus time, time out
+of office and birthdays. A meeting shows in Coming up, not in Today. When a meeting moves, it keeps its ID
+and its done or snooze state. A Google Calendar read uses the Google app allowance of the server.
+
+Clear closes the old items or all items, as done or dismissed. The host keeps them for one day, and the
+client offers Undo for one hour. Clear does not stop reviews that wait.
+
+The `proactivity_items` tool (`src/backend/agent/proactivity-tools.ts`) lists, closes, dismisses and
+snoozes items from a chat. The primary agent gets the items of all agents of that person. Another
+agent gets its own items. The host refuses the tool in a shared chat and when Proactivity is off.
+
+`FollowUps.observe` reports each action with no item text (`src/backend/follow-ups/activity.ts`). The
+main process sends `system_proactivity` only for the list of the server owner.
 
 The host keeps priorities, agent selection, mailbox and GitHub choices in `proactive_follow_ups`
 (migration 82). The routine timer waits for the earliest check or expiry. It reads only the due
@@ -509,6 +745,12 @@ Today once after a week. A snoozed item returns for 24 hours when its snooze end
 deadline stays in place. Changing the deadline ends this 24-hour return for an item that the
 user opened again or stopped snoozing. A pin keeps the item in Today. The host refreshes the
 date labels at local midnight without adding an alert.
+
+A saved entry that the host cannot read does not block the record. The host removes only that entry, or
+only its Undo copy when the entry is readable without it, and writes one log line with its list and
+position, not its content. The chat message or email behind it
+stays where it is. When the host cannot read the settings, it does not change the record and tries the
+check again after one hour.
 
 Turning a topic off hides its saved items and keeps them out of alerts and review prompts.
 The usual expiry dates still apply. The host checks topic selection again before delivery.
@@ -633,6 +875,14 @@ agent checks keep separate counts. Neither has a daily request limit.
    A focused investigation uses the usual background setting. For an approval, the model
    can request one additional excerpt of the linked chat message. A request to send, book
    or pay is outside this review. The host does not retry an invalid response.
+   If the provider does not finish the answer, for example at the time limit, the messages
+   stay in the queue for at most three tries. The host waits one hour, then four hours. Check now
+   starts the next try. A newer chat message is reviewed at its usual time without the waiting
+   messages, and a waiting message holds no reminder. A new try also sends the person's later
+   messages in that chat, up to 40, so a finished or cancelled plan does not come back. It saves
+   nothing from those later messages alone. If they do not fit, the host drops the waiting
+   messages. A message changes the saved schedule only at its first review, so a new try does not
+   restore a cancelled event. Each try has its own reservation.
    A later correction can invalidate the result.
 4. After the provider starts a private thread and before it receives the prompt, the host
    claims the work and reserves its estimated cost in one
@@ -700,9 +950,7 @@ An older client can still pause checks and remove sources. An older host has no 
 
 Run `bun scripts/proactive-assistance-e2e.ts` for the host cases. The script uses a test clock,
 a temporary database and a recording model. It writes the results to
-`.openbot-build/proactive-assistance/report.json`. To check the shared controls, start this
-worktree's Storybook. Run `bun scripts/proactive-assistance-ui-e2e.ts --storybook=<url>`
-with its local URL. The screenshots and `ui.json` go to the same directory.
+`.openbot-build/proactive-assistance/report.json`.
 
 ## Routine sessions
 
@@ -718,6 +966,13 @@ their visibility. The host records the first chat visit for each member and thre
 a read receipt or a new run does not count as a visit. Closing the tab keeps the thread in
 that member's list. Other members have their own lists. When a local user joins the server,
 the host copies their visits with their read positions.
+
+A server transfer keeps this state in the `listed` field of each thread in the chat index. A routine
+thread that a member of the source opened, or that was never hidden, is in the list of every member
+after the import. Other routine threads stay hidden. A file from an older version has no `listed`
+field: the import then lists the routine threads that are not archived. The thread of
+a workflow step moves to the archive: the imported workflow has a new ID, so its next run starts a new
+thread. The same applies to the thread of a routine that the import could not create.
 
 The host archives the routine thread when the last run ends if no member has opened it.
 This also applies when the run fails, stops or returns no update. The host waits for active
@@ -738,8 +993,10 @@ The two-minute indication of recent use also applies. Stopping a run releases it
 without clearing other turns on the same tab.
 
 A card can show the history of an archived thread. A preview leaves the thread archived.
-Opening the thread restores it if the member has chat access. A member with view access
-can read it without restoring it. A visit by any member keeps the thread open after later
+Opening the thread from a card or in the chat restores it if the member has chat access. On the
+Threads page and from a phone notification, the archived thread opens with its message box, and the
+first message restores it. A member with view access can read it without restoring it and gets no
+message box. A visit by any member keeps the thread open after later
 runs. If the thread is older than the first page of results, the client loads older pages
 when the member selects the card. Opening an older card selects the request for that run
 in the shared routine thread.
@@ -807,7 +1064,12 @@ answer in the thread that ran the turn.
 `RoutineCards` stores a side thread source in the SQLite command receipt for `routine.source`.
 When it attaches a delivery, it records the destination, worker task ID and report setting in
 the receipt for `routine.card`. A status change updates the same message by run ID. A quiet
-success removes the card and keeps the run in History. When a user deletes a source thread,
+success removes the card and keeps the run in History. A quiet first turn can wait for a teammate, and
+a later turn of the same run can then write a real report. The host puts the card back with the same
+message ID and the start time of the run (`RoutineCards.restoreCard`, #37444). With `runIn: "chat"`, the
+card and the report are one database write. With `thread`, the card is the only entry to the hidden
+thread, so the host also records it as due and tries again when the database is busy, as it does for a
+report. A card that the user deleted does not come back. When a user deletes a source thread,
 the host keeps the result in the routine thread. It does not send the result to the main chat.
 
 The host reads the creation, visit and card receipts for a page of threads in one query.
@@ -827,14 +1089,25 @@ review screen of the worker thread. Older peers keep their original task and eve
 Each side thread has the same Computer Use as the agent's chat when the agent has it on: a
 `start_task` task, a branch, a routine thread and a channel thread (see
 [channels](channels-and-messaging.md)). A side thread and the chat of one agent can then drive the
-screen at the same time, as two agents can. The runs of a routine thread also keep the tools of
+screen at the same time, as two agents can. A task from a linked server or an MCP client is the
+exception: it gets no MCP servers. `ThreadLifecycle` sends `withoutMcpServers` with the start and the
+resume of its session, and `sessionMcpServers` in `src/backend/mcp-provider-shapes.ts` applies it for
+each provider client. `OpenBotToolRouter` refuses the agent's MCP tools through `openbot.tool_call` in that
+thread, for each turn of it. OpenCode keeps MCP servers for each folder, so this task gets its own OpenCode
+process. The runs of a routine thread also keep the tools of
 the chat that side threads do not have: `OpenBotToolRouter` does not count a routine thread as an
-execution thread, so a run can call `await_event` and `start_task`. A side thread that the user
-opened can call `await_event` too, but not `start_task`. A thread that the agent started cannot. A wait keeps no thread column: `AgentWaits`
+execution thread, so a run can call `await_event` and `start_task`. A side thread, also one that the
+agent started, can call `await_event` too, but not `start_task`. A wait keeps no thread column: `AgentWaits`
 finds the side thread from the mailbox message of the wait's request. `RoutineScheduler` sends a run
 that names the wait to that side thread. It gives each other conversation with woken waits a
-separate continuation message (`#wakeInRequestChat`). That message continues the wait and does not run the routine task
-again. A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.
+separate continuation message (`#wakeInRequestChat`). A wait that opens while a run is active gets
+the same kind of message when the run ends (`#wakeWaitsAfterRun`), with its own idempotency key and the
+status and answer of the run (`endedRunOfWake`). A run that is queued while an
+earlier wake of a wait is in progress saves that wait (`saveRunWaits`), and `#wakeLeftWaits` looks again at the
+ended runs when a wake ends and leaves its wait open. A wait from a routine thread waits for the next run. That message continues the wait and does not run the routine task
+again. When the wait closed before that message started, the message tells the agent to do nothing more, so a
+turn with no step and no text ends quietly, with no error and no notification (#36107).
+A failure there keeps the wait in the run's place and does not fail the run. `AgentTasks.waitThread` opens an archived side thread again.
 
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and
 user replies in that thread share the session. Archiving the thread keeps the session binding.
@@ -849,6 +1122,15 @@ reports. After the provider accepts the turn, the host keeps the source thread a
 message ID in memory for that session. Later runs get new messages only. The host reads
 recent messages again after a restart, a source change, a failed or interrupted run, or
 context compaction. If the user deleted the source thread, the host skips that context.
+
+Codex refuses a session that another Codex program has open. A run of the routine then starts a new
+session, and later runs use that session (#37465). The new session does not get what somebody added
+to the old session in the other program. `CodexArchiveRetries` archives the old session after the
+other program closed it, and keeps it when the last turn is not from a routine run or a message in
+OpenBot. That includes a session that ended with a compaction, because the database has no row for a
+compaction turn. A message that a person types, in a routine thread or in another chat, does not
+replace the session: it fails with the reason, so the chat does not split from the one in the other
+program.
 
 When a provider session is missing or must change, the new session gets recent messages
 and results from the routine thread. This also covers threads from before session reuse.
@@ -905,10 +1187,34 @@ names the agent whose flows changed.
 - A link belongs to one routine and applies only to runs that started after it. An agent with several
   inputs waits for all of them and gets them in one message. An agent whose inputs all failed is
   skipped, so a failure never leaves a flow waiting.
+- A step can end its turn before its report: it asked a teammate, or its Claude background work, or that
+  of the teammate, still runs. The report then comes in a later turn. An agent with a link to a next agent therefore waits for
+  these turns, for one hour at most (`AgentService.routineLaterTurns`), and hands on the answers of all
+  its turns, oldest first. The wait stays in memory: after a restart, Claude background work has ended,
+  so the flow hands on the answers that it has. A run with no next agent does not wait.
+- In a quiet run, a step can have a result for the next agent and nothing for the user. The prompt of a
+  step with a next agent says so, and the agent gives that result to `routine_no_update` in
+  `forNextAgent`. The chat stays quiet, and the flow hands the text on
+  (`AgentRoutineStore.answerToHandOn`). The host masks it and keeps it in the receipt
+  `routine:next-agent-report:<agent ID>:<turn ID>`; a later call in the same turn replaces it. Other text
+  of a quiet turn never goes on: agents often write a short "nothing new" there, in any language, and
+  such a text must not start the next agent (#5022). A step with no result skips the agents after it.
+- A skipped step keeps its reason in `error`: the agent before it ended without a report, or did not
+  finish. `list_routine_flows` gives the steps of the last run of each routine, with these reasons.
 - A handoff is a mailbox delivery from the routine (`RoutineScheduler.enqueueHandoff`). It names the
   same routine and run, but `reconcileDelivery` finds a run only by its own delivery, so the run status
-  does not change. A `routine_report_failure` call in a handoff turn fails only that step, through its
-  completed delivery's error, and the agents after it are skipped.
+  does not change. A confirmed `routine_report_failure` call in a handoff turn fails only that step,
+  through its completed delivery's error, and the agents after it are skipped.
+- The run status is always the result of the routine's own agent. When a linked agent fails, the host adds
+  `linkedFailure` to the listed run: the agent, its name and the reason (`RoutineScheduler.listRuns`).
+  It reads this from the saved steps, so there is no migration. The run history then shows the run as
+  failed and names the agent. `list_routines` gives the result of the linked agents apart from the run
+  status, in `linkedAgents`. A skipped step is not a failure. A step that a person stopped ends as
+  cancelled (`stoppedByPerson`); after a restart the host does not know who stopped it, and the step
+  fails. The Team API sends `linkedFailure` in the admin run history to a client with
+  `routine-linked-failures-v1`, as it does for `quiet`. The released run list that other members use has
+  a frozen codec and does not carry it. The chat card of the run and the Schedule page
+  show the result of the routine's own agent.
 - Stop (`RoutineFlows.stopRun`) ends a run that has not ended. `RoutineScheduler.stopRun` first records
   the run as cancelled, so the end of its turn cannot change that, then cancels its queued delivery
   and interrupts its turn, also in the routine's side thread. A turn that cannot be stopped does not
@@ -947,7 +1253,13 @@ changed, on this computer and on a joined host.
   no version yet.
 - `Workflows` (`workflows.ts`) is an Effect service on its own managed runtime. A run copies the
   graph. Each pass ends the steps that ended and starts each node whose inputs are in
-  (`workflow-walk.ts`). Passes run one at a time; a pass runs after a turn or queue event, after
+  (`workflow-walk.ts`). A prompt or asset input gives its text or file. It does not
+  start a node that has a "Yes" or "No" edge from a condition when that edge is closed: the condition
+  took the other branch, failed, was stopped, or did not run for one of these reasons
+  (`workflowConstantsStart` in the contracts). It still starts the node when another input, not from a
+  condition, failed or was stopped, so a join keeps its "No answer" note. Only the edges of the node
+  itself count: a node further down, or with no edge from the condition, does not wait for it. The
+  answer path check (`runCheck`) uses the same rule. Passes run one at a time; a pass runs after a turn or queue event, after
   each user action, and at startup. A node runs again when a node before it has a newer step, as
   after a retry. A retry uses the node's current settings, so a fix made after the failure applies;
   it uses the run's copy when the node is gone or is now another kind. An edge back to the start of a group of nodes that each reach the
@@ -958,7 +1270,13 @@ changed, on this computer and on a joined host.
   input. A loop has no pass limit. It ends when a condition takes the other branch, a step fails or
   is rejected, or the user stops the run. The canvas marks a loop with no condition as endless.
 - An agent step is a routine handoff (`AgentService.enqueueRoutineHandoff`, with the workflow as the
-  routine) and ends when its delivery ends. Its tokens count under the agent. A model step and a
+  routine) and ends when its delivery ends. Its tokens count under the agent. It runs in the main chat
+  of the agent. With `runIn: "thread"` in its fields (`workflowStepRunsInThread`), it runs in a routine
+  thread that has the workflow ID as its `routine_id`: one thread for each workflow and agent, which
+  later runs use again. The thread is listed at once, because no card in the chat opens it, so the host
+  does not archive it to make room. It uses one of the 64 routine places of the agent. With no free
+  place the step fails; it never goes to the main chat. A deleted workflow archives its threads
+  (`archiveWorkflowStepThreads`). A model step and a
   condition run in a process without tools; a condition must answer yes or no, and only the edges of
   that branch stay active. That process (`warm-generations.ts`) stays for 5 idle minutes, so the
   next step does not start the provider again. Each step still starts a new ephemeral thread, so no
@@ -1323,12 +1641,30 @@ Only the main window can call `app.analyzeSetupHistory`. It accepts a provider I
 bounded parts of the history index and recent sessions, skips symbolic links and extracts user
 requests. The check stops after 1.5 seconds, when the current file operation ends. `setup-history-patterns.ts` ranks tasks by frequency
 and recency across up to 100 distinct prompts. The preload decoder accepts only counts, known
-roles and known tool names. Prompt text stays in the main process. The check uses no model.
+roles and known tool names. This check uses no model, and its prompt text stays in the main process.
 
-`first-run-specialists.ts` prepares three profiles. The last question, after phone setup,
-shows all three with no boxes selected. The selected tasks fill gaps in the history and supplies
-all three suggestions if the check is still running. Once the choices are visible, a late result
-cannot replace them. Skip keeps the previous answers and adds no suggested agents.
+As soon as the plan is connected, while the user answers the other questions, `app.generateSetupAgents` reads the same
+prompts, and the connected provider writes up to three agents from them. Only the main window can call
+it. `src/backend/agent/setup-agents.ts` masks secrets, limits the text, makes the prompt and checks the
+answer. The turn has no tools. It uses Claude Sonnet 5.6, GPT-6.3 Astra or
+Gemini 4 Neon at its lowest effort (`SETUP_AGENT_MODELS`), or the light model of the provider when the list does
+not have it. It never uses a model of an endpoint added in OpenBot, but it keeps an address that
+the user set for the provider, such as `ANTHROPIC_BASE_URL`. The saved draft records in `historyNotice` that
+the user answered the plan question with the notice about this request. A draft of an earlier version
+does not have it, so its resume shows the templates and sends nothing. If the provider has not listed its models yet, the main process
+lists them first. With fewer than five prompts there is no generation, and the templates show at once.
+Each agent has a role from `SETUP_AGENT_ROLES`, which selects its portrait and its first tasks. The model
+returns the numbers of the prompts that show the work. The main process counts them, and drops an
+agent with no valid number, a repeated name or a link. The seed of a generated agent starts with
+`setup-history-`, so a retry finds it with any name.
+
+`first-run-specialists.ts` prepares three profiles. Generated agents come first. The fixed templates
+fill the gaps, and one of them covers the selected task when no generated agent does. If the provider
+fails or writes no agent, the local check and the selected tasks supply all three templates. The last
+question, after phone setup, shows all three with no boxes selected. If the provider is not ready,
+that step shows `FirstRunTeamLoading`, a general status with three placeholder cards, for at most 60 seconds and
+then shows the templates. Once the choices are
+visible, a late result cannot replace them. Skip keeps the previous answers and adds no suggested agents.
 
 On completion, `first-run-agents.ts` uses the existing agent and instruction operations on the
 selected server. It reuses IDs on retry and preserves edited instructions. The first chat links
@@ -1489,7 +1825,9 @@ the newest first, each with its last request and reply as redacted excerpts. Wit
 threads, and gives each match from another conversation its `taskId` (`searchAll`). Its `nextCursor`
 continues only the current conversation. With `query` or with `history_read`, a `taskId` names one
 conversation; a `taskId` without `query` reads that conversation's newest messages. Models often skip the tool
-description, so the search of all conversations makes their first call work. Each conversation is
+description, so the search of all conversations makes their first call work. A user message that waits in the
+queue of another side thread is not in that thread yet, so both tools give it in `waiting`, and the chat list
+gives the count (`waitingMessages`). The agent of the same thread does not see its own waiting messages. Each conversation is
 readable only after its latest context reset. The router (`openbot-tool-router.ts`) allows a
 `taskId`, the list and the search of all conversations only from the own chat or a side thread of the
 same agent: a messaging chat, where other people write, searches only itself, and a channel gets no
@@ -1521,11 +1859,29 @@ qualifies, the new task can take the last place, and at the limit `start_task` f
 new thread or a branch, or restores a thread, at the limit, OpenBot archives the oldest open thread that is finished, holds no
 teammate request, has no live side session and waits for no answer, approval or browser takeover of
 the user (`AgentTasks.#archiveOldestToFreeAPlace`, `AgentTasks.restore`, `waitsForUser` hook). Only when no thread qualifies
-does the start or restore fail. At start and then each hour, the host also archives each such thread with no activity for 14 days
+does the start or restore fail. At start and then each hour, the host also archives each such thread with no activity for 14 days (the data retention policy can change this period, see [servers](servers.md))
 (`AgentTasks.archiveIdleThreads`, `IDLE_THREAD_ARCHIVE_MS`); a turn start, a turn end and a restore
-count as activity, reading does not. Routine threads are not part of either. A message to a
+count as activity, reading does not. Routine threads are not part of either. When the user asks, the agent can
+also archive its finished threads with `archive_threads`, also the ones that the user or a routine started
+(#20455). The host keeps only the threads that pass the same idle check, and shows a confirm card with them
+(`OpenBotToolRouter.#archiveThreads`, `archiveThreadsCardSpec`). For each other thread the agent gets the reason, such as the
+teammate whose reply the thread waits for (`AgentTasks.whyNotArchivable`, #40293). On approval it checks again and archives
+the ones that are still idle (`AgentTasks.archiveIdle`). The tool does not work in a channel or in an external
+chat, because other people read the titles there. A person can also archive finished threads by age: the thread
+list in the chat header on desktop and the web (`ThreadArchiveMenu`), and the thread list of one agent on the phone,
+offer the threads with no activity for 1, 3 or 7 days, or all of them (#21328). The client offers only threads that are idle and
+read, did not fail, wait for no teammate and are not routine threads (`finishedThreads` in `@openbot/team-client/agent-tasks`), because
+the host does not know what each member read. When the read marks did not load, the client offers no thread. `AgentService.archiveTasks` checks each thread again with the same idle check, so a
+thread that started again is not stopped, and answers with the threads that it archived. Undo reopens these. On a joined server the
+optional `agent-threads-archive-v1` capability (protocol 10 only) adds `POST /v1/agent-threads/archive` with
+`{agentId, taskIds}` (at most 128) and the answer `{taskIds}`; it needs chat access to the agent. A client hides the action when the host does not
+have the capability. A message to a
 running task waits in the task, or steers the turn when the agent's busy-message mode is "steer"
-and the provider steers natively, as in the main chat. Stop interrupts the task turn; close moves
+and the provider steers natively, as in the main chat. Stop and close keep each user message that waits:
+`DrainScheduler.keepStoppedMessages` writes it to the thread with the delivery status `interrupted` and no
+turn ID, then adds the "The agent stopped." notice (#37778). It does not run after a restore. The next provider session gets
+it in the handoff with a note that it did not start. A queued message that the user deletes, and each waiting
+message of a deleted thread, is still cancelled. Stop interrupts the task turn; close moves
 the task to "Closed" on the phone and to "Archived" on desktop and the web when no message of it waits, starts or runs, and reopen moves it back. Boot recovery registers the task threads and
 starts queued tasks again. When a task's provider session ends, the next session gets a handoff of
 that task's own transcript, as the main chat does; channel threads still get none.
@@ -1539,7 +1895,8 @@ peer cannot see, answers 404. A start and a message carry text only, and "Run in
 Files go through `agent-thread-files-v1`, below.
 The host sends the task events (`agent-tasks-changed`, `agent-task-conversation`,
 `agent-task-conversation-delta`) in their local shape, only to a peer with the capability, and not
-for a hidden agent. The optional `agent-threads-v1` capability
+for a hidden agent. A peer with `agent-task-conversation-changes-v1` gets only the changed messages of a thread
+that it already has ([Team API](team-api.md)). The optional `agent-threads-v1` capability
 (`packages/contracts/src/team-protocol/agent-threads-v1.ts`, host route
 `src/main/team-api/route-agent-threads.ts`) adds `POST /v1/agent-threads/{rename,delete}` with the
 agent and task ids in the body. They need the `chat` agent level; a hidden agent answers 404. A server
@@ -1551,7 +1908,7 @@ under the side thread's own `threadId`, so the member's devices share them and n
 needed. A desktop marks the open thread read while its window has focus (`markTaskRead` over IPC, or
 the route for a joined server); the phone marks it while the thread screen is in front, and shows a
 dot on the agent's name for an open thread with unread agent messages. The desktop reads the marks
-with `listTaskReads` (`agent:tasks:reads` over IPC, or the `reads` route for a joined server). It shows
+with `listTaskReads` (`agent:tasks:reads` over IPC, or the `reads` route for a joined server and in the web client). It shows
 a dot on the tab and the menu row of an idle thread with unread agent messages. The number on the
 agent's sidebar row counts only the agent's chat. When only its open side threads have unread agent
 messages, the row shows the same badge with no number (`unread` with count 0 from
@@ -1735,6 +2092,9 @@ to test again. A saved change reaches the agents from their next turn.
 The finish check can also run when an agent reports a block or asks the user to sign in
 without using a tool. The check compares the request with the work, the answer and the
 agent's current instruction file. It uses the same file limit and secret masking as the agent.
+The check often runs on a smaller model than the agent, and Claude Code tells each process its own
+model name. So the check gets the model of the agent's last turn, and the rule that its own
+environment is only about itself. Without them, it told a Sonnet agent to say that it is Haiku (#40315).
 After an instruction change, the check decides whether a promised action is due now or
 describes the new rule for future requests. It also checks a reply that gives a result and
 then says what the agent will do, unless the agent clearly names an immediate step. It can
@@ -1750,12 +2110,101 @@ The check also answers two yes/no questions apart from its verdict: whether the 
 approve or choose a plan that the agent made (`asksApproval`), and whether the user already approved it
 (`alreadyApproved`). When only the first is true, OpenBot waits for the user, also on a "continue"
 verdict. A rule in the verdict text alone did not hold on the small check models (#19945).
+When the user attached a file, the check also copies the verb that asks for work (`workVerb`) and says if the
+answer is only feedback on the file (`onlyFeedback`). With no verb and only feedback, the user just showed the
+file, so OpenBot ends the request with no notice. It does not end the request when a saved instruction or an
+earlier message of the user says what to do with such files (`standingFileTask`). A half-done summary or
+translation is not feedback, so it continues. When the agent measured a target that it did not reach, the check
+accepts a limit that the agent cannot change as the reason. It continues when the answer names a way to improve
+the number that the agent can do now without the user.
+The check also sees the folder of a Codex command of the last turn that did not run in the agent's workspace.
+Without it, a file that the agent wrote from inside a new folder looked like a file in the wrong place. The
+folder is compared with the stored and the link-free workspace path, because Codex can run in either. The
+steps of earlier turns show no folder.
+`bun scripts/finish-check-bench.ts` measures these cases on Claude and Codex.
+The check gets each question and form that the user answered in the request, with the option that the user
+chose (`completedFormLine`). An option such as "I will provide the date" is not the date, so the check must
+see it (#36357). Typed and secret answers, and the values of API key, Vault, location and Apple Health
+forms, are not in this list.
+The check runs inside the event queue of the chat, so the events of the agent's next turn wait behind it. Thus the
+check ends the request as soon as another turn of the same provider session waits in that queue
+(`#nextTurnWaits`), as it also does when a new message waits. Without this, an agent that started to work again, for
+example on a message that Claude read too late for the last turn, showed no Stop button for up to 30 seconds. The
+first request then gets no continuation and no stop line, also with an open plan. Other waiting events do not end
+the check (#38364).
+OpenBot also asks the finish check before it continues an open plan step. When the agent needs the user
+(`finishCheckNeedsUser`: a "user" or "blocked" verdict, or a plan of the agent that the user did not approve),
+the agent stays stopped and the chat shows no extra line. Each other verdict, or no verdict, continues the plan
+as an open plan step, with the same line and count (#23634). Only this check also gets the question
+`waitsForUser`: did the agent stop before an open step because the user must approve, answer or do something?
+When the request itself says to stop there and ask, "done" is a correct verdict, so the verdict alone does not
+show the wait. The answer never stops a plan against a "continue" verdict.
+While a teammate, a thread, a subagent, a channel or a workflow run still works on an earlier request of the chat, this
+check also asks what the plan step that would continue needs, and who gives it (`stepNeedsFrom`). An answered status
+question is "done", so the verdict alone does not show that the step waits. "running" or "user" (some models call a
+teammate that), or a "waiting" verdict, stops the plan with no extra line (`finishCheckAwaitsWork`), and the result
+wakes the agent. "agent" continues the step. Before, a status question or the result of a second teammate started the
+agent again and again on the step that waited (#38751).
+With a "continue" verdict, another part of the request is not done. When the step waits, the agent then gets that
+missing part, not the note about its open steps: with that note, the agent only looked at the work of the teammate
+again. A thread that the agent briefed gets this check also after its one missing part, so it does not start again on
+the step that waits. The question names the first step that would continue, so a later step that needs no result waits
+with it. Ask who gives it, not yes or no: the check models named the correct source and then still answered "yes".
+This wait gets no `planWaits` mark: a mark would start the old step again on an unrelated message. After a teammate's
+result arrives, a step that did not change goes on through the finish check, as after a wait in the same request. The
+report of a workflow run or a subagent that wakes the agent gets no finish check, so the agent decides there.
+The same check runs before the line "The agent stopped with open steps in its plan" shows, after a continuation
+with no progress and at the continuation limit. When the agent needs the user or that result, the chat shows no
+line. Each other verdict, or no verdict, shows the line and starts no turn.
+When the plan waits for the user with no stop line, the chat does not show that the plan stopped. Thus the stored
+request gets the mark `planWaits`, which clients do not get. `earlierPlanOf` reads it as it reads the stop line:
+after the user's reply, the open steps of that plan can continue again, also after a restart.
 While the chat has an open wait (`await_event`), OpenBot asks the finish check before it continues an open
 plan step or a named next step. The check can answer "waiting", so a status question does not make the agent
 look at the same job again. Work that does not need the event continues on a "continue" verdict. When the
 check gives no result, or the agent has no finish check, the step continues as in a chat with no wait. A
 teammate's reply to the request of the wait gets no such continuation. Retries after an empty answer and
-recovery after a dropped stream do not look at waits of other messages (#35323).
+recovery after a dropped stream do not look at waits of other messages (#35323). An open wait of a
+`start_task` task also counts for the main chat (`AgentTasks.reportsToMainChat`), because each such task
+reports there when its turn ends on the wait, also when a routine started the task. A wait that a routine
+run opened counts for the main chat and for the thread of the routine, because the run shows its report in
+the main chat (#40604). This rule is only for the finish check: `AgentWaits.#requestChatOf` still decides
+where a wake goes. The check gets the note and the request of each open wait, so work that no wait covers
+continues.
+
+A run of an agent routine in its background thread also continues, but only on proof (#15210). When the run ends
+with an answer and its own plan has open steps, OpenBot asks the finish check. Only a "continue" verdict with a gap
+starts one more turn (`considerRoutineRun`), at most 3 times (`ROUTINE_RUN_LIMIT`). Each other verdict, no verdict, or
+an agent with no finish check ends the run as before, because nobody watches the cost of a run. A plan of an
+earlier run does not count. A run with no open plan step gets no check. The note
+(`routineRunContinuationPrompt`) tells the agent to check what it already sent and to end with the complete report,
+because only the last answer goes to the source chat. After a limit, or a continuation with no tool step and the
+same open steps, the thread and the source chat show "The agent stopped with open steps in its plan".
+The answer of a run is the answer of its last turn. When that turn is quiet, has only a filler, fails, or does not
+start, it is the last real answer of an earlier turn of the same run (`routine-run-answer.ts`). Each reader uses this
+rule: the source chat, the chat-app destination, the next agent of a flow, the OpenBot MCP server, and a wait that a
+run ends. When a continued run ends outside a turn, `continuedRunEnded` returns the missing report. A failed run still
+stops its flow. A run that the user stopped gives no answer. The report also has the files of all turns of the run.
+A stop between two turns (during the check, or while the next turn waits) cancels the run, from the run card and from
+the thread. A cancelled or deleted run does not continue: `#mayContinueNow` and the queue (`routineRunOpen`) check it.
+Channel routines, workflow steps, a run that works in the main chat for an older client, and a run that continues a
+wait do not continue in this way.
+
+A direct request from another agent gets no next-step continuation and no finish check, with one exception (#24804).
+When the turn did no work and the agent only acknowledged the request ("Understood. I will do it now."), the
+acknowledgement went back as the result. The agent that asked then waited for nothing and stopped with
+`continuationLimitReached`. Now the request stays open and its turn runs one more time, with a note for this case
+(`acknowledgedRequestContinuationPrompt`). `onlyAcknowledgesRequest` is strict: each part of the text must accept the
+request or announce work, in English or Portuguese. A written answer and `send_message` count the same. The turn gets
+no second run after any other tool step, a message to another agent, a started task, background work, an open wait or
+question, or Stop. A request that only asks a question ("What are you working on?") gets none either. Unlike other
+continuations, it runs also when a newer message or a requested new chat waits, because the agent that asked still
+waits. The saved `planContinuation.turnIds` limit it to one run. When the run cannot start, for example after a
+restart, `endPlanContinuation` sends the acknowledgement back, or a "Status: blocked" note when the acknowledgement
+already went out with `send_message`. During and after this run, an acknowledgement does not count as the result
+(`hasResultFrom`). So a task that asked keeps waiting, and a failed, silent or repeated acknowledgement also sends the
+note. Before this run, a reply closes the request as always.
+`scripts/plan-continuation-e2e.ts` checks these cases.
 
 When its own tools fail, the agent checks its teammates. When a teammate reports that it is blocked
 or waits for the user, the requester does not repeat that work or send the same request again; it
@@ -1771,12 +2220,18 @@ enable the plugin. It can offer to create a specialist teammate, but it creates 
 
 An agent that delegates work can follow and stop it. `openbot.list_agents` reports each agent's
 description to 300 characters (`read_agent` returns all of it), its
-`status` (a starting delivery and a context compaction count as `working`), `queuedMessages`
-(channel work excluded), `turnStartedAt`, `waitingFor`, and `lastActivityAt`. A turn that waits for
+`status` (a starting delivery and a context compaction count as `working`; `deleting` while
+`AgentRemoval` deletes the agent, and `read_agent` shows it too), `queuedMessages`
+(channel work excluded), `queuedBecause`, `turnStartedAt`, `waitingFor`, and `lastActivityAt`.
+`queuedBecause` is `sign-in` or `provider-restart` when a queued message waits for the agent's provider. A turn that waits for
 a person's approval, answer or browser takeover stays open, so its agent stays `working`;
 `waitingFor` names what a turn of the agent waits for, from `AttentionRegistry.waitsFor`. Another
 turn of the agent, such as a channel turn, can still work. A detached question holds no turn, so it
-does not count. `turnStartedAt` and `lastActivityAt` come from the provider
+does not count. An agent with no turn and no queue that waits for a teammate's result has the
+status `waiting`, and `waitingForAgents` names the teammates that the caller can reach
+(`MailboxStore.awaitedTeammates`). A chain counts: when Lead asks Middle and Middle asks Worker, Lead
+and Middle wait, also when OpenBot already sent Lead the text of Middle's turn as an automatic
+result. `turnStartedAt` and `lastActivityAt` come from the provider
 notifications that `TurnLifecycle` sees; they are in memory only, so after a restart
 `lastActivityAt` falls back to the newest message for the agent. OpenBot does not record which
 files a turn changed. `openbot.interrupt_agent` (`src/backend/agent/agent-interrupt-tool.ts`)
@@ -1789,6 +2244,62 @@ back in the queue. It keeps the caller's answers, because the target can hold
 them (see below). Then it queues a notice from the caller with `expectsReply` false. The notice
 starts one short turn on an idle target, so the provider thread records why the work stopped.
 
+An agent can start a side thread in a teammate: `openbot.send_message` with `newThreadTitle` and one
+recipient (#7559). `AgentTasks.startForTeammate` creates the thread in the recipient's task list, with the
+limits of `start_task`: 8 unfinished threads, and room in the list. When the recipient is at a limit,
+nothing is sent and no thread stays. The request runs in the lane of that thread (`taskId` of the stored
+message), so it does not wait for the recipient's main chat. The agent that sent the first message of a
+thread is its starter (`MailboxStore.teammateStarter`). A thread that a teammate started makes no task
+report for the main chat of its owner, is not in the owner's note of open threads, and `message_task` and
+`close_task` refuse it. Its result goes to the sender, with the thread in `senderTaskId`, and stays out of
+the owner's main chat. A message with `replyToMessageId` of that result, or of the request, continues the
+thread and opens it again when it is archived. The sender's outgoing `exchange` has `recipientThread`
+(task ID and title), and the task has `startedByAgentId`. A host sends both only to a client with
+`teammate-threads-v1`; another client shows the request as before. When the user stops, archives or deletes
+such a thread, its running and waiting requests end and do not move to the owner's main chat. The sender
+gets a note for each one, which says that it must not send the request again unless the user asks. A
+follow-up has the same limits as a new thread; when it is refused, it does not go to the main chat. A
+completed turn of the thread stays read, as delegated work in the main chat does. The waiting list above the composer shows one row for each thread
+with its title, progress and Stop (`src/renderer/src/awaiting-replies.ts`). A row opens its thread in the
+side panel, beside the sender's chat ([Side panel](side-panel.md)).
+
+A question or a card leaves its turn after 10 minutes (`USER_ANSWER_LIMIT_MS`), or just before the
+provider stops the call, and stays open in the chat. A later answer reaches the agent as a new message.
+The call result tells the agent what to do (`unansweredNote`). After the full 10 minutes, a question,
+a choice or a form tells it to choose an option that is easy to undo, to say what it assumed, and to
+continue. A confirm card and a plan approval never do, and no text lets the agent assume an approval,
+a payment, a deletion, a message to a person, access or a secret. When the provider stops the call
+sooner, the user can still be reading, so the agent gets no permission to assume. An open confirm card
+also stays open when the agent shows another card; the user's next message closes it. A card whose
+action OpenBot does itself (an email or an archive) closes when a new card shows, so an old version
+cannot run after a corrected one, and it does not leave its turn while the action runs. These hold
+their turn until the answer: permission approvals, secret questions, app forms, location and health
+cards, and a question in a chat with no route for a late answer.
+
+A question, a choice or a form of a workflow agent step in the main chat expires when its step ends
+(`agentStepEnded`, `expireWorkflowStepQuestions`), because an answer cannot reach a run that
+went on without it. A step can go on in a second turn that corrects its answer fields, so the end of the
+step closes the question, not the end of the turn. Before that, the question stays open, and an answer after
+the limit arrives in the chat as a new message. The agent's next user message says that the question closed.
+Confirm, email, API key and Vault cards of a step stay open as in a chat. A step in its own thread holds its
+turn until the answer.
+
+A question that stops a teammate also goes to the agent that asked for the work
+(`src/backend/agent/teammate-question-relay.ts`). When a turn that handles a teammate request opens
+a text question, the relay queues a message from the asker for the requester, or for the side thread
+that sent the request. The requester answers with `openbot.answer_teammate_question` when the answer
+follows from the user's words or its own request; otherwise it asks the user in its own chat. The
+card in the asker's chat stays open, and the first answer wins: when the question closes, the relay
+cancels a queued message and refuses a later answer. The answer goes through the same path as a
+person's answer without admin rights, its tool result names the agent that answered, and the answered
+card in the asker's chat shows its name (`answeredBy`). These requests stay with a person and wake no agent:
+approvals, plan approvals, browser takeovers, cards of `ask_ui`, app forms, secret questions,
+questions of a provider subagent, detached questions, and questions of a turn that also handles a
+user's message. When a person answers a question that the requester already read, the asker's result
+for that request carries a line from OpenBot with the person's answer (`personAnswers`), so the
+requester does not ask the user again. The question goes one step up only. The link between message
+and question is in memory, so a restart cancels the queued question messages and drops that line.
+
 `openbot.start_new_chat` with an `agentId` (`src/backend/agent/start-new-chat-tool.ts`) starts a new
 chat for another agent, as the New chat action does (#11366). The target's "Agent starts new chats"
 switch must be on, and each person whose message started the caller's turn must have chat access to
@@ -1799,7 +2310,17 @@ the agent that asked (`newChatBeforeQueued`), the new chat starts before them, s
 for the new chat and then send the task. A queued message from another sender ends the request.
 `AgentService` records who asked: only the agent's own request counts as a stop of its running turn
 (`turnStopped`), so a teammate's request does not change a backup model move or a run again of the
-target's current turn.
+target's current turn. The new chat covers only the target's own chat. Its session in each channel
+stays, and both results say so (#37810). "New conversation" and "Delete history" in the channel
+settings end the channel sessions, for all members at once. A member can end its own channel session
+from a task in that channel ([How a channel keeps context](channels-and-messaging.md#how-a-channel-keeps-context)).
+
+Without an `agentId`, the tool starts a new chat for the caller. It accepts the call from the agent's
+main chat, from a run of the agent's own routine in its routine thread and from a channel task, and
+refuses it from other threads and tasks. A request from a routine run waits until that run is closed, so its report
+is in the main chat before the new chat starts. It then follows the same rules as a teammate's request:
+it does not stop a turn in the main chat, and a queued message that runs first ends it (#36173). When
+the user stops the run, the request ends. A teammate's request replaces it.
 
 An answer to a request that went to two or more teammates waits in the requester's queue while
 another teammate's copy of that request is queued, starting or running (`MailboxStore.nextQueued`).
@@ -1836,22 +2357,54 @@ Before, the task stopped until the person clicked Continue (#11425). The turn di
 repeats nothing. A second empty run, or an empty turn from the person outside a channel, shows the
 error. A Codex channel task shows `error.provider.channelNoAnswer`, which names Continue and Reassign
 on its card.
+A channel turn that did steps and then ends with no answer does not run again, because its steps can
+repeat. The task fails with `error.provider.channelStepsWithoutAnswer`, and a lead that waits for it
+keeps waiting (#29607). `ChannelService.answerMissing` decides it: a turn that posted a result, gave
+work to a member, changed the channel or belongs to a routine run still completes. A progress note
+after the last step also completes the task, also when only a memory, a plan update, a history read or
+a note to the agent's own chat follows it. A plan or a subagent card alone does not. The failed turn keeps
+the memories that the agent saved in it.
 A turn that a failed sign-in, a rate limit, a payment error (`billing`, such as a spending limit), a
 provider that does not answer, a dropped connection or a timeout ended after work started continues
 on the backup model, with the work steps of the turn, as after a usage limit, when the agent is set
 to switch without asking (#8406, #14512, #22000).
-A timeout before the turn starts does the same for a message in the agent's own chat or in a task: a
-provider that does not answer a session or model setting (`TimeoutError`, such as
+OpenCode's `output-limit` error (the model's reply passed its output limit three times) does the
+same, but only when the first ready backup is another model: another account of the same model has
+the same limit.
+The ACP flavor marks the error with `continuesAfterWork`, and its cause stays
+`provider_internal_error`, so other errors of that cause still stop after work (#22756).
+A timeout before the turn starts does the same for a message in the agent's own chat, in a task or in
+a channel: a provider that does not answer a session or model setting (`TimeoutError`, such as
 `error.provider.acpSettingsTimedOut`) or a new session that does not open
 (`ProviderSessionOpenTimedOutError` for ACP `session/new`, or Codex `thread/start`). An ACP agent
 that writes nothing while a session opens, also for `session/load` or `session/resume`, ends with a
 `TimeoutError` (`error.provider.acpUnresponsive`) and moves too. An ACP `session/load` or
 `session/resume` that is slow while the agent still writes, a Pi or Claude `RequestTimeoutError`,
-and a channel or external chat message still fail as before. `DrainScheduler` holds that
-model as a provider error (`UsageLimitGate.failed`), puts the message back in the queue, and the
+and an external chat message still fail as before. A channel task keeps its assignment
+(`requeueForLimit` with `backupWait`), and a model that the provider refuses at the start (at a limit,
+or not offered) moves it the same way. When each other backup is held, the stopped task says that no
+backup model can take over (#28455). `DrainScheduler` holds the model that did not answer
+as a provider error (`UsageLimitGate.failed`), puts the message back in the queue, and the
 next ready backup runs it. Before, the message failed and the agent stayed on the model that did not
 answer, so each new message failed too. With no ready backup, the message fails with the error as
 before (#32557).
+An agent that runs a thread cannot move, so a message in its main chat waits for the end of the hold.
+At that time (`UsageLimitHooks.released`), or when the user picks another model of the same provider,
+the agent's queue drains again (#39440).
+The step in which a channel lead routes a message does the same when a request that starts its session
+(`initialize`, `config/read` or `thread/start`) has no answer in time (`routingStartTimeout`): the lead
+moves to its backup, and the message is routed again. With no ready backup, the task stops with
+`error.backend.channelLeadTimedOut` (#27961).
+The lead also moves when the routing step cannot start on its model: the list no longer has the model and
+no member's model can route (none is listed, or the member's routing turn fails), or the lead's custom
+agent is signed out (`routingSignInRefusal`). The hold (`#holdUnavailableLead`) is only for that lead, so
+another agent on the same model does not move. While a provider still lists its models after a start,
+routing uses the lead's saved model and nothing moves. With no ready backup, the task stops with the same
+error as before (#39237).
+A lead whose provider cannot run a turn without tools (`providerRunsToolless`, today only Muse) never routes.
+The first member with a listed model on another provider, and not at its usage limit, routes for it, and
+also writes the channel summary. When no member can, or that member's turn fails, the lead takes the message
+(`ChannelLeadCannotRoute`). The lead's model is healthy, so there is no hold and no move to a backup (#39360).
 A failed sign-in (`authentication`) holds the whole provider account, not only the model that failed,
 when one sign-in covers the account (a provider with `ProviderAccounts.support`: ChatGPT, Claude,
 Grok, Antigravity and Cursor). `UsageLimitGate.isFailed` is then true for each model of that account
@@ -1859,6 +2412,20 @@ while a refused hold of the account lasts. Pi, OpenCode and other providers that
 key for each model keep the hold on the one model. `TurnLifecycle` records the hold when the error comes, before the end of the turn picks a backup,
 so no backup model on the refused account runs, and a backup on another provider or account takes over.
 A completed turn on that account, or a new sign-in (`credentialChanged`), ends the hold (#19025).
+A Google account that Google disabled for a Terms of Service violation (`isGeminiAccountDisabled`) has the
+same account-wide hold, but with no end time, and the agent does not go back by itself
+(`isLastingGeminiRefusal`): a saved return to a model of that account is dropped. A new sign-in, a completed turn
+on the account, or a user who selects a model of it ends the hold or tries it again. The hold is in memory, so an
+app restart also ends it. The error keeps Google's appeal link. A second Google account runs only when the
+user put it in the backup order, because Google can suspend accounts that a tool switches (#39472).
+A message in the agent's own chat, in a task or from a routine that waits because the provider needs a
+sign-in (the `sign-in` hold) also moves to the first ready backup when the agent switches without
+asking (`DrainScheduler.waitsForMissingSignIn`, #37945). The return check for the agent's own model
+runs first. While OpenBot still checks the sign-in again (`signInRecheckPending`), the message waits,
+because a short network loss can look like a missing sign-in. The switch is a provider error, so the
+agent goes back when the provider is available again. The phone notice for a sign-in wait
+(`ProviderSignInWaits`) goes out only when no ready backup takes the message. Channel work and external chats do not start
+this move. A wait for a provider restart starts no move: the restart ends by itself.
 
 A task report of the agent's own task (`senderTaskId`, sent by the agent to itself) can also end with
 no text and no step (#19076). The task tab and the report row in the main chat already show the
@@ -1877,6 +2444,20 @@ import adds no answer. For the report of a failed or stopped task, or of a task 
 answers `shown`. It refuses a report with held requests or requesters. Only a turn that can end this
 way gets the hint in its prompt.
 
+A full workflow run that an agent starts with `run_workflow` reports back in the same way (#28894).
+`Workflows` keeps the agent, the chat, the turn and the requesters in the idempotency key of the run
+(`agentRunKey`, prefix `agent:`), so the run needs no new column and the record stays after a restart. A client
+cannot make such a key: its request ID always gets the prefix `manual:`. While the run is open,
+`TurnLifecycle` starts no plan continuation for the request that started it, and the finish check of a later
+request in that chat can answer "waiting". A run that waits for an approval does not count for a later request.
+When the run ends, `AgentService.reportWorkflowRun` queues a message from the agent to itself with
+`workflowRunReport`. It is queued before the run is saved as ended, with the key
+`workflow-run-report:<runId>:<number of steps>`, so a crash between the two loses no report and sends none two
+times. The message has the title and the status but no output: the agent reads the output with
+`read_workflow_runs`, which checks the access of the requesters. A run that ends inside the tool call sends no
+report, because the tool result has the status. The report of a done run can end with `routine_no_update`, and
+a report turn starts no plan continuation. A run of only one step (`only`) sends no report.
+
 The short answer of a single task shows in the main chat at once, and its report also wakes the agent
 (#32278), because only the agent knows whether its work waited for that answer. The key
 `shown-task-report:<turnId>` marks this report. Its prompt says that the user already saw the answer.
@@ -1885,6 +2466,19 @@ the report to keep the access limits of the member. `AgentTasks.shownReports` le
 the note of the next turn, unless the report was cancelled, or failed or stopped before the provider
 took it (`MailboxStore.isMissedTaskReport`). When the files did not reach the main chat, the report
 gets the usual key and text.
+
+A provider can start a new turn in a task by itself, such as a Claude Code plugin that continues the work
+after an answer (#26237). The answer already shows then, and it stays. While such a turn runs, the task has
+`continuedAnswerId`, the ID of its newest shown answer, and the clients show "Still working on this" on that
+message. `AgentTasks` makes the field from the running turn (`TurnLifecycle.selfStartedTurn`) and does not
+store it, so it goes away when the turn ends and after a restart. A turn that a message starts gives no mark.
+The answer of the new turn shows as a second message. A turn that takes a message from the user or the agent
+ends the mark for the older answer. A task report that the agent gets during a self-started turn says that the text is
+not the final answer. While a task runs or waits, `history_search` and `history_read` with its `taskId`
+give `running: true` or the count of the messages from agents that wait (`waitingAgentMessages`), and the result
+of the last finished turn as `previousOutcome`, not `outcome`. When the turn ended but the thread still has open
+work, such as a teammate's reply or background work, they give the reason as `openWork` beside `outcome` (#40293). The text of an agent's message still shows
+only after its turn ends (#32143).
 
 Codex can also write its last words as narration (a `msg_` commentary item) and then send an empty
 answer (#8837). Codex takes that narration as the turn's result, so `TurnLifecycle` makes the
@@ -1897,18 +2491,55 @@ its work (#8214). Voice on the desktop does not read the answer again when it re
 a progress update.
 `scripts/codex-empty-lead-turn-e2e.ts` checks these paths.
 
+An ACP agent such as Cursor can start a step after its reply and end the turn before that step finishes
+(#33072). The ACP client closes such a step as `interrupted` when the turn completes. Commands, background
+tasks and background subagents stay open. A step that was closed this way does not count as the last step
+of the turn, so the rule above still makes the reply the answer. `scripts/acp-flavor-e2e.ts` checks this.
+
 Gemini (Antigravity) can write its reply and then run one more tool step before the turn ends
 (#34041). The ACP client keeps text before a tool step as a step note, and Antigravity gets no
 "no answer" notice, so the chat showed no reply. For a completed main-chat turn that only the user
 asked for and that has no answer, `TurnLifecycle` makes the last note of an Antigravity turn the
 answer, also when tool steps came after it (`noteBeforeLastSteps`). A later reply still wins, and
-the other providers keep the rule above. `scripts/antigravity-reply-before-step-e2e.ts` checks it.
+the other providers keep the rule above. The last tool step is often `update_steps`, which OpenBot shows
+as the plan (#37559). Thus the rule also applies to an Antigravity turn with a plan and to a turn that
+OpenBot continued. When an earlier turn of the request already gave a real answer, a continued
+turn keeps an announcement as a step note. It also keeps a line that marks a step as done or says that it will, and, when its
+only steps were `update_steps`, a line such as "All steps are done." (`closesStepsAfterAnswer`). Other
+text shows as a message. Such a turn can still end with no text. `scripts/acp-flavor-e2e.ts` checks these cases.
+
+An ACP agent can also end a turn with only an announcement, such as "Now I will check part 2", and OpenBot
+then continues the request up to 30 times (#25872). Each announcement was a message, and they hid the answer.
+The last announcement stays a message, so a request never ends with no text, also after a failure, Stop or a
+restart. When a later turn of the request completes with an answer, `TurnLifecycle` changes the earlier
+announcements to step notes (`moveAnnouncementsToSteps`), as for text before a tool step. This applies to each
+turn that OpenBot continued: for a named next step, an open plan or the finish check. An answer with a result, a
+file or more than 400 characters stays a message. In `onlyAnnouncesNextStep`, each part of the text must announce
+a step or repeat the request with no second fact. The note for the next turn asks for the complete result, and the
+finish check still gets the text as an earlier answer. `scripts/acp-flavor-e2e.ts` checks these paths.
+
+A routine run of an ACP agent can write its report, run more tool steps, and end with a short line such
+as "The briefing is already in this chat" (#30021). The report is then a hidden step note, and the report
+card showed only the short line. The routine prompt says that text before a tool call is hidden, but some
+models still do this. So when such a run completes with an answer, is not quiet, and has a note that is
+longer than the answer, OpenBot runs one background check (`routine-report-check.ts`). The length only
+decides whether to check. The check gets the task, the answer and the longer notes, and says if the answer
+holds the result, and which notes are the finished report. OpenBot then puts those notes, word for word,
+above the last answer in the same message (`#addHiddenRoutineReport`) and saves it before the run ends, so
+the card, the digest, a workflow step and the recovery after a restart use the same text. The last answer
+always stays, so a wrong choice only adds text. A doubt, a failure, a stop, or no answer in 30 seconds
+leaves the run as it was.
 
 A message to an agent that runs a turn follows the busy-message mode: "steer" takes it into the
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
-end the turn (#20454). A manual Steer on the queued message still takes it into that turn.
+end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
+shows "Not steered" and the reason for its own agents. The Team API does not send the mark in the main
+chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn
+(`queueWaitCause` in `packages/contracts/src/ipc-queue.ts`): the phone (#38284), and the desktop and the web client
+(#39176). The desktop and the web client show it only when they know that the agent steers. A member who is not
+an admin cannot read the busy-message mode, so that member sees no mark there.
 Server Settings > Agents changes the app default, and each agent can set its own mode. The preference file
 exists only after the user changes the setting, so a stored "queue" stays "queue". A remote client
 reads the host's default from `agent-host-settings-v1`, so a host on an older version keeps its
@@ -1928,7 +2559,13 @@ puts those deliveries back in the queue with `restoreUnsteered`, so they run in 
 the sender gets no "blocked" note (#15062). A channel steer sends a channel message id, not a
 delivery id, so this does not cover it. OpenCode can still give its kept copy to a later prompt, as
 it does after a manual resend; over ACP, OpenBot cannot take that copy back. `scripts/opencode-late-steer-e2e.ts` checks both orders
-of the race and that a read steer does not run again. Antigravity and Devin steer with
+of the race and that a read steer does not run again. When OpenBot runs a turn again by itself (a refused
+session, a refused sign-in token, a usage limit or a backup model), `requeueRefused` saves the turn that each message shared
+(`retriedTurn`), and `retriedMessagesToStartWith` starts those messages in one turn again. So a steered
+message does not wait behind the work that it corrects (#38377). A message that only waited keeps the usual start
+rules, and a typed command, a channel task, an external chat message and a routine run with its
+own session start alone. When the provider refuses that turn too, the messages start one by one, so one bad
+message does not fail the others. `scripts/codex-lost-steer-e2e.ts` checks it. Antigravity and Devin steer with
 a second `session/prompt` (`AcpFlavor.steerByPromptSince` for Antigravity 1.5.0 and later,
 `steerByPromptCapability` for a Devin CLI that reports `cognition.ai/midTurnPrompts`, because Devin
 reports the version "0.0.0-dev"). While an approval or a question is open, the message waits in the
@@ -1937,14 +2574,17 @@ so `AcpFlavor.promptRun` reports it once. A steer that comes before the first up
 prompt waits for that update, or for the turn end or a stop, up to `ACP_STEER_FIRST_UPDATE_WAIT_MS`
 (10 s). A teammate message and a channel post wait for the steer result, so the limit is short. After
 the limit, the message waits in the queue. Before, it failed at once and the message waited for the end
-of the whole turn. `scripts/antigravity-steer-e2e.ts` and
-`scripts/devin-steer-e2e.ts` check these paths.
+of the whole turn. `scripts/antigravity-steer-e2e.ts`
+checks these paths.
 
 For Gemini with Antigravity CLI 1.6.0 or later, the host loads the OpenBot command hook with
 `--add-dir` from `resources/agent-runtime/antigravity`. The `PreToolUse` hook for `run_command` sets
 only `WaitMsBeforeAsync` to 1000. This lets Antigravity return control after one second while the
 command runs. The command, approval policy, daemon flag and user settings stay the same. An older
-CLI or a host without the hook uses the normal CLI wait.
+CLI or a host without the hook uses the normal CLI wait. The CLI saves the hook folder in the chat, so
+an older CLI that opens the chat later runs the hook too. A CLI before 1.5.30 denies a command when a
+hook gives no `decision`, so the hook always answers `"decision":"allow"`. The approval questions and
+the deny rules of the CLI still apply (#36956).
 
 When a person sends a message, OpenBot tells Gemini how many commands still run.
 Gemini can answer before the commands end. If a command still runs, a `usage_update` can end
@@ -1973,8 +2613,6 @@ opens by itself has no message, so there the last request in the chat must be fr
 means that the turn still runs: restart recovery does not count it as an answer, and continues the
 request. At the end of the turn it becomes a `final_answer`. If the agent wrote a later note and no later
 answer, that note becomes the last answer, so a short text before the wake cannot hide the report after it.
-`scripts/antigravity-reply-before-step-e2e.ts` and `scripts/antigravity-wake-restart-e2e.ts` check these
-paths.
 
 Antigravity can end its prompt while a command that it moved to the background still runs
 (`AcpFlavor.wakesAfterPromptEnds`), and OpenBot keeps the turn open. When the command ends, a current
@@ -1989,6 +2627,36 @@ again, so the chat showed the same answer twice in one message (#16149).
 `scripts/antigravity-steer-e2e.ts` checks a CLI that replies, a silent CLI, and a reply that starts a
 new command.
 
+A turn that the user started in the agent's own chat does not wait (`wakeAfterCommands`). It ends with the
+answer, the chat shows "Waiting for background work…", and the reply after the command is a new turn. A
+current CLI (seen in 1.5.30 and 1.6.3) keeps `session/prompt` open until the command ends, so its answer
+to the prompt cannot end this turn (#18018). OpenBot then takes the prompt as answered when all of these are
+true (`#onlyCommandsHoldPrompt`):
+
+- The agent wrote text, and a `usage_update` ended that response `ACP_OWN_REPLY_SETTLE_MS` (3 s) ago, with
+  no text, thought, plan, step or step result after it. The CLI can send the `usage_update` just before the
+  last text of the response. Text less than `ACP_LATE_REPLY_TEXT_MS` (1 s) after it is thus part of the ended
+  response, and the 3 s start again.
+- Only commands are open, and at least one is not a daemon. A command of an earlier turn also counts while
+  the chat waits for it. A later turn in the same session that started no command of its own, such as a
+  teammate request, also ends in this way: its result is complete.
+- No question, OpenBot tool call, subagent, compaction, earlier prompt or steer message without a reply is
+  open, and no error came.
+
+OpenBot sends no `session/cancel`, so the command runs on. The next message ends the old prompt in the CLI,
+also with a command that still runs. When the CLI answers the old prompt, OpenBot books its usage on the turn
+that sent it. If the CLI refuses the old prompt during the reply after the command, that reply fails with the
+error. OpenBot sends no background wake prompt while such an old prompt is open. An old prompt that stays
+open with no command left means that the agent still works, for example on the report of a second command.
+The turn then does not end 3 s after a `usage_update`: it ends when the CLI answers the old prompt, or after
+`ACP_OWN_REPLY_QUIET_MS` with no update (`#openPromptGoesOn`, #40216). A message that the user sends in that time closes the shown reply, so its
+answer comes below it. If the CLI refuses the message, it goes back to the queue (`outlivingPrompt`). A reply that comes while a
+command still runs, such as a timer report, keeps the wait. A later turn that fails also keeps it, unless the
+user stopped that turn or OpenBot cancelled the session. After a failed turn no prompt is open, and the CLI
+sends no `usage_update` for its report, so that report ends after `ACP_OWN_REPLY_QUIET_MS` with no update. Threads, teammate requests, channels, chat apps,
+routines and plan continuations keep the turn open, as their result must be complete.
+`scripts/antigravity-background-command-e2e.ts` checks a CLI that holds its prompt.
+
 A message that comes while a turn starts, before the provider gave the turn id, cannot steer yet and
 stays in the queue. When the mode is "steer" and a delivery of the same lane is starting,
 `AgentService` keeps its delivery id (`#steersAfterTurnStart`) and steers it at `turn-started` of the
@@ -1996,7 +2664,6 @@ same thread if it is still queued. Before, it ran only after the whole turn. A m
 agent with a held queue is not kept, so it does not join the next turn. A Stop of a chat or task turn
 that fails or that does not stop the turn records the turn in `#failedStops`. The steers that follow
 then join the running turn. The stop mark stays, so a late interrupted end still counts as a stop.
-`scripts/steer-before-turn-id-e2e.ts` checks both.
 
 The provider can finish a turn while OpenBot still saves the start of that turn. In this case,
 the turn completion handler sets the delivery status. The queue marks a delivery as interrupted
@@ -2076,6 +2743,11 @@ are 2,147,483,647 ms. An explicit shorter wait still works. The settings specify
 returns control to the model. They do not limit how long the shell process can run. A model
 that calls a native tool alone can still get a session ID and make another request.
 
+OpenBot ends a Codex turn that sends nothing for 15 minutes. The time starts at the `turn/start`
+reply, because a thread that lost its subscription runs a turn without a `turn/started` event. After
+such a turn ends, OpenBot sends `thread/resume` before the next turn, so its events come back.
+`bun run test:codex-hung-app-server` checks this.
+
 After an hour without activity in a tool, OpenBot checks with Codex before it ends a quiet
 command. The limit for a persistent turn is 25 hours. For a command that still has its initial
 wait, the live terminal must match the item and process IDs. If Codex already got a session ID,
@@ -2130,6 +2802,12 @@ that Stop ends only the command that Codex is waiting on.
 update. It checks completed and failed turns, a message read during the interrupt, a partial session
 record and invalid wait arguments.
 
+When a turn ends and the save of that end fails, for example because another program locks the
+database or the disk is full, the host tries the save again after 2 seconds, then with longer waits
+up to 60 seconds, until the message and the turn are saved. The message then ends as interrupted, or
+as failed when the turn failed, and the next message or routine run can start. This applies to the main chat, threads and channels. The later tries report
+no error to the user. The same script checks this for a routine run.
+
 Use `bun run test:codex-command-steer --long-wait` for two 65-second waits. One ends when the
 last command from the first response finishes. The other ends when a message arrives while one
 command still runs. The test checks the number of model requests and both results in each case.
@@ -2146,7 +2824,11 @@ and Bash commands to the background with `backgroundTasks(toolUseId)`. It waits 
 reach Claude in order. A task keeps running after its tool call returns. Claude can answer the
 message at its next step and gets the task result later. For Bash, a separate `<openbot_steer>` block
 asks Claude to wait for the completion notice after it replies. This helps prevent a second run
-when the command has no output yet. Slash commands get no such block.
+when the command has no output yet. Claude Code reports each `backgroundTasks` move as "manually
+backgrounded by user", so the block also says that OpenBot moved the command, why the Bash result is
+wrong, and what to tell a user who asks. A note that only denies the Bash result is not sufficient:
+Claude Haiku then told users that it could not tell who moved the command. Slash commands get no such
+block.
 
 Claude Code runs a typed command only when the last text block of the message starts with `/`. For
 `/compact`, a skill or a command file, `deliveryPromptInput` therefore puts the sender line and the
@@ -2193,29 +2875,39 @@ While Claude still writes a file change, the client sends only its progress labe
 marked as running, so a workflow does not count the step as done and the chat does not say that it
 waits for Claude. When a steer or a new model step ends the write before the call opens, the client
 sends a label that is not running (`#endUnfinishedFileChange`). The Pi client does the same for its
-`write` and `edit` tools; `scripts/pi-file-write-progress-e2e.ts` checks it.
+`write` and `edit` tools.
 `scripts/question-steer-order-e2e.ts` checks the order during a question.
 `scripts/steer-framing-bench.ts` measures the real CLIs.
 
-A message from another agent follows the recipient's busy-message mode, as a message from the person
-does: a request, an answer, a requested result, or a notice. When the mode is "steer", the provider
-steers natively and the recipient runs a chat turn, `send_message` and the result relay take the
-message into that turn (`AgentService.#steerAgentMessage`). A request that joins a running turn keeps
-its result separate from the answer to the person: the request text tells the recipient to send the
-result with `send_message`. The turn's answer is for the person or another request, so the turn end
-never relays it for a steered request, and sends no "no reply" note: Claude can still answer a late
-steer in a turn of its own (`moveSteerToTurn`). Until a result or a `command_lifecycle` start lists a steer's uuid, `ClaudeAgentClient` keeps it in
+A message from another agent that needs no answer follows the recipient's busy-message mode, as a
+message from the person does: an answer, a requested result, or a notice. When the mode is "steer",
+the provider steers natively and the recipient runs a chat turn, `send_message` and the result relay
+take the message into that turn (`AgentService.#steerAgentMessage`). A request (a message that
+expects a reply) stays queued and starts a turn of its own after the running turn, so the turn end
+relays that turn's answer to the requester. Before, a request also joined the running turn, and the
+turn end relayed nothing for it: when the recipient did not send the result with `send_message`, the
+requester waited with no result, and the turn's answer, which could hold that result, went to the
+request that started the turn (#19657). A request that the person steers from the queue still joins
+the turn, and the turn end relays nothing for it and sends no "no reply" note: Claude can still answer
+a late steer in a turn of its own (`moveSteerToTurn`). Until a frame lists a steer's uuid, or a `command_lifecycle` start names it during a turn, `ClaudeAgentClient` keeps it in
 `unreadSteers`. A turn that ends with one waits for Claude's own turn (`awaitOwnTurn`), so the idle
-limit does not close the thread before Claude answers it (#16361). A result that lists no uuids, or a
+limit does not close the thread before Claude answers it (#16361). Claude's own turn starts at the first
+frame that lists the steer (`init`), not at its first text. The thread is thus busy while Claude reads,
+and a settings change or the next message does not close the process (#38522). A message whose session
+opens again at that moment goes back to the queue (`ProviderTurnActiveError`) until the turn ends. When Claude reads two late
+steers in one turn, the turn has the uuid of the last one, as in Claude's transcript. A
+`command_lifecycle` start with no turn does not start one, because it does not name the other steers:
+the steer stays in `unreadSteers` until the turn starts, so a restart in between puts it back in the
+queue. A result that lists no uuids, or a
 stop, clears the list. When the thread closes with a steer that is still unread, `restoreUnsteered` puts
 the message back in the queue: through `unreadSteers` of `turn/completed` when the closing turn holds the
 steer, so the failed turn does not mark it failed, otherwise through `openbot/unread-steers`.
-`scripts/claude-steer-idle-release-e2e.ts` checks both paths. When the turn ends as interrupted before a reply (a
+`scripts/claude-steer-idle-release-e2e.ts` checks these paths. When the turn ends as interrupted before a reply (a
 stop, or an exit of the provider process), the sender gets an OpenBot note (`MailboxStore.answerFailedRequest`), and does not wait for a result that
 never comes. Routine runs, channel work and messages from Slack, Telegram or
 WhatsApp do not steer automatically: each starts a turn of its own. A question back (a reply that
-expects a reply) asks for no `send_message` reply, so it stays queued and its own turn's answer goes
-back. Channel and messaging work, and each answer to a request that went to two or more teammates, stay queued
+expects a reply) is a request too, so it stays queued and its own turn's answer goes back. Channel and
+messaging work, and each answer to a request that went to two or more teammates, stay queued
 (`MailboxStore.runningTurnEntry`), so those answers still start together. An answer to a thread (a
 branched chat, a side thread or a task) steers the running turn of that thread, not of the main chat
 (`AgentService.#runningTask`). A message from an agent that
@@ -2226,6 +2918,11 @@ in the person's turn would make them refuse the person's own request (#11165).
 For each of these waits in a chat or a thread, the `send_message` result gives `queuedBecause`
 (`OwnTurnReason`) and a `note` that says why the message waits and what the sender can do (#35995).
 A setting, a provider or a routine run that stops every steer to the recipient is named first.
+When the recipient's provider cannot steer, `queuedBecause` is `provider-unsupported`. Its `note` says that the
+message is saved and starts by itself, and names the approval, answer or browser step that the blocking turn waits for (#39519).
+When no turn runs and the message waits for the recipient's provider, `queuedBecause` is `sign-in` or
+`provider-restart` (`ProviderWait`), with a `note` (#37945). There is no reason when a backup model takes
+the message at once.
 The person can steer any queued answer into the running turn from the waiting block on desktop, the
 web and mobile; it has no other queue action. That is the person's choice, so it can take one answer
 of a group before the others.
@@ -2280,9 +2977,27 @@ most. `create_agent` and `update_profile` still accept each catalog model, and a
 error names the same short list. A provider
 that can hold more than one account also lists its accounts, with the provider's own sign-in
 (`default`) first: the id, the name the user gave it (or null), and the state. It never lists the
-account email, credentials or account folders. `update_profile` takes the
-agent's `providerAccountId` and its `backupModels` (`automatic` and an `order` of provider, model,
-account and an optional reasoning effort), the same choices that the settings page offers. OpenBot checks each backup model and
+account email, credentials or account folders. The read-only `openbot.read_usage` returns the plan usage
+that the usage rail shows, from the same paced reads (`AgentService.getUsage`): for each account, the
+percent left and the reset time of each window. An account with no reading is `unavailable`, and a
+connected provider with no reading is in `notReported`. A turn that a member who is not an admin asked for, and each
+channel turn, gets no money amounts and no account labels, and only the accounts that the agents in
+reach use (`agent-account-use.ts`, the rule of `member-account-usage-v1`). A turn that no person asked for,
+such as a routine or an agent message, gets the same limits when such a member can see an agent of the
+host: only the accounts of those agents and of the calling agent. The tool is off in external chats.
+When a person asked for the turn in their own chat with the agent, the reading also shows as a card
+(`usage-reading` item, `usage-reading-events.ts`): one card for each turn, and a second read in the turn
+updates it. A routine, an agent message and a channel turn post no card. The card has no money amounts and
+no account labels: each client adds the names that it knows. When a member who is not an admin can open the
+chat, the card has only each provider's own sign-in and the accounts that this agent uses. OpenBot checks this
+when it saves the card, not again when a member gets access later.
+`update_profile` takes the
+agent's `providerAccountId`, or `providerAccountEmail` when the user names the account by its email:
+OpenBot finds the account with that email on this computer, so the saved emails do not go to the
+model. It looks in the accounts of `provider`, or of the agent's provider when the call has no
+`provider`. No match, more than one match, both fields, or a model of a different provider is an
+error that changes nothing. It also takes the agent's `backupModels` (`automatic`, an `order` of provider, model,
+account and an optional reasoning effort, and an optional `switchAtPercentLeft`), the same choices that the settings page offers. OpenBot checks each backup model and
 account against the lists before it writes, and the agent service checks the primary account; an
 account change, like a provider change, waits until the agent is idle. These changes apply at once,
 as the other profile fields do. `read_agent` and the `update_profile` result return the account,
@@ -2303,9 +3018,18 @@ Creation stays this small. The calling agent then configures the new agent, or a
 agent, with the same tools that act on itself. `openbot.read_agent` returns one agent's setup:
 profile, runtime, access, Computer Use, notifications, auto-approve, installed skills, routines,
 and the names and transports of the MCP servers it gets. It does not return MCP commands,
-environment values, URLs, or headers, because they can hold secrets. `install_local_skill`,
+environment values, URLs, or headers, because they can hold secrets. When Computer Use becomes ready
+during a turn, the session of that thread keeps its tools and instructions until the refresh after the
+turn. Then `read_agent` for the caller itself adds `computerUseNext`: the tools arrive with the next
+turn, or after the background work of a Claude chat ends (#37386). `install_local_skill`,
 `set_skill_enabled`, `uninstall_skill`, and the routine tools take an optional `agentId`; without
-it they act on the caller. `uninstall_skill` never removes skill files that the user changed.
+it they act on the caller. When the
+installed files have local changes, `install_local_skill` and `uninstall_skill` first ask the owner on
+a card that names the skill and the changed files, also when the agent has Full access. "Keep my edits"
+leaves the skill as it is. The files are checked again after the answer: a change made while the card
+was open stops the call. When a tool call ends before the answer and the agent calls again, the answer
+counts only for the same state of the files; a later change closes the old card and shows a new one. Without a request of an owner or admin in a person's chat, there is no card and
+the tools refuse.
 `openbot.update_agents` gives several agents the same provider, model, reasoning effort, access,
 Computer Use, or notifications setting in one call. Each agent gets the checks of `update_profile`
 and its own `updateAgent` write, in order. A failure for one agent does not stop or undo the others,
@@ -2342,6 +3066,38 @@ accept it deletes the agents one after the other and reports `ok` or the error f
 the sidebar or Library cleanup fails after an agent is deleted, the tool logs it and reports the
 agent as deleted; the next start removes the places of agents that are gone. `scripts/agent-delete-tool-e2e.ts`
 checks these rules.
+On Windows, a program that uses the agent's folder keeps the folder from removal, for example the
+provider process that this agent shares with others. `AgentRemoval` then removes the agent and its
+record at once, and `LeftAgentFolders` saves the folder that is left in `agent-folder-removals/` in the
+user data folder (#40165). After each idle check of the providers, also after a restart,
+`AgentService` tries to remove these folders again. It waits while work uses a provider process that
+can hold the folder. When a different program holds the folder, it shows one `agent_folder_held` error and
+goes on. It never removes the folder of an agent that is in the list again. The `delete_agent` result
+marks such an agent with `folderLeft: true`.
+An agent delete also deletes the provider history of the agent's chats (#35373). Before it removes
+any record, `AgentRemoval` lists the provider sessions of every thread of the agent (main chat, tasks,
+execution and channel-context threads, `ProviderSessions.agentOwnedProviderSessions`). It deletes them
+after the agent record is gone, so that a failed delete keeps the agent's provider context:
+
+- An ACP session (OpenCode, the other ACP providers and custom ACP agents): `session/delete` through
+  the provider client, which it starts when it is not running.
+- A Claude transcript: `<config dir>/projects/<folder>/<id>.jsonl` and its `<id>/` folder, only for a
+  UUID id. It reads each project folder once for all the sessions.
+- A Pi session file: only inside `<Pi agent dir>/sessions`.
+- A Codex thread stays archived.
+
+It looks in the config dir of the shared provider and of each provider account
+(`agent/provider-session-history.ts`). When the delete fails, it deletes only the sessions whose
+records the earlier stages already removed, because a retry no longer sees them. A session that the
+provider cannot delete now (a provider that does not start, no connection, no delete support, a
+failure, or the 15-second step limit) stays. The log gives the provider and the count, not the id or
+path, and the delete does not fail for it.
+
+Released clients tell the user that provider history is not deleted, so the host keeps it for them. The
+agent `DELETE` route deletes it only when the client has `agent-delete-provider-history-v1`
+(`ProviderHistoryChoice`). A delete that waits for a folder keeps the choice of its request. A client
+shows the new dialog text only when the host has the capability. `scripts/team-api-routes-e2e.ts` checks
+the route, and `scripts/agent-delete-provider-history-e2e.ts` checks the delete.
 `openbot.set_commit_co_author` turns off, or on again, the `commitCoAuthor` agent default: the
 OpenBot co-author trailer that the developer instructions tell each agent to add to its git commits.
 It writes through the same `AgentDefaultsSettings.update` as Server settings › Agent defaults and the
@@ -2350,7 +3106,6 @@ so the tool asks the owner on one owner-only card, also when the agent has Full 
 person's message can start it, as for `delete_agent`. A request for the current value shows no card.
 While the trailer is on, the instructions name the tool, so that an agent does not
 tell the user that the trailer cannot be turned off (#7579).
-`scripts/agent-commit-co-author-tool-e2e.ts` checks these rules.
 An agent can only restrict access and Computer Use, for itself or a teammate. The router writes
 only a restriction, so a user change between its check and the write is never undone. Only the
 user widens them again, and only the user moves an agent between Ask first and Full access, and changes local script runs. An agent changes MCP servers only with the MCP server tools, after the user's request and approval. A new agent gets
@@ -2364,9 +3119,12 @@ Claude uses the SDK’s `AskUserQuestion` flow instead of the `ask_user` MCP too
 There is no separate prompt-generation button or review dialog.
 
 Agents can organize teammates and channels into sidebar sections through `list_sections`,
-`create_section`, `rename_section`, `delete_section`, and `assign_agent_section`. Assignment takes an
-agent or channel id as `agentId` (the store files both under one key), and accepts a null section
-to ungroup it; deleting a section also ungroups its agents and channels without deleting them. These tools
+`create_section`, `move_section`, `rename_section`, `delete_section`, and `assign_agent_section`.
+`create_section` takes an optional `parentId`, and `move_section` puts a section with all it holds in
+another section, or at the top level with a null `parentId`. A section that is already there does not
+move. Assignment takes an agent or channel id as `agentId` (the store files both under one key), and
+accepts a null section to ungroup it. Deleting a section deletes no agents, channels or sections: they
+move up one level. These tools
 use the same `SidebarLayoutStore` as manual sidebar edits, including persistence, validation,
 and change events delivered to desktop and connected clients.
 
@@ -2390,6 +3148,14 @@ them with `chatBackdropBubbles` while that page shows and sets them in
 and of agent bubbles, not the saved agent `chatColor`. A built-in scene or a picture has no bubble
 colors.
 
+The result of `html_render` has a `link`, such as `[Title](chat-page:<id>)`. When the final answer of
+the same turn has this link alone on a line, the desktop app, the web client and the phone draw the
+page there, and the page has no row of its own (`@openbot/contracts/chat-page-links`). The position
+comes only from the reply text, so the stored messages and the Team API do not change. A client that
+does not know the link, a link in a list or a quote, and a link in an agent note show the title, and
+the page stays above the reply. The report of a task in the main chat gets the IDs of the copied
+pages. A turn that answers an external chat app gets no link.
+
 `html_render` publishes a visual reply: an HTML page that shows above the agent's reply. On desktop
 and in the web client, a button on the page opens it as a file tab of the side panel too. The router
 stores the page as a generated `text/html` attachment and adds an assistant message with the item
@@ -2401,11 +3167,13 @@ the page on `openbot-visual:` (`openbot-remote-visual:` for a remote host) with
 the same sandbox without `allow-same-origin`. The page runs its scripts and can load files from the
 network, but it has an opaque origin, gets no permission, and talks to the app only with the checked
 messages of `parseChatVisualMessage`: its height, its theme, its display mode, a link, a message, its
-context, the selected text, an image and an app shortcut. The frame script gives the page `window.openbotPage`
-(`sendMessage`, `setContext`, `requestFullscreen`, `exitFullscreen`, `displayMode`) over the MCP Apps
-methods `ui/message`, `ui/update-model-context` and `ui/request-display-mode`. A link, a message, the
-context, an image, full screen and a shortcut need the frame to have the focus and the user's
-activation, so a page acts only after a click or a key in it. A message goes at the end of the draft,
+context, text to copy, the selected text, an image and an app shortcut. The frame script gives the page `window.openbotPage`
+(`sendMessage`, `setContext`, `copyText`, `requestFullscreen`, `exitFullscreen`, `displayMode`) over the MCP Apps
+methods `ui/message`, `ui/update-model-context` and `ui/request-display-mode`, and `openbot/copy-text`. A link, a message, the
+context, a copy, an image, full screen and a shortcut need the frame to have the focus and the user's
+activation, so a page acts only after a click or a key in it. The frame gets no clipboard permission,
+so `navigator.clipboard` fails in it: for `copyText` the app writes the text with its own clipboard
+access and shows "Copied", and the page's promise resolves only after the write. A message goes at the end of the draft,
 and the user sends it. The context is a quote tag of the visual message (in the side panel, of the
 message that holds the page) at the start of the draft, so it shows as a quote chip and is saved and sent with the draft; the
 page's next context replaces it. The frame script reports the text that the user selects in the
@@ -2454,7 +3222,11 @@ Codex fixes dynamic tools at provider-session creation; resume does not update t
 `provider-toolsets` manifest records the tool fingerprint for each new Codex session. Sessions with
 missing or outdated fingerprints are replaced before the next turn, using the existing history
 handoff while retaining the public thread, agent identity, workspace, and stored conversation.
-Unchanged fingerprints resume the existing session. Pending history handoffs are written before
+Unchanged fingerprints resume the existing session. The manifest also has a hash of the Custom behavior
+texts that the session got, and no hash when it got none. When only these texts changed, the next turn
+replaces the session too, but not while it has a background command or a working subagent: the
+replacement archives the old session, and Codex then ends them. Until then, the session keeps the old
+texts. `scripts/codex-idle-thread-release-e2e.ts` covers this. Pending history handoffs are written before
 the replacement is bound, reloaded after restart, and removed after a turn accepts the handoff.
 
 The same handoff carries a chat to another provider after a provider switch. It holds the user and
@@ -2508,9 +3280,9 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
   file, and a second Save replaces the agent's version.
 - The agent settings show the file as "Instructions" for a local agent only
   (`agentInstructions` IPC group). The row in the Knows group opens a page
-  (`AgentInstructionsView`): a bar with the file name, its folder, Show in Finder and Edit, then
+  (`AgentInstructionsView`): a bar with the file name, its folder, Show in folder and Edit, then
   the file as Markdown. Edit puts the whole file in a field on the page that saves only on Save.
-  Show in Finder sends only the agent id; main finds the file, or the workspace when it has none.
+  Show in folder sends only the agent id; main finds the file, or the workspace when it has none.
   The Team API does not carry the file.
 - `InstructionsChanges` (`src/backend/agent/instructions-changes.ts`) reads the file when the first
   turn of an agent starts and again when a turn ends. When the text changed, the turn ends with an
@@ -2532,7 +3304,9 @@ for teammates and the Team API; it keeps its meaning and its 2,000-character lim
 - Codex keeps the instructions of a loaded session: the developer instructions, and the
   `AGENTS.md` that it read when the session started. The Codex tool fingerprint therefore includes
   the file name when it is not `AGENTS.md`, and the file text. A change to the file starts a new
-  Codex session. Other providers read the file again when they start or resume a session.
+  Codex session. Hermes also keeps the file text of the session start, so a change to the file starts
+  a new Hermes session, but not during a turn or background work. Other providers read the file again
+  when they start or resume a session.
 
 ## Claude agent context in turns
 
@@ -2558,7 +3332,9 @@ that serves `agent-import-v2` or `agent-import-v1` (see [Agent import from a joi
 The format is `openbot-import.json` plus `agents/<key>/`
 folders. `resources/agent-import/grok-bot/SKILL.md` writes it and `src/main/agent-import-manifest.ts`
 reads it; both are a product contract, so add only optional fields and raise `version` for a change
-of meaning. The renderer never names a path: `agent-import:choose` opens the dialog in main, and
+of meaning. A `skills` entry that is only a folder name means `agents/<key>/skills/<name>`, because an
+export agent can write it that way. The renderer never names a path: `agent-import:choose` opens the
+dialog in main, and
 `AgentImportService` keeps the checked export under a single-use token, with the SHA-256 of its size
 and central directory; `apply` refuses a file that changed. `src/main/agent-archive.ts` reads only the
 central directory (ZIP64 too) and inflates one entry at a time from disk, with its size and CRC
@@ -2668,15 +3444,51 @@ the file stays under a single-use token with the SHA-256 of its central director
 500,000 files (`INSTANCE_TRANSFER_LIMITS`). `apply` first adds the custom providers that are missing. It never saves a custom ACP agent:
 a saved custom agent starts its command to list its models, so a warning names the agent and its command,
 and the user adds it again after checking it. The models of an added provider are not listed yet: a save does not wait for
-model discovery, and the provider has no key until the user enters it. So an agent on such a model starts
+model discovery, and the provider has no key until the user enters it. So when OpenCode or Pi is ready, an agent on such a model starts
 on the default model, and a warning asks the user to choose it again when the provider is ready. Then it creates each selected agent through
 `AgentService` and the local skill library. Files go to the workspace root, and a name that is already
 there is saved beside it. Like the export, the import never writes `.openbot/` or the skill folders. An agent whose step fails is deleted with the skill revisions it published,
-and the others continue. A model that this computer does not offer, or whose provider is off, leaves
-the agent on the default model with a warning. Last, it adds MCP servers whose name is new, turned off, because a file can name any command, creates
+and the others continue. When the provider of an agent is not ready here (`modelListPending`), its model list
+is not known. The agent then keeps the model and effort of the file (`keepUnlistedModel`), and a warning asks the
+user to connect the provider. When the provider starts later and does not list the model,
+`moveAgentsOffUnlistedModels` moves the agent as it does for a removed model. A model that a ready provider does
+not offer, a custom ACP agent that is not here, or a provider that is off leaves the agent on the default model
+with a warning. Last, it adds MCP servers whose name is new, turned off, because a file can name any command, creates
 missing sidebar sections by name and assigns the new agents, connects routine flows with the new
 routine ids, and copies Shared files that are not already there. The result lists the providers that
 were signed in on the other computer and are not signed in here, each with a sign-in button.
+
+## Chat links
+
+A chat link names one agent and, optionally, one of its side threads: the global server ID
+(`TeamIdentity.serverId`, also the `hostId` of the account service), the agent ID and the task ID of
+the thread. `packages/contracts/src/chat-links.ts` makes and reads both forms:
+
+- `https://openbot.run/app?chat=<serverId>&chatAgent=<agentId>&chatThread=<taskId>` opens the web
+  client. The web client of a local development stack copies its own origin; the desktop app always
+  copies `openbot.run`.
+- `openbot://chat/<serverId>/<agentId>?thread=<taskId>` opens the desktop app. The server ID `local`
+  names this computer, so a computer with no server identity has only this form.
+
+A link gives no access and sends nothing. The person must be a member of the server and must see the
+agent.
+
+- "Copy link" and "Copy app link" are in More in the right-click menu of an agent, in the
+  right-click menu of a thread in the sidebar, and in the menu of a thread tab
+  (`CopyChatLinkItems`).
+- The desktop gets an `openbot://chat/...` link from the OS (`deep-link-router.ts`, the `chatLinks` IPC
+  group). The web client reads the link from the address at start, removes it from the address, and
+  opens it after sign-in. A company sign-in leaves the page, so the link waits in `sessionStorage`
+  for up to 10 minutes (`web-chat-link.ts`). A click on an `https://openbot.run/app?chat=...` link in a chat opens the
+  chat in the app, on both.
+- On a Dashboard card or page, both forms open the chat in the app, on the desktop and in the web client
+  (`DashboardScreen`). A link to an agent of the shown server is a chip with the picture of that agent
+  (`chatLinkAgent` of `MarkdownMessageText`). Another web link stays a text link.
+- The client selects the server, waits until its agents are loaded, and then opens the chat
+  (`chat-link-requests.ts`). A request ends when the user opens another chat or server, or after 10 minutes,
+  so a hosted server has time to wake up. A link with no thread opens the main chat. A link to an archived thread
+  shows it and does not restore it.
+- The phone app does not open chat links.
 
 ## Agent templates
 

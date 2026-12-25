@@ -54,6 +54,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Veel modellen met een Copilot-abonnement",
   "onboarding.provider.mistralAccount": "Mistral-modellen met een Mistral-account",
   "onboarding.provider.hermesNous": "Nous Portal-abonnement of je Hermes-configuratie",
+  "onboarding.provider.museCodePlan": "Muse Code-abonnement of Meta-API-sleutel",
   "onboarding.provider.inceptionKey": "Mercury-modellen met een Inception-API-sleutel",
   "onboarding.provider.deepseekKey": "DeepSeek-modellen met een DeepSeek-API-sleutel",
   "onboarding.provider.openrouterKey": "Veel modellen met een OpenRouter-API-sleutel",
@@ -87,6 +88,7 @@ export const messages = {
   "onboarding.toast.connecting": "{provider} verbinden. Rond het inloggen af als er een browservenster opent.",
   "onboarding.progress": "Introductiestap {step} van {total}",
   "onboarding.choice.startFreeInstead": "Toch gratis beginnen",
+  "onboarding.choice.join": "Heb je een uitnodiging? Word lid van een server",
   "onboarding.existing.title": "Welkom terug.",
   "onboarding.existing.description": "Je account gebruikt OpenBot al. Open een server om hier verder te gaan.",
   "onboarding.existing.open": "{name} openen",
@@ -128,8 +130,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Naam (optioneel)",
   "onboarding.chat.greet": "Leuk je te ontmoeten, {name}!",
   "onboarding.history.privacy":
-    "Ik kan je abonnement gebruiken. Ik kijk ook naar je recente chats op deze computer om AI-hulpen voor te stellen. Ze blijven hier.",
+    "Ik kan je abonnement gebruiken. De AI ervan leest ook je recente chats van deze computer om AI-hulpen voor je te maken. Niemand anders krijgt ze.",
   "onboarding.history.question": "Wie zal ik aan je team toevoegen?",
+  "onboarding.history.preparing": "Je team wordt klaargezet…",
   "onboarding.history.found":
     "Ik koos deze op basis van je recente chats in {provider}. Elke agent is een AI-hulp voor één soort werk.",
   "onboarding.history.mixed": "Ik koos deze op basis van je recente chats in {provider} en je doel.",

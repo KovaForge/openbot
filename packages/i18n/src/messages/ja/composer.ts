@@ -38,6 +38,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "{provider} のプランの上限をすべて使用しました。{reset} にリセットされるまで、エージェントはクレジットを使用します。",
   "composer.usageLimit.creditsTitle": "クレジットを使用中",
+  "composer.usageLimit.groupResets":
+    "{provider} の {group} の上限をすべて使用しました。上限は {reset} にリセットされます。",
+  "composer.usageLimit.groupSelectModel":
+    "{provider} の {group} の上限をすべて使用しました。続行するには別のモデルを選択してください。",
   "composer.usageLimit.resets": "{provider} の上限をすべて使用しました。上限は {reset} にリセットされます。",
   "composer.usageLimit.selectModel":
     "{provider} の上限をすべて使用しました。続行するには別のモデルを選択してください。",
@@ -106,11 +110,13 @@ export const messages = {
   "composer.suggestion.description": "提案されたメッセージ: {text}。Tab キーで使用、Esc キーで削除します。",
   "composer.add.label": "プロンプトに追加",
   "composer.add.files": "ファイルを添付",
+  "composer.add.tooltip": "ファイルの添付など",
   "composer.add.teach": "タスクを教える",
   "composer.add.skill": "スキルを使う",
   "composer.upload.cancel": "アップロードをキャンセル",
   "composer.upload.uploading": "{name} をアップロード中",
   "composer.upload.progress": "{sent} / {total}",
+  "composer.upload.stalled": "進んでいません。接続を確認してください。",
   "composer.upload.failed": "アップロードに失敗しました",
   "composer.upload.retry": "{name} を再試行",
   "composer.voice.progress": "音声モデルをダウンロード中 {progress}%",
@@ -139,6 +145,7 @@ export const messages = {
   "composer.error.editEnded": "キューの編集は終了しました。",
   "composer.error.keepAttachments": "編集にこれらの添付ファイルを残せませんでした。",
   "composer.error.attachmentLimit": "添付できるファイルは最大 {limit} 個です。",
+  "composer.error.folderNotAttached": "フォルダーは添付できません: {name}。フォルダー内のファイルを添付してください。",
   "composer.error.queuedUnavailable": "このキューのメッセージはもう利用できません。",
   "composer.error.holdQueued": "編集のためにキューのメッセージを保留できませんでした。",
   "composer.error.cancelEdit": "キューの編集をキャンセルできませんでした。もう一度お試しください。",
@@ -152,6 +159,8 @@ export const messages = {
   "composer.voice.prepareFailed": "音声モデルを準備できませんでした。もう一度お試しください。",
   "composer.voice.noSpeechRecorded": "音声が録音されませんでした。",
   "composer.voice.noSpeechDetected": "音声が検出されませんでした。",
+  "composer.voice.otherLanguageOffer":
+    "音声入力が対応しているのは、英語など 25 のヨーロッパ言語です。ほかの言語で話した場合は、その言語を選択してください。その後、音声入力は大きなモデル（{size}）を使います。",
   "composer.voice.transcriptTooShort": "この録音のごく一部しか文字起こしできませんでした。",
   "composer.voice.silentMicrophone": "マイク「{microphone}」から音が届いていません。",
   "composer.voice.silentMicrophoneUnnamed": "マイクから音が届いていません。",
@@ -160,6 +169,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "設定 → システム → サウンドを開き、入力でマイクを選んでください。",
   "composer.voice.silentMicrophoneHelp.linux":
     "コンピューターのサウンド設定を開き、入力デバイスとしてマイクを選んでください。",
+  "composer.voice.dictationFailed": "音声入力を開始できませんでした。",
   "composer.voice.readFailed": "返信を読み上げられませんでした。",
   "composer.voice.languageUnsupported": "返信を読み上げられませんでした。この言語にはまだ対応していません。",
   "composer.error.saveEditTryAgain": "このコンピューターに編集を保存できませんでした。もう一度お試しください。",

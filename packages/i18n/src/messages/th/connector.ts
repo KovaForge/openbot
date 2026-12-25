@@ -4,7 +4,7 @@ import type { messages as source } from "../en/connector";
 export const messages = {
   "connector.github.title": "GitHub",
   "connector.github.description":
-    "เอเจนต์ทุกตัวบนคอมพิวเตอร์เครื่องนี้ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
+    "เอเจนต์บนคอมพิวเตอร์เครื่องนี้ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
   "connector.github.connect": "เชื่อมต่อ GitHub",
   "connector.github.pendingTitle": "พิมพ์โค้ดนี้บน GitHub",
   "connector.github.pendingDescription": "GitHub เปิดในเบราว์เซอร์ของคุณแล้ว พิมพ์โค้ดที่นั่นเพื่อเชื่อมต่อ",
@@ -20,6 +20,8 @@ export const messages = {
     "ความคิดเห็น พูลรีเควสต์ และคอมมิตใหม่จะแสดงบัญชี GitHub ของคุณ ไม่ใช่ openbotgit[bot]",
   "connector.github.repositoriesTitle": "ที่เก็บ",
   "connector.github.repositoriesDescription": "เอเจนต์ใช้ได้เฉพาะที่เก็บที่ติดตั้ง OpenBot GitHub App ไว้",
+  "connector.github.agentsNote":
+    "ครอบคลุมเครื่องมือ GitHub, gh และ git แต่เอเจนต์ยังอาจพบข้อมูลการลงชื่อเข้าใช้ GitHub ที่บันทึกไว้ในคอมพิวเตอร์ที่เอเจนต์ทำงานอยู่ได้",
   "connector.github.chooseRepositories": "เลือกที่เก็บ",
   "connector.github.repositoriesLoading": "กำลังอ่านที่เก็บจาก GitHub",
   "connector.github.repositoriesFailed": "OpenBot อ่านที่เก็บจาก GitHub ไม่สำเร็จ",
@@ -46,7 +48,7 @@ export const messages = {
   "connector.github.codeLabel": "โค้ด {code}",
   "connector.github.failedTitle": "เชื่อมต่อ GitHub ไม่สำเร็จ",
   "connector.github.cancelConnecting": "ยกเลิกการเชื่อมต่อ GitHub ที่กำลังดำเนินการ",
-  "connector.github.connectedSummary": { other: "{count} ที่เก็บ · เอเจนต์ทุกตัวบนคอมพิวเตอร์เครื่องนี้" },
+  "connector.github.connectedSummary": { other: "{count} ที่เก็บ" },
   "connector.github.done": "เสร็จสิ้น",
   "connector.github.later": "ภายหลัง",
   "connector.github.disconnectConfirmTitle": "ยกเลิกการเชื่อมต่อ GitHub ไหม",
@@ -56,8 +58,7 @@ export const messages = {
   "connector.github.disconnectEffectRevoke": "จากนั้น GitHub จะเปิดขึ้นเพื่อให้คุณเพิกถอนสิทธิ์ของ OpenBot ได้",
   "connector.github.disconnectEffectKept": "แชท ไฟล์ และความจำของเอเจนต์ยังอยู่บนคอมพิวเตอร์เครื่องนี้",
   "connector.github.descriptionHost":
-    "เอเจนต์ทุกตัวบน {host} ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
-  "connector.github.connectedSummaryHost": { other: "{count} ที่เก็บ · เอเจนต์ทุกตัวบน {host}" },
+    "เอเจนต์บน {host} ใช้ที่เก็บ issue และ pull request บน GitHub ของคุณ รวมถึง gh และ git ได้",
   "connector.github.disconnectConfirmDescriptionHost": "การยกเลิกการเชื่อมต่อจะลบการลงชื่อเข้าใช้ของ @{login} ออกจาก {host}",
   "connector.github.disconnectEffectKeptHost": "แชท ไฟล์ และความจำของเอเจนต์ยังอยู่บน {host}",
   "connector.github.keepConnected": "เชื่อมต่อต่อไป",
@@ -84,6 +85,9 @@ export const messages = {
   "connector.slack.summaryNoAgent": "{workspace} · ยังไม่มีเอเจนต์ตอบกลับ",
   "connector.slack.attentionTitle": { other: "{count} เวิร์กสเปซต้องตรวจสอบ" },
   "connector.slack.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.slack.noAgentTitle": {
+    other: "{count} เวิร์กสเปซยังไม่มีเอเจนต์",
+  },
   "connector.slack.connect": "เชื่อมต่อ Slack",
   "connector.slack.addAgent": "เพิ่มเอเจนต์",
   "connector.slack.actionFailed": "Slack ไม่ยอมรับการเปลี่ยนแปลง",
@@ -116,6 +120,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "กล่องโต้ตอบนี้จะทำต่อเมื่อ Slack เสร็จ",
   "connector.slack.connectInSlack": "เชื่อมต่อใน Slack",
   "connector.slack.connectWaiting": "กำลังรอ Slack ติดตั้งให้เสร็จในเบราว์เซอร์ของคุณ",
+  "connector.slack.connectFailed": "การเชื่อมต่อ Slack ไม่เสร็จสมบูรณ์ เลือกปุ่มด้านล่างเพื่อลองอีกครั้ง",
   "connector.slack.agentStepTitle": "เพิ่มผู้ประสานงาน Slack",
   "connector.slack.agentStepDescription": "เอเจนต์ใหม่นี้จะตอบทุกอย่างที่ผู้คนส่งถึง @OpenBot ใน {workspace}",
   "connector.slack.orchestratorName": "ผู้ประสานงาน Slack",
@@ -147,6 +152,9 @@ export const messages = {
   "connector.discord.summaryNoAgent": "{workspace} · ยังไม่มีเอเจนต์ตอบกลับ",
   "connector.discord.attentionTitle": { other: "เซิร์ฟเวอร์ Discord {count} แห่งต้องตรวจสอบ" },
   "connector.discord.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.discord.noAgentTitle": {
+    other: "เซิร์ฟเวอร์ Discord {count} แห่งยังไม่มีเอเจนต์",
+  },
   "connector.discord.connect": "เชื่อมต่อ Discord",
   "connector.discord.addAgent": "เพิ่มเอเจนต์",
   "connector.discord.actionFailed": "Discord ไม่ยอมรับการเปลี่ยนแปลง",
@@ -179,6 +187,12 @@ export const messages = {
   "connector.discord.connectStepReturn": "กล่องโต้ตอบนี้จะทำต่อเมื่อ Discord เสร็จ",
   "connector.discord.connectInDiscord": "เชื่อมต่อใน Discord",
   "connector.discord.connectWaiting": "กำลังรอ Discord ให้สิทธิ์ให้เสร็จในเบราว์เซอร์ของคุณ",
+  "connector.discord.connectFailed": "การเชื่อมต่อ Discord ไม่เสร็จสมบูรณ์ เลือกปุ่มด้านล่างเพื่อลองอีกครั้ง",
+  "connector.messaging.pasteLinkLabel": "ลิงก์จากหน้าเบราว์เซอร์",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot ไม่เปิดจากเบราว์เซอร์ใช่ไหม ในหน้านั้น ให้เลือก เปิด OpenBot แล้วเลือก คัดลอกลิงก์ จากนั้นวางลิงก์ที่นี่",
+  "connector.messaging.pasteLinkFinish": "เชื่อมต่อให้เสร็จ",
+  "connector.messaging.pasteLinkFailed": "ลิงก์นี้ใช้ไม่ได้ คัดลอกลิงก์อีกครั้งจากหน้าเบราว์เซอร์ หรือปิดหน้าต่างนี้แล้วเชื่อมต่อใหม่",
   "connector.discord.agentStepTitle": "เพิ่มผู้ประสานงาน Discord",
   "connector.discord.agentStepDescription": "เอเจนต์ใหม่นี้จะตอบทุกอย่างที่ผู้คนส่งถึง @OpenBot ใน {workspace}",
   "connector.discord.orchestratorName": "ผู้ประสานงาน Discord",
@@ -225,6 +239,9 @@ export const messages = {
   "connector.telegram.summaryNoAgent": { other: "{count} แชท · ยังไม่มีเอเจนต์ตอบกลับ" },
   "connector.telegram.attentionTitle": { other: "{count} แชทต้องตรวจสอบ" },
   "connector.telegram.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.telegram.noAgentTitle": {
+    other: "{count} แชทยังไม่มีเอเจนต์",
+  },
   "connector.telegram.connect": "เชื่อมต่อ Telegram",
   "connector.telegram.addAgent": "เพิ่มเอเจนต์",
   "connector.telegram.actionFailed": "Telegram ไม่ยอมรับการเปลี่ยนแปลง",
@@ -261,10 +278,15 @@ export const messages = {
   "connector.telegram.stepAgent": "เอเจนต์",
   "connector.telegram.connectTitle": "ลิงก์แชท Telegram",
   "connector.telegram.connectDescription": "เพิ่มบอท OpenBot ลงในกลุ่ม หรือเปิดแชทส่วนตัวกับบอท บอทเดียวให้บริการทุกแชทของคุณ",
-  "connector.telegram.connectStepBrowser": "Telegram จะเปิดในเบราว์เซอร์ของคุณ",
+  "connector.telegram.connectStepBrowser": "เบราว์เซอร์จะเปิดลิงก์ Telegram",
   "connector.telegram.connectStepPick": "เลือกกลุ่ม หรือกด Start ในแชทส่วนตัว",
   "connector.telegram.connectStepReturn": "กล่องโต้ตอบนี้จะทำต่อเมื่อลิงก์แชทแล้ว",
   "connector.telegram.connectWaiting": "กำลังรอ Telegram เลือกแชทใน Telegram",
+  "connector.telegram.qrLabel": "คิวอาร์โค้ดของลิงก์ Telegram",
+  "connector.telegram.linkScan": "Telegram ไม่เปิดใช่ไหม สแกนโค้ดนี้ด้วยแอป Telegram ในโทรศัพท์ของคุณ",
+  "connector.telegram.copyLink": "คัดลอกลิงก์",
+  "connector.telegram.openAgain": "เปิดอีกครั้ง",
+  "connector.telegram.linkExpired": "ลิงก์หมดอายุแล้ว เลือกปุ่มด้านล่างเพื่อรับลิงก์ใหม่",
   "connector.telegram.agentStepTitle": "เพิ่มผู้ประสานงาน Telegram",
   "connector.telegram.agentStepDescription": "เอเจนต์ใหม่นี้จะตอบข้อความถึง OpenBot ใน {chat} และในทุกแชทที่คุณลิงก์ภายหลัง",
   "connector.telegram.orchestratorName": "ผู้ประสานงาน Telegram",
@@ -295,6 +317,9 @@ export const messages = {
   "connector.whatsapp.summaryReconnecting": "OpenBot กำลังเชื่อมต่อ WhatsApp อีกครั้ง",
   "connector.whatsapp.attentionTitle": { other: "{count} หมายเลขต้องตรวจสอบ" },
   "connector.whatsapp.attentionDescription": "สถานะด้านล่างบอกว่าต้องทำอะไร",
+  "connector.whatsapp.noAgentTitle": {
+    other: "{count} หมายเลขยังไม่มีเอเจนต์",
+  },
   "connector.whatsapp.connect": "เชื่อมโยง WhatsApp",
   "connector.whatsapp.addAgent": "เพิ่มเอเจนต์",
   "connector.whatsapp.actionFailed": "WhatsApp ไม่ยอมรับการเปลี่ยนแปลง",
@@ -317,6 +342,8 @@ export const messages = {
   "connector.whatsapp.disconnectAllSummary": "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน WhatsApp ไม่ได้อีก",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ ผู้ประสานงาน WhatsApp และบทสนทนาจะถูกลบออกจาก OpenBot",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "ทุกหมายเลขจะถูกยกเลิกการเชื่อมต่อ บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot คุณลบเอเจนต์ได้หากไม่ต้องการใช้แล้ว",
   "connector.whatsapp.rowAction": "{action}: {name}",
   "connector.whatsapp.ownNumber": "หมายเลขส่วนตัว",
   "connector.whatsapp.ownNumberDescription":
@@ -374,6 +401,7 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp ปฏิเสธการเชื่อมโยง รอสักครู่แล้วลองอีกครั้ง",
   "connector.whatsapp.failedBusy": "มีการเชื่อมโยงอื่นกำลังดำเนินการอยู่ รอให้เสร็จแล้วลองอีกครั้ง",
   "connector.whatsapp.failedUnavailable": "OpenBot เข้าถึง WhatsApp ไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต",
+  "connector.whatsapp.failedDeclined": "WhatsApp ไม่ยอมรับการเชื่อมต่อจาก OpenBot รอสักครู่แล้วลองอีกครั้ง",
   "connector.whatsapp.tryAgain": "ลองอีกครั้ง",
   "connector.whatsapp.agentStepTitle": "เพิ่มผู้ประสานงาน WhatsApp",
   "connector.whatsapp.agentStepDescription":
@@ -391,6 +419,8 @@ export const messages = {
     "OpenBot จะออกจากระบบ WhatsApp บน {number} หาก OpenBot ปิดอยู่ ให้นำอุปกรณ์ออกที่ WhatsApp > อุปกรณ์ที่เชื่อมโยง ด้วย",
   "connector.whatsapp.disconnectEffect": "ผู้คนจะติดต่อเอเจนต์ของคุณผ่าน {number} ไม่ได้อีก",
   "connector.whatsapp.removeEffectKept": "บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot",
+  "connector.whatsapp.removeEffectKeptLast":
+    "บทสนทนาและผู้ประสานงาน WhatsApp ยังอยู่ใน OpenBot คุณลบเอเจนต์ได้หากไม่ต้องการใช้แล้ว",
   "connector.whatsapp.removeEffectDeleted": "นี่คือหมายเลขสุดท้าย ผู้ประสานงาน WhatsApp และบทสนทนาจึงจะถูกลบออกจาก OpenBot",
   "connector.whatsapp.keep": "เชื่อมโยงต่อไป",
   "connector.whatsapp.close": "ปิด",

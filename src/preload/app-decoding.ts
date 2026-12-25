@@ -7,6 +7,7 @@ import {
   parseBillingState,
 } from "@openbot/contracts/billing";
 import { type BillingDetails, parseBillingDetails } from "@openbot/contracts/billing-details";
+import { type ChatLink, chatLinkFromParts } from "@openbot/contracts/chat-links";
 import { type CreditMediaCatalog, parseCreditMediaCatalog } from "@openbot/contracts/credit-media";
 import {
   type CreditActivity,
@@ -32,7 +33,7 @@ import {
   parseServerClaim,
   type ServerClaim,
 } from "@openbot/contracts/hosted-servers";
-import { parseHostedSiteList, parseHostedSiteSummary } from "@openbot/contracts/hosted-sites";
+import { parseHostedSiteList } from "@openbot/contracts/hosted-sites";
 import {
   type AccountSession,
   AGENT_DEFAULT_KEYS,
@@ -81,7 +82,6 @@ import {
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
   type HostedSiteList,
-  type HostedSiteSummary,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
   isAgentMemoryLimit,
@@ -99,6 +99,7 @@ import {
   isAvatarColor,
   isBusyMessageMode,
   isChatBackgroundColor,
+  isCodexLiveModel,
   isCodexLiveVoice,
   isCustomAgentCheckResult,
   isCustomAgentResult,
@@ -119,6 +120,7 @@ import {
   isSpeechModelId,
   isSpeechSpeed,
   isSpeechVoice,
+  isUnreadableCustomProvider,
   isVoiceLanguage,
   isVoiceModelId,
   isVoiceServerProbe,
@@ -129,6 +131,7 @@ import {
   type MobileConnectedDevice,
   type MobileConnectLink,
   type MobileConnectTicket,
+  type NavigationSwipeDirection,
   type NearDepositAddress,
   type NearWalletStatus,
   type NotificationOpenedEvent,
@@ -146,15 +149,19 @@ import {
   type RemoteDesktopTestStatus,
   type RemoteNetworkRouteState,
   type RemoteSessionReusePreference,
+  SETUP_AGENT_LIMITS,
+  SETUP_AGENT_ROLES,
   SETUP_HISTORY_LIMIT,
   SETUP_HISTORY_ROLES,
   SETUP_HISTORY_TOOLS,
   type SentMessageStats,
+  type SetupAgentSuggestions,
   type SetupHistorySummary,
   type SpeechAudio,
   type SpeechModelStatus,
   type SpeechSettings,
   type TelemetryPreference,
+  type UnreadableCustomProvider,
   UPDATE_PHASES,
   type UpdatePreference,
   type UpdateStatus,
@@ -202,6 +209,7 @@ import {
   isString,
   isValueArray,
 } from "@openbot/contracts/runtime-values";
+import { preferredEffort } from "./agent-decoding";
 
 export function decodeAppInfo(value: unknown): AppInfo {
   const info = decodeRecord(value, "app info");
@@ -266,7 +274,12 @@ export function decodeAppSetupState(value: unknown): AppSetupState {
   const { preferredProvider, preferredModel } = state;
   if (preferredProvider !== null && !isAgentProvider(preferredProvider)) throw new Error("Invalid preferredProvider.");
   if (preferredModel !== null && !isAgentModel(preferredModel)) throw new Error("Invalid preferredModel.");
-  return { completed: requiredBoolean(state, "completed"), preferredProvider, preferredModel };
+  return {
+    completed: requiredBoolean(state, "completed"),
+    preferredProvider,
+    preferredModel,
+    ...preferredEffort(state.preferredReasoningEffort),
+  };
 }
 
 export function decodeSetupHistory(value: unknown): SetupHistorySummary | null {
@@ -287,6 +300,39 @@ export function decodeSetupHistory(value: unknown): SetupHistorySummary | null {
   });
   if (new Set(matches.map((item) => item.role)).size !== matches.length) throw new Error("Duplicate setup role.");
   return { requests, matches };
+}
+
+function setupAgentText(agent: DynamicRecord, field: "name" | "job" | "intro" | "instruction") {
+  const text = requiredString(agent, field);
+  if (!text.trim() || text.length > SETUP_AGENT_LIMITS[field]) throw new Error(`Invalid setup agent ${field}.`);
+  return text;
+}
+
+export function decodeSetupAgents(value: unknown): SetupAgentSuggestions | null {
+  if (value === null) return null;
+  const result = decodeRecord(value, "setup agents");
+  const requests = requiredNumber(result, "requests");
+  if (!Number.isInteger(requests) || requests < 0 || requests > SETUP_HISTORY_LIMIT)
+    throw new Error("Invalid setup agent request count.");
+  if (!isValueArray(result.agents) || result.agents.length > SETUP_AGENT_LIMITS.agents)
+    throw new Error("Invalid setup agents.");
+  const agents = decodeList(result.agents, "setup agents", (agent) => {
+    const { role } = agent;
+    const count = requiredNumber(agent, "count");
+    if (!isOneOf(SETUP_AGENT_ROLES, role) || !Number.isInteger(count) || count < 1 || count > requests)
+      throw new Error("Invalid setup agent.");
+    return {
+      role,
+      name: setupAgentText(agent, "name"),
+      job: setupAgentText(agent, "job"),
+      intro: setupAgentText(agent, "intro"),
+      instruction: setupAgentText(agent, "instruction"),
+      count,
+    };
+  });
+  if (new Set(agents.map((agent) => agent.name.toLowerCase())).size !== agents.length)
+    throw new Error("Duplicate setup agent.");
+  return { requests, agents };
 }
 
 export function decodeAnalyticsPreference(value: unknown): AnalyticsPreference {
@@ -399,6 +445,11 @@ export function decodeChannelWindowTargets(value: unknown): ChannelWindowTarget[
     if (!isString(target.serverId) || !isString(target.channelId)) throw new Error("Invalid channel window.");
     return { serverId: target.serverId, channelId: target.channelId };
   });
+}
+
+export function decodeNavigationSwipe(value: unknown): NavigationSwipeDirection {
+  if (!isOneOf(["back", "forward"] as const, value)) throw new Error("Invalid navigation swipe.");
+  return value;
 }
 
 export function decodeCentralAuthState(value: unknown): CentralAuthState {
@@ -751,7 +802,7 @@ export function decodeSpeechModelStatus(value: unknown): SpeechModelStatus {
 
 export function decodeSpeechSettings(value: unknown): SpeechSettings {
   const settings = decodeRecord(value, "speech settings");
-  const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, turnPauseMs } = settings;
+  const { modelId, voice, elevenLabsVoice, xaiVoice, speed, codexLiveVoice, codexLiveModel, turnPauseMs } = settings;
   if (
     !isSpeechModelId(modelId) ||
     !isSpeechVoice(voice) ||
@@ -759,6 +810,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     !isXaiSpeechVoice(xaiVoice) ||
     !isSpeechSpeed(speed) ||
     !(codexLiveVoice === null || isCodexLiveVoice(codexLiveVoice)) ||
+    !(codexLiveModel === null || isCodexLiveModel(codexLiveModel)) ||
     !isVoiceTurnPause(turnPauseMs)
   )
     throw new Error("Invalid speech settings.");
@@ -771,6 +823,7 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
     speed,
     codexLive: requiredBoolean(settings, "codexLive"),
     codexLiveVoice,
+    codexLiveModel,
     geminiLive: requiredBoolean(settings, "geminiLive"),
     turnPauseMs,
   };
@@ -779,6 +832,11 @@ export function decodeSpeechSettings(value: unknown): SpeechSettings {
 export function decodeVoiceLiveSession(value: unknown): VoiceLiveSession {
   const session = decodeRecord(value, "live voice session");
   return { sessionId: requiredString(session, "sessionId"), sdp: requiredString(session, "sdp") };
+}
+
+export function decodeUnsentVoiceWords(value: unknown): string | undefined {
+  if (value === undefined || isString(value)) return value;
+  throw new Error("Invalid unsent voice words.");
 }
 
 export function decodeGeminiLiveStatus(value: unknown): GeminiLiveStatus {
@@ -845,8 +903,11 @@ export function decodeVoiceServerSettings(value: unknown): VoiceServerSettings |
 export function decodeVoiceServerProbe(value: unknown): VoiceServerProbe {
   if (!isVoiceServerProbe(value)) throw new Error("Invalid voice server test result.");
   if (!value.ok) return { ok: false, field: value.field, message: value.message };
-  const { transcription, speech, voices } = value.models;
-  return { ok: true, models: { transcription: [...transcription], speech: [...speech], voices: [...voices] } };
+  const { transcription, speech, other, voices } = value.models;
+  return {
+    ok: true,
+    models: { transcription: [...transcription], speech: [...speech], other: [...other], voices: [...voices] },
+  };
 }
 
 export function decodeExportResult(value: unknown): ExportResult {
@@ -865,6 +926,12 @@ export function decodePendingEmailLink(value: unknown): EmailLink | null {
   if (!isDynamicRecord(value) || !isString(value.serverId) || !isString(value.accountId) || !isString(value.messageId))
     return null;
   return emailLinkFromParts(value.serverId, value.accountId, value.messageId);
+}
+
+export function decodePendingChatLink(value: unknown): ChatLink | null {
+  if (!isDynamicRecord(value) || !isString(value.serverId) || !isString(value.agentId)) return null;
+  if (value.threadId !== null && !isString(value.threadId)) return null;
+  return chatLinkFromParts(value.serverId, value.agentId, value.threadId);
 }
 
 export function decodePendingMarketplaceListing(value: unknown): MarketplaceListingLink | null {
@@ -893,10 +960,9 @@ export function decodeHumanCheckPassed(value: unknown): boolean {
   throw new Error("Invalid human check response.");
 }
 
-export function decodeHostedSite(value: unknown): HostedSiteSummary {
-  const site = parseHostedSiteSummary(value);
-  if (!site) throw new Error("Invalid hosted site response.");
-  return site;
+export function decodeFileWindowsWork(value: unknown): boolean {
+  if (isBoolean(value)) return value;
+  throw new Error("Invalid file window response.");
 }
 
 export function decodeHostedSiteList(value: unknown): HostedSiteList {
@@ -1045,6 +1111,13 @@ export function decodeCustomProviders(value: unknown): CustomProviderSummary[] {
   return value;
 }
 
+export function decodeUnreadableCustomProviders(value: unknown): UnreadableCustomProvider[] {
+  if (!Array.isArray(value) || !value.every(isUnreadableCustomProvider)) {
+    throw new Error("Invalid unreadable custom provider list response.");
+  }
+  return value;
+}
+
 export function decodeCustomProviderResult(value: unknown): CustomProviderResult {
   if (!isCustomProviderResult(value)) throw new Error("Invalid custom provider response.");
   return value;
@@ -1095,11 +1168,6 @@ export function decodeDiscoverModelsResult(value: unknown): DiscoverModelsResult
 
 export function decodeProviderDetectionSettings(value: unknown): ProviderDetectionSettings {
   if (!isProviderDetectionSettings(value)) throw new Error("Invalid detection settings response.");
-  return value;
-}
-
-export function decodeNullablePath(value: unknown): string | null {
-  if (value !== null && !isString(value)) throw new Error("Invalid directory response.");
   return value;
 }
 

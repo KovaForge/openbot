@@ -90,7 +90,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "Arka plan kaydedilmedi.",
   "settings.chatBackdrop.removeFailed": "Arka plan kaldırılmadı.",
   "settings.chatColor.title": "Sohbet rengi",
-  "settings.chatColor.description": "Mesaj balonlarınızı renklendirir. Sunucularınızdaki kişiler de görür.",
+  "settings.chatColor.description":
+    'Mesaj balonlarınızı renklendirir. Sunucularınızdaki kişiler de görür. "Yok" seçiliyse balonlarınız ajanın rengini alabilir.',
   "settings.chatColor.yours": "Sohbet renginiz",
   "settings.chatColor.agentLabel": "{name} sohbet rengi",
   "settings.chatColor.none": "Yok",
@@ -110,7 +111,7 @@ export const messages = {
   "settings.chatColor.blue": "Mavi",
   "settings.bubbleStyle.title": "Balonlarınız",
   "settings.bubbleStyle.description":
-    "Bir ajanla sohbette balonlarınız ajanın rengini alır. Bunu yalnızca siz görürsünüz.",
+    'Bir ajanla sohbette "Dolu" ve "Ton" sohbet renginizi kullanır. Renk "Yok" ise ajanın rengini kullanırlar. Bu stili yalnızca siz görürsünüz.',
   "settings.bubbleStyle.solid": "Dolu",
   "settings.bubbleStyle.tint": "Ton",
   "settings.bubbleStyle.classic": "Klasik",
@@ -157,6 +158,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "Kullan",
   "settings.externalLinks.fallback.title": "{name} açılamadı",
   "settings.externalLinks.fallback.description": "Bağlantı varsayılan tarayıcıda açıldı.",
+  "settings.linkSource.title": "Sitelere OpenBot'tan geldiğinizi bildir",
+  "settings.linkSource.description": "Sohbetten açtığınız web bağlantılarına utm_source=openbot ekler.",
   "settings.sendShortcut.title": "Gönderme kısayolu",
   "settings.sendShortcut.description": "Bu cihazda ve tarayıcıda mesaj gönderen tuşları seçin.",
   "settings.chatOrder.description":
@@ -175,7 +178,7 @@ export const messages = {
     "Bir mesajın yanında Tepki ver, Yanıtla ve Daha fazla seçeneklerini, mesajların arasında da saati gösterir. Kapalıyken tüm işlemler ve saat her mesajın altında görünür.",
   "settings.busyMessage.title": "Ajanları çalışırken yönlendir",
   "settings.busyMessage.description":
-    "Yeni mesajlar kuyruğa değil, ajanın mevcut işine eklenir. Bunu desteklemeyen ajanlarda kuyrukta bekler.",
+    "Yeni mesajlar kuyruğa değil, ajanın mevcut işine eklenir. Bunu desteklemeyen ajanlarda kuyrukta bekler. Ajan başka bir ajanın isteği üzerinde çalışırken mesajınız kuyrukta bekler.",
   "settings.agentDefaults.title": "Varsayılanlar",
   "settings.agentDefaults.description": "Bir ajan için değiştirmediğiniz sürece ajanlar bu varsayılanları izler.",
   "settings.agentDefaults.value": "Varsayılan: {value}",
@@ -203,6 +206,11 @@ export const messages = {
   "settings.agentModels.changeOnModel": "{model} kullanan ajanları değiştir",
   "settings.agentModels.change": { one: "{count} ajanı değiştir", other: "{count} ajanı değiştir" },
   "settings.agentModels.newModel": "Yeni model",
+  "settings.agentModels.keepEffort": "Mevcut düzeyi koru",
+  "settings.agentModels.effortReplaced": {
+    one: "{model} mevcut efor düzeyini sunmadığı için {count} ajan {effort} düzeyine geçecek.",
+    other: "{model} mevcut efor düzeylerini sunmadığı için {count} ajan {effort} düzeyine geçecek.",
+  },
   "settings.agentModels.alreadyUse": { one: "{count} ajan zaten kullanıyor.", other: "{count} ajan zaten kullanıyor." },
   "settings.agentModels.cannotUse": {
     one: "{count} ajan yalnızca kendi klasöründe çalışıyor ve bunu kullanamaz.",
@@ -386,10 +394,13 @@ export const messages = {
   "settings.notch.xwayland.title": "Yeniden başlatma gerekli",
   "settings.notch.xwayland.description":
     "Wayland'de OpenBot, Dynamic Island'ı diğer uygulamaların üstünde göstermek için XWayland kullanmalıdır. O zamana kadar ada görünmez.",
+  "settings.notch.xwayland.unsupportedTitle": "Bu masaüstünde gösterilmiyor",
   "settings.notch.xwayland.unsupported": "Bu Wayland masaüstünde Dynamic Island diğer uygulamaların üstünde görünemez.",
   "settings.notch.xwayland.restart": "Yeniden başlat",
   "settings.notch.idle.title": "Boşta adayı göster",
   "settings.notch.idle.description": "Etkin durum yokken OpenBot logosunu ve karşılamayı göster.",
+  "settings.notch.idle.descriptionNotch":
+    "Etkin durum yokken OpenBot logosunu ve karşılamayı göster. Çentikli bir ekranda bunları görmek için işaretçiyi çentiğe getirin.",
   "settings.notch.displays.title": "Diğer ekranlarda da göster",
   "settings.notch.displays.description": "Bağlı harici ekranlarda Dynamic Island'ı gösterin.",
   "settings.notch.haptics.title": "Titreşimli geri bildirim",
@@ -673,9 +684,9 @@ export const messages = {
       "{count} plan için ödeme yapıyorsunuz. Bunları Faturalandırma'da iptal edin ve ödenmiş sürelerin bitmesini bekleyin.",
   },
   "settings.profile.deletion.sharedServers": {
-    one: "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Diğer kişileri çıkarın veya sunucuyu yeni bir sahibe devredin.",
+    one: "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Diğer kişileri Sunucunun ayarları > Katılımcılar bölümünde çıkarın. Orada “Sahipliği devret” görünüyorsa bunun yerine sunucuyu yeni bir sahibe devredebilirsiniz.",
     other:
-      "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Diğer kişileri çıkarın veya sunucuları yeni sahiplere devredin.",
+      "Başka kişilerin kullandığı {count} sunucunun sahibisiniz. Her sunucu için diğer kişileri Sunucunun ayarları > Katılımcılar bölümünde çıkarın. Orada “Sahipliği devret” görünüyorsa bunun yerine o sunucuyu yeni bir sahibe devredebilirsiniz.",
   },
   "settings.profile.deletion.openBilling": "Faturalandırma'yı aç",
   "settings.profile.deletion.action": "Hesabı sil",
@@ -897,7 +908,7 @@ export const messages = {
   "settings.voice.language.automatic": "Otomatik",
   "settings.voice.pause.title": "Göndermeden önce duraklama",
   "settings.voice.pause.description":
-    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. Codex canlı ses sonu kendisi bulur.",
+    "Sesli konuşmada, bu kadar süre konuşmadığınızda OpenBot sözlerinizi gönderir. Yavaş konuşuyorsanız veya düşünmek için duruyorsanız daha uzun bir duraklama seçin. Codex ve Gemini canlı ses sonu kendisi bulur.",
   "settings.voice.pause.seconds": "{seconds} sn",
   "settings.voice.pause.custom": "Özel",
   "settings.voice.pause.range": "{min} ile {max} saniye arasında bir değer girin.",
@@ -950,8 +961,20 @@ export const messages = {
   "settings.voice.talkKey.recording": "Tuşlara basın…",
   "settings.voice.talkKey.refused": "Lütfen bir tuş daha ekleyin",
   "settings.voice.talkKey.reset": "Başa dön",
+  "settings.voice.talkKey.typesNote":
+    "Bu tuş metin yazar. İmleç bir metin kutusundayken konuşmayı başlatmaz. Ctrl gibi bir tuş daha ekleyin veya “Başa dön” düğmesine basın.",
+  "settings.voice.talkKey.pressesNote":
+    "Bu tuş metin yazar ve düğmelere basar. İmleç bir metin kutusunda veya bir düğmedeyken konuşmayı başlatmaz. Ctrl gibi bir tuş daha ekleyin veya “Başa dön” düğmesine basın.",
   "settings.tab.keyboard.title": "Klavye",
   "settings.tab.keyboard.description": "Bu cihazdaki klavye kısayollarını değiştirin.",
+  "settings.tab.readAloud.title": "Sesli okuma",
+  "settings.tab.readAloud.description": "Bu bilgisayardaki herhangi bir uygulamada seçtiğiniz metni dinleyin.",
+  "settings.readAloud.voice.title": "Okuma sesi",
+  "settings.readAloud.cloudNotice":
+    "OpenBot, dinlediğiniz metni {provider} hizmetine gönderir. Tanıdığı parolaları ve API anahtarlarını önce kaldırır.",
+  "settings.readAloud.checkKey": "Ayarlar > Sesli okuma bölümünde {provider} API anahtarını kontrol edin.",
+  "settings.readAloud.keepLoaded.title": "Modeli yüklü tut",
+  "settings.readAloud.keepLoaded.description": "Okuma daha hızlı başlar ama OpenBot daha fazla bellek kullanır.",
   "settings.shortcuts.section": "Kısayollar",
   "settings.shortcuts.fixed.section": "Sabit kısayollar",
   "settings.shortcuts.command.readSelection": "Seçili metni sesli oku",
@@ -993,6 +1016,10 @@ export const messages = {
   "settings.voice.live.account": "Hesap",
   "settings.voice.live.accountAutomatic": "Otomatik",
   "settings.voice.live.accountDescription": "Canlı sesin kullandığı ChatGPT hesabı. Planı sesi içeren bir hesap seçin.",
+  "settings.voice.live.model": "Model",
+  "settings.voice.live.modelAutomatic": "Otomatik",
+  "settings.voice.live.modelDescription":
+    "Bir sonraki sesli konuşmanızda geçerli olur. Otomatik, standart modeli korur. Daha eski bir OpenBot sürümü kullanan sunucu da standart modeli kullanır.",
   "settings.voice.recognition.title": "Konuşma tanıma",
   "settings.voice.recognition.changeLabel": "Konuşma tanıma modelini değiştir",
   "settings.voice.replyVoice.title": "Yanıt sesi",
@@ -1024,6 +1051,7 @@ export const messages = {
   "settings.voice.model.results": "Sonuçlar",
   "settings.voice.model.noMatches": "Aramayla eşleşen model yok.",
   "settings.voice.model.noSuggested": "Buradaki hiçbir model tüm dillerinizi iyi bilmiyor.",
+  "settings.voice.model.noneKnowsWell": "Buradaki hiçbir model şu dilleri henüz iyi bilmiyor: {languages}.",
   "settings.voice.model.gradeHelp":
     "Notlar, bir modelin dillerinizin her birini ne kadar iyi bildiğine dair OpenBot tahminidir; A (en iyi) ile C arasındadır. 3 veya daha fazla dilde satır en düşük notu gösterir. Tire, modelin o dili desteklemediği anlamına gelir.",
   "settings.voice.model.parakeetUltra.description":
@@ -1040,7 +1068,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open yalnızca Taycayı tanır. Bir dil belirlemek için Whisper, Cohere veya ElevenLabs kullanın.",
   "settings.voice.languages.title": "Tercih edilen diller",
-  "settings.voice.languages.description": "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir.",
+  "settings.voice.languages.description":
+    "Bu dilleri iyi bilen modeller, önerilen olarak en üstte gösterilir. Codex canlı ses de bu dilleri duymayı bekler.",
   "settings.voice.languages.edit": "Tercih edilen dilleri düzenle",
   "settings.voice.languages.dialogDescription": "OpenBot bu dilleri en iyi bilen konuşma modellerini önerir.",
   "settings.voice.languages.search": "Dil ara",
@@ -1169,6 +1198,12 @@ export const messages = {
     "{server} üzerinde bu adlara sahip ajanlar zaten var: {names}. Kopyalama her biri için ikinci bir ajan ekler. Her kopya, kendi sohbetleri, dosyaları ve bellekleri olan ayrı bir ajandır.",
   "settings.transfer.copy.duplicatesConfirm": "Yinelenenleri kopyala",
   "settings.transfer.copy.copying": "Kopyalanıyor…",
+  "settings.transfer.copy.preparing": "Ajanlar {server} üzerinde hazırlanıyor…",
+  "settings.transfer.copy.downloading": "Ajanlar {server} sunucusundan alınıyor…",
+  "settings.transfer.copy.uploading": "Ajanlar {server} sunucusuna gönderiliyor…",
+  "settings.transfer.copy.installing": "Ajanlar {server} sunucusuna ekleniyor…",
+  "settings.transfer.copy.stalled":
+    "30 saniyedir veri gelmedi. OpenBot yeniden deniyor. Sunucu yanıt vermezse kopyalama durur ve bir hata gösterir.",
   "settings.transfer.copy.done": {
     one: "{count} ajan {server} sunucusuna kopyalandı.",
     other: "{count} ajan {server} sunucusuna kopyalandı.",

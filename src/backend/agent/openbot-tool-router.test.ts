@@ -219,6 +219,7 @@ async function createRouterFixture() {
     listAgents: () => [agent],
     redactMcp: (text: string) => text,
     redactMcpForAgent: (text: string) => text,
+    toolSucceeded: () => {},
     emitError: (code: string, error: unknown) => {
       throw new Error(`Unexpected router error (${code}): ${String(error)}`);
     },

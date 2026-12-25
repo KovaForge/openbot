@@ -29,7 +29,7 @@ import {
   SwitchField,
   TriangleAlert,
 } from "@openbot/ui";
-import { restartReasonKey } from "@openbot/ui/features/updates/restart-reasons";
+import { restartReasonKeys } from "@openbot/ui/features/updates/restart-reasons";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
@@ -226,7 +226,7 @@ export function ServerUpdatePanel(
   };
   const version = (current: HostUpdateStatus) => current.availableVersion ?? current.currentVersion;
   const waitingFor = (current: HostUpdateStatus) =>
-    format.list(current.restart?.waitingFor.map((reason) => t(restartReasonKey(reason))) ?? []);
+    format.list(restartReasonKeys(current.restart?.waitingFor ?? []).map((key) => t(key)));
 
   function message(current: HostUpdateStatus): string {
     const name = props.hostName;
@@ -381,9 +381,11 @@ export function ServerUpdatePanel(
                   </AlertIcon>
                   <AlertContent>
                     <AlertTitle>
-                      {restart().mode === "now"
-                        ? t("server.update.scheduledNowTitle", { name: props.hostName })
-                        : t("server.update.scheduledTitle", { name: props.hostName })}
+                      {restart().mode === "when-idle"
+                        ? t("server.update.scheduledTitle", { name: props.hostName })
+                        : restart().waitingFor.includes("temporary-space")
+                          ? t("server.update.dialog.hiddenTitle", { name: props.hostName })
+                          : t("server.update.scheduledNowTitle", { name: props.hostName })}
                     </AlertTitle>
                     <AlertDescription>
                       {restart().requestedBy === null

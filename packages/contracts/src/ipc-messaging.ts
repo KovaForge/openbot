@@ -99,6 +99,12 @@ export const MESSAGING_LIMITS = {
   roleName: 100,
 } as const;
 
+export function cutMessagingName(name: string, maximum: number = MESSAGING_LIMITS.name): string {
+  if (name.length <= maximum) return name;
+  const cut = name.slice(0, maximum);
+  return /[\uD800-\uDBFF]$/u.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 export interface MessagingConnection {
   workspaceId: string;
   platform: MessagingPlatform;
@@ -118,6 +124,10 @@ export interface MessagingOverview {
 
 export interface MessagingWorkspaceInput {
   workspaceId: string;
+}
+
+export interface DisconnectWhatsAppNumberInput extends MessagingWorkspaceInput {
+  keepOrchestrator?: boolean;
 }
 
 export interface SetMessagingEnabledInput {
@@ -161,6 +171,10 @@ export interface HostDiscordAccessInput {
 
 export type HostSetDiscordAccessInput = SetDiscordAccessInput;
 
+export interface FinishMessagingInstallInput {
+  link: string;
+}
+
 export type SlackOverview = MessagingOverview;
 export type SlackWorkspaceInput = MessagingWorkspaceInput;
 export type SetSlackEnabledInput = SetMessagingEnabledInput;
@@ -178,6 +192,12 @@ export interface ConnectTelegramChatInput {
 export interface MessagingConnectPage {
   url: string;
   nonce: string | null;
+}
+
+export interface MessagingInstallFinished {
+  platform: "slack" | "discord";
+  serverId: string | null;
+  accepted: boolean;
 }
 
 export interface HostMessagingPlatformInput {
@@ -268,6 +288,14 @@ export function isMessagingOverview(value: unknown): value is MessagingOverview 
   );
 }
 
+export function decodeMessagingInstallFinished(value: unknown): MessagingInstallFinished | null {
+  if (!isDynamicRecord(value)) return null;
+  const { platform, serverId, accepted } = value;
+  if (platform !== "slack" && platform !== "discord") return null;
+  if (serverId !== null && !isIdentifier(serverId)) return null;
+  return typeof accepted === "boolean" ? { platform, serverId, accepted } : null;
+}
+
 export function isAddMessagingOrchestratorResult(value: unknown): value is AddMessagingOrchestratorResult {
   return (
     isDynamicRecord(value) && isIdentifier(value.agentId) && (value.sectionId === null || isIdentifier(value.sectionId))
@@ -339,6 +367,7 @@ export interface WhatsAppAccount {
 
 export interface WhatsAppOverview extends MessagingOverview {
   accounts: WhatsAppAccount[];
+  keepsOrchestrator?: boolean;
 }
 
 export interface StartWhatsAppLinkInput {
@@ -352,7 +381,7 @@ export interface WhatsAppLinkState {
   qr: string | null;
   code: string | null;
   workspaceId: string | null;
-  error: "timeout" | "refused" | "busy" | "unavailable" | null;
+  error: "timeout" | "refused" | "busy" | "unavailable" | "declined" | null;
 }
 
 export interface WhatsAppGroup {
@@ -503,7 +532,7 @@ export function isWhatsAppSender(value: unknown): value is WhatsAppSender {
   );
 }
 
-function isWhatsAppPairingRequest(value: unknown): value is WhatsAppPairingRequest {
+export function isWhatsAppPairingRequest(value: unknown): value is WhatsAppPairingRequest {
   return (
     isDynamicRecord(value) &&
     typeof value.code === "string" &&
@@ -538,7 +567,8 @@ export function isWhatsAppOverview(value: unknown): value is WhatsAppOverview {
     isDynamicRecord(value) &&
     Array.isArray(value.accounts) &&
     value.accounts.length <= MESSAGING_LIMITS.connections &&
-    value.accounts.every(isWhatsAppAccount)
+    value.accounts.every(isWhatsAppAccount) &&
+    (value.keepsOrchestrator === undefined || isBoolean(value.keepsOrchestrator))
   );
 }
 
@@ -553,7 +583,7 @@ export function isWhatsAppLinkState(value: unknown): value is WhatsAppLinkState 
   );
 }
 
-const WHATSAPP_LINK_ERRORS = ["timeout", "refused", "busy", "unavailable"] as const;
+const WHATSAPP_LINK_ERRORS = ["timeout", "refused", "busy", "unavailable", "declined"] as const;
 
 export function decodeHostWhatsAppOverview(value: unknown): WhatsAppOverview {
   const overview = { ...decodeHostMessagingOverview(value), accounts: isDynamicRecord(value) ? value.accounts : null };

@@ -4,11 +4,13 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "إصلاح الفحوص في {pull}",
   "status.agent.followUpsFailedReason": "فشل فحص في GitHub على آخر عملية إيداع.",
+  "status.agent.followUpsMeetingReason": "مع {people}",
   "status.agent.mcpToolApproval": "استخدام تطبيق {app}: {tool}",
   "status.agent.mcpConsentAllowOnce": "السماح مرة واحدة",
   "status.agent.mcpConsentAllowOnceDetail": "السماح بهذا الطلب من {name}.",
   "status.agent.mcpConsentAllowAlways": "السماح دائمًا",
   "status.agent.mcpConsentAllowAlwaysDetail": "تذكّر هذا الوصول لطلبات {name} القادمة.",
+  "status.agent.mcpConsentAllowAlwaysToolDetail": "لا تسأل مرة أخرى عن هذه الأداة. قد تسأل أدوات {name} الأخرى.",
   "status.agent.mcpConsentDecline": "عدم السماح",
   "status.agent.mcpConsentDeclineDetail": "يبقى الوصول محظورًا.",
   "status.agent.claudeWriteOutside": "الكتابة إلى {path}، خارج مساحة عمل الوكيل والمجلد المشترك والمجلدات المؤقتة.",
@@ -17,6 +19,8 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "تم بلوغ حد الاستخدام. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForLimitStartedWork":
     "تم بلوغ حد الاستخدام بعد بدء العمل، لذلك استمر العمل على {model}، أول نموذج متاح في ترتيب النماذج الاحتياطية.",
+  "status.agent.modelSwitchedForLowUsage": "تبقى {percent}% أو أقل من حد استخدام {previous}. تم التبديل إلى {model}.",
+  "status.agent.modelReturnedWithoutBackup": "لا يوجد نموذج احتياطي جاهز. تمت العودة إلى {model}.",
   "status.agent.modelReturnedAfterLimit": "انتهى حد الاستخدام. تمت العودة إلى {model}.",
   "status.agent.modelTriedAfterLimit":
     "تمت العودة إلى {model} لتجربته مرة أخرى. لم يُظهر المزوّد ما إذا كان حد الاستخدام قد انتهى.",
@@ -29,9 +33,18 @@ export const messages = {
     "تشغيل متخطى: ينتظر التشغيل السابق سعة متاحة على الكمبيوتر الذي يشغّل OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "تشغيل متخطى: ينتظر التشغيل السابق بدء المزوّد",
   "status.agent.routineSkippedUsageLimit": "تشغيل متخطى: تم بلوغ حد الاستخدام",
+  "status.agent.routineSkippedNotRunning": "تشغيل متخطى: لم يكن OpenBot قيد التشغيل",
   "status.agent.modelSwitchedForError": "خطأ في المزوّد. تم التبديل إلى {model}.",
+  "status.agent.modelSwitchedForErrorReason": "تم التبديل إلى {model} بعد خطأ في المزوّد: {reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "كان رد النموذج أطول من حد الإخراج ثلاث مرات.",
+  "status.agent.modelSwitchCauseContextFull": "ملأت هذه الدردشة نافذة سياق النموذج، فلم يبقَ للنموذج مكان للرد.",
+  "status.agent.modelSwitchCauseStalled": "توقّف {provider} عن الاستجابة.",
+  "status.agent.modelSwitchCauseConnectionLost": "فقد {provider} اتصاله.",
+  "status.agent.modelSwitchedForNoAnswer": "أنهى {previous} الدور بدون إجابة. تم التبديل إلى {model}.",
   "status.agent.modelSwitchedForSpentBalance":
     "لم يتبق رصيد في {previous}. تم التبديل إلى {model}. لاستخدامه مرة أخرى، أضف رصيدًا ثم اختره.",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "عطّلت Google حساب Google هذا لاستخدام Gemini. تم التبديل إلى {model}. لطلب تفعيل الحساب مرة أخرى من Google: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "تقول Google إن حسابك لا يمكنه استخدام {previous}. تم التبديل إلى {model}. لتجربته مرة أخرى، اختره.",
   "status.agent.modelReturnedAfterError": "تمت العودة إلى {model} بعد خطأ المزوّد.",
@@ -60,8 +73,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "التقاط النافذة {name} وإرسال الصورة إلى نموذج الوكيل.",
   "status.agent.screenCaptureRegion":
     "التقاط منطقة الشاشة عند {x}، {y}، بحجم {width} × {height} نقطة وإرسال الصورة إلى نموذج الوكيل.",
-  "status.agent.vaultCardFill":
-    "تعبئة البطاقة المحفوظة {card} في {site}. بعد موافقتك، يمكن للوكلاء تعبئة هذه البطاقة في هذا الموقع دون موافقة. أزل الموقع من إعدادات الخادم > الخزنة.",
+  "status.agent.vaultCardPayment":
+    "ادفع {amount} إلى {site} بالبطاقة المحفوظة {card}: {item}. بعد موافقتك، يمكن للوكلاء استخدام هذه البطاقة في هذا الموقع ضمن حدود البطاقة. أزل الموقع من إعدادات الخادم > الخزنة.",
+  "status.agent.vaultCardFillNoAmount":
+    "تعبئة البطاقة المحفوظة {card} في {site}. لا تعرض الصفحة أي مبلغ. بعد موافقتك، يمكن للوكلاء استخدام هذه البطاقة في هذا الموقع ضمن حدود البطاقة. أزل الموقع من إعدادات الخادم > الخزنة.",
+  "status.agent.vaultCardUsed": "تمت تعبئة البطاقة {card} في {site} مقابل {amount}: {item}",
   "status.agent.solveSecurityCheck":
     "السماح لهذا الوكيل بحل اختبارات الأمان (CAPTCHA) على {site}. بعد موافقتك، سيفعل ذلك أيضًا في المهام والمهام الدورية اللاحقة. لإيقاف ذلك، احذف الذاكرة الخاصة بـ {site} من إعدادات الوكيل. ارفض لحل هذا الاختبار بنفسك.",
   "status.agent.reportProblem": "سيصبح هذا مشكلة عامة على GitHub، مع إصدار التطبيق ونظامك. لا يظهر اسمك.",
@@ -70,6 +86,10 @@ export const messages = {
   "status.agent.sendIdea": "يصبح هذا مشكلة عامة على GitHub. لا يظهر اسمك.",
   "status.agent.feedbackRecentErrors": "الأخطاء الأخيرة في المحادثة:",
   "status.agent.feedbackSameAs": "يُضاف إلى المشكلة #{issue}",
+  "status.agent.feedbackKnown": "أُرسل إلى فريق OpenBot: {title}\nسبق الإبلاغ عنه",
+  "status.agent.feedbackKnownIssue": "أُرسل إلى فريق OpenBot: {title}\nمتابَع بالفعل في المشكلة #{issue}",
+  "status.agent.feedbackDone": "أُرسل إلى فريق OpenBot: {title}\nتم",
+  "status.agent.feedbackDoneVersion": "أُرسل إلى فريق OpenBot: {title}\nتم في OpenBot {version}",
   "status.agent.feedbackSent": "أُرسل إلى فريق OpenBot: {title}",
   "status.agent.feedbackWithdrawn": "أُزيل من GitHub: {title}",
   "status.agent.feedbackWithdrawCommand": "إزالة البلاغ #{issue} من GitHub",
@@ -83,6 +103,8 @@ export const messages = {
     "انقل {agents} إلى ملف تعريف المتصفح {profile}. يحصلون على تسجيلات الدخول وملفات تعريف الارتباط الخاصة به. تُغلق علاماتهم المفتوحة.",
   "status.agent.commitCoAuthorOff": "إيقاف إضافة OpenBot كمؤلف مشارك في إيداعات جميع الوكلاء.",
   "status.agent.commitCoAuthorOn": "إضافة OpenBot مجددًا كمؤلف مشارك في إيداعات جميع الوكلاء.",
+  "status.agent.whatsappReadOnly":
+    "جعل {place} للقراءة فقط على رقم WhatsApp {number}. يواصل OpenBot قراءته، لكنه لا ينشر ولا يرد فيه بعد الآن.",
   "status.agent.browserProfileNew":
     "أنشئ ملف تعريف المتصفح الجديد {profile} وانقل {agents} إليه. لا يحتوي على أي تسجيل دخول. تُغلق علاماتهم المفتوحة.",
   "status.agent.browserProfileShared":
@@ -93,6 +115,10 @@ export const messages = {
   "status.agent.feedbackSending": "جارٍ إرسال ملاحظاتك إلى فريق OpenBot…",
   "status.agent.workflowDelete": "احذف سير العمل {title} مع عمليات تشغيله وإصداراته. تتوقف خطواته المفتوحة.",
   "status.agent.deleteAgents": "احذف {agents} مع محادثاتهم وملفاتهم. لا يمكنك التراجع عن ذلك.",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "احذف {agents} مع محادثاتهم وملفاتهم وسجل المزوّد. يؤرشف Codex محادثاته فقط، وقد يبقى بعض سجل المزوّد. لا يمكنك التراجع عن ذلك.",
+  "status.agent.skillReplaceEdits": "هل تريد استبدال المهارة {skill} بالإصدار v{version}؟ ستفقد تعديلاتك في {files}.",
+  "status.agent.skillRemoveEdits": "هل تريد إزالة المهارة {skill}؟ ستفقد تعديلاتك في {files}.",
   "status.agent.vaultCardFillFrames": "حقول البطاقة موجودة في إطارات من {origins}.",
   "status.agent.linkCardFill":
     "تعبئة بطاقة Link لمرة واحدة {card} في {site}. وافقت على هذا الدفع في Link لصالح {merchant}.",
@@ -116,6 +142,20 @@ export const messages = {
   "status.agent.nearSummaryUnfreeze": "يمكن للوكلاء الدفع من هذه المحفظة مرة أخرى، ضمن قواعدك.",
   "status.agent.screenCaptureProgress": "جارٍ طلب التقاط الشاشة…",
   "status.agent.screenCaptureReviewing": "جارٍ مراجعة لقطة الشاشة…",
+  "status.agent.meetSearchNotConnected":
+    "تعذّر عليّ البحث في الويب. يحتاج البحث في الويب أثناء المكالمات إلى ChatGPT. اربطه أو شغّله في إعدادات الخادم ← المزوّدون.",
+  "status.agent.meetSearchUsageLimit":
+    "تعذّر عليّ البحث في الويب. بلغ حساب ChatGPT حد الاستخدام. اسألني مرة أخرى بعد إعادة ضبط الحد.",
+  "status.agent.meetSearchBusy": "تعذّر عليّ البحث في الويب. تعمل عمليات بحث كثيرة جدًا. اسألني مرة أخرى بعد دقيقة.",
+  "status.agent.meetSearchFailed":
+    "لم يكتمل البحث في الويب. اسألني مرة أخرى. إذا فشل مجددًا، فتحقّق من ChatGPT في إعدادات الخادم ← المزوّدون.",
+  "status.agent.meetStepCamera": "جارٍ تجهيز كاميرا الصورة الرمزية.",
+  "status.agent.meetStepOpen": "جارٍ فتح الاجتماع.",
+  "status.agent.meetStepName": "جارٍ إدخال اسم الضيف {guest}.",
+  "status.agent.meetStepRequest": "جارٍ طلب الوصول إلى Google Meet باسم {guest}.",
+  "status.agent.meetNotStarted": "لم تبدأ مكالمة Google Meet. حاول مرة أخرى بعد بضع دقائق.",
+  "status.agent.meetStoppedAt": "توقف Google Meet عند هذه الخطوة: {detail}",
+  "status.agent.meetStoppedWaiting": "توقف Google Meet أثناء انتظار {guest} للانضمام.",
   "status.agent.browserOpening": "جارٍ فتح صفحة ويب…",
   "status.agent.browserReading": "جارٍ قراءة صفحة الويب…",
   "status.agent.browserClicking": "جارٍ النقر على صفحة الويب…",
@@ -137,6 +177,7 @@ export const messages = {
   "status.agent.skillUsing": "جارٍ استخدام المهارة {name}…",
   "status.agent.backdropSetting": "جارٍ تغيير الخلفية…",
   "status.agent.dashboardUpdating": "جارٍ تحديث لوحة المعلومات…",
+  "status.agent.followUpsUpdating": "جارٍ التحقق من الاستباقية…",
   "status.agent.widgetUpdating": "جارٍ تحديث أداة على الشاشة الرئيسية…",
   "status.agent.skillReading": "جارٍ قراءة مهارة…",
   "status.agent.toolStepFailed": "فشلت خطوة أداة؛ جارٍ مراجعة النتيجة وتحديد ما يجب تجربته بعد ذلك…",
@@ -152,7 +193,19 @@ export const messages = {
   "status.agent.agentCoordinating": "جارٍ التنسيق مع وكيل آخر…",
   "status.agent.agentResponseReviewing": "جارٍ مراجعة رد الوكيل الآخر…",
   "status.agent.commandRunningUnnamed": "جارٍ تشغيل أمر…",
+  "status.agent.stepsRunning": {
+    zero: "لا خطوات قيد التنفيذ",
+    one: "جارٍ تنفيذ خطوة واحدة…",
+    two: "جارٍ تنفيذ خطوتين…",
+    few: "جارٍ تنفيذ {count} خطوات…",
+    many: "جارٍ تنفيذ {count} خطوةً…",
+    other: "جارٍ تنفيذ {count} خطوة…",
+  },
   "status.agent.toolStepWorking": "جارٍ العمل على الخطوة التالية بمساعدة الأدوات…",
+  "status.agent.toolsFinding": "جارٍ البحث عن الأداة المناسبة…",
+  "status.agent.toolsReading": "جارٍ قراءة طريقة استخدام الأدوات…",
+  "status.agent.toolUsing": "جارٍ استخدام الأداة «{tool}»…",
+  "status.agent.appToolUsing": "جارٍ استخدام «{tool}» في {app}…",
   "status.agent.webSearching": "جارٍ البحث في الويب عن «{query}»…",
   "status.agent.urlFetching": "جارٍ فتح {host}…",
   "status.agent.fileReading": "جارٍ قراءة {name}…",
@@ -179,7 +232,9 @@ export const messages = {
   "status.agent.mcpServerRemove": "إزالة خادم MCP {name} وتسجيل دخوله من كل وكيل على هذا الخادم.",
   "status.agent.mcpToolCall": "تشغيل الأداة {tool} من خادم MCP {name}.",
   "status.agent.mcpSignInRequested": "يحتاج خادم MCP {name} إلى تسجيل الدخول. سجّل الدخول من المتجر، التطبيقات، {name}.",
+  "status.agent.teammateAnswered": "أجاب {name} عن هذا السؤال.",
   "status.agent.uiBlockClosedByMessage": "أُغلق برسالة جديدة",
+  "status.agent.emailClosedByMessage": "لم تُرسل الرسالة الإلكترونية. أُغلق برسالة جديدة.",
   "status.agent.vaultAdded": "تم الحفظ في الخزنة: {name}",
   "status.agent.vaultUpdated": "تم التغيير في الخزنة: {name}",
   "status.agent.vaultDeleted": "تم الحذف من الخزنة: {name}",
@@ -226,6 +281,16 @@ export const messages = {
   "status.agent.compactionContinues": "توقف الاتصال أثناء ضغط الوكيل لسياقه. يتابع الوكيل.",
   "status.agent.providerExitContinues": "توقف الوكيل قبل أن يكمل إجابته. يتابع الوكيل.",
   "status.agent.branchTitle": "دردشة متفرعة",
+  "status.agent.archiveThreads.title": {
+    zero: "أرشفة {count} سلسلة مكتملة؟",
+    one: "أرشفة سلسلة واحدة مكتملة؟",
+    two: "أرشفة سلسلتين مكتملتين؟",
+    few: "أرشفة {count} سلاسل مكتملة؟",
+    many: "أرشفة {count} سلسلةً مكتملة؟",
+    other: "أرشفة {count} سلسلة مكتملة؟",
+  },
+  "status.agent.archiveThreads.archive": "أرشفة",
+  "status.agent.archiveThreads.stillOpen": "ما زالت مفتوحة لأنها قيد الاستخدام مجددًا: {threads}",
   "status.agent.gmailSend.title": "هل تريد إرسال هذه الرسالة؟",
   "status.agent.gmailSend.from": "من",
   "status.agent.gmailSend.to": "إلى",

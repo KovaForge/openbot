@@ -1,5 +1,208 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Update your joined server to 0.96.5 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Connect an app on another computer or in the cloud to a server that is signed in to OpenBot. Create an MCP access connection and choose where the app runs."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "The chat shows when an agent runs several tools at the same time. The steps list has one line for each step.",
+          "The open steps of a finished reply now show above the reply. Before, they showed below it."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
+          "Routines run again when \"Restart now\" cannot save the browser data first. The update now installs also in this case.",
+          "An agent can no longer change or delete every row of a shared table by mistake. OpenBot refuses the change and tells the agent how to correct it.",
+          "The built-in browser keeps you signed in to Discord and similar websites. Before, you could have to sign in again after you quit OpenBot.",
+          "OpenBot on Linux keeps the old AppImage when an update cannot install. Before, OpenBot could disappear from the computer.",
+          "Agents that you transfer to a new computer keep their model. This works also when you connect the provider after the import."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Update your joined server to 0.96.4 to use the new server features and fixes.",
+      "In a WhatsApp group that is set to \"Every message\", your own messages now also start your agents and use agent turns."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Choose a model and a reasoning effort for one thread. Open the model menu in the thread. \"Same as agent\" goes back to the agent's model.",
+          "Get a notification when work in a channel stops before it is finished. Open the channel, then select \"Continue\" or give the task to another agent.",
+          "Approve all the CRM suggestions that you see with one click. Select \"Approve all\" in the Suggestions panel."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Your messages in a chat now use your own chat color. To get the agent's color back, set \"Chat color\" to \"None\".",
+          "The message box of an agent has one + button again. \"Attach files\" is the first item in its menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot on a Mac no longer crashes when \"Read selected text aloud\" reads text in OpenBot itself.",
+          "OpenBot on Linux no longer closes when the desktop cannot open the file window. It now tells you what to install.",
+          "Routines run again when \"Restart now\" finds that the update file is missing. Before, they stayed stopped until you restarted OpenBot.",
+          "A routine no longer stops in the middle of its plan and then shows as succeeded. The agent now continues with the open steps.",
+          "A Mac with \"Keep this computer awake\" on stays awake while OpenBot restarts to install an update.",
+          "You can open the same page of an agent's browser on two devices at the same time."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Update your joined server to 0.96.3 to use the new server features and fixes."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Files that an agent attaches to a reply now show below the text. Before, they showed above it."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Pictures in chats, agent pictures and server logos show again after OpenBot starts. Before, they could be missing until the window loaded again.",
+          "A message that you send at the moment when a Claude agent finishes now gets its answer. Before, it could show as delivered and get no answer.",
+          "Agents can read Apple Calendar again on a Mac with many calendars. macOS asks once if OpenBot can use your calendars: allow full access.",
+          "Agents enter the correct value in date, time and color fields on websites. Before, an agent could enter a wrong date and continue."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.2",
+    "date": "2026-12-24",
+    "notices": [
+      "Update your joined server to 0.96.2 to use the new server features and fixes.",
+      "Sign in to Mistral one more time on each Mac that runs Mistral agents. After that, agents with \"Workspace only\" stay signed in.",
+      "The folders of a channel now apply only in that channel. If an agent also needs such a folder in its own chats, add it in the agent's settings > Folders."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archive old threads of an agent in one step. Open the thread list and select \"Archive finished threads\". Undo opens them again.",
+          "Add a skill to each new agent automatically. In the Marketplace, open a skill, select \"Add to agents\" and turn on \"Add to new agents too\".",
+          "Set the language of the speech recognition on a joined server. Open Server settings > Agent defaults > Speech recognition."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Long chats react faster when you type and when a message arrives. The first start after this update can take some seconds longer.",
+          "An agent can open pages in your own Chrome when you ask for it in the app. The OpenBot extension must be connected and have \"Share browser tabs\" on."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A file that is over an attachment limit now shows as a red card in the message box. Before, OpenBot could send your message without the file.",
+          "The Stop button shows at once when an agent starts to work again. Before, this could take up to 30 seconds.",
+          "When you replace an API key or password for one agent, the new value stays. Before, the old value could come back.",
+          "A ChatGPT agent continues to work after the model refuses a picture.",
+          "OpenBot keeps your last words when you end a voice conversation.",
+          "\"Refresh usage\" gets new numbers from the provider. Before, it could show the same numbers for up to 4 minutes.",
+          "On a Mac, a command of an agent can ask for access to the camera. Your Mac asks you once."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Use threads in a channel. Select \"New thread\" in the channel menu. The agents can work in several threads at the same time, and each thread keeps its own messages.",
+          "See what your agents keep in their tables. Open Tables from More in the left rail to search, sort and filter the records, or to export them as a CSV file.",
+          "Choose a model for each routine of an agent. Open the routine and use Model.",
+          "Start a voice conversation in a thread. The voice button is in the message box of a thread after its first message.",
+          "Run a workflow agent step in its own thread. Select the step and click \"Run in a separate thread\". You can then write to the agent in its main chat while the step works.",
+          "Delete the downloaded files of a provider on a joined server to free disk space. Turn the provider off in Server settings > Providers, then select \"Delete\"."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Long chats and busy channels are faster. OpenBot also uses less memory.",
+          "Muse is now called Muse Code, the name that Meta uses. When you connect it, OpenBot shows which Meta plan or key you need.",
+          "A voice conversation of the main chat ends when you open a thread in its place. Before, OpenBot continued to send your words to the main chat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "The OpenBot window no longer stops and reloads again and again. This could occur since version 0.93.0.",
+          "On a Mac, OpenBot no longer stops responding when an agent selects an option in a list on a website.",
+          "When a message is not sent, the X button moves its text and files back to the message box. Before, they were deleted.",
+          "An agent also finds older parts of a long chat. Before, it could say that you never discussed a topic.",
+          "A server connects again about one minute after its internet comes back. Before, this could take 10 minutes.",
+          "In a Gemini live voice call, you hear the full answer when the agent completes the work. Before, you could hear only an unfinished answer.",
+          "The owner can choose who can control the computer of each server. Open Server settings > Remote desktop."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Make your own app or game in App Studio. Say what you want, play it at once, and share it with a link. App Studio is experimental.",
+          "Set a limit per payment and per day on a saved card in Server settings > Vault. Agents then pay on the approved sites without asking, up to these limits.",
+          "Let Proactivity check your calendar. Connect Google Calendar or Outlook Calendar in Apps, then turn on \"Check calendar meetings\" in Settings > Proactivity > Sources.",
+          "Choose which agents can use GitHub. Open Marketplace > Apps > GitHub > Agents.",
+          "Clean up old data automatically. Turn on \"Automatic cleanup\" in Server settings > Storage. It is off until you turn it on.",
+          "End a voice conversation with your voice. Say \"bye\" or \"hang up\"."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "A saved card with no limit now asks you before each payment. Before, agents could use it again on an approved site without asking.",
+          "When you delete an agent, OpenBot also deletes the chat history that Claude, Pi and OpenCode keep for it.",
+          "OpenBot starts faster and has a new start animation. You can turn off the animation in Settings > Appearance.",
+          "The cards in a chat have one design. An answered card becomes one short line with your answer.",
+          "Agents can upload files larger than 100 MB to websites in the browser, such as a long video."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "On a Mac that is low on memory, new messages to agents now wait in the queue. Before, agents could use all the memory until the Mac froze.",
+          "A routine run is no longer lost when the OpenBot database is busy.",
+          "An OpenCode chat no longer fails on every message after the model provider refuses one.",
+          "One damaged custom provider no longer hides all your other custom providers.",
+          "When you select \"Deny\" on an approval card, the agent no longer starts again by itself.",
+          "You can upload your own files to a website in the browser of a server.",
+          "An email sign-in code now works for 60 minutes. Before, it stopped after 10 minutes."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.95.0",
     "date": "2026-12-22",
     "notices": [
@@ -186,7 +389,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Update your joined server to 0.91.0 to use the new server features.",
+      "Update your joined server to 0.91.1 or later to use the new server features.",
       "If you saved an SSH private key in the Vault before, paste it again."
     ],
     "groups": [

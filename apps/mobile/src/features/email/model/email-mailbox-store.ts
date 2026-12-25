@@ -12,6 +12,7 @@ import {
   type EmailSyncStatus,
   type EmailTag,
   type EmailThreadSummary,
+  emailDomainCovers,
 } from "@openbot/contracts/ipc";
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { EMAIL_ERROR_KEYS } from "@/features/email/accounts/email-account-text";
@@ -31,6 +32,7 @@ import {
   placeExists,
   placeMatches,
   placeSources,
+  roleFolder,
   ruleOf,
   senderName,
   sendersOf,
@@ -85,6 +87,7 @@ export interface MailboxState {
   filter: EmailFilter;
   sender: string | null;
   threads: EmailListItem[];
+  unsearchable: string[];
   loading: boolean;
   failed: boolean;
   more: boolean;
@@ -353,6 +356,7 @@ const INITIAL: MailboxState = {
   filter: "all",
   sender: null,
   threads: [],
+  unsearchable: [],
   loading: false,
   failed: false,
   more: false,
@@ -611,21 +615,22 @@ function createMailbox(serverId: string): EmailMailbox {
     const cacheKey = placeKey();
     const warmRun = mode === "reset" && cacheKey !== null && !places.has(cacheKey) ? warmRuns.get(cacheKey) : undefined;
     if (warmRun) {
-      set({ loading: true, failed: false, threads: [], more: false });
+      set({ loading: true, failed: false, threads: [], unsearchable: [], more: false });
       await warmRun;
       if (run !== listRun) return "superseded";
     }
     const cached = mode === "reset" && cacheKey !== null ? recall(places, cacheKey) : undefined;
     if (cached) {
       sources = cached.sources.map((source) => ({ ...source }));
-      set({ failed: false, loading: false, updatedAt: cached.at });
+      set({ failed: false, loading: false, unsearchable: [], updatedAt: cached.at });
       showThreads([...cached.threads], run);
       if (Date.now() - cached.at < PLACE_FRESH_MS) return "updated";
       mode = "refresh";
     }
     if (mode !== "more") sources = currentSources(overview, place, mode === "reset" ? [] : sources);
     const targets = mode === "more" ? sources.filter((source) => source.next !== null) : sources;
-    if (mode === "reset") set({ loading: true, failed: false, more: false, ...(keepRows ? {} : { threads: [] }) });
+    if (mode === "reset")
+      set({ loading: true, failed: false, more: false, ...(keepRows ? {} : { threads: [], unsearchable: [] }) });
     else if (mode === "more") set({ loading: true, failed: false });
     try {
       const arrived: EmailListItem[] = [];
@@ -663,7 +668,10 @@ function createMailbox(serverId: string): EmailMailbox {
         shown = showThreads(items, run);
       }
       cachePlace(cacheKey, shown);
-      set({ loading: false, failed: false, updatedAt: Date.now() });
+      const unsearchable = [
+        ...new Set(pages.flatMap(({ source, page }) => (page.unsearchable ? [source.accountId] : []))),
+      ];
+      set({ loading: false, failed: false, updatedAt: Date.now(), ...(mode === "more" ? {} : { unsearchable }) });
       if (mode !== "more") void warmPlaces();
       return "updated";
     } catch (error) {
@@ -1032,11 +1040,21 @@ function createMailbox(serverId: string): EmailMailbox {
     }
   }
 
+  function inboxExceptionPath(accountId: string, lower: string): string | null {
+    const overview = get().overview;
+    if (!overview) return null;
+    const covered = (overview.domainRules ?? []).some(
+      (rule) => rule.accountId === accountId && emailDomainCovers(rule.domain, lower),
+    );
+    return covered ? (roleFolder(overview, accountId, "inbox")?.path ?? null) : null;
+  }
+
   async function fileSender(accountId: string, address: string, folderPath: string | null): Promise<void> {
     const { t } = currentText();
     const overview = get().overview;
     const previous = ruleOf(overview, accountId, address)?.folderPath ?? null;
     const lower = address.toLowerCase();
+    const savedPath = folderPath ?? inboxExceptionPath(accountId, lower);
     const name = senderName(
       get().threads.find((entry) => entry.from.address.toLowerCase() === lower)?.from ?? { name: "", address },
     );
@@ -1051,7 +1069,7 @@ function createMailbox(serverId: string): EmailMailbox {
                 entry.folderPath !== folderPath,
             )
             .map((entry) => entry.key);
-    const rule = await changeSetting({ kind: "rule-set", accountId, address, folderPath });
+    const rule = await changeSetting({ kind: "rule-set", accountId, address, folderPath: savedPath });
     if (!rule?.ok) return;
     const undo = () => {
       void changeSetting({ kind: "rule-set", accountId, address, folderPath: previous });

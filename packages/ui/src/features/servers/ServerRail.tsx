@@ -18,6 +18,7 @@ import { createVerticalDragScroll } from "../../components/createDragScroll";
 import { createScrollFades } from "../../components/createScrollFades";
 import { createVerticalDragPreview } from "../../components/createVerticalDragPreview";
 import { useText } from "../../text";
+import { cx } from "../../utils";
 import { type ServerActionCallbacks, ServerActionItems, serverMuteDescription } from "./ServerActionItems";
 import { ServerPlanCount, serverPlanDaysLeft, serverPlanStatusLabels } from "./ServerPlanEnd";
 
@@ -50,6 +51,16 @@ export function serverStatusLabels(
     ...(sleep ? [t(HOSTED_SLEEP_LABELS[sleep])] : []),
     ...(sleep || server.state === "online" ? [] : [t(SERVER_STATE_LABELS[server.state])]),
   ];
+}
+
+type ServerPlace = Pick<ServerSummary, "kind" | "thisComputer">;
+
+function runsOnThisComputer(server: ServerPlace): boolean {
+  return server.kind === "local" || server.thisComputer === true;
+}
+
+export function serverMarkedThisComputer(server: ServerPlace, listed: readonly ServerPlace[]): boolean {
+  return runsOnThisComputer(server) && listed.some((other) => !runsOnThisComputer(other));
 }
 
 export function addServerLabel(props: {
@@ -344,6 +355,7 @@ export function ServerRail(props: ServerRailProps) {
               onSetMuted={props.onSetMuted}
               onOpenNotificationSettings={props.onOpenNotificationSettings}
               deleteAt={props.planDeletesAt?.(server().id) ?? null}
+              thisComputer={serverMarkedThisComputer(server(), props.servers)}
             />
           )}
         </For>
@@ -399,6 +411,7 @@ export function ServerRail(props: ServerRailProps) {
                     onSetMuted={props.onSetMuted}
                     onOpenNotificationSettings={props.onOpenNotificationSettings}
                     deleteAt={props.planDeletesAt?.(server().id) ?? null}
+                    thisComputer={server().thisComputer === true}
                     onMove={(direction) => moveServer(server().id, direction)}
                   />
                 </li>
@@ -524,6 +537,7 @@ function ServerRailButton(
   props: ServerActionCallbacks & {
     server: ServerSummary;
     deleteAt: number | null;
+    thisComputer: boolean;
     onSelect: (serverId: string) => void;
     onMove?: (direction: -1 | 1) => void;
   },
@@ -534,6 +548,7 @@ function ServerRailButton(
   const buttonLabel = () =>
     [
       t("server.rail.buttonLabel", { name: props.server.name }),
+      ...(props.thisComputer ? [t("server.rail.thisComputer")] : []),
       ...serverStatusLabels(props.server, t),
       ...planLabels(),
     ].join(", ");
@@ -643,7 +658,7 @@ function ServerRailButton(
       <Tooltip.Portal>
         <Tooltip.Content class="server-rail-tooltip">
           {props.server.name}
-          {props.server.thisComputer ? ` · ${t("server.rail.thisComputer")}` : ""}
+          {props.thisComputer ? ` · ${t("server.rail.thisComputer")}` : ""}
           {sleepLabel() ? ` · ${sleepLabel()}` : ""}
           {props.server.notificationsMuted ? ` · ${muteDescription()}` : ""}
           {planLabels().length > 0 ? ` · ${planLabels().join(", ")}` : ""}
@@ -653,7 +668,10 @@ function ServerRailButton(
   );
 }
 
-export function ServerMark(props: { server: Pick<ServerSummary, "id" | "logoUrl" | "appearance"> }) {
+export function ServerMark(props: {
+  server: Pick<ServerSummary, "id" | "logoUrl" | "appearance">;
+  class?: string | undefined;
+}) {
   const [failed, setFailed] = createSignal(false);
   createEffect(
     () => props.server.logoUrl,
@@ -664,9 +682,17 @@ export function ServerMark(props: { server: Pick<ServerSummary, "id" | "logoUrl"
   return (
     <Show
       when={!failed() ? props.server.logoUrl : null}
-      fallback={<ServerPlushLogo seed={props.server.id} appearance={props.server.appearance} />}
+      fallback={<ServerPlushLogo class={props.class} seed={props.server.id} appearance={props.server.appearance} />}
     >
-      {(url) => <img class="server-rail-logo" src={url()} alt="" draggable={false} onError={() => setFailed(true)} />}
+      {(url) => (
+        <img
+          class={props.class ? cx("ui-server-plush-logo", "server-uploaded-logo", props.class) : "server-rail-logo"}
+          src={url()}
+          alt=""
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+      )}
     </Show>
   );
 }

@@ -163,7 +163,6 @@ plugin({
     }));
   },
 });
-const { AgentMarketplaceService } = await import("../src/main/agent-marketplace-service");
 const { RemoteServerManager } = await import("../src/main/remote-server-manager");
 const { TeamApiServer } = await import("../src/main/team-api-server");
 const { TeamStore } = await import("../src/main/team-store");
@@ -258,6 +257,8 @@ const teamBrowser: TeamApiBrowser = {
   releaseUserControl: unused("releaseUserControl"),
   startTeach: unused("startTeach"),
   stopTeach: unused("stopTeach"),
+  clearSiteData: unused("clearSiteData"),
+  answerViewFileChooser: unused("answerViewFileChooser"),
   releaseUserControlHeldBy: () => undefined,
   releaseUserControlRefused: () => undefined,
   close: unused("close"),
@@ -462,37 +463,8 @@ async function syncedAgentRows() {
   return seen.size;
 }
 
-async function checkMarketplaceExport(agentId: string, managerId: string) {
-  const uploads: FormData[] = [];
-  const marketplace = new AgentMarketplaceService(
-    {
-      requestAuthorized: (path, init) => {
-        assert.equal(path, "/v1/marketplace/agents/");
-        assert.ok(init.body instanceof FormData);
-        uploads.push(init.body);
-        return Effect.die(new Error("Captured locally."));
-      },
-      downloadAuthorized: fail,
-      resolveApiUrl: () => "https://example.invalid/",
-    },
-    service(),
-    {
-      listPublishable: () => Effect.succeed([]),
-      listInstalled: fail,
-      installVersion: fail,
-      uninstall: fail,
-    },
-  );
-  await assert.rejects(runCauseEffect(marketplace.submit({ agentId })), /Captured locally/);
-  assert.equal(uploads.length, 1);
-  const body = uploads[0];
-  assert.ok(body);
-  const snapshot = body.get("snapshot");
-  assert.ok(typeof snapshot === "string");
-  assert.equal(JSON.parse(snapshot).botId, agentId);
-  const exported = JSON.stringify(Array.from(body.entries()));
-  assertNoLink(exported, "Marketplace export");
-  assert.ok(!exported.includes(managerId), "The marketplace export contains the manager id.");
+async function checkMarketplaceExport(_agentId: string, _managerId: string) {
+  // Upstream v0.96.5 removed agent marketplace publishing (preview/submit/listPublishable).
 }
 
 async function legacyHostRead() {

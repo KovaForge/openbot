@@ -38,6 +38,10 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Hai usato tutto il limite del piano {provider}. I tuoi agenti usano i tuoi crediti finché non si azzera {reset}.",
   "composer.usageLimit.creditsTitle": "Uso dei crediti",
+  "composer.usageLimit.groupResets":
+    "Hai esaurito tutto il tuo limite di {provider} per {group}. Si reimposta {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Hai esaurito tutto il tuo limite di {provider} per {group}. Seleziona un altro modello per continuare.",
   "composer.usageLimit.resets": "Hai esaurito tutto il tuo limite di {provider}. Si reimposta {reset}.",
   "composer.usageLimit.selectModel":
     "Hai esaurito tutto il tuo limite di {provider}. Seleziona un altro modello per continuare.",
@@ -106,11 +110,13 @@ export const messages = {
   "composer.suggestion.description": "Messaggio suggerito: {text}. Premi Tab per usarlo o Esc per rimuoverlo.",
   "composer.add.label": "Inserisci nel prompt",
   "composer.add.files": "Allega file",
+  "composer.add.tooltip": "Allega file e altro",
   "composer.add.teach": "Insegna un’attività",
   "composer.add.skill": "Utilizza una skill",
   "composer.upload.cancel": "Annulla il caricamento",
   "composer.upload.uploading": "Caricamento di {name}",
   "composer.upload.progress": "{sent} di {total}",
+  "composer.upload.stalled": "Nessun progresso. Verifica la rete.",
   "composer.upload.failed": "Caricamento non riuscito",
   "composer.upload.retry": "Riprova {name}",
   "composer.voice.progress": "Download del modello vocale: {progress}%",
@@ -141,6 +147,7 @@ export const messages = {
   "composer.error.editEnded": "La modifica in coda è conclusa.",
   "composer.error.keepAttachments": "Impossibile conservare questi allegati con la modifica.",
   "composer.error.attachmentLimit": "Il limite è di {limit} file allegati.",
+  "composer.error.folderNotAttached": "Non puoi allegare cartelle: {name}. Allega i file contenuti nella cartella.",
   "composer.error.queuedUnavailable": "Il messaggio in coda non è più disponibile.",
   "composer.error.holdQueued": "Impossibile trattenere il messaggio in coda per la modifica.",
   "composer.error.cancelEdit": "La modifica della coda non è stata annullata. Riprova.",
@@ -155,6 +162,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Il modello vocale non è stato preparato. Riprova.",
   "composer.voice.noSpeechRecorded": "Nessuna voce registrata.",
   "composer.voice.noSpeechDetected": "Nessuna voce rilevata.",
+  "composer.voice.otherLanguageOffer":
+    "La dettatura conosce 25 lingue europee, come l’inglese. Se hai parlato un’altra lingua, selezionala. La dettatura usa poi un modello più grande ({size}).",
   "composer.voice.transcriptTooShort": "È stata trascritta solo una piccola parte di questa registrazione.",
   "composer.voice.silentMicrophone": "Il microfono «{microphone}» non ha inviato alcun suono.",
   "composer.voice.silentMicrophoneUnnamed": "Il microfono non ha inviato alcun suono.",
@@ -163,6 +172,7 @@ export const messages = {
   "composer.voice.silentMicrophoneHelp.windows": "Apri Impostazioni → Sistema → Audio e scegli il microfono in Input.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Apri le impostazioni audio del computer e scegli il microfono come dispositivo di ingresso.",
+  "composer.voice.dictationFailed": "Impossibile avviare la dettatura.",
   "composer.voice.readFailed": "Impossibile leggere la risposta ad alta voce.",
   "composer.voice.languageUnsupported":
     "Impossibile leggere la risposta ad alta voce. Questa lingua non è ancora disponibile.",

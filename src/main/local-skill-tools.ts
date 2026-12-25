@@ -85,12 +85,17 @@ export function localSkillTools(skills: SkillMarketplaceService): LocalSkillTool
         );
         return skill;
       }),
+    staleOwnFolders: (input) =>
+      skills
+        .staleOwnFolders(input.agentId, input.skillId, input.revision)
+        .pipe(Effect.orElseSucceed(() => ({ older: [], changed: [] }))),
     install: (input) =>
       skills.installLocal(input).pipe(
         Effect.tap((skill) => keepSkillIdsReadable([skill])),
         toToolOperationFailed,
         explainLostSkill(input.callerId, input.agentId, input.skillId),
       ),
+    edits: (input) => skills.localEdits(input).pipe(toToolOperationFailed),
     listInstalled: (agentId) =>
       skills.listInstalled(agentId).pipe(Effect.tap(keepSkillIdsReadable), toToolOperationFailed),
     setEnabled: (input) =>

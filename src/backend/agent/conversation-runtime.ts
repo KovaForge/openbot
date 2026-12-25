@@ -17,6 +17,7 @@ import { withTransaction } from "../database/sqlite-transaction";
 import { MAILBOX_CONVERSATION_MESSAGE_LIMIT } from "../mailbox-store";
 import type { OpenBotDatabase } from "../openbot-database";
 import { perfCount, perfTimed } from "../perf-probe-hooks";
+import { rememberNewest } from "../remember-newest";
 import { conversationContentSignature, conversationMessageHash } from "./delivery-content";
 
 interface TransactionScope {
@@ -29,6 +30,7 @@ export const CONVERSATION_CACHE_BYTES_LIMIT = 8 * 1024 * 1024;
 export const CONVERSATION_CACHE_TOTAL_BYTES_LIMIT = 64 * 1024 * 1024;
 
 const UNSTORED_SENDS_WARNING_COUNT = 10;
+const FORGOTTEN_THREAD_LIMIT = 4_096;
 const UNSTORED_SENDS_WARNING_INTERVAL_MS = 60_000;
 const REPLACED_MESSAGE_EMIT_INTERVAL_MS = 250;
 
@@ -145,6 +147,7 @@ export class ConversationRuntime {
   readonly #deletedMessageIds = new Map<string, Set<string>>();
   readonly #unstoredSends = new Map<string, { since: number; sends: number }>();
   readonly #threadToAgent = new Map<string, string>();
+  #onThreadReleased?: (threadId: string) => void;
   readonly #loadedThreads = new Map<string, AgentClient>();
   readonly #unloadedThreads = new Map<string, AgentClient>();
   readonly #executionSnapshots = new Map<string, ConversationSnapshot>();
@@ -154,6 +157,7 @@ export class ConversationRuntime {
   readonly #taskThreads = new Set<string>();
   readonly #channelThreads = new Map<string, string>();
   readonly #routineSessions = new Map<string, string>();
+  readonly #chatSessions = new Set<string>();
   readonly #beforePublishListeners = new Set<(snapshot: ConversationSnapshot) => void>();
   readonly #replacedMessageEmits = new Map<ConversationSnapshot, PendingReplacedMessageEmit>();
 
@@ -246,7 +250,7 @@ export class ConversationRuntime {
       try {
         this.evictIdleSnapshots();
       } catch {
-        this.dispose();
+        this.#stopEvictionTimer();
       }
     }, CONVERSATION_SNAPSHOT_IDLE_MS);
     this.#evictionTimer.unref?.();
@@ -401,12 +405,16 @@ export class ConversationRuntime {
       this.#snapshotUsedAt.delete(agentId);
       this.#evictedSnapshots.set(agentId, evictedSnapshot(snapshot.threadId, snapshot, cached));
     }
-    if (this.#snapshots.size === 0) this.dispose();
+    if (this.#snapshots.size === 0) this.#stopEvictionTimer();
+  }
+
+  #stopEvictionTimer(): void {
+    if (this.#evictionTimer) clearInterval(this.#evictionTimer);
+    this.#evictionTimer = null;
   }
 
   dispose(): void {
-    if (this.#evictionTimer) clearInterval(this.#evictionTimer);
-    this.#evictionTimer = null;
+    this.#stopEvictionTimer();
     for (const snapshot of [...this.#replacedMessageEmits.keys()]) this.#takeReplacedMessageEmit(snapshot);
   }
 
@@ -778,12 +786,20 @@ export class ConversationRuntime {
     return agentId && threadId && this.openClientFor(externalThreadId) === client ? { agentId, threadId } : null;
   }
 
+  onThreadReleased(listener: (threadId: string) => void): void {
+    this.#onThreadReleased = listener;
+  }
+
   bindThread(externalThreadId: string, agentId: string, publicThreadId?: string): void {
+    const owner = this.#threadToAgent.get(externalThreadId);
+    if (owner && owner !== agentId) this.#onThreadReleased?.(externalThreadId);
     if (publicThreadId) this.#publicThreads.set(externalThreadId, publicThreadId);
     this.#threadToAgent.set(externalThreadId, agentId);
   }
 
   unbindThread(externalThreadId: string): void {
+    this.#onThreadReleased?.(externalThreadId);
+    this.#chatSessions.delete(externalThreadId);
     this.#threadToAgent.delete(externalThreadId);
     this.#publicThreads.delete(externalThreadId);
   }
@@ -797,11 +813,14 @@ export class ConversationRuntime {
   }
 
   markThreadLoaded(externalThreadId: string, client: AgentClient): void {
+    const previous = this.openClientFor(externalThreadId);
+    if (previous && previous !== client) this.#onThreadReleased?.(externalThreadId);
     this.#loadedThreads.set(externalThreadId, client);
     this.#unloadedThreads.delete(externalThreadId);
   }
 
   unloadThread(externalThreadId: string): void {
+    this.#onThreadReleased?.(externalThreadId);
     this.#loadedThreads.delete(externalThreadId);
     this.#unloadedThreads.delete(externalThreadId);
   }
@@ -815,7 +834,9 @@ export class ConversationRuntime {
   unloadClientThreads(client: AgentClient): void {
     for (const threads of [this.#loadedThreads, this.#unloadedThreads]) {
       for (const [externalThreadId, owner] of threads) {
-        if (owner === client) threads.delete(externalThreadId);
+        if (owner !== client) continue;
+        this.#onThreadReleased?.(externalThreadId);
+        threads.delete(externalThreadId);
       }
     }
   }
@@ -862,8 +883,16 @@ export class ConversationRuntime {
     return this.#routineSessions.has(externalThreadId);
   }
 
+  registerChatSession(externalThreadId: string): void {
+    this.#chatSessions.add(externalThreadId);
+  }
+
+  isChatSession(externalThreadId: string): boolean {
+    return this.#chatSessions.has(externalThreadId);
+  }
+
   forgetExecutionThread(threadId: string): void {
-    this.#forgottenExecutionThreads.add(threadId);
+    rememberNewest(this.#forgottenExecutionThreads, threadId, FORGOTTEN_THREAD_LIMIT);
     this.#taskThreads.delete(threadId);
     this.#channelThreads.delete(threadId);
     this.#executionSnapshots.delete(threadId);

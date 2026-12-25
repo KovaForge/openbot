@@ -33,8 +33,10 @@ import {
   requiredStringColumn,
 } from "../../backend/database/database-rows";
 import { cachedStatement } from "../../backend/database/statement-cache";
+import { storedMessageIds } from "../../backend/database/stored-message-ids";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { OpenBotDatabase } from "../../backend/openbot-database";
+import { shortMessageId } from "../../backend/short-message-id";
 import type { TeamApiAgents } from "./dependencies";
 import { markerExclusionsForCapabilities, messageTextCut } from "./request-helpers";
 import { channelReadPage, channelVisible, peerChannel, shownChannelMessage } from "./route-channels";
@@ -85,30 +87,16 @@ export function teamSyncLogs(sources: TeamSyncLogSources): SyncHostLog<TeamSyncV
 export function channelWaitsMark(sources: TeamSyncLogSources, channelId: string): string | null {
   const database = sources.database();
   if (!database) return null;
-  const hash = createHash("sha256");
+  const channels = sources.channels();
+  const revision = channels?.store.workRevision(channelId) ?? null;
+  if (revision === null) return null;
   const channel = databaseRow(
     cachedStatement(
       database.connection,
       "SELECT json_extract(channel_json, '$.name') AS name FROM projection_channels WHERE channel_id = ?",
     ).get(channelId),
   );
-  hash.update((channel && optionalStringColumn(channel, "name")) ?? "").update("\0");
-  for (const row of databaseRows(
-    cachedStatement(
-      database.connection,
-      "SELECT task_json FROM projection_channel_tasks WHERE channel_id = ? ORDER BY rowid",
-    ).all(channelId),
-  ))
-    hash.update(requiredStringColumn(row, "task_json")).update("\n");
-  hash.update("\0");
-  for (const row of databaseRows(
-    cachedStatement(
-      database.connection,
-      "SELECT assignment_json FROM projection_channel_assignments WHERE channel_id = ? ORDER BY rowid",
-    ).all(channelId),
-  ))
-    hash.update(requiredStringColumn(row, "assignment_json")).update("\n");
-  return hash.digest("hex");
+  return `${revision}:${(channel && optionalStringColumn(channel, "name")) ?? ""}`;
 }
 
 export function teamSyncPageMetas(sources: TeamSyncLogSources): SyncHostCollection<TeamSyncViewer>[] {
@@ -260,7 +248,7 @@ function agentMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncView
       const changes = databaseRows(
         cachedStatement(
           database.connection,
-          `SELECT c.message_id AS changed_id, m.message_json, ${prefixed("m", THREAD_ORDER_COLUMNS)}
+          `SELECT c.message_id AS changed_id, m.message_json, m.status, ${prefixed("m", THREAD_ORDER_COLUMNS)}
            FROM sync_message_changes c
            LEFT JOIN projection_thread_messages m
              ON m.thread_id = c.owner_id AND m.message_id = c.message_id ${filter}
@@ -282,8 +270,9 @@ function agentMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncView
       const orders = new Map<string, ThreadRowOrder>();
       for (const change of [...changes, ...requeued]) {
         const json = optionalStringColumn(change, "message_json");
-        if (json === null) continue;
-        const message = withQueuePosition(decodeConversationMessageJson(json), positions);
+        const [stored] = json === null ? [] : decodeConversationMessageJson(json, change.status);
+        if (!stored) continue;
+        const message = withQueuePosition(stored, positions);
         messages.push(message);
         orders.set(message.id, threadRowOrder(change));
       }
@@ -305,7 +294,7 @@ function agentMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncView
         rows,
         references,
         deletes: removedKeys(
-          changes.map((change) => requiredStringColumn(change, "changed_id")),
+          changes.map((change) => shortMessageId(requiredStringColumn(change, "changed_id"))),
           rows,
         ),
         cursor: queueCursor(changeCursor(range.through, tag), mark),
@@ -350,7 +339,7 @@ function queuedRows(
   return databaseRows(
     cachedStatement(
       connection,
-      `SELECT message_id AS changed_id, message_json, ${THREAD_ORDER_COLUMNS} FROM projection_thread_messages
+      `SELECT message_id AS changed_id, message_json, status, ${THREAD_ORDER_COLUMNS} FROM projection_thread_messages
        WHERE thread_id = ? AND message_id IN (SELECT value FROM json_each(?)) ${filter}`,
     ).all(threadId, JSON.stringify(messageIds)),
   );
@@ -364,12 +353,12 @@ function channelMessagesLog(sources: TeamSyncLogSources): SyncHostLog<TeamSyncVi
     before: number | undefined,
     limit: number,
   ): SyncLogPage => {
-    const page = channels.store.pageWithoutExtent(channelId, before, Math.min(limit, CHANNEL_PAGE_LIMIT));
+    const page = channels.store.pageWithoutTasks(channelId, before, Math.min(limit, CHANNEL_PAGE_LIMIT));
     const messages = page.messages.filter((item) =>
       shownChannelMessage(item, viewer.hiddenAgentIds, viewer.capabilities),
     );
     return {
-      rows: channelRows(sources, viewer, { ...page, channel: peerChannel(page.channel), messages }),
+      rows: channelRows(sources, viewer, { ...page, tasks: [], channel: peerChannel(page.channel), messages }),
       olderCursor: page.olderCursor === null ? null : String(page.olderCursor),
     };
   };
@@ -473,16 +462,15 @@ function replyTargets(
   const rows = databaseRows(
     cachedStatement(
       connection,
-      `SELECT message_id, message_json FROM projection_thread_messages
+      `SELECT message_json, status FROM projection_thread_messages
        WHERE thread_id = ? AND message_id IN (SELECT value FROM json_each(?))
        ${filter}`,
-    ).all(threadId, JSON.stringify(targets)),
+    ).all(threadId, JSON.stringify(storedMessageIds(connection, threadId, targets))),
   );
   return Object.fromEntries(
-    rows.map((row) => [
-      requiredStringColumn(row, "message_id"),
-      decodeConversationMessageJson(requiredStringColumn(row, "message_json")),
-    ]),
+    rows
+      .flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json"), row.status))
+      .map((message) => [message.id, message]),
   );
 }
 
@@ -559,9 +547,9 @@ function threadRowOrders(
       connection,
       `SELECT message_id, ${THREAD_ORDER_COLUMNS} FROM projection_thread_messages
        WHERE thread_id = ? AND message_id IN (SELECT value FROM json_each(?))`,
-    ).all(threadId, JSON.stringify(messageIds)),
+    ).all(threadId, JSON.stringify(storedMessageIds(connection, threadId, messageIds))),
   );
-  return new Map(rows.map((row) => [requiredStringColumn(row, "message_id"), threadRowOrder(row)]));
+  return new Map(rows.map((row) => [shortMessageId(requiredStringColumn(row, "message_id")), threadRowOrder(row)]));
 }
 
 function threadRowOrder(row: DynamicRecord): ThreadRowOrder {

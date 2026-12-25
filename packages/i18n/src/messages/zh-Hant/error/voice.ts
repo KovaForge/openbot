@@ -37,7 +37,7 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot 無法朗讀這條回覆。",
   "error.voice.speech.providerRefused": "{provider} 拒絕生成音訊：{reason}",
   "error.voice.recordingNotKept": "OpenBot 無法保留這段語音錄音。",
-  "error.voice.live.timedOut": "Codex 即時語音未能及時啟動。請重試。",
+  "error.voice.live.timedOut": "Codex 即時語音未能及時啟動。檢查網路連線後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.failed": "即時語音已停止：{reason}",
   "error.voice.live.disconnected": "即時語音已斷開。",
   "error.voice.live.connectionLost": "即時語音連線已中斷。取消麥克風靜音以重新開始。",
@@ -60,4 +60,7 @@ export const messages = {
   "error.voice.geminiLive.connectionLost": "Gemini 即時語音連線已中斷。取消麥克風靜音以重新開始。",
   "error.voice.server.modelUnsupported":
     "{host} 無法使用 {model} 轉寫。請在 設定 → 語音 中為語音伺服器選擇其他聽寫模型。",
+  "error.voice.server.speechModelUnsupported":
+    "{host} 無法使用 {model} 朗讀回覆。請在 設定 → 語音 中為語音伺服器選擇其他朗讀回覆模型。",
+  "error.voice.server.noModels": "{host} 沒有可用於聽寫或朗讀回覆的模型。請檢查地址。",
 } as const satisfies PartialTranslation<typeof source>;

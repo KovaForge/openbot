@@ -3,6 +3,7 @@ import {
   type AgentContextCategory,
   type AgentContextCompactionReason,
   type AgentContextState,
+  contextWindowAssumed,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -17,6 +18,7 @@ import {
   RadialProgress,
   type RadialProgressTone,
   TriangleAlert,
+  toast,
 } from "@openbot/ui";
 import { ContentExitMotion } from "@openbot/ui/menu-motion";
 import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
@@ -43,8 +45,14 @@ export function contextUsageView(state: AgentContextState | undefined): ContextU
   if (!state) return undefined;
   const { usage, compaction } = state;
   if (!usage)
-    return compaction === null || compaction.status === "running"
-      ? { usedTokens: 0, windowTokens: 0, autoCompactAt: null, sizeUnknown: true, compacting: compaction !== null }
+    return compaction === null || compaction.status === "running" || compaction.beforeTokens !== undefined
+      ? {
+          usedTokens: 0,
+          windowTokens: 0,
+          autoCompactAt: null,
+          sizeUnknown: true,
+          compacting: compaction?.status === "running",
+        }
       : undefined;
   return {
     ...usage,
@@ -100,6 +108,7 @@ export function ContextUsageMeter(props: {
     | {
         agent: Pick<AgentProfile, "name" | "avatarSeed" | "avatarHue" | "avatarUrl">;
         start: () => Promise<void>;
+        working?: boolean | undefined;
       }
     | undefined;
   compact?: (() => Promise<void>) | undefined;
@@ -109,7 +118,10 @@ export function ContextUsageMeter(props: {
   const [compaction, setCompaction] = createSignal<
     { phase: "idle" } | { phase: "requesting" } | { phase: "refused"; message: string }
   >({ phase: "idle" });
-  const compact = () => (props.usage.sizeUnknown || props.usage.autoCompactAt !== null ? props.compact : undefined);
+  const compact = () =>
+    props.usage.sizeUnknown || props.usage.autoCompactAt !== null || contextWindowAssumed(props.usage)
+      ? props.compact
+      : undefined;
   const compactError = () => {
     const current = compaction();
     return current.phase === "refused" ? current.message : null;
@@ -210,27 +222,35 @@ export function ContextUsageMeter(props: {
                   </li>
                 </ul>
               </Show>
-              <Popover.Description class="context-meter-note">
-                <Show
-                  when={props.usage.autoCompactAt}
-                  fallback={t(props.usage.nativeManaged ? "composer.context.nativeAuto" : "composer.context.noAuto")}
-                >
-                  {(at) => (
-                    <>{t("composer.context.autoAt", { percent: format.percent(at(), { maximumFractionDigits: 0 }) })}</>
-                  )}
-                </Show>
-                <Show when={props.usage.lastCompaction}>
-                  {(last) => (
-                    <>
-                      {" "}
-                      {t("composer.context.lastCompaction", {
-                        before: format.compact(last().beforeTokens),
-                        after: format.compact(last().afterTokens),
-                      })}
-                    </>
-                  )}
-                </Show>
-              </Popover.Description>
+              <Show when={!contextWindowAssumed(props.usage) || props.usage.lastCompaction}>
+                <Popover.Description class="context-meter-note">
+                  <Show
+                    when={props.usage.autoCompactAt}
+                    fallback={
+                      <Show when={!contextWindowAssumed(props.usage)}>
+                        {t(props.usage.nativeManaged ? "composer.context.nativeAuto" : "composer.context.noAuto")}
+                      </Show>
+                    }
+                  >
+                    {(at) => (
+                      <>
+                        {t("composer.context.autoAt", { percent: format.percent(at(), { maximumFractionDigits: 0 }) })}
+                      </>
+                    )}
+                  </Show>
+                  <Show when={props.usage.lastCompaction}>
+                    {(last) => (
+                      <>
+                        {" "}
+                        {t("composer.context.lastCompaction", {
+                          before: format.compact(last().beforeTokens),
+                          after: format.compact(last().afterTokens),
+                        })}
+                      </>
+                    )}
+                  </Show>
+                </Popover.Description>
+              </Show>
               <Show when={props.newChat && props.usage.compacted}>
                 <p class="context-meter-note">{t("composer.context.newChatHint")}</p>
               </Show>
@@ -267,6 +287,10 @@ export function ContextUsageMeter(props: {
                     disabled={props.usage.compacting}
                     onClick={() => {
                       setOpen(false);
+                      if (props.newChat?.working) {
+                        toast.info(t("agentSettings.newChat.busy"), { id: "agent-new-chat-busy" });
+                        return;
+                      }
                       setConfirming(true);
                     }}
                   >
@@ -344,12 +368,10 @@ export function ComposerCompactionNotice(props: {
 }) {
   const { t, format } = useText();
   const [now, setNow] = createSignal(Date.now());
-  const [leaving, setLeaving] = createSignal(false);
   const status = () => props.status ?? "running";
   createEffect(status, (current) => {
-    setLeaving(false);
     if (current === "completed") {
-      const hold = window.setTimeout(() => setLeaving(true), COMPACTION_DONE_HOLD_MS);
+      const hold = window.setTimeout(() => props.onDone?.(), COMPACTION_DONE_HOLD_MS);
       return () => window.clearTimeout(hold);
     }
     if (current === "failed") return;
@@ -377,15 +399,11 @@ export function ComposerCompactionNotice(props: {
     <div
       class="composer-notice context-compaction-notice"
       data-tone={status() === "completed" ? "success" : "warning"}
-      data-leaving={leaving() ? "" : undefined}
       role="status"
-      onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget && leaving()) props.onDone?.();
-      }}
       onKeyDown={(event) => {
         if (status() !== "failed" || event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
-        setLeaving(true);
+        props.onDone?.();
       }}
     >
       <Switch fallback={<LoaderCircle class="composer-notice-icon composer-spinner" aria-hidden="true" />}>
@@ -421,7 +439,7 @@ export function ComposerCompactionNotice(props: {
           class="composer-notice-dismiss"
           aria-label={t("composer.notice.dismiss")}
           data-cuelume-tap="close"
-          onClick={() => setLeaving(true)}
+          onClick={() => props.onDone?.()}
         >
           <CloseIcon />
         </Button>

@@ -39,7 +39,8 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot yanıtı sesli okuyamadı.",
   "error.voice.speech.providerRefused": "{provider} sesi oluşturmayı reddetti: {reason}",
   "error.voice.recordingNotKept": "OpenBot ses kaydını saklayamadı.",
-  "error.voice.live.timedOut": "Codex canlı ses zamanında başlamadı. Tekrar dene.",
+  "error.voice.live.timedOut":
+    "Codex canlı ses zamanında başlamadı. İnternet bağlantısını kontrol edip tekrar deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.failed": "Canlı ses durdu: {reason}",
   "error.voice.live.disconnected": "Canlı ses bağlantısı kesildi.",
   "error.voice.live.connectionLost": "Canlı ses bağlantısı koptu. Yeniden başlatmak için mikrofonun sesini açın.",
@@ -66,4 +67,7 @@ export const messages = {
     "Gemini canlı ses bağlantısı koptu. Yeniden başlatmak için mikrofonun sesini açın.",
   "error.voice.server.modelUnsupported":
     "{host}, {model} ile yazıya dökemiyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir dikte modeli seçin.",
+  "error.voice.server.speechModelUnsupported":
+    "{host}, {model} ile yanıtları sesli okuyamıyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir sesli yanıt modeli seçin.",
+  "error.voice.server.noModels": "{host} dikte veya sesli yanıtlar için model sunmuyor. Adresi kontrol edin.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -9,7 +10,11 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
 
-const SOURCES = Array.from({ length: 30 }, (_, index) => index + 47);
+const SOURCES = schemaVersionsThatChange({
+  tables: ["projection_agent_threads", "projection_threads"],
+  from: 47,
+  through: 76,
+});
 
 function databaseAt(version: number): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -136,6 +141,8 @@ describe("agent thread workflow migration", () => {
       "proactive_follow_ups",
       ...Object.keys(EMPTY_CHANNEL_BOARD_TABLES),
       "proactive_assistance",
+      "agent_routine_models",
+      "agent_thread_models",
       "proactive_assistance_accounts",
     ];
     expect(

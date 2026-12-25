@@ -578,6 +578,7 @@ function AuthenticatedStack() {
         />
         <Stack.Screen name="section-form" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen name="library-folders" listeners={refocusNameField} options={formSheet([0.85])} />
+        <Stack.Screen name="thread-model" options={formSheet([0.85])} />
         <Stack.Screen name="thread-rename" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen
           name="new-task"
@@ -620,6 +621,8 @@ function AuthenticatedStack() {
         <Stack.Screen name="server-usage/index" options={largeTitlePage} />
         <Stack.Screen name="server-library" options={largeTitlePage} />
         <Stack.Screen name="server-dashboard" options={largeTitlePage} />
+        <Stack.Screen name="dashboard-publish" options={formSheet([0.85])} />
+        <Stack.Screen name="dashboard-icon" options={formSheet([0.6])} />
         <Stack.Screen name="server-marketplace/index" options={largeTitlePage} />
         <Stack.Screen name="share" options={formSheet([0.85])} />
         <Stack.Screen name="plan-limits" options={formSheet([0.85])} />

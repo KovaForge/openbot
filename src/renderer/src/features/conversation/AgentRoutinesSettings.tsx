@@ -10,6 +10,7 @@ import {
   ROUTINE_MISSED_POLICIES,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
+  type RoutineModelChoice,
   type RoutineResultConnectionOption,
   type RoutineResultDelivery,
   type RoutineResultDestination,
@@ -49,11 +50,16 @@ import {
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import { SettingsBackIcon, SettingsForwardIcon } from "@openbot/ui/components/SettingsPanel";
 import { RoutineDateField } from "@openbot/ui/features/conversation/RoutineDateField";
+import { RoutineModelField, type RoutineModelPicker } from "@openbot/ui/features/conversation/RoutineModelField";
 import {
   type RoutineResultChoice,
   RoutineResultDestinationField,
 } from "@openbot/ui/features/conversation/RoutineResultDestinationField";
-import { ROUTINE_RUN_STATUS_LABEL, RoutineRunHistory } from "@openbot/ui/features/conversation/RoutineRunHistory";
+import {
+  ROUTINE_RUN_STATUS_LABEL,
+  RoutineRunHistory,
+  shownRunStatus,
+} from "@openbot/ui/features/conversation/RoutineRunHistory";
 import { RoutineSchedulePicker } from "@openbot/ui/features/conversation/RoutineSchedulePicker";
 import { RoutineTimeField } from "@openbot/ui/features/conversation/RoutineTimeField";
 import { RoutineTriggerMenu } from "@openbot/ui/features/conversation/RoutineTriggerMenu";
@@ -93,6 +99,7 @@ import {
   routineEndLabel,
   routineEndTimePassed,
   routineListSummary,
+  routineListTimeZone,
   routinePausedByRunLabel,
   routineScheduleOf,
 } from "./routine-summary";
@@ -125,6 +132,7 @@ interface RoutineDraft {
   eventType: string;
   eventFilters: EventFilterDraft[];
   destination: RoutineResultChoice | null | undefined;
+  model: RoutineModelChoice | null | undefined;
   endsAt: string | null;
 }
 
@@ -144,10 +152,13 @@ const MISSED_POLICY_LABELS = {
   "run-once": "routine.settings.missedPolicy.runOnce",
 } as const satisfies Record<RoutineMissedPolicy, AppTextKey>;
 
+const LINKED_AGENTS_WORK_MS = 24 * 60 * 60_000;
+
 const NEW_ROUTINE_SCHEDULE: RoutineScheduleDraft = { kind: "daily", days: ROUTINE_EVERY_DAY, time: "09:00" };
 
 interface AgentRoutinesSettingsProps {
   port: RoutinesPort;
+  modelPicker?: RoutineModelPicker | undefined;
   onCountChange: (count: number) => void;
   onBack?: (() => void) | undefined;
   onClose?: (() => void) | undefined;
@@ -221,9 +232,10 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
   const [draft, setDraft] = createSignal<RoutineDraft | null>(null);
   const [runs, setRuns] = createSignal<RoutineRunFields[]>([]);
   const [onceRuns, setOnceRuns] = createStore<
-    Record<string, { updatedAt: string; status: RoutineRunFields["status"] }>
+    Record<string, { updatedAt: string; status: RoutineRunFields["status"]; endedAt: string }>
   >({});
   const [resultOptions, setResultOptions] = createSignal<RoutineResultConnectionOption[]>([]);
+  const [savedModel, setSavedModel] = createSignal<RoutineModelChoice | null | undefined>(undefined);
   const [savedDestination, setSavedDestination] = createSignal<RoutineResultDestination | null>(null);
   const [deliveries, setDeliveries] = createSignal<RoutineResultDelivery[]>([]);
   const [webhook, setWebhook] = createStore<WebhookEditorState>({
@@ -291,7 +303,9 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       const schedule = routineScheduleOf(routine);
       if (schedule.kind !== "once") continue;
       const status = onceStatus(routine);
-      if (status === "succeeded" || status === "cancelled") continue;
+      const endedAt = Date.parse(onceRuns[routine.id]?.endedAt ?? "");
+      const linkedAgentsMayWork = Date.now() - endedAt < LINKED_AGENTS_WORK_MS;
+      if (status === "cancelled" || (status === "succeeded" && !linkedAgentsMayWork)) continue;
       const scheduledFor = routineOnceInstant(schedule, routine.timezone).getTime();
       if (Date.parse(routine.updatedAt) < scheduledFor) continue;
       const history = await port.listRuns(routine.id, 1).catch(() => null);
@@ -306,7 +320,8 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
         (item) => item.kind === "scheduled" && Date.parse(item.scheduledFor) === scheduledFor,
       );
       setOnceRuns((state) => {
-        if (run) state[routine.id] = { updatedAt: routine.updatedAt, status: run.status };
+        if (run)
+          state[routine.id] = { updatedAt: routine.updatedAt, status: shownRunStatus(run), endedAt: run.updatedAt };
         else delete state[routine.id];
       });
     }
@@ -519,6 +534,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       runIn: routine.runIn ?? "chat",
       ...triggerDraftOf(routine),
       destination: undefined,
+      model: undefined,
       endsAt: routine.endsAt ?? null,
     });
     resetWebhookState();
@@ -527,11 +543,13 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     void loadRuns(routine.id);
     void loadResults(routine.id);
     void loadResultOptions();
+    void loadModel(routine.id);
   }
 
   function createDraft(preset?: RoutinePreset): void {
     const schedule = preset?.schedule ?? NEW_ROUTINE_SCHEDULE;
     draftBase = null;
+    setSavedModel(null);
     setConfirmDelete(false);
     setRuns([]);
     setError(null);
@@ -552,6 +570,7 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       eventType: "",
       eventFilters: [],
       destination: undefined,
+      model: undefined,
       endsAt: null,
     });
     resetWebhookState();
@@ -686,6 +705,38 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
     changeDraft((value) => ({ ...value, endsAt, ...(resumes ? { active: true } : {}) }));
   }
 
+  async function loadModel(routineId: string): Promise<void> {
+    setSavedModel(undefined);
+    const models = await props.port.models?.list().catch(() => undefined);
+    if (!models || draft()?.id !== routineId) return;
+    setSavedModel(models.find((entry) => entry.routineId === routineId)?.model ?? null);
+  }
+
+  async function saveModel(routineId: string, model: RoutineModelChoice | null | undefined): Promise<boolean> {
+    const models = props.port.models;
+    if (!models || model === undefined) return true;
+    try {
+      const saved = await models.set(routineId, model);
+      if (draft()?.id !== routineId) return true;
+      setSavedModel(saved);
+      setDraft((latest) => {
+        if (!latest || latest.id !== routineId || latest.model !== model) return latest;
+        return { ...latest, model: undefined };
+      });
+      return true;
+    } catch (caught) {
+      setError(errorMessage(caught, t("routine.settings.model.saveFailed")));
+      return false;
+    }
+  }
+
+  const shownModel = () => {
+    const current = draft();
+    if (!current || !props.port.models) return undefined;
+    if (current.model !== undefined) return current.model;
+    return current.id === null ? null : savedModel();
+  };
+
   function canSave(current: RoutineDraft) {
     return dirty() || (current.id === null && validDraft(current));
   }
@@ -749,10 +800,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
       });
       setDraft((latest) => (latest && latest.id === current.id ? { ...latest, id: saved.id } : latest));
       if (draft()?.id === current.id) draftBase = saved;
+      const modelSaved = await saveModel(saved.id, current.model);
       const destinationSaved = await saveDestination(saved.id, current.destination);
       const placeSaved = !props.port.runIn || saved.runIn === current.runIn;
       if (!placeSaved) setError(t("routine.settings.runInSaveFailed"));
-      if (draftRevision === savingRevision && destinationSaved && placeSaved) setDirty(false);
+      if (draftRevision === savingRevision && destinationSaved && modelSaved && placeSaved) setDirty(false);
       if (!current.id) {
         current.onCreated?.();
         void loadRuns(saved.id);
@@ -1216,8 +1268,11 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                               <span>
                                 <strong>{routine().name}</strong>
                                 <small>{listSummary(routine())}</small>
+                                <Show when={routineListTimeZone(routine(), text)}>
+                                  {(zone) => <small class="agent-routine-wrapped-line">{zone()}</small>}
+                                </Show>
                                 <Show when={routinePausedByRunLabel(routine(), text)}>
-                                  {(reason) => <small>{reason()}</small>}
+                                  {(reason) => <small class="agent-routine-wrapped-line">{reason()}</small>}
                                 </Show>
                                 <Show when={routineEndLabel(routine(), text)}>
                                   {(ending) => <small>{ending()}</small>}
@@ -1431,6 +1486,15 @@ export function AgentRoutinesSettings(props: AgentRoutinesSettingsProps) {
                 validate={showErrors()}
                 change={(instruction) => changeDraft((value) => ({ ...value, instruction }))}
               />
+              <Show when={shownModel() !== undefined && props.modelPicker}>
+                {(picker) => (
+                  <RoutineModelField
+                    value={shownModel() ?? null}
+                    picker={picker()}
+                    onChange={(model) => changeDraft((value) => ({ ...value, model }))}
+                  />
+                )}
+              </Show>
               <Show
                 when={
                   props.port.limitPolicy &&

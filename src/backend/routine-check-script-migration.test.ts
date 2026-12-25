@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -9,7 +10,17 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
 
-const SOURCES = Array.from({ length: 42 }, (_, index) => index + 33);
+const SOURCES = schemaVersionsThatChange({
+  tables: [
+    "projection_agent_routines",
+    "projection_channel_routines",
+    "projection_channels",
+    "projection_routine_runs",
+    "projection_routine_triggers",
+  ],
+  from: 33,
+  through: 74,
+});
 
 function databaseAt(version: number): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -72,6 +83,8 @@ function withNoCheckScript(before: Contents): Contents {
     workflow_trigger_queue: [],
     proactive_follow_ups: [],
     proactive_assistance: [],
+    agent_routine_models: [],
+    agent_thread_models: [],
     proactive_assistance_accounts: [],
     projection_agent_routines: (before.projection_agent_routines ?? []).map((row) => ({
       ...row,

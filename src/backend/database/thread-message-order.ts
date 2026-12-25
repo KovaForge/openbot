@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { type ConversationMessage, NO_ANSWER_NOTICE_ITEM_TYPE } from "@openbot/contracts/ipc";
 import { databaseRow, optionalStringColumn, requiredNumberColumn, requiredStringColumn } from "./database-rows";
 import { cachedStatement } from "./statement-cache";
+import { storedMessageId } from "./stored-message-ids";
 
 const ROLE_RANK_SQL = `CASE
       WHEN author = 'user' THEN 0
@@ -19,12 +20,15 @@ function refreshOrderSql(scope: OrderScope): string {
   const selection = scope === "thread" ? "thread_id = $thread" : `thread_id = $thread AND ${scope} = $key`;
   return `WITH ranked AS (
   SELECT message_id, created_at, ordinal, NULLIF(turn_id, '') AS turn, ${ROLE_RANK_SQL} AS role_rank,
-    ${STEERED_SQL} AS steered, item_type = 'question_prompt' AS question
+    ${STEERED_SQL} AS steered, item_type = 'question_prompt' AS question,
+    json_extract(message_json, '$.exchange.direction') IS 'outgoing' AS outgoing
   FROM projection_thread_messages WHERE ${selection}
 ), steers AS (
   SELECT *, role_rank = 0 AND created_at > CASE WHEN steered THEN MIN(created_at) OVER (PARTITION BY turn)
-    ELSE MIN(CASE WHEN question THEN created_at END) OVER (PARTITION BY turn) END AS late_steer
-  FROM ranked
+    ELSE asked_at END AS late_steer
+  FROM (
+    SELECT *, MIN(CASE WHEN question THEN created_at END) OVER (PARTITION BY turn) AS asked_at FROM ranked
+  )
 ), keyed AS (
   SELECT message_id,
     CASE WHEN turn IS NULL THEN created_at ELSE MIN(created_at) OVER turn_by_time END AS group_start,
@@ -32,6 +36,7 @@ function refreshOrderSql(scope: OrderScope): string {
     CASE WHEN turn IS NULL THEN 'message:' || message_id ELSE 'turn:' || turn END AS group_id,
     CASE WHEN turn IS NULL THEN 0
       WHEN SUM(role_rank = 0) OVER turn_by_time >= 2 OR SUM(late_steer) OVER turn_by_time >= 1 THEN 4
+      WHEN role_rank = 2 AND outgoing AND created_at >= asked_at THEN 3
       ELSE role_rank END AS turn_rank
   FROM steers
   WINDOW turn_by_time AS (PARTITION BY turn ORDER BY created_at, ordinal)
@@ -126,7 +131,7 @@ export function keepNewMessagesAfterStored(
   );
   const unstored: Array<{ message: ConversationMessage; createdAt: number }> = [];
   for (const message of messages) {
-    const stored = databaseRow(storedTime.get(threadId, message.id));
+    const stored = databaseRow(storedTime.get(threadId, storedMessageId(db, threadId, message.id)));
     if (stored) {
       const storedAt = requiredStringColumn(stored, "created_at");
       if (Date.parse(storedAt) > Date.parse(message.createdAt)) message.createdAt = storedAt;

@@ -55,6 +55,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Beragam model dengan paket Copilot",
   "onboarding.provider.mistralAccount": "Model Mistral dengan akun Mistral",
   "onboarding.provider.hermesNous": "Paket Nous Portal atau konfigurasi Hermes Anda",
+  "onboarding.provider.museCodePlan": "Paket Muse Code atau kunci API Meta",
   "onboarding.provider.inceptionKey": "Model Mercury dengan kunci API Inception",
   "onboarding.provider.deepseekKey": "Model DeepSeek dengan kunci API DeepSeek",
   "onboarding.provider.openrouterKey": "Beragam model dengan kunci API OpenRouter",
@@ -88,6 +89,7 @@ export const messages = {
   "onboarding.toast.connecting": "Menghubungkan {provider}. Jika jendela browser terbuka, selesaikan proses masuk.",
   "onboarding.progress": "Penyiapan langkah {step} dari {total}",
   "onboarding.choice.startFreeInstead": "Mulai gratis saja",
+  "onboarding.choice.join": "Punya undangan? Gabung ke server",
   "onboarding.existing.title": "Selamat datang kembali.",
   "onboarding.existing.description": "Akun Anda sudah menggunakan OpenBot. Buka server untuk melanjutkan di sini.",
   "onboarding.existing.open": "Buka {name}",
@@ -131,8 +133,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Nama (opsional)",
   "onboarding.chat.greet": "Senang berkenalan dengan Anda, {name}!",
   "onboarding.history.privacy":
-    "Saya dapat memakai paket Anda. Saya juga melihat obrolan terbaru Anda di komputer ini untuk menyarankan pembantu AI. Semuanya tetap di sini.",
+    "Saya dapat memakai paket Anda. AI paket itu juga membaca obrolan terbaru Anda dari komputer ini untuk membuat pembantu AI bagi Anda. Tidak ada pihak lain yang menerimanya.",
   "onboarding.history.question": "Siapa yang perlu saya tambahkan ke tim Anda?",
+  "onboarding.history.preparing": "Menyiapkan tim Anda…",
   "onboarding.history.found":
     "Saya memilihnya dari obrolan {provider} terbaru Anda. Setiap agen adalah pembantu AI untuk satu jenis pekerjaan.",
   "onboarding.history.mixed": "Saya memilihnya dari obrolan {provider} terbaru dan tujuan Anda.",

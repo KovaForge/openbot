@@ -6,7 +6,9 @@ import {
   CrmPage,
   DashboardPage,
   EmailPage,
+  GameStudioPage,
   LibraryPanel,
+  TablesPage,
   WorkflowsPage,
 } from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
@@ -76,9 +78,23 @@ export function WindowPageView(props: { followUps: FollowUpSearch | undefined })
                   <LibraryPanel serverId={serverId()} />
                 </Loading>
               </Match>
+              <Match when={usage.state.view === "game-studio"}>
+                <Show when={serverId()} keyed>
+                  {(id) => (
+                    <Loading>
+                      <GameStudioPage serverId={id} />
+                    </Loading>
+                  )}
+                </Show>
+              </Match>
               <Match when={usage.state.view === "crm"}>
                 <Loading>
                   <CrmPage serverId={serverId()} />
+                </Loading>
+              </Match>
+              <Match when={usage.state.view === "tables"}>
+                <Loading>
+                  <TablesPage serverId={serverId()} />
                 </Loading>
               </Match>
               <Match when={usage.state.view === "dashboard"}>

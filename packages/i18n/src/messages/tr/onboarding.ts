@@ -56,6 +56,7 @@ export const messages = {
   "onboarding.provider.copilotAccount": "Copilot planıyla birçok model",
   "onboarding.provider.mistralAccount": "Mistral hesabıyla Mistral modelleri",
   "onboarding.provider.hermesNous": "Nous Portal planı veya Hermes kurulumunuz",
+  "onboarding.provider.museCodePlan": "Muse Code planı veya Meta API anahtarı",
   "onboarding.provider.inceptionKey": "Inception API anahtarıyla Mercury modelleri",
   "onboarding.provider.deepseekKey": "DeepSeek API anahtarıyla DeepSeek modelleri",
   "onboarding.provider.openrouterKey": "OpenRouter API anahtarıyla birçok model",
@@ -89,6 +90,7 @@ export const messages = {
   "onboarding.toast.connecting": "{provider} bağlanıyor. Bir tarayıcı penceresi açılırsa oturum açmayı tamamlayın.",
   "onboarding.progress": "Karşılama adımı {step}/{total}",
   "onboarding.choice.startFreeInstead": "Bunun yerine ücretsiz başla",
+  "onboarding.choice.join": "Davetin mi var? Bir sunucuya katıl",
   "onboarding.existing.title": "Tekrar hoş geldiniz.",
   "onboarding.existing.description": "Hesabınız zaten OpenBot kullanıyor. Burada devam etmek için bir sunucu açın.",
   "onboarding.existing.open": "{name} sunucusunu aç",
@@ -132,8 +134,9 @@ export const messages = {
   "onboarding.chat.placeholder": "Ad (isteğe bağlı)",
   "onboarding.chat.greet": "Tanıştığımıza memnun oldum, {name}!",
   "onboarding.history.privacy":
-    "Aboneliğinizi kullanabilirim. Yapay zekâ yardımcıları önermek için bu bilgisayardaki son sohbetlerinize de bakıyorum. Sohbetleriniz burada kalır.",
+    "Aboneliğinizi kullanabilirim. Aboneliğinizin yapay zekâsı, size yardımcılar oluşturmak için bu bilgisayardaki son sohbetlerinizi de okur. Sohbetleriniz başka kimseye gitmez.",
   "onboarding.history.question": "Ekibinize kimleri ekleyeyim?",
+  "onboarding.history.preparing": "Ekibiniz hazırlanıyor…",
   "onboarding.history.found":
     "Bunları {provider} üzerindeki son sohbetlerinize göre seçtim. Her ajan, tek bir iş türü için bir yapay zekâ yardımcısıdır.",
   "onboarding.history.mixed": "Bunları {provider} üzerindeki son sohbetlerinize ve hedefinize göre seçtim.",

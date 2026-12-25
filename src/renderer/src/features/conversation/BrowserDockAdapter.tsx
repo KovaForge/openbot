@@ -11,6 +11,7 @@ import {
   type BrowserDockSkill,
   type BrowserTab,
   isBrowserDockIsland,
+  LOCAL_SERVER_ID,
   queueHoldWorker,
   routineRunsTurn,
 } from "@openbot/contracts/ipc";
@@ -22,7 +23,9 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, Show, snapshot, untrack } from "solid-js";
 import { deviceSendShortcut } from "../../send-shortcut-preference";
 import { serverSupportsCapability } from "../servers/server-capabilities";
+import { noteLateCardAnswer } from "../speech/speech-replies";
 import { browserElementNotesMessage } from "./browser-element-notes-message";
+import { answerBrowserSecret } from "./browser-secret-answer";
 import { browserSecretVault } from "./browser-secret-vault";
 import { conversationPort } from "./conversation-port";
 import { conversationRuntime } from "./conversation-runtime";
@@ -45,6 +48,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
     installedSkills,
     mcpServers,
     presentedQueueDeliveries,
+    queueWait,
     editingDeliveryId,
     editQueuedMessage,
     cancelQueuedMessageEdit,
@@ -310,6 +314,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
   const presentation = createMemo((): BrowserDockPresentation | null => {
     const agent = props.agent;
     if (!adapterProps.overlay || !adapterProps.tab || !agent) return null;
+    const wait = queueWait();
     const text = currentDraft().text;
     if (text !== draftText) {
       draftText = text;
@@ -331,6 +336,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
       working: working(),
       deliveries: deliveries().slice(0, BROWSER_DOCK_LIMITS.deliveries),
       hold: hold(),
+      ...(wait ? { queueWait: wait } : {}),
       editingDeliveryId: editingDeliveryId() ?? null,
       canSteer: canSteer(),
       steerSupported: agentSteersTurns(agent, props.modelOptions),
@@ -353,6 +359,14 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
       if (overlay) publish(value);
     },
   );
+
+  let forgetOverlaySecret = () => {};
+  function noteOverlaySecret(requestId: string | number) {
+    const request = takeover();
+    if (!request || String(request.requestId) !== String(requestId)) return;
+    const agent = { serverId: props.server?.id ?? LOCAL_SERVER_ID, agentId: request.agentId };
+    forgetOverlaySecret = noteLateCardAnswer(agent, request.turnId);
+  }
 
   function act(action: BrowserDockAction) {
     switch (action.type) {
@@ -404,6 +418,10 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
       case "respond-approval":
         void respondApproval(action.requestId, action.decision);
         return;
+      case "secret-answer":
+        if (action.state === "sent") noteOverlaySecret(action.requestId);
+        else forgetOverlaySecret();
+        return;
       case "open-chat":
         setActiveRightPanel("browser");
         return;
@@ -447,6 +465,7 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             working={working()}
             deliveries={deliveries()}
             hold={hold()}
+            queueWait={queueWait()}
             editingDeliveryId={editingDeliveryId()}
             canSteer={canSteer()}
             island={island()}
@@ -462,7 +481,14 @@ export function BrowserDockAdapter(adapterProps: { tab: BrowserTab | undefined; 
             onReorder={reorderPresentedQueue}
             onHandoff={onHandoff()}
             vault={browserSecretVault(props.server)}
-            onRespondSecret={(input) => conversationRuntime(props).agent.respondToBrowserSecret(input)}
+            onRespondSecret={(input) =>
+              answerBrowserSecret(
+                props.server?.id ?? LOCAL_SERVER_ID,
+                takeover(),
+                input,
+                conversationRuntime(props).agent.respondToBrowserSecret,
+              )
+            }
             onAnswerPrompt={answerPrompt}
             onRespondApproval={respondApproval}
             media={props.mediaApproval}

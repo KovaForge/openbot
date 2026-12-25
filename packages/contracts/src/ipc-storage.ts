@@ -14,6 +14,7 @@ export const STORAGE_CATEGORIES = [
   "caches",
   "runtimes",
   "logs",
+  "shared",
 ] as const;
 
 export type StorageCategory = (typeof STORAGE_CATEGORIES)[number];
@@ -222,6 +223,10 @@ export function decodeRemovableRuntimes(value: unknown): RemovableRuntimes {
   if (!Array.isArray(providers) || !providers.every((provider) => isOneOf(MANAGED_RUNTIME_PROVIDERS, provider)))
     invalid("removable runtimes");
   return { bytes: byteCount(runtimes.bytes, "removable runtimes"), providers };
+}
+
+export function decodeGameEngineBytes(value: unknown): number {
+  return byteCount(value, "game engine size");
 }
 
 export function decodeProviderRuntimeDownload(value: unknown): ProviderRuntimeDownload {

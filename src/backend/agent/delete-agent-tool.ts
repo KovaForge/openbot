@@ -14,6 +14,12 @@ const logger = createOpenBotLogger("delete-agent-tool");
 
 const DELETE_AGENT_LIMIT = 20;
 
+const FAILED_NEXT =
+  "Tell the user which agents were not deleted, and why. Do not delete their folders or files another way.";
+
+const FOLDER_LEFT_NEXT =
+  "The agents with folderLeft: true are deleted. Their folders are still in use, for example by this reply, so OpenBot removes the folders later by itself, also after a restart. Do not delete the folders another way.";
+
 export const deleteAgentToolSchema = z.strictObject({
   agentIds: z
     .array(z.string().trim().min(1).max(INPUT_LIMITS.identifier))
@@ -27,13 +33,14 @@ export interface DeleteAgentToolOptions {
   listAgents(): AgentSummary[];
   ensureDeletable(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   deleteAgent(agentId: string): Effect.Effect<void, ToolOperationFailed>;
+  folderLeft(agentId: string): boolean;
   requestedByPerson: boolean;
   approve(reason: string): Effect.Effect<ToolApprovalDecision, ToolOperationFailed>;
   redactMcp(text: string): string;
 }
 
 type AgentResult =
-  | { agentId: string; name: string; ok: true }
+  | { agentId: string; name: string; ok: true; folderLeft?: true }
   | { agentId: string; name: string; ok: false; error: string };
 
 function cardLabel(agent: AgentSummary, agents: readonly AgentSummary[]): string {
@@ -78,7 +85,9 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
       );
 
     const decision = yield* options.approve(
-      sourceText("status.agent.deleteAgents", { agents: targets.map((agent) => cardLabel(agent, agents)).join(", ") }),
+      sourceText("status.agent.deleteAgentsWithProviderHistory", {
+        agents: targets.map((agent) => cardLabel(agent, agents)).join(", "),
+      }),
     );
     if (decision === "cancel")
       return openBotToolResult({ status: "cancelled", next: "Nobody answered the card, so no agent was deleted." });
@@ -92,7 +101,12 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
     for (const agent of targets) {
       const deleted = yield* Effect.result(options.deleteAgent(agent.id));
       if (Result.isSuccess(deleted)) {
-        results.push({ agentId: agent.id, name: agent.name, ok: true });
+        results.push({
+          agentId: agent.id,
+          name: agent.name,
+          ok: true,
+          ...(options.folderLeft(agent.id) ? { folderLeft: true } : {}),
+        });
         continue;
       }
       const error = options.redactMcp(profileToolErrorMessage(deleted.failure.cause));
@@ -100,16 +114,17 @@ export const handleDeleteAgentTool = Effect.fn("DeleteAgentTool.handle")(
       results.push({ agentId: agent.id, name: agent.name, ok: false, error });
     }
     const count = results.filter((result) => result.ok).length;
+    const failed = results.length - count;
+    const folderLeft = results.some((result) => result.ok && result.folderLeft);
+    const next = [failed > 0 ? FAILED_NEXT : null, folderLeft ? FOLDER_LEFT_NEXT : null]
+      .filter((line) => line !== null)
+      .join(" ");
     return openBotToolResult({
       status: "deleted",
       deleted: count,
-      failed: results.length - count,
+      failed,
       results,
-      ...(count < results.length
-        ? {
-            next: "Tell the user which agents were not deleted, and why. Do not delete their folders or files another way.",
-          }
-        : {}),
+      ...(next ? { next } : {}),
     });
   },
   Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),

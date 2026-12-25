@@ -10,6 +10,7 @@ const SPEECH_FULL_RMS = 0.12;
 export interface SpeechSource {
   serverId: string;
   agentId: string;
+  taskId?: string | undefined;
   messageId: string | null;
   speakerId?: string;
 }
@@ -21,6 +22,7 @@ export interface SpeechReading {
   part: string;
   levels: number[];
   paused: boolean;
+  waiting: boolean;
   duration: number | null;
   elapsed: number;
 }
@@ -36,8 +38,9 @@ const SPOKEN_AUDIO_SECONDS = 3 * 60;
 const DECODED_RECORDING_LIMIT = 4;
 const SYNTHESIS_AHEAD_SECONDS = 30;
 const SELECTION_BUFFER_SECONDS = 12;
+const WAIT_SHOWN_AFTER_MS = 1000;
 
-export type SpeechAgent = Pick<SpeechSource, "serverId" | "agentId">;
+export type SpeechAgent = Pick<SpeechSource, "serverId" | "agentId" | "taskId">;
 
 interface SelectionPlayback {
   selectionId: number;
@@ -86,9 +89,21 @@ const [state, setState] = createStore<{
 }>({ reading: null, recordings: {}, goneRecordings: {}, spokenReplies: {} });
 const decoded = new Map<string, Promise<AudioBuffer>>();
 const spokenAudio = new Map<string, AudioBuffer>();
+let speechWaiters: (() => void)[] = [];
 
 export function speechReading(): SpeechReading | null {
   return state.reading;
+}
+
+export async function untilSpeechStopsPlaying(): Promise<void> {
+  while (reading && (!reading.paused || reading.held))
+    await new Promise<void>((resolve) => speechWaiters.push(resolve));
+}
+
+function releaseSpeechWaiters(): void {
+  const waiters = speechWaiters;
+  speechWaiters = [];
+  for (const resolve of waiters) resolve();
 }
 
 export function recordingSummary(url: string): VoiceRecordingSummary | undefined {
@@ -176,6 +191,7 @@ export function pauseSpeech(): void {
   setState((draft) => {
     if (draft.reading) draft.reading.paused = true;
   });
+  releaseSpeechWaiters();
 }
 
 export function resumeSpeech(): void {
@@ -190,7 +206,13 @@ export function resumeSpeech(): void {
 }
 
 function sameAgent(first: SpeechAgent | null | undefined, second: SpeechAgent | undefined): boolean {
-  return !!first && !!second && first.serverId === second.serverId && first.agentId === second.agentId;
+  return (
+    !!first &&
+    !!second &&
+    first.serverId === second.serverId &&
+    first.agentId === second.agentId &&
+    first.taskId === second.taskId
+  );
 }
 
 export function holdSpeech(agent: SpeechAgent): void {
@@ -207,6 +229,7 @@ export function releaseSpeech(agent: SpeechAgent, resume: boolean): void {
   if (!own?.held) return;
   own.held = false;
   if (resume) resumeSpeech();
+  else releaseSpeechWaiters();
 }
 
 export function seekSpeech(seconds: number): void {
@@ -262,6 +285,7 @@ function end(own: Reading): void {
   setState((draft) => {
     draft.reading = null;
   });
+  releaseSpeechWaiters();
 }
 
 export interface ReadAloudResult {
@@ -302,6 +326,7 @@ export async function readAloud(
       part: first,
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: own.paused,
+      waiting: false,
       duration: null,
       elapsed: 0,
     };
@@ -365,7 +390,7 @@ export async function readAloud(
   );
   try {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const part = await next;
+      const part = await showingWait(own, next);
       if (!part || own.stopped) return result;
       const { audio, text: current, seconds } = part;
       ahead -= seconds;
@@ -390,6 +415,23 @@ export async function readAloud(
   }
 }
 
+async function showingWait<Part>(own: Reading, part: Promise<Part>): Promise<Part> {
+  const timer = setTimeout(() => setWaiting(own, true), WAIT_SHOWN_AFTER_MS);
+  try {
+    return await part;
+  } finally {
+    clearTimeout(timer);
+    setWaiting(own, false);
+  }
+}
+
+function setWaiting(own: Reading, waiting: boolean): void {
+  if (reading !== own || own.selection) return;
+  setState((draft) => {
+    if (draft.reading) draft.reading.waiting = waiting;
+  });
+}
+
 export async function playRecording(messageId: string, url: string, from = 0): Promise<void> {
   stopSpeech();
   const own = newReading(false);
@@ -401,6 +443,7 @@ export async function playRecording(messageId: string, url: string, from = 0): P
       part: "",
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: false,
+      waiting: false,
       duration: state.recordings[url]?.duration ?? null,
       elapsed: from,
     };
@@ -430,6 +473,7 @@ export function playSpokenReply(messageId: string, from = 0): boolean {
       part: "",
       levels: new Array(SPEECH_LEVEL_COUNT).fill(0),
       paused: false,
+      waiting: false,
       duration: buffer.duration,
       elapsed: from,
     };
@@ -485,7 +529,7 @@ function newReading(reply: boolean, agent: SpeechAgent | null = null): Reading {
   const own: Reading = {
     stopped: false,
     selection: undefined,
-    agent: agent && { serverId: agent.serverId, agentId: agent.agentId },
+    agent: agent && { serverId: agent.serverId, agentId: agent.agentId, taskId: agent.taskId },
     held: false,
     paused: false,
     reply,
@@ -621,7 +665,7 @@ function startMeter(own: Reading, output: AnalyserNode): () => void {
     const level = Math.min(1, Math.sqrt(sum / samples.length) / SPEECH_FULL_RMS);
     shown += (level - shown) * (level > shown ? 0.7 : 0.45);
     const value = shown;
-    if (selectionId !== undefined) {
+    if (selectionId !== undefined && element) {
       const id = selectionId;
       selectionId = undefined;
       void speechPort()

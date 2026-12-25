@@ -16,6 +16,8 @@ import {
   WORKFLOW_RUN_SOURCES,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { ATTENTION_LEVELS } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
+import { FOLLOW_UP_LIMITS, FOLLOW_UP_TOPICS } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import {
   ANALYTICS_GENERATIONS,
@@ -37,6 +39,7 @@ import type { TurnTiming } from "../backend/agent/turn-lifecycle";
 import type { AgentContextCompactionReport } from "../backend/agent-service";
 import type { BrowserSiteVisit } from "../backend/browser-host";
 import type { TurnModelUsage } from "../backend/database/agent-usage";
+import { PROACTIVITY_ACTIONS, PROACTIVITY_SOURCES, type ProactivityActivity } from "../backend/follow-ups/activity";
 import type { WorkflowRunEnd } from "../backend/workflows/workflows";
 import { type AnalyticsOperationFailure, analyticsIO, analyticsSync } from "./analytics-effects";
 import { PROVIDER_AUTH_KINDS, type ProviderAuthKind } from "./analytics-provider-auth";
@@ -54,8 +57,14 @@ import {
   type RemoteConnectPhase,
   type RemoteConnectSummary,
 } from "./remote-connect-trace";
-import type { MainLoopStallProfile, RendererStallProfile } from "./resource-monitor";
-import { localDay, RESOURCE_ENUMS, RESOURCE_PROPERTY_NAMES, type ResourceProperties } from "./resource-summary";
+import type { MainLoopStallProfile, RendererStallProfile, WindowGone } from "./resource-monitor";
+import {
+  GONE_REASONS,
+  localDay,
+  RESOURCE_ENUMS,
+  RESOURCE_PROPERTY_NAMES,
+  type ResourceProperties,
+} from "./resource-summary";
 import { UNCLEAN_EXIT_ENUMS, type UncleanExitProperties } from "./run-marker";
 import { SERVICE_STEP_PROPERTY_NAMES, SERVICE_STEPS, START_KINDS, type StartupProperties } from "./startup-timing";
 
@@ -134,6 +143,7 @@ const SESSION_STARTS = [
   "resumed",
   "routine-session",
   "configuration-change",
+  "held-session",
   "missing-session",
   "retired-session",
   "provider-switch",
@@ -259,6 +269,7 @@ type HostEventName =
   | "system_routine_run"
   | "system_workflow_run"
   | "system_credit_media"
+  | "system_proactivity"
   | "system_context_compaction"
   | "system_webhook_delivery"
   | "system_inventory"
@@ -267,6 +278,7 @@ type HostEventName =
   | "system_unclean_exit"
   | "system_main_loop_profile"
   | "system_renderer_profile"
+  | "system_window_gone"
   | "system_remote_connect"
   | "system_telemetry_disabled"
   | "hosted_site_action";
@@ -466,6 +478,7 @@ const HOST_ALLOWLIST = {
     "test",
     "skipped_count",
   ],
+  system_proactivity: ["action", "source", "topic", "attention", "item_count"],
   system_workflow_run: [
     "status",
     "source",
@@ -502,6 +515,7 @@ const HOST_ALLOWLIST = {
   ],
   system_main_loop_profile: MAIN_LOOP_PROFILE_PROPERTY_NAMES,
   system_renderer_profile: RENDERER_PROFILE_PROPERTY_NAMES,
+  system_window_gone: ["reason", "host_kind"],
   system_remote_connect: [
     "outcome",
     "connection",
@@ -797,6 +811,11 @@ export class HostAnalytics {
     this.#track("system_renderer_profile", properties);
   }
 
+  handleWindowGone({ reason, hostKind }: WindowGone): void {
+    if (this.#closed) return;
+    this.#track("system_window_gone", { reason, host_kind: hostKind });
+  }
+
   handleRemoteConnect(summary: RemoteConnectSummary): void {
     if (this.#closed) return;
     const properties: HostProperties = {
@@ -937,6 +956,17 @@ export class HostAnalytics {
       },
       turn?.owner,
     );
+  }
+
+  handleProactivity(activity: ProactivityActivity): void {
+    if (!this.#client) return;
+    this.#track("system_proactivity", {
+      action: activity.action,
+      ...optionalProperty("source", activity.source ?? null),
+      ...optionalProperty("topic", activity.topic ?? null),
+      ...optionalProperty("attention", activity.attention ?? null),
+      ...optionalProperty("item_count", activity.itemCount ?? null),
+    });
   }
 
   handleWebhookDelivery(report: WebhookDeliveryReport): void {
@@ -1532,6 +1562,9 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key.endsWith("_stack")) return isRendererProfileStack(value) ? value : undefined;
     return isNumber(value) && value >= 0 && value <= 100 ? value : undefined;
   }
+  if (name === "system_window_gone") {
+    return isOneOf(key === "reason" ? GONE_REASONS : RESOURCE_ENUMS.host_kind, value) ? value : undefined;
+  }
   if (name === "system_unclean_exit") {
     if (key === "phase" || key === "uptime_class" || key === "host_kind") {
       const allowed: readonly string[] = UNCLEAN_EXIT_ENUMS[key];
@@ -1615,6 +1648,13 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key === "skipped_count") return boundedCount(value, 1_000_000);
     if (key === "test") return isBoolean(value) ? value : undefined;
     return undefined;
+  }
+  if (name === "system_proactivity") {
+    if (key === "action") return isOneOf(PROACTIVITY_ACTIONS, value) ? value : undefined;
+    if (key === "source") return isOneOf(PROACTIVITY_SOURCES, value) ? value : undefined;
+    if (key === "topic") return isOneOf(FOLLOW_UP_TOPICS, value) ? value : undefined;
+    if (key === "attention") return isOneOf(ATTENTION_LEVELS, value) ? value : undefined;
+    return boundedCount(value, FOLLOW_UP_LIMITS.items);
   }
   if (name === "system_workflow_run") {
     if (key === "status") return isOneOf(["done", "failed", "stopped"] as const, value) ? value : undefined;

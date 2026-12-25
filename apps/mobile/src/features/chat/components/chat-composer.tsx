@@ -1,5 +1,6 @@
 import { rankAgentMentions } from "@openbot/contracts/agent-mention-rank";
 import { EVERYONE_MENTION } from "@openbot/contracts/chat-tag-references";
+import { foldSearchText } from "@openbot/contracts/search-text";
 import { GlassView } from "expo-glass-effect";
 import { router, useIsFocused } from "expo-router";
 import type { NativeStackNavigationProp } from "expo-router/native-stack";
@@ -42,6 +43,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import type { ChatBubbleMessage } from "@/features/chat/model/chat-messages";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { useColumnWidth } from "@/shared/components/adaptive-split";
+import { useStateLayer } from "@/shared/components/states/state-layer-store";
 import {
   COMPOSER_FIELD_VERTICAL_PADDING,
   COMPOSER_TOOLBAR_HEIGHT,
@@ -136,6 +138,8 @@ const PLACEHOLDER_OUT = FadeOut.duration(PLACEHOLDER_DURATION)
 
 export interface ChatComposerProps {
   sendLabel?: string;
+  fieldLabel?: string;
+  sendsEmpty?: boolean;
   action: ViewStyle["backgroundColor"];
   actionForeground: ViewStyle["backgroundColor"];
   agentName: string;
@@ -201,6 +205,8 @@ const FOCUS_RETRY_MS = 1500;
 const FOCUS_RETRY_INTERVAL_MS = 100;
 const REPLY_KEYBOARD_WAIT_MS = 400;
 
+const stateSheetOpen = () => useStateLayer.getState().sheets.length > 0;
+
 function useDictationSend() {
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
@@ -230,6 +236,8 @@ function useDictationSend() {
 
 export const ChatComposer = memo(function ChatComposer({
   sendLabel,
+  fieldLabel,
+  sendsEmpty = false,
   action,
   actionForeground,
   agentName,
@@ -303,12 +311,11 @@ export const ChatComposer = memo(function ChatComposer({
     mentionEveryone && query && !skillsOnly && matchesEveryone(query.query, t("mobile.chat.composer.everyone")),
   );
   const addressSuggestionCount = suggestions.length + (everyoneSuggested ? 1 : 0);
+  const referenceNeedle = foldSearchText(query?.query.trim() ?? "");
   const referenceSuggestions =
     query && !skillsOnly
       ? mentionReferences
-          .filter((reference) =>
-            `${reference.name} ${reference.search}`.toLocaleLowerCase().includes(query.query.trim()),
-          )
+          .filter((reference) => foldSearchText(`${reference.name} ${reference.search}`).includes(referenceNeedle))
           .slice(0, 8)
       : [];
   const tagSuggestions = [...referenceSuggestions, ...skillSuggestions];
@@ -709,7 +716,7 @@ export const ChatComposer = memo(function ChatComposer({
   }, [attachments, cameraRequest]);
   const control = composerAction({
     disabled,
-    hasDraft: hasDraft || dictationBusy,
+    hasDraft: hasDraft || dictationBusy || sendsEmpty,
     busy,
     canStop: Boolean(onStop),
     stopping,
@@ -726,6 +733,7 @@ export const ChatComposer = memo(function ChatComposer({
     sendGate.edit();
     if (!editAfterDictation.current) return;
     editAfterDictation.current = false;
+    if (stateSheetOpen()) return;
     inputRef.current?.focus();
   }, [dictationBusy, sendingDictation, sendGate]);
   const finishDictation = useCallback(() => {
@@ -769,7 +777,7 @@ export const ChatComposer = memo(function ChatComposer({
     const empty = attachments === 0 && !latestTextRef.current.trim();
     if (empty || blocked || draft === null) {
       editAfterDictation.current = !empty || !deferredExit.current;
-      return empty;
+      return empty && !stateSheetOpen();
     }
     sendGate.edit();
     const sent = await sendAndCloseField(draft);
@@ -1099,7 +1107,7 @@ export const ChatComposer = memo(function ChatComposer({
                     <TextInput
                       ref={inputRef}
                       nativeID="chat-composer-input"
-                      accessibilityLabel={t("mobile.chat.composer.messageAgent", { name: agentName })}
+                      accessibilityLabel={fieldLabel ?? t("mobile.chat.composer.messageAgent", { name: agentName })}
                       accessibilityHint={
                         shownSuggestion
                           ? t("mobile.chat.composer.suggestionHint", { text: shownSuggestion })

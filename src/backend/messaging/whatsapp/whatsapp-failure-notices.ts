@@ -1,6 +1,7 @@
 import type { MessagingStatusTexts } from "@openbot/contracts/ipc";
 import { createFormat } from "@openbot/i18n/format";
-import { localizeSourceText, sourceText, sourceTranslateFor } from "@openbot/i18n/source";
+import { sourceText } from "@openbot/i18n/source";
+import { localizeSourceText, sourceTranslateFor } from "@openbot/i18n/source-languages";
 import { redactSecrets } from "@openbot/logging";
 import { isJidGroup } from "@openbot/whatsapp/baileys";
 import type { PendingFinal } from "../messaging-status-posts";
@@ -11,7 +12,11 @@ import { userJid } from "./whatsapp-events";
 import { GROUP_FAILURE_PREFIX } from "./whatsapp-loop-guard";
 
 function safeReason(reason: string | null | undefined): string {
-  if (reason === sourceText("status.messaging.stalled") || reason === sourceText("status.messaging.busy"))
+  if (
+    reason === sourceText("status.messaging.stalled") ||
+    reason === sourceText("status.messaging.busy") ||
+    reason === sourceText("status.messaging.answerNotPosted")
+  )
     return reason;
   return chatFailureReason(reason) ?? sourceText("status.messaging.failed");
 }

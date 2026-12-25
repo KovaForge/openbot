@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +10,7 @@ import {
   type AgentDefaults,
   type AgentEvent,
   type AgentMemoryLimit,
+  type AgentSkillLimit,
   type AgentSummary,
   type BusyMessageMode,
   type ContextCompactionSize,
@@ -24,9 +25,11 @@ import {
   type ResponseStyle,
   type ServerNotificationLevel,
   type SkillLearningMode,
+  type ThreadModelChoice,
   type UpdateHostIdentityInput,
   WORKFLOW_UNLINKED_CONNECTION,
 } from "@openbot/contracts/ipc";
+import { isAgentTaskListed } from "@openbot/team-client/agent-tasks";
 import { copiedTransferUpload } from "@openbot/team-client/team-api-requests";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -37,6 +40,9 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/instance-transfer-ev
 const root = await mkdtemp(join(tmpdir(), "openbot-transfer-everything-"));
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const signedOutFlag = join(root, "codex-signed-out");
+const heldAccountFlag = join(root, "codex-holds-account");
+const waitingModelFlag = join(root, "codex-lists-waiting-model");
 const home = join(root, "home");
 
 process.env.HOME = home;
@@ -61,9 +67,12 @@ const { telegramTriggerMatches } = await import("../src/backend/workflows/telegr
 const { HostEventsService } = await import("../src/main/host-events-service");
 
 const HISTORY_MARK = "the blue notebook is on the second shelf";
+const SIDE_THREAD_MODEL: ThreadModelChoice = { provider: "codex", model: "gpt-6-luna", reasoningEffort: "low" };
+
+const WAITING_MODEL = "gpt-6.2-sol";
 
 const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, existsSync } = require("node:fs");
 if (process.argv.includes("--version")) {
   process.stdout.write("codex-cli 0.160.1\\n");
   process.exit(0);
@@ -82,9 +91,11 @@ const answer = (message) => {
   const params = message.params || {};
   switch (message.method) {
     case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
+    case "account/read":
+      if (existsSync(${JSON.stringify(heldAccountFlag)})) return setTimeout(() => answer(message), 25);
+      return write({ id: message.id, result: existsSync(${JSON.stringify(signedOutFlag)}) ? { account: null, requiresOpenaiAuth: true } : { account: { type: "chatgpt", email: "codex@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-6-luna", displayName: "GPT-6 Luna" }] } });
+    case "model/list": return write({ id: message.id, result: { data: ["gpt-6-luna", ...(existsSync(${JSON.stringify(waitingModelFlag)}) ? ["${WAITING_MODEL}"] : [])].map((model) => ({ model, displayName: model, supportedReasoningEfforts: ["low", "medium"].map((reasoningEffort) => ({ reasoningEffort })) })) } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
@@ -235,6 +246,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     busyMessageMode: { mode: BusyMessageMode };
     agentDefaults: AgentDefaults;
     memoryLimit: { limit: AgentMemoryLimit };
+    skillLimit: { limit: AgentSkillLimit };
     memoryReview: { interval: MemoryReviewInterval };
     skillLearning: { mode: SkillLearningMode };
     promptCacheTtl: PromptCacheTtl;
@@ -243,6 +255,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     claudeUserSetup: boolean;
     cacheExpiryCompaction: boolean;
     backgroundCompaction: boolean;
+    appStudio: boolean;
     promptSuggestions: boolean;
     mediaApprovalCredits: MediaApprovalCreditsSetting;
     claudeCompactWindow: number | null;
@@ -258,6 +271,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     busyMessageMode: { mode: "queue" },
     agentDefaults: DEFAULT_AGENT_DEFAULTS,
     memoryLimit: { limit: 128 },
+    skillLimit: { limit: 128 },
     memoryReview: { interval: 0 },
     skillLearning: { mode: "automatic" },
     promptCacheTtl: "5m",
@@ -266,6 +280,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     claudeUserSetup: false,
     cacheExpiryCompaction: true,
     backgroundCompaction: false,
+    appStudio: true,
     promptSuggestions: true,
     mediaApprovalCredits: DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
     claudeCompactWindow: null,
@@ -305,7 +320,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
             ),
         }
       : {}),
-    skills: { library: () => library, installLocal: () => Effect.void },
+    skills: { library: () => library, installLocal: () => Effect.void, restoreCatalogSkill: () => Effect.void },
     sharedSkills: {
       list: () =>
         library.listWithUnreadable().pipe(
@@ -342,6 +357,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
       busyMessageMode: preference("busyMessageMode"),
       agentDefaults: preference("agentDefaults"),
       memoryLimit: preference("memoryLimit"),
+      skillLimit: preference("skillLimit"),
       memoryReview: preference("memoryReview"),
       skillLearning: preference("skillLearning"),
       promptCacheTtl: preference("promptCacheTtl"),
@@ -350,6 +366,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
       claudeUserSetup: preference("claudeUserSetup"),
       cacheExpiryCompaction: preference("cacheExpiryCompaction"),
       backgroundCompaction: preference("backgroundCompaction"),
+      appStudio: preference("appStudio"),
       promptSuggestions: preference("promptSuggestions"),
       mediaApprovalCredits: preference("mediaApprovalCredits"),
       claudeCompactWindow: preference("claudeCompactWindow"),
@@ -448,6 +465,112 @@ function idle(agents: InstanceType<typeof AgentService>, agentId: string) {
 
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
+async function checkModelOfUnreadyProvider(archive: Record<string, Uint8Array>) {
+  const { zipSync } = await import("fflate");
+  const manifest: { agents: { name: string; provider: string; model: string; reasoningEffort: string }[] } = JSON.parse(
+    new TextDecoder().decode(archive[INSTANCE_TRANSFER_MANIFEST]),
+  );
+  for (const agent of manifest.agents)
+    Object.assign(agent, { provider: "codex", model: WAITING_MODEL, reasoningEffort: "low" });
+  const file = join(root, "waiting-model.zip");
+  await writeFile(
+    file,
+    zipSync({ ...archive, [INSTANCE_TRANSFER_MANIFEST]: new TextEncoder().encode(JSON.stringify(manifest)) }),
+  );
+  const providerState = (host: ReturnType<typeof profile>) =>
+    host.agents.getStatus().providers?.find((provider) => provider.id === "codex")?.state;
+  const imported = async (name: string, beforeImport?: (host: ReturnType<typeof profile>) => Promise<void>) => {
+    const host = profile(name);
+    await runCauseEffect(host.agents.initialize());
+    await beforeImport?.(host);
+    const preview = await runCauseEffect(host.transfer.stage(file));
+    const result = await runCauseEffect(
+      host.transfer.apply({
+        token: preview.token,
+        keys: preview.agents.filter((agent) => agent.name === "Writer").map((agent) => agent.key),
+        includeSettings: false,
+      }),
+    );
+    return { host, warnings: result.warnings.filter((warning) => warning.includes(WAITING_MODEL)) };
+  };
+  const choice = (host: ReturnType<typeof profile>) => {
+    const writer = host.agents.listAgents().find((agent) => agent.name === "Writer");
+    return writer && [writer.provider, writer.model, writer.reasoningEffort].join(" ");
+  };
+  const kept = `codex ${WAITING_MODEL} low`;
+
+  const ready = await imported("model-not-offered");
+  pass(
+    "an agent whose ready provider does not offer the model starts on the default model with a warning",
+    choice(ready.host)?.startsWith("codex gpt-6-luna") === true && ready.warnings.length === 1,
+    JSON.stringify([choice(ready.host), ready.warnings]),
+  );
+  await runCauseEffect(ready.host.agents.stop());
+
+  let check: Promise<unknown> = Promise.resolve();
+  const checking = await imported("model-not-offered-during-check", async (host) => {
+    writeFileSync(heldAccountFlag, "");
+    check = runCauseEffect(host.agents.refreshProviders({ automatic: false }));
+    await waitFor("the provider check", () => providerState(host) === "checking");
+  });
+  pass(
+    "a check of a connected provider does not keep a model that the provider does not offer",
+    providerState(checking.host) === "checking" &&
+      choice(checking.host)?.startsWith("codex gpt-6-luna") === true &&
+      checking.warnings.length === 1 &&
+      checking.warnings[0]?.includes("Connect ChatGPT") === false,
+    JSON.stringify([providerState(checking.host), choice(checking.host), checking.warnings]),
+  );
+  await rm(heldAccountFlag);
+  await check;
+  await runCauseEffect(checking.host.agents.stop());
+
+  for (const offered of [true, false]) {
+    const name = `model-waits-${offered ? "offered" : "not-offered"}`;
+    writeFileSync(signedOutFlag, "");
+    const { host, warnings } = await imported(name);
+    pass(
+      `${name}: an agent keeps its model and effort while its provider is signed out`,
+      providerState(host) === "sign-in-required" &&
+        choice(host) === kept &&
+        warnings.length === 1 &&
+        warnings[0]?.includes("Connect ChatGPT") === true,
+      JSON.stringify([providerState(host), choice(host), warnings]),
+    );
+    await rm(signedOutFlag);
+    if (offered) writeFileSync(waitingModelFlag, "");
+    await runCauseEffect(host.agents.refreshProvider("codex"));
+    await waitFor(`${name}: the sign-in`, () => providerState(host) === "available");
+    await waitFor(`${name}: the model list`, () =>
+      host.agents.listModels().some((model) => model.id === (offered ? WAITING_MODEL : "gpt-6-luna")),
+    );
+    if (!offered) await waitFor(`${name}: the move`, () => choice(host) !== kept);
+    pass(
+      `${name}: after the sign-in the agent ${offered ? "still has its model" : "moves to a model of the account"}`,
+      offered ? choice(host) === kept : choice(host)?.startsWith("codex gpt-6-luna") === true,
+      choice(host),
+    );
+    if (offered) {
+      const writer = host.agents.listAgents().find((agent) => agent.name === "Writer");
+      assert.ok(writer);
+      const before = codexLog().length;
+      await runCauseEffect(host.agents.sendMessage({ agentId: writer.id, text: "Where is the notebook?" }));
+      await idle(host.agents, writer.id);
+      pass(
+        `${name}: the next turn runs on the kept model`,
+        choice(host) === kept &&
+          JSON.stringify(
+            codexLog()
+              .slice(before)
+              .map(({ params }) => params),
+          ).includes(`"model":"${WAITING_MODEL}"`),
+      );
+    }
+    await runCauseEffect(host.agents.stop());
+    await rm(waitingModelFlag, { force: true });
+  }
+}
+
 async function checkIncompleteTransfer(file: string, archive: Record<string, Uint8Array>) {
   const { zipSync } = await import("fflate");
   const entries = Object.entries(archive);
@@ -540,8 +663,154 @@ async function checkIncompleteTransfer(file: string, archive: Record<string, Uin
   );
 }
 
+async function checkRoutineThreads() {
+  const { unzipSync, zipSync } = await import("fflate");
+  const reader = "local";
+  const source = profile("routine-source");
+  await runCauseEffect(source.agents.initialize());
+  const agent = await runCauseEffect(
+    source.agents.createAgentProfile({
+      name: "Reporter",
+      description: "Reporter agent.",
+      avatarSeed: "reporter",
+      avatarHue: null,
+    }),
+  );
+  const threadOf = async (name: string) => {
+    const routine = source.agents.createRoutine({
+      agentId: agent.id,
+      name,
+      instruction: "Write the report.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "08:00" },
+    });
+    const run = await runCauseEffect(source.agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+    await waitFor(`the run of ${name}`, () =>
+      source.agents
+        .listRoutineRuns({ agentId: agent.id, routineId: routine.id }, true)
+        .find((item) => item.id === run.id && item.status === "succeeded"),
+    );
+    return waitFor(`the archived thread of ${name}`, () =>
+      source.agents.listTasks(agent.id).tasks.find((task) => task.routineId === routine.id && task.state === "closed"),
+    );
+  };
+  const opened = await threadOf("Opened report");
+  source.agents.reopenTask({ agentId: agent.id, taskId: opened.id });
+  source.agents.readTask(agent.id, opened.id, "chat", reader);
+  await runCauseEffect(
+    source.agents.sendMessage({ agentId: agent.id, taskId: opened.id, text: "Please add the weather." }),
+  );
+  await idle(source.agents, agent.id);
+  const waiting = await threadOf("Waiting report");
+  source.agents.reopenTask({ agentId: agent.id, taskId: waiting.id });
+  await threadOf("Archived report");
+  const stepDelivery = await runCauseEffect(
+    source.agents.enqueueRoutineHandoff({
+      run: {
+        id: "workflow-run",
+        routineId: "workflow-morning",
+        routineName: "Morning workflow",
+        scheduledFor: new Date().toISOString(),
+      },
+      agentId: agent.id,
+      text: "Write the notes.",
+      inThread: true,
+      idempotencyKey: "workflow-step:notes",
+    }),
+  );
+  await waitFor(
+    "the workflow step",
+    () => source.mailbox.getDelivery(stepDelivery)?.delivery.status === "completed" || undefined,
+  );
+
+  const listed = (host: ReturnType<typeof profile>, agentId: string) =>
+    host.agents
+      .tasksForReader(host.agents.listTasks(agentId), reader)
+      .tasks.filter(isAgentTaskListed)
+      .map((task) => `${task.title}:${task.state}`)
+      .sort();
+  const expectListed = (name: string, actual: string[], expected: string[]) =>
+    pass(name, JSON.stringify(actual) === JSON.stringify(expected), JSON.stringify(actual));
+  expectListed("source lists only the opened routine thread and the workflow step thread", listed(source, agent.id), [
+    "Morning workflow:idle",
+    "Opened report:idle",
+  ]);
+
+  const file = join(root, "routine-threads.zip");
+  await runCauseEffect(
+    source.transfer.exportTo(file, {
+      agentIds: [agent.id],
+      includeFiles: false,
+      includeSettings: false,
+      includeHistory: true,
+    }),
+  );
+  const importInto = async (name: string, path: string) => {
+    const host = profile(name);
+    await runCauseEffect(host.agents.initialize());
+    const preview = await runCauseEffect(host.transfer.stage(path));
+    const result = await runCauseEffect(
+      host.transfer.apply({
+        token: preview.token,
+        keys: preview.agents.map((item) => item.key),
+        includeSettings: false,
+      }),
+    );
+    const moved = result.agents[0];
+    assert.ok(moved, `${name} has no imported agent.`);
+    return { host, agentId: moved.id };
+  };
+  const target = await importInto("routine-target", file);
+  pass(
+    "each routine thread is imported",
+    target.host.agents.listTasks(target.agentId).tasks.filter((task) => task.routineId).length === 3,
+  );
+  expectListed(
+    "an imported routine thread keeps its place in or out of the list",
+    listed(target.host, target.agentId),
+    ["Morning workflow:closed", "Opened report:idle"],
+  );
+  const movedStep = target.host.agents
+    .listTasks(target.agentId)
+    .tasks.find((task) => task.title === "Morning workflow" && task.state === "closed");
+  pass(
+    "a workflow step thread moves to the archive with its messages, because the workflow gets a new ID",
+    movedStep !== undefined &&
+      !movedStep.routineId &&
+      target.host.agents
+        .readTransferHistory(target.agentId)
+        .some((thread) => thread.title === "Morning workflow" && thread.archived && thread.messages.length > 0),
+    JSON.stringify(movedStep),
+  );
+  await runCauseEffect(target.host.agents.stop());
+  const restarted = profile("routine-target");
+  await runCauseEffect(restarted.agents.initialize());
+  expectListed("the opened routine thread stays in the list after a restart", listed(restarted, target.agentId), [
+    "Morning workflow:closed",
+    "Opened report:idle",
+  ]);
+
+  const entries = unzipSync(new Uint8Array(await readFile(file)));
+  for (const [name, bytes] of Object.entries(entries)) {
+    if (!name.endsWith("/history/index.json")) continue;
+    const index: { threads: { listed?: boolean }[] } = JSON.parse(new TextDecoder().decode(bytes));
+    for (const thread of index.threads) delete thread.listed;
+    entries[name] = new TextEncoder().encode(JSON.stringify(index));
+  }
+  const olderFile = join(root, "routine-threads-older.zip");
+  await writeFile(olderFile, zipSync(entries));
+  const older = await importInto("routine-older-file", olderFile);
+  expectListed(
+    "a file from an older OpenBot lists each routine thread that is not archived",
+    listed(older.host, older.agentId),
+    ["Morning workflow:closed", "Opened report:idle", "Waiting report:idle"],
+  );
+}
+
 try {
   await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+  await checkRoutineThreads();
   const source = profile("source");
   const target = profile("target");
   const released = profile("released");
@@ -567,6 +836,44 @@ try {
   source.agents.createMemory({ agentId: writer.id, text: "The user writes in British English." });
   const archivedMemory = source.agents.createMemory({ agentId: writer.id, text: "The 2025 style guide is retired." });
   source.agents.archiveMemory({ agentId: writer.id, memoryId: archivedMemory.id });
+  const inclusionTexts = Array.from({ length: 30 }, (_, index) => `Inclusion fact ${index + 1}.`);
+  const wantedInclusion = (index: number) => ({
+    inclusion: index % 10 === 0 ? ("essential" as const) : ("searchable" as const),
+    userControlled: index % 3 === 0,
+  });
+  const inclusionMemories = inclusionTexts.map((text, index) => ({
+    memoryId: source.agents.createMemory({ agentId: editor.id, text }).id,
+    ...wantedInclusion(index),
+  }));
+  source.agents.restoreMemorySelection(
+    editor.id,
+    inclusionMemories.filter((memory) => !memory.userControlled),
+  );
+  const sourceRevisions = new Map(
+    source.agents.getMemorySelection(editor.id).selections.map((selection) => [selection.memoryId, selection.revision]),
+  );
+  source.agents.setMemoryInclusion({
+    agentId: editor.id,
+    changes: inclusionMemories
+      .filter((memory) => memory.userControlled)
+      .map(({ memoryId, inclusion }) => ({
+        memoryId,
+        inclusion,
+        expectedRevision: sourceRevisions.get(memoryId) ?? 0,
+      })),
+  });
+  const sourceInclusions = new Map(
+    source.agents.getMemorySelection(editor.id).selections.map((selection) => [selection.memoryId, selection]),
+  );
+  pass(
+    "the source agent has the memory inclusions that the user and the agent chose",
+    inclusionMemories.every(
+      (memory) =>
+        sourceInclusions.get(memory.memoryId)?.inclusion === memory.inclusion &&
+        sourceInclusions.get(memory.memoryId)?.userControlled === memory.userControlled,
+    ),
+    JSON.stringify([...sourceInclusions.values()]),
+  );
   const routine = source.agents.createRoutine({
     agentId: writer.id,
     name: "Morning notes",
@@ -575,6 +882,14 @@ try {
     timezone: "UTC",
     schedule: { kind: "daily", time: "08:00" },
   });
+  const catalogLink = {
+    listingId: "curated-writer",
+    versionId: "writer-v3",
+    version: 3,
+    skillIds: ["writer-style"],
+    routineIds: [routine.id, "routine-not-in-file"],
+  };
+  source.agents.setMarketplaceSource(writer.id, catalogLink);
   await runCauseEffect(source.agents.updateAgent({ agentId: editor.id, computerUse: false, allowAutomation: true }));
   const archivist = await create("Archivist");
   const keeper = await create("Keeper");
@@ -630,14 +945,19 @@ try {
   assert.ok(sourceMain, "The source chat has no messages.");
   const answer = sourceMain.messages.findLast((message) => message.author === "assistant");
   assert.ok(answer, "The source chat has no answer.");
-  await runCauseEffect(
+  const sideThread = await runCauseEffect(
     source.agents.branchTask(
       { agentId: writer.id, taskId: null, messageId: answer.id, requestId: randomUUID() },
       "local",
     ),
   );
+  source.agents.setTaskModel({ agentId: writer.id, taskId: sideThread.id, model: SIDE_THREAD_MODEL });
   const sourceThreads = source.agents.readTransferHistory(writer.id);
-  pass("source has its chat and a side thread", sourceThreads.length === 2, `${sourceThreads.length} chats`);
+  pass(
+    "source has its chat, a routine thread and a side thread",
+    sourceThreads.length === 3,
+    `${sourceThreads.length} chats`,
+  );
 
   const channel = await runCauseEffect(
     source.agents.channels.command(
@@ -678,6 +998,12 @@ try {
   await runCauseEffect(
     source.agents.channels.command(
       { type: "set-parallel-limit", operationId: randomUUID(), channelId: channel.id, limit: 5 },
+      { id: "local", name: "You" },
+    ),
+  );
+  await runCauseEffect(
+    source.agents.channels.command(
+      { type: "set-assignment-limit", operationId: randomUUID(), channelId: channel.id, limit: 32 },
       { id: "local", name: "You" },
     ),
   );
@@ -813,6 +1139,7 @@ try {
     busyMessageMode: { mode: "steer" },
     agentDefaults: { ...DEFAULT_AGENT_DEFAULTS, commitCoAuthor: !DEFAULT_AGENT_DEFAULTS.commitCoAuthor },
     memoryLimit: { limit: 256 },
+    skillLimit: { limit: 64 },
     memoryReview: { interval: 20 },
     skillLearning: { mode: "ask" },
     promptCacheTtl: "1h",
@@ -821,6 +1148,7 @@ try {
     claudeUserSetup: true,
     cacheExpiryCompaction: false,
     backgroundCompaction: true,
+    appStudio: false,
     promptSuggestions: false,
     mediaApprovalCredits: {
       agents: false,
@@ -853,6 +1181,23 @@ try {
   await runCauseEffect(source.library.createFromBundle(skillBundle("Style guide", "Use short headlines.")));
   await runCauseEffect(source.library.createFromBundle(skillBundle("Fact check", "Check two sources.")));
   await runCauseEffect(target.library.createFromBundle(skillBundle("Fact check", "Check one source.")));
+  const largeSkillFiles = 400;
+  const largeSkill: Record<string, Uint8Array> = {
+    "SKILL.md": fflate.strToU8(
+      "---\nname: Photo desk\ndescription: Photo desk for the newsroom.\n---\n\nUse the photos.\n",
+    ),
+  };
+  for (let index = 1; index < largeSkillFiles; index += 1)
+    largeSkill[`photos/${index}.bin`] = new Uint8Array(randomBytes(50 * 1024));
+  await runCauseEffect(source.library.createFromBundle(fflate.zipSync(largeSkill)));
+  const brokenBundle = fflate.zipSync({
+    ...fflate.unzipSync(skillBundle("Broken kit", "Use the script.")),
+    "scripts/run.txt": fflate.strToU8("run ".repeat(200)),
+  });
+  const brokenKit = await runCauseEffect(source.library.createFromBundle(brokenBundle));
+  const scriptName = "scripts/run.txt";
+  brokenBundle[Buffer.from(brokenBundle).indexOf(scriptName) + scriptName.length] = 0xff;
+  await writeFile(join(source.library.root, brokenKit.id, String(brokenKit.version), "bundle.zip"), brokenBundle);
 
   const logoPath = join(root, "server-logo.png");
   const logoBytes = Buffer.from(
@@ -931,7 +1276,11 @@ try {
   const manifestBytes = archive[INSTANCE_TRANSFER_MANIFEST];
   assert.ok(manifestBytes, "The file has no manifest.");
   const manifest: {
-    agents: { name: string; preferences?: { hidden?: boolean; hiddenWorks?: boolean } }[];
+    agents: {
+      name: string;
+      preferences?: { hidden?: boolean; hiddenWorks?: boolean };
+      memories: { text: string; inclusion?: string; agentInclusion?: string }[];
+    }[];
     serverPreferences?: {
       timezone?: unknown;
       promptCacheTtl?: unknown;
@@ -1022,6 +1371,14 @@ try {
     JSON.stringify([filePreferences("Archivist"), filePreferences("Keeper")]),
   );
   delete filePreferences("Archivist")?.hiddenWorks;
+  const fileMemories = (name: string) => manifest.agents.find((agent) => agent.name === name)?.memories ?? [];
+  pass(
+    "the file keeps which memories the agent chose to use in every chat",
+    fileMemories("Editor").filter((memory) => memory.agentInclusion !== undefined).length === 20 &&
+      fileMemories("Editor").filter((memory) => memory.inclusion !== undefined).length === 10,
+    JSON.stringify(fileMemories("Editor")),
+  );
+  for (const memory of fileMemories("Writer")) delete memory.agentInclusion;
   archive[INSTANCE_TRANSFER_MANIFEST] = new TextEncoder().encode(JSON.stringify(manifest));
   await writeFile(file, zipSync(archive));
   pass(
@@ -1100,6 +1457,24 @@ try {
     JSON.stringify(targetSkills.map((skill) => skill.slug)),
   );
   pass(
+    "a damaged shared skill gives a warning and does not stop the export",
+    exported.warnings.some((warning) => /shared skill/iu.test(warning)) &&
+      !targetSkills.some((skill) => skill.slug === "broken-kit"),
+    JSON.stringify(exported.warnings),
+  );
+  const photoDesk = targetSkills.find((skill) => skill.slug === "photo-desk");
+  const movedPhotos = photoDesk
+    ? fflate.unzipSync(await runCauseEffect(target.library.bundle(photoDesk.id, photoDesk.version)))
+    : {};
+  pass(
+    "a shared skill with 400 files and 20 MB moves with every file",
+    Object.keys(movedPhotos).length === largeSkillFiles &&
+      Object.entries(largeSkill).every(
+        ([name, bytes]) => name === "SKILL.md" || sha(movedPhotos[name] ?? new Uint8Array()) === sha(bytes),
+      ),
+    String(Object.keys(movedPhotos).length),
+  );
+  pass(
     "a shared skill with a name that is already here is not replaced",
     factCheck.length === 1 &&
       factCheck[0]?.version === 1 &&
@@ -1128,6 +1503,13 @@ try {
   };
   const newWriter = byName("Writer");
   const newRoutine = target.agents.listRoutines(newWriter.id).find((item) => item.name === "Morning notes");
+  pass(
+    "a catalog agent keeps its catalog link with the new routine IDs",
+    newRoutine !== undefined &&
+      JSON.stringify(newWriter.marketplaceSource) === JSON.stringify({ ...catalogLink, routineIds: [newRoutine.id] }) &&
+      byName("Editor").marketplaceSource === undefined,
+    JSON.stringify({ writer: newWriter.marketplaceSource, editor: byName("Editor").marketplaceSource }),
+  );
   const newRuns = newRoutine
     ? target.agents.listRoutineRuns({ agentId: newWriter.id, routineId: newRoutine.id }, true)
     : [];
@@ -1159,6 +1541,32 @@ try {
   pass(
     "memories move",
     target.agents.listMemories(newWriter.id).some((memory) => memory.text === "The user writes in British English."),
+  );
+  const movedInclusions = (agentId: string) => {
+    const selections = new Map(
+      target.agents.getMemorySelection(agentId).selections.map((selection) => [selection.memoryId, selection]),
+    );
+    return target.agents.listMemories(agentId).map((memory) => ({
+      text: memory.text,
+      inclusion: selections.get(memory.id)?.inclusion,
+      userControlled: selections.get(memory.id)?.userControlled,
+    }));
+  };
+  const editorInclusions = movedInclusions(newEditor.id);
+  pass(
+    "each memory keeps its inclusion and who chose it",
+    editorInclusions.length === inclusionTexts.length &&
+      editorInclusions.every((entry) => {
+        const wanted = wantedInclusion(inclusionTexts.indexOf(entry.text));
+        return entry.inclusion === wanted.inclusion && entry.userControlled === wanted.userControlled;
+      }),
+    JSON.stringify(editorInclusions),
+  );
+  pass(
+    "a memory from a file without inclusions gets a place in every chat while the budget allows",
+    JSON.stringify(movedInclusions(newWriter.id)) ===
+      JSON.stringify([{ text: "The user writes in British English.", inclusion: "essential", userControlled: false }]),
+    JSON.stringify(movedInclusions(newWriter.id)),
   );
   pass(
     "archived memories move and stay archived",
@@ -1265,7 +1673,10 @@ try {
   );
   pass(
     "channel settings move",
-    newChannel.isolated === true && newChannel.icon?.name === "book" && newChannel.parallelLimit === 5,
+    newChannel.isolated === true &&
+      newChannel.icon?.name === "book" &&
+      newChannel.parallelLimit === 5 &&
+      newChannel.assignmentLimit === 32,
   );
   pass(
     "channel memory moves",
@@ -1454,6 +1865,42 @@ try {
   pass(
     "the side thread is in the side-thread list",
     target.agents.listTasks(newWriter.id).tasks.some((task) => task.title === side?.title),
+  );
+  const sideModel = (agents: InstanceType<typeof AgentService>, agentId: string) =>
+    agents.listTasks(agentId).tasks.find((task) => task.title === side?.title)?.model;
+  pass(
+    "the side thread keeps its own model and effort",
+    JSON.stringify(sideModel(target.agents, newWriter.id)) === JSON.stringify(sideModel(source.agents, writer.id)),
+    JSON.stringify(sideModel(target.agents, newWriter.id) ?? null),
+  );
+  const removedModelFile = join(root, "side-thread-removed-model.zip");
+  const removedModelEntries = unzipSync(new Uint8Array(await readFile(file)));
+  for (const [name, bytes] of Object.entries(removedModelEntries)) {
+    if (!name.endsWith("/history/index.json")) continue;
+    const index: { threads: { model?: { model: string } }[] } = JSON.parse(new TextDecoder().decode(bytes));
+    for (const thread of index.threads) if (thread.model) thread.model.model = "gpt-removed";
+    removedModelEntries[name] = new TextEncoder().encode(JSON.stringify(index));
+  }
+  await writeFile(removedModelFile, zipSync(removedModelEntries));
+  await checkModelOfUnreadyProvider(unzipSync(new Uint8Array(await readFile(file))));
+  const removedModel = profile("side-thread-removed-model");
+  await runCauseEffect(removedModel.agents.initialize());
+  const removedModelPreview = await runCauseEffect(removedModel.transfer.stage(removedModelFile));
+  const removedModelResult = await runCauseEffect(
+    removedModel.transfer.apply({
+      token: removedModelPreview.token,
+      keys: removedModelPreview.agents.filter((agent) => agent.name === "Writer").map((agent) => agent.key),
+      includeSettings: false,
+    }),
+  );
+  const removedModelWriter = removedModel.agents.listAgents().find((agent) => agent.name === "Writer");
+  assert.ok(removedModelWriter, "The import without the model has no Writer.");
+  pass(
+    "a side thread whose model is not on this computer arrives, follows its agent and gives a warning",
+    removedModel.agents.listTasks(removedModelWriter.id).tasks.some((task) => task.title === side?.title) &&
+      sideModel(removedModel.agents, removedModelWriter.id) === undefined &&
+      removedModelResult.warnings.some((warning) => warning.includes("gpt-removed")),
+    JSON.stringify(removedModelResult.warnings),
   );
   pass(
     "the imported chat has the import event",

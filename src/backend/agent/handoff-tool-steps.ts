@@ -21,6 +21,10 @@ function clip(text: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
 }
 
+export function capturedNote(text: string): string {
+  return `note: ${clip(redactText(text).trim(), STEP_LIMIT)}`;
+}
+
 function renderStep(item: DynamicRecord): string | null {
   const status = field(item, "status") ?? "unknown";
   switch (getString(item, "type")) {
@@ -59,8 +63,8 @@ function renderStep(item: DynamicRecord): string | null {
     case "agentMessage": {
       const id = getString(item, "id") ?? "";
       if (getString(item, "phase") !== "commentary" || REASONING_ID.test(id)) return null;
-      const text = field(item, "text")?.trim();
-      return text ? `note: ${clip(text, STEP_LIMIT)}` : null;
+      const text = getString(item, "text");
+      return text?.trim() ? capturedNote(text) : null;
     }
     default:
       return null;
@@ -68,6 +72,12 @@ function renderStep(item: DynamicRecord): string | null {
 }
 
 const CAPTURED_TURNS = 60;
+
+interface KeptStep {
+  readonly id: string | null;
+  readonly item: DynamicRecord;
+  readonly text: string;
+}
 
 export const readCapturedSteps = Effect.fn("ProviderHistory.readCapturedSteps")(function* (
   client: AgentClient,
@@ -77,23 +87,36 @@ export const readCapturedSteps = Effect.fn("ProviderHistory.readCapturedSteps")(
 ) {
   if (!client.readHistory) return yield* providerFailure(new Error("Provider history reader is unavailable."));
   const captured = new Map<string, string>();
-  const continuations = new Map<string, { steps: string[]; omitted: number }>();
-  let kept: string[] = [];
+  const continuations = new Map<string, { steps: KeptStep[]; omitted: number }>();
+  let kept: KeptStep[] = [];
   let size = 0;
   let omitted = 0;
-  const append = (step: string) => {
-    kept.push(step);
-    size += step.length + 1;
+  const trim = () => {
     while (size > TURN_LIMIT - 100 && kept.length) {
-      size -= (kept.shift()?.length ?? 0) + 1;
+      size -= (kept.shift()?.text.length ?? 0) + 1;
       omitted += 1;
     }
+  };
+  const append = (step: KeptStep) => {
+    kept.push(step);
+    size += step.text.length + 1;
+    trim();
   };
   yield* client.readHistory({ threadId, ...(cwd === undefined ? {} : { cwd }), items: "full" }, (fragment) =>
     providerSync(() => {
       for (const item of fragment.items) {
-        const step = renderStep(item);
-        if (step) append(step);
+        const id = getString(item, "id");
+        const index = id === null ? -1 : kept.findIndex((step) => step.id === id);
+        const earlier = kept[index];
+        const merged = earlier ? { ...earlier.item, ...item } : item;
+        const text = renderStep(merged);
+        if (!text) continue;
+        const step = { id, item: merged, text };
+        if (earlier) {
+          kept[index] = step;
+          size += text.length - earlier.text.length;
+          trim();
+        } else append(step);
       }
       if (!fragment.complete) return true;
       const root = fragment.rootTurnId ?? fragment.turnId;
@@ -114,7 +137,7 @@ export const readCapturedSteps = Effect.fn("ProviderHistory.readCapturedSteps")(
             [
               "[work steps]",
               ...(omitted ? [`(${omitted} earlier steps left out)`] : []),
-              ...kept,
+              ...kept.map((step) => step.text),
               "[end work steps]",
             ].join("\n"),
           );

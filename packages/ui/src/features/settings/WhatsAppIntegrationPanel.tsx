@@ -69,8 +69,7 @@ import {
   ChannelPage,
   type ChannelState,
   type ChannelText,
-  channelRowKind,
-  pausedChannelState,
+  messagingChannelState,
 } from "./ChannelParts";
 import {
   type IntegrationPageSlots,
@@ -103,6 +102,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   hostName?: string | undefined;
   connections: MessagingConnection[];
   accounts: WhatsAppAccount[];
+  keepsOrchestrator?: boolean | undefined;
   busy: boolean;
   models?: WhatsAppOrchestratorModels | undefined;
   link: WhatsAppLinkState;
@@ -126,6 +126,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   loadError?: string | null | undefined;
   onRetry?: (() => void) | undefined;
   legacySwitch?: JSX.Element;
+  setup?: boolean | undefined;
 }
 
 const WHATSAPP_TEXT = {
@@ -134,6 +135,7 @@ const WHATSAPP_TEXT = {
   connect: "connector.whatsapp.connect",
   attentionTitle: "connector.whatsapp.attentionTitle",
   attentionDescription: "connector.whatsapp.attentionDescription",
+  noAgentTitle: "connector.whatsapp.noAgentTitle",
   disconnectAllTitle: "connector.whatsapp.disconnectAllTitle",
   disconnect: "connector.whatsapp.disconnect",
   reconnect: "connector.whatsapp.reconnect",
@@ -167,6 +169,11 @@ const WHATSAPP_HOST_TEXT = {
   description: "connector.whatsapp.descriptionHost",
 } as const satisfies ChannelText;
 
+const WHATSAPP_LAST_NUMBER_TEXT = {
+  ...WHATSAPP_TEXT,
+  removeEffectKept: "connector.whatsapp.removeEffectKeptLast",
+} as const satisfies ChannelText;
+
 const STATE_HELP: Partial<Record<MessagingConnection["state"], AppTextKey>> = {
   invalid_token: "connector.whatsapp.helpLoggedOut",
   secret_storage_unavailable: "connector.whatsapp.helpKeysUnreadable",
@@ -184,6 +191,7 @@ const LINK_ERROR = {
   refused: "connector.whatsapp.failedRefused",
   busy: "connector.whatsapp.failedBusy",
   unavailable: "connector.whatsapp.failedUnavailable",
+  declined: "connector.whatsapp.failedDeclined",
 } as const satisfies Record<NonNullable<WhatsAppLinkState["error"]>, AppTextKey>;
 
 function phoneNumber(digits: string): string {
@@ -213,18 +221,14 @@ export function whatsappIntegrationState(
   agents: readonly { id: string }[],
   loadError?: string | null,
 ): ChannelState {
-  if (messagingStateUnknown({ connections, loadError })) return { ...UNKNOWN_STATUS, attention: 0 };
-  const orchestrator = whatsappOrchestrator(connections, agents);
-  const attention = connections.filter(
-    (connection) => channelRowKind(connection) === "attention" || !orchestrator,
-  ).length;
-  if (attention > 0) return { status: "attention", label: "connector.whatsapp.statusAttention", attention };
-  if (connections.length === 0) return { status: "idle", label: "marketplace.app.notConnected", attention };
-  if (whatsappReconnecting(connections))
-    return { status: "attention", label: "connector.whatsapp.statusReconnecting", attention };
-  return (
-    pausedChannelState(connections) ?? { status: "connected", label: "connector.whatsapp.statusConnected", attention }
-  );
+  if (messagingStateUnknown({ connections, loadError })) return { ...UNKNOWN_STATUS, attention: 0, missingAgent: 0 };
+  const state = messagingChannelState(connections, whatsappOrchestrator(connections, agents) ? 0 : connections.length, {
+    attention: "connector.whatsapp.statusAttention",
+    connected: "connector.whatsapp.statusConnected",
+  });
+  if (state.status === "connected" && whatsappReconnecting(connections))
+    return { ...state, status: "attention", label: "connector.whatsapp.statusReconnecting" };
+  return state;
 }
 
 export function whatsappReconnecting(connections: readonly MessagingConnection[]): boolean {
@@ -235,12 +239,13 @@ type DialogStart = "number" | "agent";
 
 export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
   const { t, format } = useText();
-  const [dialogOpen, setDialogOpen] = createSignal(false);
-  const [dialogStart, setDialogStart] = createSignal<DialogStart>("number");
+  const orchestrator = () => whatsappOrchestrator(props.connections, props.agents);
+  const addsAgent = untrack(() => props.setup === true && props.connections.length > 0 && orchestrator() === null);
+  const [dialogOpen, setDialogOpen] = createSignal(addsAgent);
+  const [dialogStart, setDialogStart] = createSignal<DialogStart>(addsAgent ? "agent" : "number");
   const [disconnecting, setDisconnecting] = createSignal<MessagingConnection | null>(null);
   const [addingContact, setAddingContact] = createSignal<string | null>(null);
   const [addingGroup, setAddingGroup] = createSignal<string | null>(null);
-  const orchestrator = () => whatsappOrchestrator(props.connections, props.agents);
   const account = (workspaceId: string) => props.accounts.find((entry) => entry.workspaceId === workspaceId);
   const reconnecting = createMemo(() =>
     props.connections
@@ -287,7 +292,9 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
     t(
       orchestrator() === null
         ? "connector.whatsapp.disconnectAllSummary"
-        : "connector.whatsapp.disconnectAllSummaryOrchestrator",
+        : props.keepsOrchestrator
+          ? "connector.whatsapp.disconnectAllSummaryKept"
+          : "connector.whatsapp.disconnectAllSummaryOrchestrator",
     );
   const note = (connection: MessagingConnection) => {
     if (connection.retryAt)
@@ -308,6 +315,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
     const connection = disconnecting();
     return connection ? numberName(connection) : "";
   };
+  const disconnectsOrchestrator = () => props.connections.length === 1 && orchestrator() !== null;
   const openDialog = (start: DialogStart) => {
     setDialogStart(start);
     setDialogOpen(true);
@@ -331,11 +339,11 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
       loadError={props.loadError}
       onRetry={props.onRetry}
       onConnect={() => openDialog("number")}
+      onAddAgent={() => openDialog("agent")}
       lead={props.legacySwitch}
       disconnectAllSummary={disconnectAllSummary()}
       onDisconnectAll={props.onDisconnectAll}
       tagline={props.tagline}
-      intro={props.intro}
       details={props.details}
       sections={
         <>
@@ -529,13 +537,13 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
         onClose={() => setAddingGroup(null)}
       />
       <ChannelDisconnectDialog
-        text={WHATSAPP_TEXT}
+        text={disconnectsOrchestrator() ? WHATSAPP_LAST_NUMBER_TEXT : WHATSAPP_TEXT}
         logo={<WhatsAppTile />}
         connection={disconnecting()}
         title={t("connector.whatsapp.disconnectTitle", { number: disconnectingName() })}
         description={t("connector.whatsapp.disconnectDescription", { number: disconnectingName() })}
         effect={t("connector.whatsapp.disconnectEffect", { number: disconnectingName() })}
-        deletesOrchestrator={props.connections.length === 1 && orchestrator() !== null}
+        deletesOrchestrator={!props.keepsOrchestrator && disconnectsOrchestrator()}
         onConfirm={(workspaceId) => {
           setDisconnecting(null);
           props.onDisconnectNumber(workspaceId);

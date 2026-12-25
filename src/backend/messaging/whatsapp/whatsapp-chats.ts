@@ -1,7 +1,7 @@
 import type { WAMessage } from "@openbot/whatsapp/baileys";
 import { type AuthoredEntry, matchesHistoryFilter } from "../messaging-history-store";
 import type { ContextEntry, HistoryFilter, InboundFile, MessageBody } from "../messaging-types";
-import type { WhatsAppArchive } from "./whatsapp-archive";
+import { hasNoContent, type WhatsAppArchive } from "./whatsapp-archive";
 
 const RECENT_MESSAGES = 200;
 const MENU_ENTRIES = 200;
@@ -14,9 +14,11 @@ interface RecentMessage extends ContextEntry {
 }
 
 export interface MessageKeyFacts {
+  chatJid: string;
   fromMe: boolean;
   participant: string | null;
   text: string;
+  media: boolean;
 }
 
 export interface MenuPost {
@@ -134,9 +136,17 @@ export class WhatsAppChatState {
     this.#archive?.forget(chatJid, messageId, authorId);
   }
 
+  forgetNoContentLabel(messageId: string): void {
+    const index = this.#recent.findIndex((entry) => entry.id === messageId && hasNoContent(entry));
+    const label = this.#recent[index];
+    if (!label) return;
+    this.#recent.splice(index, 1);
+    this.#archive?.forgetLabel(label.chatJid, messageId, label.authorId);
+  }
+
   editMessage(chatJid: string, messageId: string, authorId: string, text: string): void {
     const entry = this.#recent.find((candidate) => this.#isMessage(candidate, chatJid, messageId, authorId));
-    if (entry) entry.text = text;
+    if (entry && !hasNoContent(entry)) entry.text = text;
     this.#archive?.edit(chatJid, messageId, authorId, text);
   }
 

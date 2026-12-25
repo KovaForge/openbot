@@ -2,6 +2,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
@@ -11,7 +12,17 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
 
-const SOURCES = Array.from({ length: 24 }, (_, index) => index + 33);
+const SOURCES = schemaVersionsThatChange({
+  tables: [
+    "projection_agent_routines",
+    "projection_channel_routines",
+    "projection_channels",
+    "projection_routine_runs",
+    "projection_routine_triggers",
+  ],
+  from: 33,
+  through: 56,
+});
 
 function databaseAt(version: number): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -76,6 +87,8 @@ const LATER_TABLES = {
   thread_file_history: [],
   proactive_follow_ups: [],
   proactive_assistance: [],
+  agent_routine_models: [],
+  agent_thread_models: [],
   proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],

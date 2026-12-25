@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/server";
 
 export const messages = {
+  "server.mcp.place": "ตำแหน่งที่แอปทำงาน",
+  "server.mcp.placeLocal": "บนคอมพิวเตอร์ของเซิร์ฟเวอร์นี้",
+  "server.mcp.placeLocalHint": "ใช้ที่อยู่ภายในเครื่อง คอมพิวเตอร์เครื่องอื่นเชื่อมต่อไม่ได้",
+  "server.mcp.placeRemote": "บนคอมพิวเตอร์เครื่องอื่นหรือบนคลาวด์",
   "server.mcp.relayHint": "คำขอและคำตอบจะผ่าน OpenBot โดย OpenBot ไม่จัดเก็บข้อมูลเหล่านี้",
   "server.connection.planEnded": "แพ็กเกจของ {name} สิ้นสุดแล้ว",
   "server.connection.wakeFailed": "เริ่ม {name} ไม่สำเร็จ",
@@ -29,6 +33,7 @@ export const messages = {
   "server.connection.panelsFailed": "โหลดแผงบางส่วนของเวิร์กสเปซไม่สำเร็จ ลองอีกครั้ง",
   "server.connection.retry": "ลองอีกครั้ง",
   "server.connection.manage": "เปิดการตั้งค่า",
+  "server.connection.switchAccount": "สลับบัญชี",
   "server.connection.restored": "กู้คืนการเชื่อมต่อกับ {name} แล้ว",
   "server.connection.details": "รายละเอียด",
   "server.status.steps": "ขั้นตอนการเชื่อมต่อ",
@@ -357,6 +362,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "แสดงหน้า CRM ให้เจ้าของและผู้ดูแล ให้เอเจนต์อ่าน CRM และซิงค์ Stripe เมื่อปิด ข้อมูลจะยังคงอยู่",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "แสดง App Studio ให้สมาชิกทุกคนของเซิร์ฟเวอร์นี้ สมาชิกสร้างแอปผ่านแชทได้ เมื่อปิด แอปจะยังคงอยู่ สมาชิกบนคอมพิวเตอร์เครื่องอื่นจะเห็นการเปลี่ยนแปลงเมื่อเชื่อมต่ออีกครั้ง",
+  "server.settings.appStudioLoadFailed": "โหลดการตั้งค่า App Studio ของเซิร์ฟเวอร์นี้ไม่ได้",
   "server.settings.backgroundCompaction": "บีบอัดเบื้องหลัง",
   "server.settings.backgroundCompactionDescription":
     "เอเจนต์ Claude และ Pi จะเตรียมการบีบอัดระหว่างทำงาน แชทที่ยาวจึงไม่ต้องรอ การบีบอัดที่เตรียมไว้แต่ละครั้งคือการเรียกโมเดลเพิ่มอีกหนึ่งครั้ง",
@@ -498,6 +507,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "ปิด",
   "server.settings.memoryReviewTurns": { other: "ทุก {count} รอบ" },
   "server.settings.memoryReviewLoadFailed": "โหลดการตั้งค่าการทบทวนความจำไม่สำเร็จ",
+  "server.settings.skillLimit": "สกิลต่อเอเจนต์",
+  "server.settings.skillLimitDescription": "จำนวนสกิลที่แต่ละเอเจนต์บนเซิร์ฟเวอร์นี้มีได้",
+  "server.settings.skillLimitLoadFailed": "โหลดขีดจำกัดสกิลของเซิร์ฟเวอร์นี้ไม่สำเร็จ",
   "server.settings.skillLearning": "การเรียนรู้สกิล",
   "server.settings.skillLearningDescription": "ให้เอเจนต์บนเซิร์ฟเวอร์นี้บันทึกสิ่งที่เรียนรู้เป็นสกิลหรือไม่",
   "server.settings.skillLearningAutomatic": "อัตโนมัติ",
@@ -516,6 +528,7 @@ export const messages = {
     "การเปลี่ยนแปลงสมาชิก บทบาท และสิทธิ์เข้าถึงเอเจนต์ของเซิร์ฟเวอร์นี้ เรียงจากใหม่สุด โฮสต์เก็บการเปลี่ยนแปลงล่าสุด 500 รายการ",
   "server.settings.remoteOnline": "โฮสต์ออนไลน์อยู่ เจ้าของเป็นผู้ควบคุมการเผยแพร่",
   "server.settings.remoteOffline": "โฮสต์ออฟไลน์อยู่ เจ้าของเป็นผู้ควบคุมการเผยแพร่",
+  "server.settings.thisComputerPublication": "OpenBot เผยแพร่เซิร์ฟเวอร์บนคอมพิวเตอร์เครื่องนี้ขณะที่คุณลงชื่อเข้าใช้อยู่",
   "server.settings.reachable": "เข้าถึงได้ทางออนไลน์ เฉพาะผู้ที่ได้รับเชิญเท่านั้นที่ลงชื่อเข้าใช้ได้",
   "server.settings.notReachable": "เข้าถึงทางออนไลน์ไม่ได้ สมาชิกและคำเชิญที่มีอยู่ยังคงอยู่",
   "server.settings.notPublished": "เข้าถึงทางออนไลน์ไม่ได้",
@@ -532,6 +545,14 @@ export const messages = {
   "server.settings.hostKeyChanged": "การเปลี่ยนครั้งล่าสุด",
   "server.settings.hostKeyChangedDescription": "{date} ทั้งคีย์ก่อนหน้าและคีย์ใหม่ได้ลงนามการเปลี่ยนแปลงนี้",
   "server.settings.hostKeyOwnerOnly": "เฉพาะเจ้าของเท่านั้นที่เปลี่ยนคีย์เซิร์ฟเวอร์ได้",
+  "server.settings.newServerTitle": "ทำให้เป็นเซิร์ฟเวอร์ใหม่",
+  "server.settings.newServerDescription":
+    "ใช้ตัวเลือกนี้เมื่อคอมพิวเตอร์เครื่องนี้ถูกคัดลอกมาจากคอมพิวเตอร์อีกเครื่อง เช่น ด้วยผู้ช่วยการย้ายข้อมูล และคอมพิวเตอร์ทั้งสองเครื่องมองไม่เห็นเซิร์ฟเวอร์ของกันและกัน",
+  "server.settings.newServerAction": "เซิร์ฟเวอร์ใหม่",
+  "server.settings.newServerConfirmTitle": "ทำให้คอมพิวเตอร์เครื่องนี้เป็นเซิร์ฟเวอร์ใหม่ไหม",
+  "server.settings.newServerConfirmDescription":
+    "คอมพิวเตอร์เครื่องนี้จะได้รับข้อมูลประจำตัวเซิร์ฟเวอร์ใหม่ เอเจนต์ แชท และไฟล์ยังอยู่ที่นี่ เซิร์ฟเวอร์เดิมยังอยู่บนคอมพิวเตอร์อีกเครื่องพร้อมสมาชิก คำเชิญ เครดิต เว็บไซต์ที่เผยแพร่ ลิงก์ webhook ลิงก์กับเซิร์ฟเวอร์อื่น และการเชื่อมต่อ Slack, Discord และ Telegram บนเซิร์ฟเวอร์ใหม่ ให้เชิญผู้คน เผยแพร่เว็บไซต์ และเชื่อมต่อเซิร์ฟเวอร์กับแอปแชทอีกครั้ง",
+  "server.settings.newServerDone": "คอมพิวเตอร์เครื่องนี้เป็นเซิร์ฟเวอร์ใหม่แล้ว",
   "server.settings.removeTitle": "นำเซิร์ฟเวอร์ออก",
   "server.settings.removeDescription":
     "นำเซิร์ฟเวอร์นี้ออกจากบริการบัญชีสำหรับสมาชิกทุกคน ใช้เมื่อคอมพิวเตอร์ของเซิร์ฟเวอร์ไม่พร้อมใช้งานแล้ว",
@@ -664,6 +685,13 @@ export const messages = {
   "server.invite.showQr": "แสดงคิวอาร์โค้ดคำเชิญ",
   "server.invite.permaHint": "ไม่มีวันหมดอายุและใช้ได้หลายครั้ง ทุกคนที่มีลิงก์นี้เข้าร่วมได้ เพิกถอนเพื่อปิดใช้",
   "server.invite.full": { other: "เซิร์ฟเวอร์นี้มีสมาชิกครบสูงสุด {count} คนแล้ว นำสมาชิกออกเพื่อเชิญคนใหม่" },
+  "server.invite.planFull": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้เปลี่ยนแพ็กเกจในการเรียกเก็บเงิน",
+  },
+  "server.invite.planFullAskOwner": {
+    other: "แพ็กเกจของเซิร์ฟเวอร์นี้รองรับสมาชิก {count} คน รวมเจ้าของ หากต้องการเชิญเพิ่ม ให้ขอให้เจ้าของเปลี่ยนแพ็กเกจ",
+  },
+  "server.invite.planFullLicense": "ไลเซนส์ของคุณไม่มีผู้ใช้ว่าง คนใหม่จึงเพิ่มผู้ใช้ 1 คนในไลเซนส์ของคุณด้วย",
   "server.invite.qrLabel": "คิวอาร์โค้ดคำเชิญ",
   "server.invite.qrDescription": "สแกนโค้ดนี้ใน OpenBot Mobile เพื่อเข้าร่วมเซิร์ฟเวอร์นี้",
   "server.invite.accepted": "ยอมรับคำเชิญแล้ว",
@@ -796,6 +824,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "กำลังเตรียมการดาวน์โหลด…",
   "server.update.dialog.downloadRunning": "{progress} · เอเจนต์ยังทำงานต่อ",
   "server.update.dialog.downloadDone": "ดาวน์โหลดแล้ว",
+  "server.update.dialog.downloadFailed": "การดาวน์โหลดครั้งล่าสุดไม่สำเร็จ หากไม่สำเร็จอีก ให้ติดต่อผู้ดูแลโฮสต์",
   "server.update.dialog.restartStep": "รีสตาร์ต {name}",
   "server.update.dialog.restartPending": "สมาชิกจะขาดการเชื่อมต่อประมาณหนึ่งนาที",
   "server.update.dialog.restartWaiting": "กำลังรอให้{reasons}เสร็จ",
@@ -828,6 +857,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "การโอนไฟล์",
   "server.update.reason.browserControl": "การควบคุมเบราว์เซอร์โดยเอเจนต์",
   "server.update.reason.updateOperation": "ขั้นตอนอัปเดตอื่น",
+  "server.update.reason.temporarySpace": "พื้นที่ว่างสำหรับไฟล์ชั่วคราวบนเซิร์ฟเวอร์",
   "server.update.reason.initialization": "การเริ่มต้น OpenBot",
   "server.update.reason.openQuestion": "คำตอบสำหรับคำถามของเอเจนต์",
   "server.update.reason.other": "งานอื่น",

@@ -69,6 +69,7 @@ export const messages = {
   "workflow.node.stop": "停止",
   "workflow.node.retry": "再実行",
   "workflow.node.failed": "失敗",
+  "workflow.node.failedAttempt": "失敗 · 試行 {attempt}",
   "workflow.node.runTime": "{seconds} 秒",
   "workflow.node.name": "ステップ名",
   "workflow.node.stepsDone": { other: "{count} ステップ完了" },
@@ -78,6 +79,10 @@ export const messages = {
   "workflow.node.result.title": "結果",
   "workflow.node.result.copy": "結果をコピー",
   "workflow.node.result.empty": "出力なし",
+  "workflow.node.startWait.retry": "{provider} が起動しませんでした。OpenBot は {time} に再試行します。",
+  "workflow.node.startWait.notReady":
+    "{provider} の準備ができていません。このステップは {provider} の準備ができると始まります。確認するには、OpenBot を実行しているコンピューターでプロバイダーを開いてください。",
+  "workflow.node.result.inputShortened": "入力が長すぎました。このステップは入力の一部しか受け取っていません。",
   "workflow.node.result.yes": "はい",
   "workflow.node.result.no": "いいえ",
   "workflow.node.result.list": "結果",
@@ -110,6 +115,7 @@ export const messages = {
   "workflow.agent.run": "ステップを実行",
   "workflow.agent.task": "タスク",
   "workflow.agent.taskPlaceholder": "エージェントにやってほしいことを伝えてください",
+  "workflow.agent.runInThread": "別のスレッドで実行",
   "workflow.agent.pill": "エージェント: {name}",
   "workflow.agent.choose": "エージェントを選択",
   "workflow.agent.removed": "エージェントは削除済み",
@@ -397,7 +403,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue のクローズ",
   "workflow.github.event.issue.labeled": "Issue へのラベル付け",
   "workflow.github.event.pr.opened": "プルリクエストの作成",
-  "workflow.github.event.pr.updated": "新しいコミット",
+  "workflow.github.event.pr.updated": "プルリクエストへの新しいコミット",
   "workflow.github.event.pr.reviewRequested": "レビューの依頼",
   "workflow.github.event.pr.reviewSubmitted": "レビューの送信",
   "workflow.github.event.pr.checksFailed": "チェックの失敗",
@@ -423,6 +429,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot は GitHub 上の {repository} を参照できません。",
   "workflow.github.alert.readOnly": "OpenBot は {repository} の Issue とプルリクエストを変更できません。",
   "workflow.github.alert.eventsOff": "GitHub はまだ {repository} のイベントを送信していません。",
+  "workflow.github.alert.notReceiving":
+    "OpenBot は現在 {repository} のイベントを受信していません。再接続するまで、新しいイベントで実行は始まりません。",
   "workflow.github.alert.noEvent":
     "トリガーが GitHub イベントではありません。リポジトリを選択し、番号は入力から取得してください。",
   "workflow.github.alert.pullRequestOnly":
@@ -677,6 +685,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "キャンセル",
   "workflow.runs.stopRun": "{item}を停止",
   "workflow.runs.retryRun": "{item}を再試行",
+  "workflow.runs.retriedAt": "再試行 · {time}",
   "workflow.runs.removeQueued": "{item}を削除",
   "workflow.runs.next": "次",
   "workflow.runs.stopped": "停止済み",

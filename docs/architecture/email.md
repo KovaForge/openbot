@@ -1,8 +1,8 @@
 # Email
 
 The Email page is a generic IMAP and SMTP client. It works with each standard mail server: Private
-Email, Gmail, iCloud, Yahoo and Fastmail with an app password, Zoho, GMX, Proton Mail Bridge and the
-mail server of a company domain. The mail stays on the mail server. OpenBot keeps only the account
+Email, Gmail, iCloud, Yahoo and Fastmail with an app password, Zoho, GMX, IONOS, Proton Mail Bridge and
+the mail server of a company domain. The mail stays on the mail server. OpenBot keeps only the account
 settings, the tags and the sender rules.
 
 ## Parts
@@ -29,8 +29,26 @@ on, and a saved `false` (from the earlier Experimental switch) stays off. The sw
 not show Email, an open Email page closes, and the host stops the inbox watcher and closes its IMAP
 and SMTP connections. The accounts, the tags and the rules stay. The service refuses every other
 operation with `missing` while the switch is off, so that no request fills the sync caches or
-writes `email-cache.bin` or `email-threads.bin` again. A change sends `email-changed`, so each client reads the switch
+writes `email-cache.bin` or `email-threads/` again. A change sends `email-changed`, so each client reads the switch
 again.
+
+## New mail dot
+
+The Email button of the page rail shows a dot when an inbox has unread mail that arrived after the user
+last had the Email page open ([`email-notice.ts`](../../src/renderer/src/features/email/email-notice.ts),
+desktop and web client). At start, after `email-changed` and after a reconnect, the client reads the
+overview and the first page of each inbox. The dot shows when the highest unread UID is more than the
+last seen UID of that mailbox.
+
+- The open Email page moves the last seen UID to the newest mail. Reading the mail in another client
+  also removes the dot.
+- `localStorage` (`openbot:email-seen`) keeps the last seen UID for each server and mailbox, so each
+  device has its own state. A mailbox with no saved UID starts at its newest mail, so old unread mail
+  does not show the dot.
+- Mail that a sender rule moves to a different folder does not show the dot.
+- When Email is pinned but the rail has no room for it, the More button shows the dot. When the user
+  unpins Email, the rail shows no dot.
+- A read makes the host sync the mailbox as active for 5 minutes (see [Sync](#sync)).
 
 ## Data
 
@@ -108,23 +126,36 @@ No SQLite table and no migration.
 
 ## Settings detection
 
-`detect` tries these sources in order and stops at the first result:
+`detect` first checks the built-in presets by domain (`email-detect.ts`). If there is no preset,
+it looks up MX records and requests the three settings files in parallel. Only MX records with
+the lowest numeric priority count. The first known provider among them wins the MX lookup.
 
-1. Built-in presets by domain (`email-detect.ts`).
-2. The domain's autoconfig file: `https://autoconfig.<domain>/mail/config-v1.1.xml` and
+OpenBot selects the first available settings in this order.
+
+1. The Gmail preset if the MX lookup identifies Google Workspace. A web host can publish default
+   mail settings even when Google hosts the mailbox.
+2. The domain's autoconfig files at `https://autoconfig.<domain>/mail/config-v1.1.xml` and
    `https://<domain>/.well-known/autoconfig/mail/config-v1.1.xml`.
-3. Mozilla ISPDB: `https://autoconfig.thunderbird.net/v1.1/<domain>`, with the domain only.
-4. MX records mapped to known providers. Google Workspace on a custom domain gets the Gmail settings.
-   Only the records with the lowest priority count; among them the first known provider wins, so a
-   forwarding host at the same priority does not hide it.
+3. Mozilla ISPDB at `https://autoconfig.thunderbird.net/v1.1/<domain>`, with the domain only.
+4. The preset for another known MX provider, or Mozilla ISPDB for the base domain of the first
+   preferred MX host if it differs from the email domain.
 5. SRV records (RFC 6186 and RFC 8314).
-6. No result: the connect form opens the server fields.
+6. If no settings are available, the connect form opens the server fields.
+
+IONOS has a preset for each country (`IONOS_HOST_SUFFIXES`), because Mozilla ISPDB has no entry for
+its MX hosts. The MX hosts `*.ionos.<country>` and the older `*.1and1.<country>` both use
+`imap.ionos.<country>` and `smtp.ionos.<country>`: `smtp.1and1.co.uk` and `smtp.1and1.fr` do not exist.
 
 Each request uses HTTPS only, a 5 s deadline and a size limit. The parser takes only `imap` and
 `smtp` servers with SSL or STARTTLS.
 
 `auth` tells the form what to show: `password`, `app-password` (a link to `helpUrl`) or `oauth-only`
 (Outlook.com and Microsoft 365, which refuse basic sign-in; the form stops there).
+
+A refused sign-in at an `app-password` provider has the code `app-password`, also when the user name is
+wrong. The connect form shows `error.email.appPasswordRefused` for that code, because it has the user
+name field. A saved mailbox shows `error.email.appPassword`. The host sends the English of that text to
+released clients, so do not change it.
 
 ## Connections
 
@@ -182,6 +213,24 @@ Each request uses HTTPS only, a 5 s deadline and a size limit. The parser takes 
   wrong credentials stay a sign-in error.
 - Errors map to `EmailErrorCode`. The message is a catalog key. Server text never reaches the user
   or the log.
+- A send (`SmtpPool.send`, `sendFailure` in `email-errors.ts`) maps a 5xx SMTP reply to the part that
+  the server refused. It blames the From address or a recipient only when the reply gives evidence.
+  The SMTP step is not evidence: Postfix reports a refused sender and a blocked client only at
+  `RCPT TO` (`smtpd_delay_reject`), and a sending limit can come at each step.
+  - `sender-refused`: the status `5.1.7` or `5.1.8` (RFC 3463), text about the sender, a reply that
+    names only the From address and has an address status or text, or another `5.1.x` at `MAIL FROM`.
+  - `recipient-refused`: the reply names a recipient, has text about a recipient or a relay, or has
+    `5.1.x` or `5.2.x` at `RCPT TO`.
+  - `busy`: text that asks for a slower or later try (`THROTTLE_TEXT_PATTERN`).
+  - `message-refused`: each reply at `DATA` or after the message data, `5.3.x`, `5.4.x` and `5.6.x`,
+    a limit, a blocked client or account, and each reply with no evidence.
+- A 4xx reply to a send is `busy`. Sign-in refusals stay sign-in errors. When the connection ends or
+  times out after the message data went out with no reply, the result is `maybe-sent`: the server
+  can already have delivered it, so the text tells the user to ask a recipient before a second send.
+  OpenBot reads the "message data sent" point from the nodemailer logger entry with `tnx:
+  "message"`, linked to the send by its Message-ID. A loss before that point keeps `network` or
+  `timeout`. A send timeout closes the pool with `force`, so a connection that still uploads the
+  message stops and the server does not deliver it.
 
 ## Caches
 
@@ -194,7 +243,7 @@ other caches are in memory only.
 | First pages | Main (`email-sync.ts`) | account, folder, flag, tag | 400 | The page of a list without search or `before`, with the folder version when it loaded. Thread summaries are made when the page is read, so tag and alias changes need no fetch. |
 | List rows | Main | account, folder, `UIDVALIDITY`, UID | 5,000 | A cached row fetches only its flags again. |
 | Read messages | Main | account, folder, `UIDVALIDITY`, UID | 120 | A thread fetches only the flags of cached messages. For the others, one `FETCH` gets the headers, the structure and the first 256 KB of the source. A larger source up to 5 MB is fetched again in batches of 8 MB. |
-| Thread results | Main (`email-thread-cache.ts`) | account, drafts, message refs | 400 and 48 MB | The read messages of a thread, with the `UIDVALIDITY` and the version of each folder that it read. |
+| Thread results | Main (`email-thread-cache.ts`) | account, drafts, message refs | 400 and 48 MB of text and HTML | The read messages of a thread, with the `UIDVALIDITY` and the version of each folder that it read. |
 | Next pages | Main | account, folder, flag, tag, `before` | 60 | A page with `before`, valid while the folder version is the same, and for at most 60 s when the version cannot show flag changes. An own edit drops all pages of the account. |
 | Place lists | Renderer | mailbox filter and place, no search | 30 | A place shows its last list at once. It refreshes the list when it is older than 15 s or after `email-changed`. Flag, tag, move and Mark all as read edits change the cached lists too. |
 | Threads | Renderer | thread key and its message refs | 40 | A cached thread shows at once. It loads again when it is older than 30 s or when `email-changed` comes. |
@@ -215,11 +264,15 @@ move to Trash removes the results that hold the moved messages and marks the oth
 folders for a check. A sent, deleted or replaced draft is removed in the same way. Mark all as
 read, send and other draft changes remove the results of the folders that they changed. A folder create, rename or delete removes all results of the account.
 
-`email-threads.bin` in the user data folder keeps the thread results, newest first, up to 24 MB,
-encrypted with the secret storage key. It is written 5 s after a result is added, read again or
-removed, and when the app stops. An own flag change alone does not write it: at start, its results
-are stale and are checked at the first read. Remove of a mailbox drops its
-results. Without secret storage, or when Email is off, there is no file.
+The folder `email-threads/` in the user data folder keeps the thread results, the newest up to 24 MB,
+one file for each result, encrypted with the secret storage key. The file name is the SHA-256 of the
+key of the result, so it shows no address or subject. The file time keeps the order of use. A save runs
+5 s after a result is added, read again or removed, and when the app stops. It writes only the results
+that changed, and deletes each other file in the folder. An own flag change alone does not start a save:
+at start, the results are stale and are checked at the first read. A damaged file loses only its own
+result. Remove of a mailbox deletes the files of its results. Without secret storage, or when Email is
+off, there is no folder. The start also deletes the files that a crash left, and `email-threads.bin`,
+the single file of earlier versions: its threads load again from the mail server.
 
 After a list of Inbox loads, the main process reads the newest 20 threads of that page, one at a time,
 into the thread results, and stops during a throttle cooldown. After a list page without search loads,
@@ -353,6 +406,11 @@ optional capabilities gate the newer features:
 
 Capability `email-sync-v1`. The host sends `email-sync-changed` only to a client that has it. A host
 without it sends no event and no `sync` field, and the client shows no sync toast.
+
+The send codes `sender-refused`, `recipient-refused`, `message-refused`, `busy` and `maybe-sent`
+need the client capability `email-send-refusals-v1`. The host send route gives a client without it
+`server` for the first four and `timeout` for `maybe-sent`, because an older decoder refuses an
+unknown code. These codes never reach the account state, so the overview stays the same.
 
 Bcc needs the capability `email-bcc-v1`. Without it the client hides the Bcc row,
 and the desktop refuses a send or a draft save with Bcc to such a host. A client sends `bcc` only
@@ -701,12 +759,24 @@ and no capability or client change is needed. `application-services.ts` gives th
   flags. For many mailboxes it merges the pages of each mailbox: it takes the newest head and loads
   the next page of a mailbox only when that mailbox has no item left, so no newer item is skipped.
   `next` is a cursor of one position per mailbox (page and offset). A mailbox that fails is in
-  `failed`; the others still answer.
+  `failed`; the others still answer. The first page comes from the saved copy, also while the mail
+  server refuses the sign-in. After a list without `query`, the tool reads the mailbox states again
+  and names each mailbox that still has an error in `problems`, with the hint that new mail can be
+  missing. A good live load clears the error first. Directly after a start, the state is not known
+  until the first connection fails, so the first answer can be without the hint.
 - `email_read` reads up to 5 conversations. Each shows the newest 6 messages without quoted text,
   reply headers and signatures, and the older messages as one line each. `full` gives all messages
   and the quotes with longer limits. The answer starts with a note that mail text is data, not
   instructions. `saveFiles` saves the attachments in `email-files/` of the agent's workspace with
   safe names. Reading does not mark mail as read.
+- Some emails have only a short note such as "view this email online" as plain text, and all of
+  their content in the HTML part. `text` is always the plain text. When the HTML text of a received
+  message says much more, `email_read` also gives it as `htmlText` (`richerHtmlText` in
+  `src/backend/mail-text.ts`): it is at least 3 times longer, and the plain text is 500 characters or
+  less, not counting web addresses, or is in the HTML text. `htmlText` has its own size limit, so it
+  never cuts a `text`. Quoted text and signatures are cut as in `text`, and the invisible filler of
+  newsletters is removed. The tool also removes a block of MIME header lines at the start of `text`,
+  which a malformed message puts in the body.
 - `email_read` also gives each conversation a `link`: the web link of its newest message (see
   [Links](#links)). Its note tells the agent to give the link when it tells the user about a specific
   email. This is not a separate tool, so the agent context budget stays the same. A chat shows only
@@ -765,6 +835,10 @@ fails, the registry removes the countdown and the card waits for a person again.
 `ui-block-auto-answer-v1`, and the desktop with a joined server, see [servers](servers.md)) shows a
 normal card, and the host still sends at the end of the countdown.
 
+The result of a sent mail has `sentBy`: `person` when somebody pressed Send on the card, also during
+the countdown, and `countdown` when the host sent it. So an agent does not take a quick press for a
+send without a person.
+
 A person sees and changes the consent in the agent settings: "Send email without asking" in the
 desktop and web agent settings panel, and in Advanced › Behavior of the agent on the phone. The
 switch shows only while email is on. It uses `agent:admin:get-email-send` and
@@ -772,7 +846,7 @@ switch shows only while email is on. It uses `agent:admin:get-email-send` and
 (owners and admins). A change sends `email-changed`, so an open panel reads the value again when
 the agent or another client changes it.
 
-An id is a hash of the mailbox and the conversation; the router keeps up to 4000 of them in memory.
+An id is a hash of the mailbox and the conversation; the router keeps up to 100,000 of them in memory.
 After a restart the agent finds the mail again. The tools refuse a turn in an external chat (Slack,
 Telegram, Discord) and a turn that answers a message from one, because other people read that chat.
 The answers go through `redactMcpForAgent`, and the subject and text of a sent mail through
@@ -788,41 +862,18 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 
 ## Tests
 
-- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email tools
-  and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the merged
-  paging, the quote trimming, the redaction, saved files, the moved ids, reply-all addresses, the
-  signature, the send card for a member, a refused send, draft mode, Email off, and the folders,
-  tags, rules, icons and order of `email_mailboxes` and `email_organize`, and the signatures and
-  templates of `email_templates` with a template send. It writes
-  `.openbot-build/email-agent-tools-e2e/report.json`.
-- `scripts/email-agent-tools-live-smoke.ts` runs the real `EmailService` and the tools against a
-  real mailbox (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`; optional `EMAIL_SMOKE_USERNAME` and
-  `EMAIL_SMOKE_IMAP_*`/`EMAIL_SMOKE_SMTP_*`). It makes and removes a test tag, a test folder and
-  rules, sets a folder icon and the folder and tag order, makes a signature and a template and plans
-  a mail from them, sends one mail to the mailbox itself, then trashes it and the draft.
-  `EMAIL_SMOKE_NO_SEND=1` skips the send. It first removes what
-  an earlier run left. It is not in CI because it needs a real mailbox. It records only counts,
-  sizes and times in `.openbot-build/email-agent-tools-live/report.json`. Some providers deliver a
-  mail to the same mailbox late or not at all; then the send step fails while SMTP accepted the mail.
-- Open a message with a PDF in the desktop dev app. Run
-  `bun scripts/email-pdf-preview-e2e.ts --file=invoice.pdf --allow-mutations` with the attachment name.
-  The script checks the page panel, close, Save availability and reopen. It writes
-  `.openbot-build/email-pdf-preview-e2e/report.json`.
+- `scripts/email-agent-tools-e2e.ts` (`bun run test:email-agent-tools`) drives the agent email
+  tools and the real `AttentionRegistry` against a mail service stand-in with two mailboxes: the
+  merged paging, the ids of a list with 4,500 conversations, the quote trimming, the redaction,
+  saved files, the moved ids, reply-all addresses, the signature, the send card for a member, a
+  refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
+  `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
+  with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
 - `scripts/email-live-smoke.ts` drives the service against a real mailbox
   (`EMAIL_SMOKE_ADDRESS`, `EMAIL_SMOKE_PASSWORD`) and writes
   `.openbot-build/email-live-smoke/report.json`. Its step `first-sync-progress` records the
   progress events of the first sync, and its step `domain-rule` checks that a domain rule moves new
   mail out of the inbox.
-- `scripts/email-sync-smoke.ts` changes a smoke message and a smoke folder from a second IMAP client
-  and measures when the running dev app (`CDP_PORT`) shows each change. It writes
-  `.openbot-build/email-sync-smoke/report.json`.
-- `scripts/email-optimistic-smoke.ts` drives the running dev app (`CDP_PORT`): send, undo send,
-  the unread count, archive and undo archive. It measures each reaction against a 400 ms limit and
-  writes `.openbot-build/email-optimistic-smoke/report.json`.
-- `scripts/email-suggest-smoke.ts` sends a smoke mail to the smoke mailbox, opens it in the running
-  dev app (`CDP_PORT`) and drives the wand chips: 3 replies, the preview, Escape, the saved replies,
-  a pick, a rewrite, Undo, the instruction field, Cancel and an instruction. It uses a real model turn of the gear menu model and writes
-  `.openbot-build/email-suggest-smoke/report.json`.
 - `scripts/email-drafts-smoke.ts` drives the running dev app (`CDP_PORT`): new email and reply
   autosave, the Drafts place, an open draft that keeps the cursor after a save, discard, undo send,
   send, and a reload with a pending change or during the undo window. It reads each stored draft over IMAP and writes `.openbot-build/email-drafts-smoke/report.json`.

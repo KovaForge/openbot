@@ -1,5 +1,210 @@
 [
   {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": ["Werk je aangesloten server bij naar 0.96.5 om de nieuwe serverfuncties en oplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Koppel een app op een andere computer of in de cloud aan een server die is aangemeld bij OpenBot. Maak een MCP access-verbinding aan en kies waar de app draait."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "De chat toont wanneer een agent meerdere tools tegelijk gebruikt. De lijst met stappen heeft één regel per stap.",
+          "De uitgeklapte stappen van een afgerond antwoord staan nu boven het antwoord. Eerder stonden ze eronder."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Aanbieders blijven na een update niet meer op “Controleren” staan door een grote Gemini-map.",
+          "Routines draaien weer wanneer “Nu herstarten” de browsergegevens niet eerst kan opslaan. De update wordt nu ook in dit geval geïnstalleerd.",
+          "Een agent kan niet meer per ongeluk elke rij van een gedeelde tabel wijzigen of verwijderen. OpenBot weigert de wijziging en vertelt de agent hoe hij die kan corrigeren.",
+          "De ingebouwde browser houdt je aangemeld bij Discord en vergelijkbare websites. Eerder moest je misschien opnieuw aanmelden nadat je OpenBot had afgesloten.",
+          "OpenBot op Linux behoudt de oude AppImage wanneer een update niet kan worden geïnstalleerd. Eerder kon OpenBot van de computer verdwijnen.",
+          "Agents die je naar een nieuwe computer overzet, behouden hun model. Dit werkt ook als je de aanbieder pas na de import koppelt."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.96.4 om de nieuwe serverfuncties en oplossingen te gebruiken.",
+      "In een WhatsApp-groep die is ingesteld op “Elk bericht”, starten je eigen berichten nu ook je agents en gebruiken ze agentbeurten."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kies een model en een redeneerniveau voor één thread. Open het modelmenu in de thread. “Zelfde als agent” zet het model van de agent terug.",
+          "Krijg een melding wanneer werk in een kanaal stopt voordat het klaar is. Open het kanaal en selecteer “Doorgaan” of geef de taak aan een andere agent.",
+          "Keur alle CRM-suggesties die je ziet in één klik goed. Selecteer “Alles goedkeuren” in het paneel “Suggesties”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Je berichten in een chat gebruiken nu je eigen chatkleur. Om de kleur van de agent terug te krijgen, zet je “Chatkleur” op “Geen”.",
+          "Het berichtveld van een agent heeft weer één +-knop. “Bestanden bijvoegen” is het eerste item in het menu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot op een Mac crasht niet meer wanneer “Geselecteerde tekst voorlezen” tekst in OpenBot zelf voorleest.",
+          "OpenBot op Linux sluit niet meer af wanneer het bureaublad het bestandsvenster niet kan openen. Het vertelt nu wat je moet installeren.",
+          "Routines draaien weer wanneer “Nu herstarten” ontdekt dat het updatebestand ontbreekt. Eerder bleven ze stilstaan tot je OpenBot opnieuw startte.",
+          "Een routine stopt niet meer halverwege zijn plan om dan als geslaagd te worden weergegeven. De agent gaat nu verder met de open stappen.",
+          "Een Mac met “Houd deze computer wakker” aan blijft wakker terwijl OpenBot opnieuw start om een update te installeren.",
+          "Je kunt dezelfde pagina van de browser van een agent op twee apparaten tegelijk openen."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": ["Werk je aangesloten server bij naar 0.96.3 om de nieuwe serverfuncties en oplossingen te gebruiken."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Bestanden die een agent aan een antwoord toevoegt, staan nu onder de tekst. Eerder stonden ze erboven."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Afbeeldingen in chats, afbeeldingen van agents en serverlogo's zijn weer zichtbaar nadat OpenBot is gestart. Eerder konden ze ontbreken tot het venster opnieuw werd geladen.",
+          "Een bericht dat je stuurt op het moment dat een Claude-agent klaar is, krijgt nu antwoord. Eerder kon het als bezorgd worden getoond en zonder antwoord blijven.",
+          "Agents kunnen Apple Agenda weer lezen op een Mac met veel agenda's. macOS vraagt één keer of OpenBot je agenda's mag gebruiken: sta volledige toegang toe.",
+          "Agents vullen de juiste waarde in bij datum-, tijd- en kleurvelden op websites. Eerder kon een agent een verkeerde datum invullen en doorgaan."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.2",
+    "date": "2026-12-24",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.96.2 om de nieuwe serverfuncties en oplossingen te gebruiken.",
+      "Meld je nog één keer aan bij Mistral op elke Mac waarop Mistral-agents draaien. Daarna blijven agents met “Alleen werkruimte” aangemeld.",
+      "De mappen van een kanaal gelden nu alleen in dat kanaal. Heeft een agent zo'n map ook nodig in zijn eigen chats, voeg de map dan toe in Instellingen van de agent › Mappen."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archiveer in één keer de oude threads van een agent. Open de threadlijst en selecteer “Voltooide threads archiveren”. Met “Ongedaan maken” open je ze weer.",
+          "Voeg automatisch een vaardigheid toe aan elke nieuwe agent. Open in de Marktplaats een vaardigheid, selecteer “Aan agents toevoegen” en zet “Ook aan nieuwe agents toevoegen” aan.",
+          "Stel de taal van de spraakherkenning in op een aangesloten server. Open Serverinstellingen › Standaarden voor agents › Spraakherkenning."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Lange chats reageren sneller wanneer je typt en wanneer een bericht binnenkomt. De eerste start na deze update kan enkele seconden langer duren.",
+          "Een agent kan pagina's openen in je eigen Chrome als je dat in de app vraagt. De OpenBot-extensie moet verbonden zijn en “Browsertabbladen delen” moet aan staan."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Een bestand dat de bijlagelimiet overschrijdt, verschijnt nu als rode kaart in het berichtveld. Eerder kon OpenBot je bericht zonder het bestand versturen.",
+          "De Stop-knop verschijnt meteen wanneer een agent weer aan het werk gaat. Eerder kon dit tot 30 seconden duren.",
+          "Wanneer je een API-sleutel of wachtwoord voor één agent vervangt, blijft de nieuwe waarde staan. Eerder kon de oude waarde terugkomen.",
+          "Een ChatGPT-agent blijft werken nadat het model een afbeelding heeft geweigerd.",
+          "OpenBot bewaart je laatste woorden wanneer je een spraakgesprek beëindigt.",
+          "“Gebruik vernieuwen” haalt nieuwe cijfers op bij de aanbieder. Eerder kon het tot 4 minuten dezelfde cijfers laten zien.",
+          "Op een Mac kan een opdracht van een agent om toegang tot de camera vragen. Het systeem vraagt er één keer naar."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Gebruik threads in een kanaal. Selecteer “Nieuwe thread” in het kanaalmenu. De agents kunnen tegelijk in meerdere threads werken, en elke thread houdt zijn eigen berichten bij.",
+          "Bekijk wat je agents in hun tabellen bewaren. Open Tabellen via Meer in de linkerbalk om de records te zoeken, te sorteren en te filteren, of om ze als CSV-bestand te exporteren.",
+          "Kies een model voor elke routine van een agent. Open de routine en gebruik “Model”.",
+          "Start een spraakgesprek in een thread. De spraakknop staat in het berichtveld van een thread na het eerste bericht.",
+          "Voer een workflowstap van een agent uit in een eigen thread. Selecteer de stap en klik op “Uitvoeren in een aparte thread”. Daarna kun je de agent in zijn hoofdchat een bericht sturen terwijl de stap werkt.",
+          "Verwijder de gedownloade bestanden van een aanbieder op een aangesloten server om schijfruimte vrij te maken. Zet de aanbieder uit in Serverinstellingen › Aanbieders en selecteer “Verwijderen”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Lange chats en drukke kanalen zijn sneller. OpenBot gebruikt ook minder geheugen.",
+          "Muse heet nu Muse Code, de naam die Meta gebruikt. Als je het koppelt, laat OpenBot zien welk Meta-abonnement of welke sleutel je nodig hebt.",
+          "Een spraakgesprek van de hoofdchat stopt wanneer je in plaats daarvan een thread opent. Eerder bleef OpenBot je woorden naar de hoofdchat sturen."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Het OpenBot-venster stopt en laadt niet meer steeds opnieuw. Dit kon gebeuren sinds versie 0.93.0.",
+          "Op een Mac stopt OpenBot niet meer met reageren wanneer een agent een optie in een lijst op een website selecteert.",
+          "Wanneer een bericht niet is verzonden, zet de X-knop de tekst en bestanden terug in het berichtveld. Eerder werden ze verwijderd.",
+          "Een agent vindt ook oudere delen van een lange chat. Eerder kon hij zeggen dat je een onderwerp nooit had besproken.",
+          "Een server maakt ongeveer één minuut nadat zijn internet terug is weer verbinding. Eerder kon dit 10 minuten duren.",
+          "Tijdens een live spraakgesprek met Gemini hoor je het volledige antwoord wanneer de agent het werk afrondt. Eerder hoorde je alleen een onafgemaakt antwoord.",
+          "De eigenaar kan kiezen wie de computer van elke server mag bedienen. Open Serverinstellingen › Extern bureaublad."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Maak je eigen app of game in App Studio. Zeg wat je wilt, speel het meteen en deel het met een link. App Studio is experimenteel.",
+          "Stel in Serverinstellingen › Kluis een limiet per betaling en per dag in voor een opgeslagen kaart. Agents betalen dan op de goedgekeurde sites zonder te vragen, tot deze limieten.",
+          "Laat Proactiviteit je agenda controleren. Verbind Google Calendar of Outlook Calendar in Apps en zet daarna “Afspraken in je agenda controleren” aan in Instellingen › Proactiviteit › Bronnen.",
+          "Kies welke agents GitHub mogen gebruiken. Open Marktplaats › Apps › GitHub › Agents.",
+          "Ruim oude gegevens automatisch op. Zet “Automatisch opruimen” aan in Serverinstellingen › Opslag. Het staat uit totdat je het aanzet.",
+          "Beëindig een spraakgesprek met je stem. Zeg “doei” of “ophangen”."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Een opgeslagen kaart zonder limiet vraagt nu voor elke betaling om je toestemming. Eerder konden agents hem op een goedgekeurde site opnieuw gebruiken zonder te vragen.",
+          "Als je een agent verwijdert, verwijdert OpenBot ook de chatgeschiedenis die Claude, Pi en OpenCode ervoor bewaren.",
+          "OpenBot start sneller en heeft een nieuwe startanimatie. Je kunt de animatie uitzetten in Instellingen › Weergave.",
+          "De kaarten in een chat hebben nu één ontwerp. Een beantwoorde kaart wordt één korte regel met je antwoord.",
+          "Agents kunnen bestanden groter dan 100 MB uploaden naar websites in de browser, zoals een lange video."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Op een Mac met weinig geheugen wachten nieuwe berichten aan agents nu in de wachtrij. Eerder konden agents al het geheugen gebruiken tot de Mac vastliep.",
+          "Een routine-uitvoering gaat niet meer verloren wanneer de database van OpenBot bezet is.",
+          "Een OpenCode-chat mislukt niet meer bij elk bericht nadat de modelaanbieder er een heeft geweigerd.",
+          "Eén beschadigde aangepaste aanbieder verbergt niet langer al je andere aangepaste aanbieders.",
+          "Wanneer je op een goedkeuringskaart “Weigeren” kiest, start de agent niet meer vanzelf opnieuw.",
+          "Je kunt je eigen bestanden uploaden naar een website in de browser van een server.",
+          "Een inlogcode per e-mail werkt nu 60 minuten. Eerst verliep de code na 10 minuten."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.95.0",
     "date": "2026-12-22",
     "notices": [
@@ -186,7 +391,7 @@
     "version": "0.91.0",
     "date": "2026-12-16",
     "notices": [
-      "Werk je aangesloten server bij naar 0.91.0 om de nieuwe serverfuncties te gebruiken.",
+      "Werk je aangesloten server bij naar 0.91.1 of nieuwer om de nieuwe serverfuncties te gebruiken.",
       "Heb je eerder een persoonlijke SSH-sleutel in de Kluis opgeslagen? Plak hem dan opnieuw."
     ],
     "groups": [

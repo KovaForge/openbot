@@ -2,6 +2,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
@@ -20,6 +21,8 @@ const SKILL_TABLES = {
   thread_file_history: [],
   proactive_follow_ups: [],
   proactive_assistance: [],
+  agent_routine_models: [],
+  agent_thread_models: [],
   proactive_assistance_accounts: [],
   projection_pinned_thread_messages: [],
   sync_message_changes: [],
@@ -120,18 +123,17 @@ function insertLoad(db: DatabaseSync, values: Partial<LoadFixture> = {}, verb = 
 }
 
 describe("agent skill loads migration", () => {
-  it.each(Array.from({ length: 50 }, (_, index) => index + 8))(
-    "preserves every row from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seed(db, version);
-      if (version < 57) migrateUpTo(db, 57);
-      const before = contents(db);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({ ...EMPTY_CHANNEL_BOARD_TABLES, ...withNoMemorySite(before), ...SKILL_TABLES });
-      expectHealthy(db);
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({ tables: ["browser_profiles", "projection_agent_memories"], from: 8, through: 57 }),
+  )("preserves every row from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seed(db, version);
+    if (version < 57) migrateUpTo(db, 57);
+    const before = contents(db);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({ ...EMPTY_CHANNEL_BOARD_TABLES, ...withNoMemorySite(before), ...SKILL_TABLES });
+    expectHealthy(db);
+  });
 
   it("rolls back the table, its indexes and the marker after a late failure, then retries", () => {
     const db = databaseAt(57);

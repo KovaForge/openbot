@@ -1,6 +1,6 @@
 import type { AgentStatus, BrowserTakeoverRequest, CentralAuthUser } from "@openbot/contracts/ipc";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
-import { createMemo, Show } from "solid-js";
+import { createMemo, Show, untrack } from "solid-js";
 import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { quitShortcutHintShown } from "../../quit-shortcut-hint";
@@ -11,6 +11,7 @@ import { withHostAccountUsage } from "../agents/host-provider-accounts";
 import { useBrowserTabs } from "../browser/browser-context";
 import { useConnectors } from "../connectors/connectors-context";
 import { Conversation } from "../conversation/Conversation";
+import type { ConversationThreads } from "../conversation/conversation-types";
 import { creditsHoldControls } from "../conversation/credits-hold-controls";
 import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
@@ -35,71 +36,35 @@ import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
 import { useWindowPage } from "../window/window-page-context";
 import { ChannelErrorNotice } from "./ChannelConversationParts";
-import { createChannelConversation } from "./channel-conversation";
-import { useChannels } from "./channels-context";
+import { type ChannelConversationEnvironment, createChannelConversation } from "./channel-conversation";
+import { createChannelSideThreads } from "./channel-side-threads";
+import { channelConversationThreads } from "./channel-threads";
+import { useChannels, useChannelThreadTabs } from "./channels-context";
 import { sendToChannelTargets } from "./send-to-channel-targets";
 
 export function WorkspaceChannelConversation(props: { account: () => CentralAuthUser }) {
   const channels = useChannels();
   return (
-    <Show when={channels.state.selectedId} keyed>
-      {(channelId) => <DesktopChannelConversation channelId={channelId} account={props.account} />}
+    <Show when={channels.openChannelId()} keyed>
+      {(channelId) => <DesktopChannel channelId={channelId} account={props.account} />}
     </Show>
   );
 }
 
-function DesktopChannelConversation(props: { channelId: string; account: () => CentralAuthUser }) {
-  const channels = useChannels();
-  const platform = usePlatform();
-  const device = () => platform.appInfo()?.platform;
+function useDesktopChannelEnvironment(): Omit<ChannelConversationEnvironment, "channelId"> {
   const scope = useServerScope();
-  const connectors = useConnectors();
-  const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
   const auth = useAuth();
-  const { teamPresence, readerMemberId } = usePresence();
-  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen, retryServerConnection } =
-    useServers();
-  const { serverSettingsOpen } = useServerSettings();
-  const {
-    appSettingsOpen,
-    skillsMarketplaceOpen,
-    setSkillsMarketplaceOpen,
-    setPendingMcpSignIn,
-    mcpSignIns,
-    refreshMcpSignIns,
-    openMarketplaceApp,
-    generalSettings,
-    openAppSettingRow,
-  } = useSettings();
-  const {
-    agentStatus,
-    agentList,
-    hostAccountLimits,
-    hostProviderAccounts,
-    modelOptions,
-    updateAgent,
-    setAgentAvatar,
-    userPausedAgentIds,
-  } = useAgents();
+  const { readerMemberId } = usePresence();
+  const { activeServer, hostStatus, retryServerConnection } = useServers();
+  const { agentStatus, hostAccountLimits, hostProviderAccounts, modelOptions, userPausedAgentIds } = useAgents();
+  const modelUsage = createMemo(() => {
+    const server = activeServer();
+    if (server?.kind === "remote") {
+      if (!remoteAdminServer(server, PROVIDER_ACCOUNTS_CAPABILITY) || hostProviderAccounts() === null) return null;
+    }
+    return withHostAccountUsage(auth.accountUsage(), hostAccountLimits());
+  });
   const { approvals, pendingPrompts, usageLimits } = useTurns();
-  const {
-    browserTabs,
-    activeBrowserTabId,
-    browserVisibilitySuspended,
-    browserControlState,
-    activateBrowserTab,
-    closeBrowserTab,
-  } = useBrowserTabs();
-  const { activeRemoteDesktopSession, remoteDesktopWorkspaceVisible, openRemoteDesktopWorkspace } = useRemoteDesktop();
-  const windowPage = useWindowPage();
-  const isOwnSender = (senderId: string) => {
-    const state = auth.centralAuth();
-    return isReaderAuthor(senderId, {
-      memberId: readerMemberId(),
-      accountUserId: state.status === "signed_in" ? state.user.id : null,
-      onOwnComputer: activeServer()?.kind === "local",
-    });
-  };
   const takeovers = createMemo(() => {
     const requests: BrowserTakeoverRequest[] = [];
     for (const event of Object.values(pendingPrompts()))
@@ -109,37 +74,21 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
   const prompts = createMemo(() =>
     Object.values(pendingPrompts()).flatMap((event) => (event?.type === "prompt" ? [event] : [])),
   );
-  const usageLimitAskFor = useUsageLimitAsk();
-  const usageLimitAsk = createMemo(() => {
-    const page = channels.state.page;
-    if (page?.channel.id !== props.channelId || page.channel.archived) return undefined;
-    const limits = usageLimits();
-    for (const task of page.tasks) {
-      const agentId = task.ownerAgentId ?? page.channel.leadAgentId;
-      if (task.state !== "queued" || !agentId || !(agentId in limits)) continue;
-      const ask = usageLimitAskFor(
-        agentList().find((agent) => agent.id === agentId),
-        true,
-      );
-      if (ask) return { agentId, ask };
-    }
-    return undefined;
-  });
-  const modelUsage = createMemo(() => {
-    const server = activeServer();
-    if (server?.kind === "remote") {
-      if (!remoteAdminServer(server, PROVIDER_ACCOUNTS_CAPABILITY) || hostProviderAccounts() === null) return null;
-    }
-    return withHostAccountUsage(auth.accountUsage(), hostAccountLimits());
-  });
-  const view = createChannelConversation({
+  return {
+    isOwnSender: (senderId) => {
+      const state = auth.centralAuth();
+      return isReaderAuthor(senderId, {
+        memberId: readerMemberId(),
+        formerMemberIds: hostStatus().formerMemberIds,
+        accountUserId: state.status === "signed_in" ? state.user.id : null,
+        onOwnComputer: activeServer()?.kind === "local",
+      });
+    },
     modelInfo: () => ({
       usage: modelUsage(),
       providers: agentStatus().providers ?? [],
       modelOptions: modelOptions(),
     }),
-    channelId: props.channelId,
-    isOwnSender,
     connectionReady: () => scope.loaded(),
     onReconnect: () => {
       const server = activeServer();
@@ -161,6 +110,104 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
     prompts,
     pausedAgentIds: userPausedAgentIds,
     usageLimits,
+  };
+}
+
+function DesktopChannel(props: { channelId: string; account: () => CentralAuthUser }) {
+  const channels = useChannels();
+  const tabs = useChannelThreadTabs();
+  const platform = usePlatform();
+  const environment = useDesktopChannelEnvironment();
+  const parentId = untrack(() => props.channelId);
+  const sideThread = createChannelSideThreads(channels, tabs, parentId, environment);
+  const threads = createMemo(() =>
+    platform.secondaryWindow
+      ? undefined
+      : channelConversationThreads({
+          channels,
+          tabs,
+          waits: () => ({
+            approvals: environment.approvals(),
+            prompts: environment.prompts(),
+            takeovers: environment.takeovers(),
+          }),
+          channelId: parentId,
+          archived: channels.state.channels.find((channel) => channel.id === parentId)?.archived === true,
+          sideThread,
+        }),
+  );
+  return (
+    <Show when={channels.state.selectedId} keyed>
+      {(channelId) => (
+        <DesktopChannelConversation
+          channelId={channelId}
+          account={props.account}
+          environment={environment}
+          threads={threads()}
+        />
+      )}
+    </Show>
+  );
+}
+
+function DesktopChannelConversation(props: {
+  channelId: string;
+  account: () => CentralAuthUser;
+  environment: Omit<ChannelConversationEnvironment, "channelId">;
+  threads: ConversationThreads | undefined;
+}) {
+  const channels = useChannels();
+  const platform = usePlatform();
+  const device = () => platform.appInfo()?.platform;
+  const scope = useServerScope();
+  const connectors = useConnectors();
+  const { selectAgent, messageFocusRequest, globalSearchOpen } = useNavigation();
+  const { teamPresence } = usePresence();
+  const { activeServer, activeServerId, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const { serverSettingsOpen } = useServerSettings();
+  const {
+    appSettingsOpen,
+    skillsMarketplaceOpen,
+    setSkillsMarketplaceOpen,
+    setPendingMcpSignIn,
+    mcpSignIns,
+    refreshMcpSignIns,
+    openMarketplaceApp,
+    generalSettings,
+    openAppSettingRow,
+  } = useSettings();
+  const { agentStatus, agentList, updateAgent, setAgentAvatar } = useAgents();
+  const { usageLimits } = useTurns();
+  const {
+    browserTabs,
+    activeBrowserTabId,
+    browserVisibilitySuspended,
+    browserControlState,
+    activateBrowserTab,
+    closeBrowserTab,
+  } = useBrowserTabs();
+  const { activeRemoteDesktopSession, remoteDesktopWorkspaceVisible, openRemoteDesktopWorkspace } = useRemoteDesktop();
+  const windowPage = useWindowPage();
+  const usageLimitAskFor = useUsageLimitAsk();
+  const usageLimitAsk = createMemo(() => {
+    const page = channels.state.page;
+    if (page?.channel.id !== props.channelId || page.channel.archived) return undefined;
+    const limits = usageLimits();
+    for (const task of page.tasks) {
+      const agentId = task.ownerAgentId ?? page.channel.leadAgentId;
+      if (task.state !== "queued" || !agentId || !(agentId in limits)) continue;
+      const ask = usageLimitAskFor(
+        agentList().find((agent) => agent.id === agentId),
+        true,
+      );
+      if (ask) return { agentId, ask };
+    }
+    return undefined;
+  });
+  const environment = untrack(() => props.environment);
+  const view = createChannelConversation({
+    ...environment,
+    channelId: untrack(() => props.channelId),
     usageLimitCardAgentId: () => usageLimitAsk()?.agentId,
   });
   trackUsageLimitShown(usageLimitAsk);
@@ -173,6 +220,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       sendToChannel={sendToChannelTargets(channels, (channelId) => {
         if (!platform.channelWindow) void channels.open(channelId);
       })}
+      threads={props.threads}
       notice={<ChannelErrorNotice />}
       platform={device()}
       connectors={connectors.active}
@@ -207,7 +255,7 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       presence={teamPresence()}
       currentUserEmail={props.account().email}
       currentUserChatColor={props.account().chatColor}
-      isOwnSender={isOwnSender}
+      isOwnSender={environment.isOwnSender}
       browserEnabled={
         !platform.landingPreview && !platform.channelWindow && activeServerSupportsCapability("browser-control")
       }
@@ -248,7 +296,6 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
         ...view.mediaApproval,
         setDefault: desktopMediaApprovalDefault(activeServerId),
         hold: creditsHoldControls({
-          agents: agentList,
           credits: windowPage.creditsMenu,
           walletId: () =>
             activeServer()?.kind === "local" ? (windowPage.creditsMenu().localServerId ?? null) : activeServerId(),
@@ -277,7 +324,8 @@ function DesktopChannelConversation(props: { channelId: string; account: () => C
       })()}
       mcpSignedIn={(mcpServerId) => {
         const known = mcpSignIns();
-        return known?.serverId === activeServer()?.id && known?.states[mcpServerId]?.signedIn === true;
+        if (!known || known.serverId !== activeServer()?.id) return undefined;
+        return known.states[mcpServerId]?.signedIn === true;
       }}
       refreshMcpSignIns={() => refreshMcpSignIns(activeServer()?.id)}
     />

@@ -37,6 +37,9 @@ export const messages = {
   "composer.usageLimit.creditsResets":
     "Has agotado el límite del plan de {provider}. Tus agentes usan tus créditos hasta que se restablezca {reset}.",
   "composer.usageLimit.creditsTitle": "Usando créditos",
+  "composer.usageLimit.groupResets": "Has agotado el límite de {provider} para {group}. Se restablece {reset}.",
+  "composer.usageLimit.groupSelectModel":
+    "Has agotado el límite de {provider} para {group}. Elige otro modelo para continuar.",
   "composer.usageLimit.resets": "Has agotado el límite de {provider}. Se restablece {reset}.",
   "composer.usageLimit.selectModel": "Has agotado el límite de {provider}. Elige otro modelo para continuar.",
   "composer.usageLimit.title": "Límite de uso alcanzado",
@@ -104,11 +107,13 @@ export const messages = {
   "composer.suggestion.description": "Mensaje sugerido: {text}. Pulsa Tab para usarlo o Esc para quitarlo.",
   "composer.add.label": "Añadir a la instrucción",
   "composer.add.files": "Adjuntar archivos",
+  "composer.add.tooltip": "Adjuntar archivos y más",
   "composer.add.teach": "Enseñar una tarea",
   "composer.add.skill": "Usar una habilidad",
   "composer.upload.cancel": "Cancelar carga",
   "composer.upload.uploading": "Subiendo {name}",
   "composer.upload.progress": "{sent} de {total}",
+  "composer.upload.stalled": "Sin avance. Revisa la conexión.",
   "composer.upload.failed": "Error al subir",
   "composer.upload.retry": "Reintentar {name}",
   "composer.voice.progress": "Descargando modelo de voz {progress}%",
@@ -138,6 +143,7 @@ export const messages = {
   "composer.error.editEnded": "La edición de la cola ha terminado.",
   "composer.error.keepAttachments": "No se pudieron conservar estos archivos adjuntos con la edición.",
   "composer.error.attachmentLimit": "Puedes adjuntar como máximo {limit} archivos.",
+  "composer.error.folderNotAttached": "No se pueden adjuntar carpetas: {name}. Adjunta los archivos de la carpeta.",
   "composer.error.queuedUnavailable": "Este mensaje en cola ya no está disponible.",
   "composer.error.holdQueued": "No se pudo retener el mensaje en cola para editarlo.",
   "composer.error.cancelEdit": "No se pudo cancelar la edición de la cola. Vuelve a intentarlo.",
@@ -152,6 +158,8 @@ export const messages = {
   "composer.voice.prepareFailed": "No se pudo preparar el modelo de voz. Vuelve a intentarlo.",
   "composer.voice.noSpeechRecorded": "No se grabó ninguna voz.",
   "composer.voice.noSpeechDetected": "No se detectó ninguna voz.",
+  "composer.voice.otherLanguageOffer":
+    "El dictado conoce 25 idiomas europeos, como el inglés. Si hablaste en otro idioma, selecciónalo. El dictado usa entonces un modelo más grande ({size}).",
   "composer.voice.transcriptTooShort": "Solo se transcribió una pequeña parte de esta grabación.",
   "composer.voice.silentMicrophone": "El micrófono «{microphone}» no envió sonido.",
   "composer.voice.silentMicrophoneUnnamed": "El micrófono no envió sonido.",
@@ -161,6 +169,7 @@ export const messages = {
     "Abre Configuración → Sistema → Sonido y elige tu micrófono en Entrada.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Abre la configuración de sonido del ordenador y elige tu micrófono como dispositivo de entrada.",
+  "composer.voice.dictationFailed": "No se pudo iniciar el dictado.",
   "composer.voice.readFailed": "No se pudo leer la respuesta en voz alta.",
   "composer.voice.languageUnsupported": "No se pudo leer la respuesta en voz alta. Este idioma aún no está disponible.",
   "composer.error.saveEditTryAgain": "No se pudo guardar esta edición en este equipo. Vuelve a intentarlo.",

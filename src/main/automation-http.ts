@@ -4,7 +4,7 @@ import { type LogValue, toLogValue } from "@openbot/logging";
 import { readBodyWithin } from "./http-body";
 import { HttpError } from "./team-api/http-error";
 
-const BODY_LIMIT_BYTES = 32 * 1024;
+export const BODY_LIMIT_BYTES = 32 * 1024;
 
 export function decodePathPart(value: string): string | null {
   try {

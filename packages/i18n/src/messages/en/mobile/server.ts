@@ -409,6 +409,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.routines.status.paused": "Paused",
   "mobile.server.routines.status.failed": "Failed",
   "mobile.server.routines.status.completed": "Completed",
+  "mobile.server.routines.zoneTime": "{city} time",
   "mobile.server.threads.unsupported": "This host does not support threads. Update OpenBot on the host.",
   "mobile.server.threads.agentLabel": "Start the thread with {name}",
   "mobile.server.threads.section.needsYou": "Needs you",
@@ -452,13 +453,20 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.threads.actions": "Thread actions",
   "mobile.server.threads.stop": "Stop thread",
   "mobile.server.threads.close": "Archive",
+  "mobile.server.threads.archiveFinished.title": "Archive finished threads",
+  "mobile.server.threads.archiveFinished.day": "Older than 1 day",
+  "mobile.server.threads.archiveFinished.threeDays": "Older than 3 days",
+  "mobile.server.threads.archiveFinished.week": "Older than 1 week",
+  "mobile.server.threads.archiveFinished.all": "All finished",
+  "mobile.server.threads.archiveFinished.done": { one: "{count} thread archived", other: "{count} threads archived" },
+  "mobile.server.threads.archiveFinished.undo": "Undo",
   "mobile.server.threads.reopen": "Restore",
-  "mobile.server.threads.closedNote": "This thread is archived. Restore it to send a message.",
   "mobile.server.threads.queued": "Messages that wait in this thread",
   "mobile.server.threads.failedTitle": "The thread failed",
   "mobile.server.threads.failedBody": "The provider gave no reason. Send a message to try again.",
   "mobile.server.threads.messagePlaceholder": "Message the thread",
   "mobile.server.threads.continuePlaceholder": "Continue the thread",
+  "mobile.server.threads.restorePlaceholder": "Send a message to restore this thread",
   "mobile.server.threads.notFound": "This thread is no longer on the server.",
   "mobile.server.threads.error.start": "Could not start the thread.",
   "mobile.server.threads.error.send": "Could not send the message to the thread.",
@@ -525,6 +533,16 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.members.permanentLimit": "Revoke a permanent invitation link before creating another one.",
   "mobile.server.members.full":
     "This server has the maximum of {limit} members. Remove a member to invite a new person.",
+  "mobile.server.members.planFull": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, change the plan in OpenBot on your computer.",
+  },
+  "mobile.server.members.planFullAskOwner": {
+    one: "This server's plan allows {count} member, including the owner. To invite more people, ask the owner to change the plan.",
+    other:
+      "This server's plan allows {count} members, including the owner. To invite more people, ask the owner to change the plan.",
+  },
   "mobile.server.members.inviteUsed": "Invitation accepted. The member joined this server.",
   "mobile.server.members.inviteSent": "Invitation sent to {email}.",
   "mobile.server.members.permanentCreated":
@@ -561,6 +579,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.route.storage": "Storage",
   "mobile.server.route.storageFiles": "All files",
   "mobile.server.storage.group.workspaces": "Agent workspaces",
+  "mobile.server.storage.group.shared": "Shared folder",
   "mobile.server.storage.group.files": "Chat files",
   "mobile.server.storage.group.chats": "Chat history",
   "mobile.server.storage.group.downloads": "Downloads",
@@ -701,6 +720,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.signalHomePlaceSaoPaulo": "São Paulo",
   "mobile.server.settings.voiceModelDescription":
     "Agents on this server use this model to transcribe the sound of videos that have no captions.",
+  "mobile.server.settings.voiceLanguageModelOnly":
+    "The language that you speak. This model knows only these languages and does not find the language itself.",
+  "mobile.server.settings.voiceLanguageAutomatic":
+    "The language that you speak. Automatic finds it from the recording.",
   "mobile.server.settings.voiceModelLoading": "Loading speech recognition…",
   "mobile.server.settings.voiceModelLoadFailed": "Could not load the speech recognition model of the server.",
   "mobile.server.settings.voiceModelSaveFailed": "Could not change the speech recognition model. Try again.",
@@ -773,6 +796,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.settings.memoryReviewOff": "Off",
   "mobile.server.settings.memoryReviewTurns": { one: "Every {count} turn", other: "Every {count} turns" },
   "mobile.server.settings.memoryReviewLoadFailed": "Could not load the memory review setting.",
+  "mobile.server.settings.skillLimit": "Skills per agent",
+  "mobile.server.settings.skillLimitDescription": "How many skills each agent on this server can have.",
+  "mobile.server.settings.skillLimitLoadFailed": "Could not load the skill limit of this server.",
+  "mobile.server.settings.skillLimitSaveFailed": "Could not save the skill limit. Try again.",
+  "mobile.server.settings.skillLimitUnsupported": "Update OpenBot on this server to change its skill limit here.",
   "mobile.server.settings.skillLearning": "Skill learning",
   "mobile.server.settings.skillLearningDescription": "Whether agents on this server save what they learn as skills.",
   "mobile.server.settings.skillLearningAutomatic": "Automatic",
@@ -966,8 +994,14 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.vault.billingContact": "Billing address",
   "mobile.server.vault.billingNone": "None",
   "mobile.server.vault.fillSites": "Approved sites",
-  "mobile.server.vault.fillSitesFooter":
-    "Agents fill this card on these sites with no approval. Remove a site to ask the owner again.",
+  "mobile.server.vault.payWithoutAsking": "Pay without asking",
+  "mobile.server.vault.cardLimitPayment": "Limit per payment (USD)",
+  "mobile.server.vault.cardLimitDay": "Limit per day (USD)",
+  "mobile.server.vault.cardLimitInvalid": "Enter an amount more than 0, such as 50 or 12.50.",
+  "mobile.server.vault.cardLimitOverDay": "This is more than the daily limit.",
+  "mobile.server.vault.cardSpent": "{spent} of {limit} today",
+  "mobile.server.vault.cardAsks": "Agents ask before each payment",
+  "mobile.server.vault.fillSitesFooter": "Agents ask the owner before they use this card on another site.",
   "mobile.server.vault.remove": "Remove",
   "mobile.server.vault.removeSite": "Remove {site}",
   "mobile.server.vault.fullName": "Full name",
@@ -1105,7 +1139,7 @@ export const messages = defineMessages("mobile.server", {
     "{host} removes the API key and the master password. Agents on {host} can no longer fill logins from Bitwarden.",
   "mobile.server.connectors.github.title": "GitHub",
   "mobile.server.connectors.github.description":
-    "Every agent on {host} can use your GitHub repositories, issues and pull requests, and gh and git.",
+    "Agents on {host} can use your GitHub repositories, issues and pull requests, and gh and git.",
   "mobile.server.connectors.github.unavailable": "OpenBot on this server cannot connect GitHub.",
   "mobile.server.connectors.github.connect": "Connect GitHub",
   "mobile.server.connectors.github.codeTitle": "Type this code on GitHub",
@@ -1114,6 +1148,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.github.copyAndOpen": "Copy code and open GitHub",
   "mobile.server.connectors.github.accountTitle": "Account",
   "mobile.server.connectors.github.connectedAs": "Connected as @{login}",
+  "mobile.server.connectors.github.agentsFooter":
+    "Covers the GitHub tools, gh and git. An agent can still find a GitHub sign-in that is saved on the computer it runs on.",
   "mobile.server.connectors.github.chooseRepositories": "Choose repositories",
   "mobile.server.connectors.github.repositoriesFooter":
     "Agents can use only the repositories where the OpenBot GitHub App is installed.",
@@ -1410,6 +1446,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.failedBusy": "Another link is running. Wait for it to end, then try again.",
   "mobile.server.connectors.whatsapp.failedUnavailable":
     "OpenBot cannot reach WhatsApp. Check the internet connection.",
+  "mobile.server.connectors.whatsapp.failedDeclined":
+    "WhatsApp did not accept the connection from OpenBot. Wait a few minutes, then try again.",
   "mobile.server.connectors.whatsapp.tryAgain": "Try again",
   "mobile.server.connectors.whatsapp.agentStepDescription":
     "This new agent answers the messages for OpenBot on {number} and on each number that you link later.",
@@ -1421,6 +1459,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.disconnectEffect": "People can no longer reach your agents through {number}.",
   "mobile.server.connectors.whatsapp.removeEffectKept":
     "The conversations and the WhatsApp Orchestrator stay in OpenBot.",
+  "mobile.server.connectors.whatsapp.removeEffectKeptLast":
+    "The conversations and the WhatsApp Orchestrator stay in OpenBot. You can delete the agent if you no longer need it.",
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Keep linked",
@@ -1675,6 +1715,9 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.environment.loadFailed": "Could not load the variables of {name}.",
   "mobile.server.environment.invalid": "Correct the names first.",
   "mobile.server.providers.disconnect": "Disconnect",
+  "mobile.server.providers.deleteTitle": "Delete {name}",
+  "mobile.server.providers.deleteBody":
+    "Deletes the CLI that OpenBot downloaded for {name} ({size}). Accounts, sign-ins and agents stay.",
   "mobile.server.providers.disconnectTitle": "Disconnect {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot signs {provider} out on the server. Its agents wait until you connect {provider} again.",
@@ -1712,7 +1755,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.providers.claudeKeyAlternative":
     "Or use an Anthropic API key. It works without a Claude plan. Anthropic bills each request to the key.",
   "mobile.server.providers.claudePlanHint": "A Claude sign-in needs a Claude plan that includes Claude Code.",
-  "mobile.server.providers.museKeyInUse": "Muse uses this key, not your sign-in. To use your sign-in, remove the key.",
+  "mobile.server.providers.museKeyInUse":
+    "Muse Code uses this key, not your sign-in. To use your sign-in, remove the key.",
   "mobile.server.providers.sectionUse": "Use",
   "mobile.server.providers.useProvider": "Use {name}",
   "mobile.server.providers.turnOnToUse": "Turn {name} on to use it.",
@@ -1865,6 +1909,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.customProviders.modelNameLabel": "Model {position} display name",
   "mobile.server.customProviders.removeModel": "Remove model {position}",
   "mobile.server.customProviders.addModel": "Add model",
+  "mobile.server.customProviders.tooManyModels":
+    "An endpoint can have no more than {max} models. Edit this one and remove the models that you do not need.",
   "mobile.server.customProviders.modelIdRequired": "Enter a model ID.",
   "mobile.server.customProviders.modelIdDuplicate": "This provider already lists {id}.",
   "mobile.server.customProviders.modelIdInvalid": "This model ID cannot be used. Remove quotes and other punctuation.",
@@ -1890,6 +1936,18 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.customProviders.removeBody": "Agents on this server can no longer use its models.",
   "mobile.server.customProviders.removeFailed": "OpenBot could not remove this endpoint.",
   "mobile.server.customProviders.removeFailedTitle": "Could not remove the endpoint",
+  "mobile.server.customProviders.unreadableUnnamed": "Endpoint with no name",
+  "mobile.server.customProviders.unreadable":
+    "OpenBot cannot read this saved endpoint, so agents cannot use its models. Remove it, then add it again.",
+  "mobile.server.customProviders.unreadableRemoveBody":
+    "This deletes its saved address, models and API key. You cannot undo this.",
+  "mobile.server.customProviders.unreadableList":
+    "OpenBot cannot read the file with your saved endpoints, so agents cannot use their models. Start a new list, then add your endpoints again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newList": "Start a new list",
+  "mobile.server.customProviders.newListTitle": "Start a new list?",
+  "mobile.server.customProviders.newListBody":
+    "The new list is empty, so you must add your endpoints and their API keys again. OpenBot keeps the old file.",
+  "mobile.server.customProviders.newListFailed": "Could not start a new list.",
   "mobile.server.mcp.unsupported": "Update OpenBot on this server to manage its MCP servers here.",
   "mobile.server.mcp.accessUnsupported": "Update OpenBot on this server to choose who gets its MCP servers.",
   "mobile.server.mcp.loading": "Loading MCP servers…",
@@ -1908,7 +1966,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.mcp.stdioDescription": "The server starts this command on the computer of the server.",
   "mobile.server.mcp.httpDescription": "Every provider can use an HTTP MCP server.",
   "mobile.server.mcp.providerLimit":
-    "Claude and Codex only: the other providers do not get a server that has a working directory.",
+    "Some providers do not get this server, because they cannot start it in a working directory.",
   "mobile.server.mcp.command": "Command",
   "mobile.server.mcp.commandHint": "The program only. Put each word after it in Arguments.",
   "mobile.server.mcp.arguments": "Arguments",
@@ -2038,6 +2096,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.window.total": "Total",
   "mobile.server.planLimits.window.cursorModels": "Cursor models",
   "mobile.server.planLimits.window.otherModels": "Other models",
+  "mobile.server.planLimits.money.balance": "Balance",
+  "mobile.server.planLimits.money.spentThisMonth": "Spent this month",
   "mobile.server.settings.updates": "Updates",
   "mobile.server.settings.updateAvailable": "Update available",
   "mobile.server.route.updates": "Updates",
@@ -2078,6 +2138,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.cancel": "Cancel update",
   "mobile.server.update.scheduledTitle": "{name} restarts when its agents are idle",
   "mobile.server.update.scheduledNowTitle": "{name} restarts when the update is downloaded",
+  "mobile.server.update.waitingTitle": "Update for {name}",
   "mobile.server.update.requestedBy": "{member} asked for this update.",
   "mobile.server.update.automatic": "{name} installs updates automatically.",
   "mobile.server.update.autoDownloadTitle": "Download updates automatically",
@@ -2117,6 +2178,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.update.reason.fileTransfer": "a file transfer",
   "mobile.server.update.reason.browserControl": "browser control by an agent",
   "mobile.server.update.reason.updateOperation": "another update step",
+  "mobile.server.update.reason.temporarySpace": "free space for temporary files on the server",
   "mobile.server.update.reason.initialization": "the start of OpenBot",
   "mobile.server.update.reason.other": "other work",
   "mobile.server.update.actionFailed": "The server action failed.",
@@ -2287,6 +2349,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.import.importAgents": "Import {agents}",
   "mobile.server.import.importBoth": "Import {agents} and {channels}",
   "mobile.server.import.importing": "Importing…",
+  "mobile.server.import.waitForResult":
+    "Agents can appear before OpenBot finishes importing files, skills, memories and channels. Wait for the result. Do not start the import again.",
   "mobile.server.import.applyFailed": "The import did not finish.",
   "mobile.server.import.duplicatesTitle": "Import duplicate agents?",
   "mobile.server.import.duplicatesBody":
@@ -2453,6 +2517,10 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.dashboard.askUpdatePrompt": "Update the Dashboard card “{title}” (ID {id}) with current data.",
   "mobile.server.dashboard.changeFailed": "The Dashboard change was not saved.",
   "mobile.server.dashboard.tryAgain": "Try again.",
+  "mobile.server.dashboard.dataTable": "Data table",
+  "mobile.server.dashboard.pageStatic":
+    "Shown without scripts and remote content, because remote content is off on this server.",
+  "mobile.server.dashboard.quote": "Quote",
   "mobile.server.providers.updateAllFailedTitle": "Some updates did not start",
   "mobile.server.route.googleApps": "Google apps",
   "mobile.server.googleApps.unsupported":
@@ -2479,6 +2547,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.googleApps.balance": "Balance",
   "mobile.server.googleApps.addCredits": "Add credits",
   "mobile.server.googleApps.addCreditsHint": "Move credits from your account to this server.",
+  "mobile.server.googleApps.noBuyInApp": "You can't buy credits in the app.",
   "mobile.server.googleApps.limitSection": "Monthly credit limit",
   "mobile.server.googleApps.limit": "Monthly credit limit",
   "mobile.server.googleApps.limitAmount": "Limit",

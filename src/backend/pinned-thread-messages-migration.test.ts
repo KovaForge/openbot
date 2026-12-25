@@ -7,6 +7,7 @@ import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
 import { runCauseEffect } from "./effect-boundary";
+import { schemaVersionsThatChange } from "./migration-harness";
 import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { OpenBotDatabase } from "./openbot-database";
@@ -88,6 +89,8 @@ const PIN_TABLES = {
   thread_file_history: [],
   proactive_follow_ups: [],
   proactive_assistance: [],
+  agent_routine_models: [],
+  agent_thread_models: [],
   proactive_assistance_accounts: [],
 };
 
@@ -105,21 +108,24 @@ function expectHealthy(db: DatabaseSync): void {
 }
 
 describe("pinned thread messages migration", () => {
-  it.each(Array.from({ length: 53 }, (_, index) => index + 8))(
-    "preserves every row from released schema %i",
-    (version) => {
-      const db = databaseAt(version);
-      seed(db);
-      if (version < 60) migrateUpTo(db, 60);
-      seedDeletedRecord(db);
-      const before = contents(db);
-      expect(before.projection_thread_messages).toHaveLength(2);
-      expect(before.projection_deleted_thread_messages).toHaveLength(1);
-      migrateOpenBotDatabase(db);
-      expect(contents(db)).toEqual({ ...EMPTY_CHANNEL_BOARD_TABLES, ...before, ...PIN_TABLES });
-      expectHealthy(db);
-    },
-  );
+  it.each(
+    schemaVersionsThatChange({
+      tables: ["projection_deleted_thread_messages", "projection_thread_messages", "projection_threads"],
+      from: 8,
+      through: 60,
+    }),
+  )("preserves every row from released schema %i", (version) => {
+    const db = databaseAt(version);
+    seed(db);
+    if (version < 60) migrateUpTo(db, 60);
+    seedDeletedRecord(db);
+    const before = contents(db);
+    expect(before.projection_thread_messages).toHaveLength(2);
+    expect(before.projection_deleted_thread_messages).toHaveLength(1);
+    migrateOpenBotDatabase(db);
+    expect(contents(db)).toEqual({ ...EMPTY_CHANNEL_BOARD_TABLES, ...before, ...PIN_TABLES });
+    expectHealthy(db);
+  });
 
   it("rolls back the table and the marker after a late failure, then retries", () => {
     const db = databaseAt(60);

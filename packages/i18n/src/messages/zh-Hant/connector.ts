@@ -4,8 +4,7 @@ import type { messages as source } from "../en/connector";
 
 export const messages = {
   "connector.github.title": "GitHub",
-  "connector.github.description":
-    "這台電腦上的每個助手都可以使用你的 GitHub 儲存庫、Issue 和合併請求，以及 gh 和 git。",
+  "connector.github.description": "這台電腦上的助手可以使用你的 GitHub 儲存庫、Issue 和合併請求，以及 gh 和 git。",
   "connector.github.connect": "接入 GitHub",
   "connector.github.pendingTitle": "在 GitHub 上輸入此驗證碼",
   "connector.github.pendingDescription": "GitHub 已在你的瀏覽器中開啟。請在那裡輸入驗證碼以完成連線。",
@@ -20,6 +19,8 @@ export const messages = {
   "connector.github.postAsAccountDescription": "留言、提取要求和新提交會顯示你的 GitHub 帳號，而不是 openbotgit[bot]。",
   "connector.github.repositoriesTitle": "程式碼儲存庫",
   "connector.github.repositoriesDescription": "助手只能使用已安裝 OpenBot GitHub App 的那些儲存庫。",
+  "connector.github.agentsNote":
+    "適用於 GitHub 工具、gh 和 git。助手仍可能找到其執行所在電腦上儲存的 GitHub 登入資訊。",
   "connector.github.chooseRepositories": "選取儲存庫",
   "connector.github.repositoriesLoading": "GitHub 儲存庫讀取中",
   "connector.github.repositoriesFailed": "OpenBot 未能從 GitHub 讀取儲存庫。",
@@ -51,7 +52,7 @@ export const messages = {
   "connector.github.failedTitle": "GitHub 未能連線",
   "connector.github.cancelConnecting": "取消接入 GitHub",
   "connector.github.connectedSummary": {
-    other: "{count} 個儲存庫 · 這台電腦上的每個助手",
+    other: "{count} 個儲存庫",
   },
   "connector.github.done": "好了",
   "connector.github.later": "以後再說",
@@ -60,11 +61,7 @@ export const messages = {
   "connector.github.disconnectEffectTools": "每個助手都會失去 GitHub 工具以及 gh 和 git。",
   "connector.github.disconnectEffectRevoke": "隨後會開啟 GitHub，你可以在那裡撤銷 OpenBot 的授權。",
   "connector.github.disconnectEffectKept": "對話、檔案和助手記憶會保留在這台電腦上。",
-  "connector.github.descriptionHost":
-    "{host}上的每個助手都可以使用你的 GitHub 儲存庫、Issue 和合併請求，以及 gh 和 git。",
-  "connector.github.connectedSummaryHost": {
-    other: "{count} 個儲存庫 · {host}上的每個助手",
-  },
+  "connector.github.descriptionHost": "{host}上的助手可以使用你的 GitHub 儲存庫、Issue 和合併請求，以及 gh 和 git。",
   "connector.github.disconnectConfirmDescriptionHost": "斷開連線會從 {host} 上移除 @{login} 的登入資訊。",
   "connector.github.disconnectEffectKeptHost": "對話、檔案和助手記憶會保留在 {host} 上。",
   "connector.github.keepConnected": "繼續保持連線",
@@ -93,6 +90,10 @@ export const messages = {
     other: "{count} 個工作區需要處理",
   },
   "connector.slack.attentionDescription": "下方的狀態說明了該怎麼做。",
+  "connector.slack.noAgentTitle": {
+    one: "{count} 個工作區沒有助手",
+    other: "{count} 個工作區沒有助手",
+  },
   "connector.slack.connect": "接入 Slack",
   "connector.slack.addAgent": "加入助手",
   "connector.slack.actionFailed": "Slack 未接受此更改",
@@ -125,6 +126,7 @@ export const messages = {
   "connector.slack.connectStepReturn": "Slack 完成後，此對話方塊會繼續",
   "connector.slack.connectInSlack": "前往 Slack 連線",
   "connector.slack.connectWaiting": "正在等待 Slack。請在瀏覽器中完成安裝。",
+  "connector.slack.connectFailed": "Slack 連線未完成。請選擇下方的按鈕重試。",
   "connector.slack.agentStepTitle": "加入 Slack 排程助手",
   "connector.slack.agentStepDescription": "這個新助手會回覆人們在 {workspace} 中發給 @OpenBot 的所有內容。",
   "connector.slack.orchestratorName": "Slack 排程助手",
@@ -163,6 +165,10 @@ export const messages = {
     other: "{count} 個 Discord 伺服器需要處理",
   },
   "connector.discord.attentionDescription": "下方的狀態說明了該怎麼做。",
+  "connector.discord.noAgentTitle": {
+    one: "{count} 個 Discord 伺服器沒有助手",
+    other: "{count} 個 Discord 伺服器沒有助手",
+  },
   "connector.discord.connect": "接入 Discord",
   "connector.discord.addAgent": "加入助手",
   "connector.discord.actionFailed": "Discord 未接受此更改",
@@ -195,6 +201,12 @@ export const messages = {
   "connector.discord.connectStepReturn": "Discord 完成後，此對話方塊會繼續",
   "connector.discord.connectInDiscord": "前往 Discord 連線",
   "connector.discord.connectWaiting": "正在等待 Discord。請在瀏覽器中完成授權。",
+  "connector.discord.connectFailed": "Discord 連線未完成。請選擇下方的按鈕重試。",
+  "connector.messaging.pasteLinkLabel": "瀏覽器頁面中的連結",
+  "connector.messaging.pasteLinkHint":
+    "OpenBot 沒有從瀏覽器開啟？在該頁面依次選擇「用 OpenBot 開啟」和「複製連結」，然後把連結貼上到這裡。",
+  "connector.messaging.pasteLinkFinish": "完成連線",
+  "connector.messaging.pasteLinkFailed": "此連結無效。請從瀏覽器頁面重新複製連結，或關閉此視窗後重新連線。",
   "connector.discord.agentStepTitle": "加入 Discord 排程助手",
   "connector.discord.agentStepDescription": "這個新助手會回覆人們在 {workspace} 中發給 @OpenBot 的所有內容。",
   "connector.discord.orchestratorName": "Discord 排程助手",
@@ -252,6 +264,10 @@ export const messages = {
     other: "{count} 個聊天需要處理",
   },
   "connector.telegram.attentionDescription": "下方的狀態說明了該怎麼做。",
+  "connector.telegram.noAgentTitle": {
+    one: "{count} 個聊天沒有助手",
+    other: "{count} 個聊天沒有助手",
+  },
   "connector.telegram.connect": "接入 Telegram",
   "connector.telegram.addAgent": "加入助手",
   "connector.telegram.actionFailed": "Telegram 未接受此更改",
@@ -289,10 +305,15 @@ export const messages = {
   "connector.telegram.connectTitle": "繫結 Telegram 聊天",
   "connector.telegram.connectDescription":
     "將 OpenBot 機器人新增到群組，或與它開啟私訊。一個機器人為你所有的聊天服務。",
-  "connector.telegram.connectStepBrowser": "Telegram 會在你的瀏覽器中開啟",
+  "connector.telegram.connectStepBrowser": "瀏覽器會開啟 Telegram 連結",
   "connector.telegram.connectStepPick": "選取群組，或在私訊中按「開始」",
   "connector.telegram.connectStepReturn": "聊天關聯完成後，此對話方塊會繼續",
   "connector.telegram.connectWaiting": "正在等待 Telegram。請在 Telegram 中選擇聊天。",
+  "connector.telegram.qrLabel": "Telegram 連結的QR 碼",
+  "connector.telegram.linkScan": "Telegram 沒有開啟？請用手機上的 Telegram 應用掃描此QR 碼。",
+  "connector.telegram.copyLink": "複製連結",
+  "connector.telegram.openAgain": "再次開啟",
+  "connector.telegram.linkExpired": "連結已過期。請選擇下方的按鈕取得新連結。",
   "connector.telegram.agentStepTitle": "加入 Telegram 排程助手",
   "connector.telegram.agentStepDescription": "這個新助手會回答 {chat} 以及你之後關聯的每個聊天中發給 OpenBot 的訊息。",
   "connector.telegram.orchestratorName": "Telegram 排程助手",
@@ -331,6 +352,10 @@ export const messages = {
     other: "{count} 個號碼需要關注",
   },
   "connector.whatsapp.attentionDescription": "下方狀態說明了該怎麼做。",
+  "connector.whatsapp.noAgentTitle": {
+    one: "{count} 個號碼沒有助手",
+    other: "{count} 個號碼沒有助手",
+  },
   "connector.whatsapp.connect": "關聯 WhatsApp",
   "connector.whatsapp.addAgent": "新增助手",
   "connector.whatsapp.actionFailed": "WhatsApp 沒有接受該更改",
@@ -354,6 +379,8 @@ export const messages = {
   "connector.whatsapp.disconnectAllSummary": "所有號碼都將斷開，其他人無法再透過 WhatsApp 聯絡你的助手。",
   "connector.whatsapp.disconnectAllSummaryOrchestrator":
     "所有號碼都將斷開，WhatsApp 排程助手及其對話將從 OpenBot 中刪除。",
+  "connector.whatsapp.disconnectAllSummaryKept":
+    "所有號碼都將斷開。對話和 WhatsApp 排程助手會保留在 OpenBot 中。如果不再需要該智慧體，可以將其刪除。",
   "connector.whatsapp.rowAction": "{action}：{name}",
   "connector.whatsapp.ownNumber": "個人號碼",
   "connector.whatsapp.ownNumberDescription":
@@ -411,6 +438,7 @@ export const messages = {
   "connector.whatsapp.failedRefused": "WhatsApp 拒絕了關聯。請等待幾分鐘後重試。",
   "connector.whatsapp.failedBusy": "另一個關聯正在進行。請等待它結束後重試。",
   "connector.whatsapp.failedUnavailable": "OpenBot 無法連線 WhatsApp。請檢查網路連線。",
+  "connector.whatsapp.failedDeclined": "WhatsApp 未接受來自 OpenBot 的連線。請等待幾分鐘後重試。",
   "connector.whatsapp.tryAgain": "重試",
   "connector.whatsapp.agentStepTitle": "新增 WhatsApp 排程助手",
   "connector.whatsapp.agentStepDescription":
@@ -428,6 +456,8 @@ export const messages = {
     "OpenBot 會在 {number} 上登出 WhatsApp。如果 OpenBot 之前處於關閉狀態，還需在 WhatsApp >「已關聯的裝置」中移除該裝置。",
   "connector.whatsapp.disconnectEffect": "其他人將無法再透過 {number} 聯絡你的助手。",
   "connector.whatsapp.removeEffectKept": "對話和 WhatsApp 排程助手會保留在 OpenBot 中。",
+  "connector.whatsapp.removeEffectKeptLast":
+    "對話和 WhatsApp 排程助手會保留在 OpenBot 中。如果不再需要該智慧體，可以將其刪除。",
   "connector.whatsapp.removeEffectDeleted": "這是最後一個號碼，因此 WhatsApp 排程助手及其對話將從 OpenBot 中刪除。",
   "connector.whatsapp.keep": "保持關聯",
   "connector.whatsapp.close": "關閉",

@@ -46,7 +46,10 @@ export const messages = {
   "server.mcp.copyConfig": "Salin konfigurasi stdio",
   "server.mcp.keyHint":
     "Salin kunci sekarang. Gunakan sebagai token bearer untuk URL ini. Anda tidak dapat melihatnya lagi.",
-  "server.mcp.remoteKey": "Gunakan alamat HTTPS publik untuk kunci ini",
+  "server.mcp.place": "Tempat aplikasi berjalan",
+  "server.mcp.placeLocal": "Di komputer server ini",
+  "server.mcp.placeLocalHint": "Menggunakan alamat lokal. Komputer lain tidak dapat terhubung.",
+  "server.mcp.placeRemote": "Di komputer lain atau di cloud",
   "server.mcp.relayHint": "Permintaan dan balasan melewati OpenBot. OpenBot tidak menyimpannya.",
   "server.mcp.config": "Konfigurasi aplikasi",
   "server.mcp.link": "Undangan sekali pakai",
@@ -97,6 +100,7 @@ export const messages = {
   "server.connection.panelsFailed": "Beberapa panel ruang kerja gagal dimuat. Coba lagi.",
   "server.connection.retry": "Coba lagi",
   "server.connection.manage": "Buka pengaturan",
+  "server.connection.switchAccount": "Ganti akun",
   "server.connection.restored": "Koneksi ke {name} pulih",
   "server.connection.details": "Detail",
   "server.status.steps": "Langkah koneksi",
@@ -441,6 +445,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Tampilkan halaman CRM kepada pemilik dan admin, izinkan agen membaca CRM, dan sinkronkan Stripe. Data tetap tersimpan saat fitur ini dinonaktifkan.",
+  "server.settings.appStudio": "App Studio",
+  "server.settings.appStudioDescription":
+    "Tampilkan App Studio kepada semua anggota server ini. Mereka dapat membuat aplikasi lewat chat. Aplikasi tetap tersimpan saat fitur ini dinonaktifkan. Anggota di komputer lain melihat perubahan saat terhubung kembali.",
+  "server.settings.appStudioLoadFailed": "Tidak dapat memuat pengaturan App Studio server ini.",
   "server.settings.backgroundCompaction": "Pemadatan di latar belakang",
   "server.settings.backgroundCompactionDescription":
     "Agen Claude dan Pi menyiapkan pemadatan sambil bekerja agar obrolan panjang tidak perlu menunggu. Setiap persiapan pemadatan memerlukan satu panggilan tambahan ke model.",
@@ -595,6 +603,9 @@ export const messages = {
   "server.settings.memoryReviewOff": "Nonaktif",
   "server.settings.memoryReviewTurns": { other: "Setiap {count} giliran" },
   "server.settings.memoryReviewLoadFailed": "Gagal memuat pengaturan tinjauan memori.",
+  "server.settings.skillLimit": "Keahlian per agen",
+  "server.settings.skillLimitDescription": "Jumlah keahlian yang dapat dimiliki setiap agen di server ini.",
+  "server.settings.skillLimitLoadFailed": "Gagal memuat batas keahlian server ini.",
   "server.settings.skillLearning": "Pembelajaran keahlian",
   "server.settings.skillLearningDescription":
     "Tentukan apakah agen di server ini menyimpan hal yang dipelajari sebagai keahlian.",
@@ -614,6 +625,8 @@ export const messages = {
     "Perubahan anggota, peran, dan akses agen di server ini, dimulai dari yang terbaru. Host menyimpan 500 perubahan terbaru.",
   "server.settings.remoteOnline": "Host online. Pemilik host mengatur publikasi.",
   "server.settings.remoteOffline": "Host offline. Pemilik host mengatur publikasi.",
+  "server.settings.thisComputerPublication":
+    "OpenBot memublikasikan server di komputer ini selama Anda masuk ke akun Anda.",
   "server.settings.reachable": "Dapat diakses secara online. Hanya orang yang diundang yang dapat masuk.",
   "server.settings.notReachable":
     "Tidak dapat diakses secara online. Anggota dan undangan yang sudah ada tetap tersimpan.",
@@ -632,6 +645,14 @@ export const messages = {
   "server.settings.hostKeyChangedDescription":
     "{date}. Kunci sebelumnya dan kunci baru sama-sama menandatangani perubahan ini.",
   "server.settings.hostKeyOwnerOnly": "Hanya pemilik yang dapat mengganti kunci server.",
+  "server.settings.newServerTitle": "Jadikan server baru",
+  "server.settings.newServerDescription":
+    "Gunakan opsi ini jika komputer ini disalin dari komputer lain, misalnya dengan Asisten Migrasi, dan kedua komputer tidak melihat server satu sama lain.",
+  "server.settings.newServerAction": "Buat server baru",
+  "server.settings.newServerConfirmTitle": "Jadikan komputer ini server baru?",
+  "server.settings.newServerConfirmDescription":
+    "Komputer ini mendapat identitas server baru. Agen, obrolan, dan filenya tetap di sini. Server lama tetap di komputer lain beserta anggota, undangan, kredit, situs yang diterbitkan, tautan webhook, tautan ke server lain, serta koneksi Slack, Discord, dan Telegram-nya. Di server baru, undang orang lagi, terbitkan situs lagi, serta hubungkan kembali server dan aplikasi obrolan.",
+  "server.settings.newServerDone": "Komputer ini sekarang menjadi server baru",
   "server.settings.removeTitle": "Cabut pendaftaran server",
   "server.settings.removeDescription":
     "Hapus server ini dari layanan akun untuk semua anggota. Gunakan opsi ini jika komputernya sudah tidak tersedia.",
@@ -772,6 +793,16 @@ export const messages = {
   "server.invite.full": {
     other: "Server ini telah mencapai batas {count} anggota. Hapus satu anggota untuk mengundang orang baru.",
   },
+  "server.invite.planFull": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, ganti paket di Tagihan.",
+  },
+  "server.invite.planFullAskOwner": {
+    other:
+      "Paket server ini mengizinkan {count} anggota, termasuk pemilik. Untuk mengundang lebih banyak orang, minta pemilik mengganti paket.",
+  },
+  "server.invite.planFullLicense":
+    "Lisensi Anda tidak punya pengguna kosong, jadi orang baru juga menambahkan 1 pengguna ke lisensi Anda.",
   "server.invite.qrLabel": "Kode QR undangan",
   "server.invite.qrDescription": "Pindai kode ini di OpenBot Mobile untuk bergabung ke server ini.",
   "server.invite.accepted": "Undangan diterima",
@@ -914,6 +945,7 @@ export const messages = {
   "server.update.dialog.downloadPreparing": "Menyiapkan unduhan…",
   "server.update.dialog.downloadRunning": "{progress} · Agen tetap bekerja.",
   "server.update.dialog.downloadDone": "Sudah diunduh.",
+  "server.update.dialog.downloadFailed": "Unduhan terakhir gagal. Jika gagal lagi, hubungi administrator host.",
   "server.update.dialog.restartStep": "Mulai ulang {name}",
   "server.update.dialog.restartPending": "Koneksi anggota terputus selama sekitar satu menit.",
   "server.update.dialog.restartWaiting": "Menunggu {reasons} selesai.",
@@ -947,6 +979,7 @@ export const messages = {
   "server.update.reason.fileTransfer": "transfer file",
   "server.update.reason.browserControl": "kendali browser oleh agen",
   "server.update.reason.updateOperation": "langkah pembaruan lain",
+  "server.update.reason.temporarySpace": "ruang kosong untuk file sementara di server",
   "server.update.reason.initialization": "proses memulai OpenBot",
   "server.update.reason.openQuestion": "jawaban atas pertanyaan agen",
   "server.update.reason.other": "pekerjaan lain",

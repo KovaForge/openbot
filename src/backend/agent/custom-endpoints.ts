@@ -47,7 +47,7 @@ export interface CustomEndpointsHooks {
   noteModelRemoved(agent: AgentSummary, removed: AgentModelChoice): void;
   providerAvailable(provider: AgentProvider): boolean;
   preference(): ProviderPreference;
-  offersNoMore(limit: UsageLimitKey): boolean;
+  offersNoMoreTo(limit: UsageLimitKey, agentId: string): boolean;
 }
 
 export const MODEL_REMOVED_RETURN_CAUSE = "model-removed";
@@ -532,8 +532,15 @@ export class CustomEndpoints {
     return offered([...models, ...own.filter((model) => !models.some((listed) => listed.id === model.id))]);
   }
 
+  #listIsKnown(provider: AgentProvider, agent: AgentSummary): boolean {
+    const accountId = agent.providerAccountId ?? "";
+    return (
+      !this.#providers.hasProviderAccount(provider, accountId) || this.#providers.agentListedAccountModels(accountId)
+    );
+  }
+
   #offered(provider: AgentProvider, agent: AgentSummary, model: AgentModelOption): boolean {
-    return !this.#hooks.offersNoMore({ provider, accountId: agentProviderAccount(agent), model: model.id });
+    return !this.#hooks.offersNoMoreTo({ provider, accountId: agentProviderAccount(agent), model: model.id }, agent.id);
   }
 
   moveAgentsOffRefusedModel(limit: UsageLimitKey): Effect.Effect<void> {
@@ -576,7 +583,7 @@ export class CustomEndpoints {
       const unlisted = new Map(
         this.#store
           .list()
-          .filter((agent) => this.#missingModel(agent, provider, models))
+          .filter((agent) => this.#missingModel(agent, provider, models) && this.#listIsKnown(provider, agent))
           .map((agent) => [agent.id, agent.model] as const),
       );
       const twice = new Set<string>();

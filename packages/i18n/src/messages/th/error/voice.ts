@@ -38,7 +38,8 @@ export const messages = {
   "error.voice.speech.providerRefused": "{provider} ปฏิเสธการสร้างเสียง: {reason}",
   "error.voice.speech.providerUnreachable": "เชื่อมต่อกับ {provider} ไม่สำเร็จ ตรวจสอบการเชื่อมต่อ",
   "error.voice.recordingNotKept": "OpenBot เก็บการบันทึกเสียงไว้ไม่สำเร็จ",
-  "error.voice.live.timedOut": "เสียงสดของ Codex เริ่มไม่ทันเวลา ลองอีกครั้ง",
+  "error.voice.live.timedOut":
+    "เสียงสดของ Codex เริ่มไม่ทันเวลา ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง หรือปิดเสียงสดในการตั้งค่าเพื่อพูดด้วยเสียง",
   "error.voice.live.failed": "เสียงสดหยุดทำงาน: {reason}",
   "error.voice.live.disconnected": "เสียงสดตัดการเชื่อมต่อแล้ว",
   "error.voice.live.connectionLost": "เสียงสดขาดการเชื่อมต่อ เปิดไมโครโฟนเพื่อเริ่มใหม่",
@@ -66,6 +67,9 @@ export const messages = {
   "error.voice.server.tooLarge": "คำตอบจาก {host} มีขนาดใหญ่เกินไป",
   "error.voice.server.modelUnsupported":
     "{host} ถอดเสียงด้วย {model} ไม่ได้ ใน การตั้งค่า → เสียง ให้เลือกโมเดลพิมพ์ด้วยเสียงอื่นสำหรับเซิร์ฟเวอร์เสียง",
+  "error.voice.server.speechModelUnsupported":
+    "{host} อ่านคำตอบออกเสียงด้วย {model} ไม่ได้ ใน การตั้งค่า → เสียง ให้เลือกโมเดลคำตอบด้วยเสียงอื่นสำหรับเซิร์ฟเวอร์เสียง",
+  "error.voice.server.noModels": "{host} ไม่มีโมเดลสำหรับพิมพ์ด้วยเสียงหรือคำตอบด้วยเสียง ตรวจสอบที่อยู่",
   "error.voice.host.preparing": "เซิร์ฟเวอร์กำลังดาวน์โหลดโมเดลรู้จำเสียงพูด ลองอีกครั้งในอีกไม่กี่นาที",
   "error.voice.host.notSetUp": "ยังไม่ได้ตั้งค่าการรู้จำเสียงพูดบนเซิร์ฟเวอร์นี้ ขอให้เจ้าของตั้งค่าใน การตั้งค่า → เสียง",
   "error.voice.host.invalidRecording": "การบันทึกไม่ถูกต้อง บันทึกอีกครั้ง",

@@ -43,39 +43,71 @@ export interface CommandWaitResult {
 
 export type CommandWaitTarget = { readonly newCommands: number } | { readonly sessionIds: readonly string[] };
 
-export type ThreadMcpTools = readonly string[] | "pending" | "unreadable";
+export type ThreadMcpTools = readonly string[] | "loaded" | "pending" | "unreadable";
+
+export interface UnsentPrompt {
+  readonly handoff: string | undefined;
+  readonly sent: Effect.Effect<void> | null;
+}
+
+export interface ProviderTurn {
+  id: string;
+  startedAtMs: number | null;
+}
+
+export interface QuietBackgroundRelease {
+  tellAgent?: boolean;
+}
+
+export interface ModelResponseSignal {
+  method: string;
+  precedesCalls: boolean;
+}
 
 export interface AgentClient {
   readonly provider: AgentProvider;
   readonly cliVersion?: string;
   readonly contextCompaction?: "events" | "request" | "native" | "handoff" | "unsupported";
   readonly compactsOnDemand?: boolean;
+  cancelCompaction?(externalThreadId: string): Effect.Effect<void>;
   promptCacheTtlMs?(externalThreadId: string): number | null;
   contextWindow?(externalThreadId: string): number | null;
+  autoCompactTokenLimit?(externalThreadId: string): number | null | undefined;
   servesLocalModel?(externalThreadId: string): boolean;
+  modelResponseSignal?(externalThreadId: string): ModelResponseSignal | undefined;
+  readsOnlyText?(externalThreadId: string): Effect.Effect<boolean>;
   readonly compactsItself?: (externalThreadId: string) => boolean;
   readonly provisionalAnswers?: boolean;
   readonly turnContext?: boolean;
   readonly userInputNote?: boolean;
   readonly modelAddressVariable?: string;
   readonly running: boolean;
+  readonly withoutModelsReason?: string | null;
   readonly readHistory?: ReadProviderHistory;
   readonly deferredMcpTools?: (externalThreadId: string) => boolean;
   readonly mcpToolsFixedAtStart?: (externalThreadId: string) => boolean;
   readonly threadOpen?: (externalThreadId: string) => boolean;
+  keepsEffort?(externalThreadId: string, model: string): boolean;
   readonly catalogAsMcpTools?: (model: string) => boolean;
   readonly toolCallRunsHiddenMcpTools?: (model: string) => boolean;
   readonly quietAnswerMarker?: (externalThreadId: string) => boolean;
   readonly openCodeExecute?: (model: string) => boolean;
+  readonly skillFolders?: (model: string) => readonly string[];
   readonly sessionMcpServerName?: (config: McpServerConfig, cwd: string) => string;
+  readonly holdsRetiredMcpServers?: () => boolean;
   readonly imageInput?: (externalThreadId: string) => boolean;
   readonly structuredOutput?: boolean;
+  readonly mcpToolCallLimitMs?: (externalThreadId: string) => number | undefined;
   readonly canReleaseProcess?: () => boolean;
+  readonly handOverCutAnswers?: () => void;
   readonly runsBackgroundWork?: () => boolean;
   readonly backgroundWorkThreads?: () => readonly string[];
+  readonly turnsWithOpenWork?: () => readonly string[];
   runsTurn?(externalThreadId: string, turnId: string): boolean;
+  unsentPrompt?(externalThreadId: string): UnsentPrompt | null;
   runsTypedCommand?(externalThreadId: string, text: string): Effect.Effect<boolean>;
   blockedThreads?(): ReadonlySet<string>;
+  mustResume?(externalThreadId: string): boolean;
   readonly replaceForNextTurn?: (threadIds: readonly string[]) => Effect.Effect<boolean>;
   prepareCompaction?(
     externalThreadId: string,
@@ -91,6 +123,8 @@ export interface AgentClient {
   stop(): Effect.Effect<void, ProviderClientOperationError>;
   markTurnsStoppedForShutdown?(): void;
   releaseThread?(externalThreadId: string, resumes?: boolean): Effect.Effect<void, ProviderClientOperationError>;
+  forgetBackgroundStop?(externalThreadId: string): void;
+  refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
   callRelayedMcpTool?(
     externalThreadId: string,
     config: McpServerConfig,
@@ -105,12 +139,16 @@ export interface AgentClient {
     target: CommandWaitTarget,
   ): Effect.Effect<"message" | "check_output" | readonly CommandWaitResult[]>;
   stopTurnCommands?(externalThreadId: string, turnId: string): Effect.Effect<void, ProviderClientOperationError>;
+  endReplacedTurn?(externalThreadId: string, turnId: string): void;
   wakesAfterBackgroundWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   waitsOnBackgroundSubagent?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   wakeAfterLostWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
+  skipLostWorkWake?(externalThreadId: string): void;
+  archiveEndsWork?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
   archiveThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   deleteThread?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
-  newestTurnId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
+  deleteSessionHistory?(externalThreadId: string): Effect.Effect<boolean, ProviderClientOperationError>;
+  newestTurn?(externalThreadId: string): Effect.Effect<ProviderTurn | null, ProviderClientOperationError>;
   nameThread?(externalThreadId: string, name: string): Effect.Effect<void, ProviderClientOperationError>;
   threadProjectId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
   carriedSessionId?(externalThreadId: string): Effect.Effect<string | null, ProviderClientOperationError>;
@@ -118,7 +156,7 @@ export interface AgentClient {
   reloadMcpServers?(): Effect.Effect<void>;
   threadMcpTools?(externalThreadId: string, serverKey: string): Effect.Effect<ThreadMcpTools>;
   releaseFolderProcesses?(folder: string): Effect.Effect<boolean | null>;
-  releaseQuietBackgroundThreads?(): Effect.Effect<void, ProviderClientOperationError>;
+  releaseQuietBackgroundThreads?(options?: QuietBackgroundRelease): Effect.Effect<void, ProviderClientOperationError>;
   stopBackgroundWork?(externalThreadId: string): Effect.Effect<void, ProviderClientOperationError>;
   readSessionSettings?(
     externalThreadId: string,
@@ -175,6 +213,13 @@ export class ProviderSessionBusyError extends ProviderTurnActiveError {
   }
 }
 
+export class MuseSessionInUseError extends Error {
+  readonly providerName = "Muse Code";
+  constructor() {
+    super(sourceText("error.provider.museSessionInUse"));
+  }
+}
+
 export class ProviderSessionOpenTimedOutError extends Error {}
 
 export class RetryableSessionSetupError extends RequestError {
@@ -202,6 +247,8 @@ export class ProviderStoppedError extends Error {
   }
 }
 
+export class ProviderSignInUnreachableError extends ProviderStoppedError {}
+
 export class ProviderExitedBeforeStartError extends ProviderStoppedError {
   constructor(
     providerName: string,
@@ -212,7 +259,11 @@ export class ProviderExitedBeforeStartError extends ProviderStoppedError {
 }
 
 export class ProviderModelNotOfferedError extends Error {
-  constructor(providerName: string, model: string) {
+  constructor(
+    providerName: string,
+    model: string,
+    readonly temporary = false,
+  ) {
     super(sourceText("error.provider.acpModelNotOffered", { provider: providerName, model }));
     this.name = "ProviderModelNotOfferedError";
   }
@@ -293,12 +344,19 @@ const KILLED_BY_SYSTEM = /\(signal SIGKILL\)/u;
 const ILLEGAL_INSTRUCTION = /\(signal SIGILL\)/u;
 const GROK_DEFAULT_MODEL_NOT_ALLOWED =
   /\(your default\) isn't allowed by allowed_models\b|\bNone of your models are allowed by allowed_models\b/u;
+const KIMI_GIT_BASH_MISSING =
+  /\bGit Bash was not found on this Windows host\b|\bkimi-cli on Windows requires Git for Windows\b/u;
+
+export function reportsMissingKimiGitBash(output: string): boolean {
+  return KIMI_GIT_BASH_MISSING.test(output);
+}
 
 export function knownProcessExitText(error: AgentProcessExitError, redact: (text: string) => string): string | null {
   const detailed = error.withDetail(redact).message;
   if (OPENCODE_NEWER_DATABASE.test(detailed)) return sourceText("error.provider.opencodeDatabaseNewer");
   if (CODEX_STATE_BUSY.test(detailed)) return sourceText("error.provider.codexStateBusy");
   if (GROK_DEFAULT_MODEL_NOT_ALLOWED.test(detailed)) return sourceText("error.provider.grokDefaultModelNotAllowed");
+  if (reportsMissingKimiGitBash(detailed)) return sourceText("error.provider.kimiNeedsGit");
   if (KILLED_BY_SYSTEM.test(error.message) && hasZeroRealtimeLimit())
     return sourceText("error.provider.realtimeLimitZero");
   if (reportsMissingProcessorFeature(detailed, ILLEGAL_INSTRUCTION.test(error.message)))

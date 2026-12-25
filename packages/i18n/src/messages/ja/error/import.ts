@@ -19,6 +19,8 @@ export const messages = {
   "error.import.memoriesSkipped":
     "{name}: 空であるか {limit} 文字を超えるため、{skipped} 件のメモリーをスキップします。",
   "error.import.memoryLimit": "{name}: 最初の {limit} 件のメモリーのみをインポートします。",
+  "error.import.memoryInclusionReset":
+    "{name}: すべてのチャットで使うメモリーを復元できなかったため、OpenBot が選び直しました。",
   "error.import.manifestMissing": "エクスポートには {manifest} が必要です。",
   "error.import.skillFolderMissing": "{name}: スキルフォルダー {skill} に SKILL.md がありません。",
   "error.import.avatarSkipped": "{name}: 512 KB 未満の PNG、JPEG、WebP ではないため、アバターをスキップします。",
@@ -44,6 +46,17 @@ export const messages = {
   "error.import.entryDamaged": "エクスポート内のファイルが破損しています。",
   "error.import.foldersSkipped":
     ".git と node_modules フォルダー内の {number} 個のファイルは除外されます。ツールで再作成できます。",
+  "error.import.fullPathsSkipped": {
+    other: "名前がコンピューターの完全なパスのため、{count} 個のファイルを除外しました。",
+  },
+  "error.import.fullPathSkillsSkipped": {
+    other: "{name}：フォルダー名がコンピューターの完全なパスのため、{count} 個のスキルを除外しました。",
+  },
+  "error.import.onlyFullPaths":
+    "エクスポート内のすべてのファイル名がコンピューターの完全なパスのため、何もインポートできません。OpenBot のエクスポートエージェントでもう一度エクスポートしてください。",
+  "error.import.transferChannelThreadsLeftOut": "{name} のスレッドは移行されません。メインチャットだけが移行されます。",
+  "error.import.transferFoldersLeftOut":
+    "node_modules、.venv、.git などのフォルダーはワークスペースのファイルから除外されます。",
   "error.import.empty": "エクスポートが空です。",
   "error.import.remoteZipTooLarge":
     "参加しているサーバーにインポートするには、エクスポートは 100 MB 未満の .zip である必要があります。",
@@ -72,9 +85,15 @@ export const messages = {
   "error.import.transferSettingsInvalid": "ファイル内のアプリ設定は無効なため、インポートされません。",
   "error.import.transferModelMissing":
     "{name}: モデル「{model}」はまだここで利用できないため、エージェントはデフォルトのモデルを使います。プロバイダーの準備ができたら、モデルを選択し直してください。",
+  "error.import.transferModelWaits":
+    "{name}: エージェントのモデルは「{model}」のままです。エージェントを使うには {provider} を接続してください。",
   "error.import.transferSettingSkipped": "{name} はインポートされません。{reason}",
+  "error.import.transferRoutineModelMissing":
+    "{name}: ルーティン「{routine}」のモデル「{model}」はここではまだ利用できないため、エージェントのモデルを使用します。",
   "error.import.transferRunsSkipped": "{name}: ルーティン「{routine}」の実行履歴はインポートされません。",
   "error.import.transferSharedSkillsSkipped": "共有スキルを読み込めなかったため、ファイルに含まれていません。",
+  "error.import.transferThreadModelMissing":
+    "{name}: スレッド「{thread}」のモデル「{model}」はここではまだ利用できないため、エージェントのモデルを使用します。",
   "error.import.transferSharedSkillsNotAdded": "ファイル内の共有スキルをこのサーバーに追加できませんでした。",
   "error.import.transferMemberPreferencesSkipped": {
     other: "{count} 人のメンバーの選択を保存できませんでした。",
@@ -87,6 +106,8 @@ export const messages = {
   "error.import.transferRoutineFlowSkipped": "インポートでルーティンフローが 1 つ除外されました。{reason}",
   "error.import.transferCustomAgentCommand":
     "{name}: カスタムエージェントはコマンドを実行するため、インポートされません。コマンド「{command}」を確認し、設定でエージェントを追加し直してください。",
+  "error.import.transferOlderSkillLimit":
+    "以前のバージョンの OpenBot は、各エージェントの最初の {limit} 個のスキルだけを取り込みます。",
   "error.import.transferSkillLimit":
     "{name}: エージェントが持てるスキルは {limit} 個までのため、{total} 個のスキルのうち最初の {limit} 個だけがファイルに含まれています。",
   "error.import.transferFilesGone":
@@ -113,4 +134,10 @@ export const messages = {
     "ファイルの一部をインポートできませんでした。ほかの部分はこのサーバーにあるため、ファイルを再度インポートしないでください。",
   "error.import.transferStalled":
     "サーバーが応答しなかったため、アップロードが止まりました。接続を確認してから、もう一度お試しください。",
+  "error.import.transferDiskFull":
+    "サーバーのディスクに、転送ファイル用の空き容量が足りません。サーバーの空き容量を増やしてから、もう一度お試しください。",
+  "error.import.transferQuotaReached":
+    "サーバーがストレージの上限に達したため、転送ファイルを保存できません。サーバーの空き容量を増やしてから、もう一度お試しください。",
+  "error.import.transferStillPreparing":
+    "サーバーはまだファイルを準備しています。数分待ってから、同じ選択内容でもう一度お試しください。",
 } as const satisfies PartialTranslation<typeof source>;

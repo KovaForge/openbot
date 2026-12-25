@@ -1,5 +1,6 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
+import { shownTurnProgress } from "@openbot/team-client/turn-progress";
 
 export type MobileAgentWaitReason = "question" | "approval" | "takeover";
 
@@ -71,6 +72,15 @@ function runningOn(previous: MobileAgentActivity | undefined, turnId: string | n
   return previous?.running && previous.turnId === turnId ? { running: true } : {};
 }
 
+export function reduceWorkingAgentIds(
+  current: readonly string[],
+  event: AgentEvent | TeamRealtimeEvent,
+): readonly string[] {
+  if (event.type !== "runtime-snapshot") return current;
+  const next = (event.snapshot.workingAgents ?? []).map(({ agentId }) => agentId);
+  return next.length === current.length && next.every((agentId, index) => agentId === current[index]) ? current : next;
+}
+
 export function reduceAgentActivity(
   current: MobileAgentActivities,
   event: AgentEvent | TeamRealtimeEvent,
@@ -90,7 +100,7 @@ export function reduceAgentActivity(
               ...runningOn(previous, turn.turnId),
             };
     }
-    for (const work of event.snapshot.work) {
+    for (const work of event.snapshot.workingAgents ? [] : event.snapshot.work) {
       if (work.status === "failed") continue;
       next[work.agentId] ??= { turnId: work.turnId, phase: "working", detail: null };
     }
@@ -147,7 +157,7 @@ export function reduceAgentActivity(
       turnId: event.turnId,
       threadId: event.threadId,
       phase: responding ? "responding" : "working",
-      detail: event.type === "turn-progress" ? event.detail : sameTurn ? previous.detail : null,
+      detail: event.type === "turn-progress" ? shownTurnProgress(event).detail : sameTurn ? previous.detail : null,
       ...(running ? { running: true } : {}),
     });
   }

@@ -87,7 +87,8 @@ export const messages = {
   "settings.chatBackdrop.saveFailed": "背景未儲存。",
   "settings.chatBackdrop.removeFailed": "背景未移除。",
   "settings.chatColor.title": "聊天顏色",
-  "settings.chatColor.description": "為你的訊息氣泡著色。你伺服器上的成員也能看到。",
+  "settings.chatColor.description":
+    "為你的訊息氣泡著色。你伺服器上的成員也能看到。選擇「無」時，你的氣泡可以使用助手的顏色。",
   "settings.chatColor.yours": "你的聊天顏色",
   "settings.chatColor.agentLabel": "{name} 的聊天顏色",
   "settings.chatColor.none": "無",
@@ -106,7 +107,8 @@ export const messages = {
   "settings.chatColor.green": "綠",
   "settings.chatColor.blue": "藍",
   "settings.bubbleStyle.title": "你的氣泡",
-  "settings.bubbleStyle.description": "在與助手的聊天中，你的氣泡使用助手的顏色。只有你能看到。",
+  "settings.bubbleStyle.description":
+    "在與助手的聊天中，「純色」和「淡色」使用你的聊天顏色。如果選擇「無」，則使用助手的顏色。只有你能看到此樣式。",
   "settings.bubbleStyle.solid": "純色",
   "settings.bubbleStyle.tint": "淡色",
   "settings.bubbleStyle.classic": "經典",
@@ -149,6 +151,8 @@ export const messages = {
   "settings.externalLinks.useCommand": "使用",
   "settings.externalLinks.fallback.title": "無法開啟 {name}",
   "settings.externalLinks.fallback.description": "連結已在預設瀏覽器中開啟。",
+  "settings.linkSource.title": "告訴網站你來自 OpenBot",
+  "settings.linkSource.description": "在你從聊天中開啟的網頁連結中新增 utm_source=openbot。",
   "settings.sendShortcut.title": "傳送訊息的快速鍵",
   "settings.sendShortcut.description": "選擇在此裝置和瀏覽器上傳送訊息的按鍵。",
   "settings.chatOrder.description": "選擇此裝置的側欄如何排列聊天。選擇手動或最近活動會關閉未讀分組。",
@@ -165,7 +169,7 @@ export const messages = {
     "在訊息旁顯示「回應」「回覆」和「更多」，並在訊息之間顯示時間。關閉後，所有操作和時間都顯示在每條訊息下方。",
   "settings.busyMessage.title": "在助手工作時引導它們",
   "settings.busyMessage.description":
-    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。",
+    "新訊息會併入助手目前的工作，而不是進入佇列。不支援此功能的助手會讓訊息在佇列中等待。助手處理另一個助手的請求時，你的訊息會在佇列中等待。",
   "settings.agentDefaults.title": "預設設定",
   "settings.agentDefaults.description": "除非你為某個助手單獨更改，助手都會遵循這些預設值。",
   "settings.agentDefaults.value": "預設為：{value}",
@@ -193,6 +197,10 @@ export const messages = {
   "settings.agentModels.changeOnModel": "更改使用 {model} 的智慧體",
   "settings.agentModels.change": { other: "更改 {count} 個智慧體" },
   "settings.agentModels.newModel": "新模型",
+  "settings.agentModels.keepEffort": "保持目前強度",
+  "settings.agentModels.effortReplaced": {
+    other: "{model} 不支援 {count} 個智慧體目前的推理強度，它們將改用{effort}。",
+  },
   "settings.agentModels.alreadyUse": { other: "{count} 個智慧體已在使用。" },
   "settings.agentModels.cannotUse": { other: "{count} 個智慧體只能在自己的資料夾中工作，無法使用它。" },
   "settings.agentModels.changed": { other: "已將 {count} 個智慧體更改為 {model}" },
@@ -364,10 +372,13 @@ export const messages = {
   "settings.notch.xwayland.title": "需要重新啟動",
   "settings.notch.xwayland.description":
     "在 Wayland 上，OpenBot 必須使用 XWayland 才能在其他應用上方顯示靈動島。在此之前，靈動島不會顯示。",
+  "settings.notch.xwayland.unsupportedTitle": "在此桌面上不顯示",
   "settings.notch.xwayland.unsupported": "在此 Wayland 桌面上，靈動島無法顯示在其他應用上方。",
   "settings.notch.xwayland.restart": "重新啟動",
   "settings.notch.idle.title": "顯示空閒狀態的靈動島",
   "settings.notch.idle.description": "沒有活動狀態時，顯示 OpenBot 徽標和問候語。",
+  "settings.notch.idle.descriptionNotch":
+    "沒有活動狀態時，顯示 OpenBot 徽標和問候語。在有劉海的顯示器上，將指標移到劉海即可看到。",
   "settings.notch.displays.title": "在其他螢幕上也顯示",
   "settings.notch.displays.description": "在連線的外部顯示器上也顯示靈動島。",
   "settings.notch.haptics.title": "觸感回饋",
@@ -635,7 +646,8 @@ export const messages = {
     other: "你正在為 {count} 個方案付費。請在「帳單」中取消，並等待已付費期限結束。",
   },
   "settings.profile.deletion.sharedServers": {
-    other: "你擁有 {count} 台其他人正在使用的伺服器。請移除其他人，或將伺服器轉讓給新的所有者。",
+    other:
+      "你擁有 {count} 台其他人正在使用的伺服器。請在每台伺服器的伺服器選項 > 成員管理中移除其他人。如果那裡顯示「轉移所有權」，你也可以改為將該伺服器轉讓給新的所有者。",
   },
   "settings.profile.deletion.openBilling": "開啟帳單",
   "settings.profile.deletion.action": "刪除帳號",
@@ -839,7 +851,7 @@ export const messages = {
   "settings.voice.language.automatic": "自動識別",
   "settings.voice.pause.title": "傳送前的停頓",
   "settings.voice.pause.description":
-    "在語音對話中，如果你在這段時間內沒有說話，OpenBot 會發送你的話。如果你說話較慢或會停下來思考，請選擇更長的停頓。Codex 即時語音會自行判斷結束。",
+    "在語音對話中，如果你在這段時間內沒有說話，OpenBot 會發送你的話。如果你說話較慢或會停下來思考，請選擇更長的停頓。Codex 和 Gemini 即時語音會自行判斷結束。",
   "settings.voice.pause.seconds": "{seconds} 秒",
   "settings.voice.pause.custom": "自定義",
   "settings.voice.pause.range": "請輸入 {min} 到 {max} 秒之間的時長。",
@@ -890,8 +902,19 @@ export const messages = {
   "settings.voice.talkKey.recording": "請按下想設定的按鍵",
   "settings.voice.talkKey.refused": "再加一個按鍵",
   "settings.voice.talkKey.reset": "還原",
+  "settings.voice.talkKey.typesNote":
+    "該按鍵會輸入文字。游標在文字框中時，它不會開始說話。再加一個按鍵（例如 Ctrl），或將其還原。",
+  "settings.voice.talkKey.pressesNote":
+    "該按鍵會輸入文字並按下按鈕。游標在文字框中或按鈕上時，它不會開始說話。再加一個按鍵（例如 Ctrl），或將其還原。",
   "settings.tab.keyboard.title": "鍵盤",
   "settings.tab.keyboard.description": "更改此裝置上的鍵盤快速鍵。",
+  "settings.tab.readAloud.title": "語音朗讀",
+  "settings.tab.readAloud.description": "收聽你在本機任意應用中選擇的文字。",
+  "settings.readAloud.voice.title": "朗讀語音",
+  "settings.readAloud.cloudNotice": "OpenBot 會將朗讀的文字傳送給 {provider}，並在傳送前移除識別出的密碼和 API 金鑰。",
+  "settings.readAloud.checkKey": "請在「設定」>「語音朗讀」中檢查 {provider} API 金鑰。",
+  "settings.readAloud.keepLoaded.title": "保持模型已載入",
+  "settings.readAloud.keepLoaded.description": "朗讀開始得更快，但 OpenBot 會佔用更多記憶體。",
   "settings.shortcuts.section": "快速鍵",
   "settings.shortcuts.fixed.section": "固定快速鍵",
   "settings.shortcuts.command.readSelection": "朗讀所選文字",
@@ -932,6 +955,10 @@ export const messages = {
   "settings.voice.live.account": "帳號",
   "settings.voice.live.accountAutomatic": "自動",
   "settings.voice.live.accountDescription": "即時語音使用的 ChatGPT 帳號。請選擇方案包含語音的帳號。",
+  "settings.voice.live.model": "模型",
+  "settings.voice.live.modelAutomatic": "自動",
+  "settings.voice.live.modelDescription":
+    "從下一次語音對話開始生效。「自動」會保留標準模型。使用舊版 OpenBot 的伺服器也會使用標準模型。",
   "settings.voice.recognition.title": "語音識別",
   "settings.voice.recognition.changeLabel": "更改語音識別模型",
   "settings.voice.replyVoice.title": "回覆語音",
@@ -963,6 +990,7 @@ export const messages = {
   "settings.voice.model.results": "結果",
   "settings.voice.model.noMatches": "沒有與搜尋匹配的模型。",
   "settings.voice.model.noSuggested": "這裡沒有能很好支援你所有語言的模型。",
+  "settings.voice.model.noneKnowsWell": "這裡還沒有能很好支援這些語言的模型：{languages}。",
   "settings.voice.model.gradeHelp":
     "等級是 OpenBot 對模型掌握你每種語言程度的估計，從 A（最好）到 C。有 3 種或更多語言時，該行顯示最低的等級。短橫線表示模型不支援該語言。",
   "settings.voice.model.parakeetUltra.description":
@@ -976,7 +1004,8 @@ export const messages = {
   "settings.voice.language.lomasubThaiOnly":
     "Lomasub-open 只能識別泰語。要指定語言，請使用 Whisper、Cohere 或 ElevenLabs。",
   "settings.voice.languages.title": "首選語言",
-  "settings.voice.languages.description": "最擅長這些語言的模型會作為推薦，顯示在最前面。",
+  "settings.voice.languages.description":
+    "最擅長這些語言的模型會作為推薦，顯示在最前面。Codex 即時語音也會按這些語言來聽。",
   "settings.voice.languages.edit": "編輯首選語言",
   "settings.voice.languages.dialogDescription": "OpenBot 會推薦最擅長這些語言的語音模型。",
   "settings.voice.languages.search": "搜尋語言",
@@ -1100,6 +1129,11 @@ export const messages = {
     "{server} 上已有這些名稱的助手：{names}。複製會為每個再新增一個助手，每份都是獨立助手，擁有各自的對話、檔案和記憶。",
   "settings.transfer.copy.duplicatesConfirm": "複製副本",
   "settings.transfer.copy.copying": "正在複製…",
+  "settings.transfer.copy.preparing": "正在 {server} 上準備助手…",
+  "settings.transfer.copy.downloading": "正在從 {server} 接收助手…",
+  "settings.transfer.copy.uploading": "正在向 {server} 傳送助手…",
+  "settings.transfer.copy.installing": "正在將助手新增到 {server}…",
+  "settings.transfer.copy.stalled": "30 秒內沒有收到資料。OpenBot 正在重試。如果伺服器沒有響應，複製會停止並顯示錯誤。",
   "settings.transfer.copy.done": {
     one: "已將 {count} 個助手複製到 {server}。",
     other: "已將 {count} 個助手複製到 {server}。",

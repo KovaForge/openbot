@@ -72,6 +72,7 @@ export const messages = {
   "workflow.node.stop": "Stoppen",
   "workflow.node.retry": "Wiederholen",
   "workflow.node.failed": "Fehlgeschlagen",
+  "workflow.node.failedAttempt": "Fehlgeschlagen · Versuch {attempt}",
   "workflow.node.runTime": "{seconds} s",
   "workflow.node.name": "Schrittname",
   "workflow.node.stepsDone": { one: "{count} Schritt fertig", other: "{count} Schritte fertig" },
@@ -81,6 +82,10 @@ export const messages = {
   "workflow.node.result.title": "Ergebnis",
   "workflow.node.result.copy": "Ergebnis kopieren",
   "workflow.node.result.empty": "Keine Ausgabe",
+  "workflow.node.startWait.retry": "{provider} ist nicht gestartet. OpenBot versucht es um {time} erneut.",
+  "workflow.node.startWait.notReady":
+    "{provider} ist nicht bereit. Dieser Schritt startet, sobald {provider} bereit ist. Öffne zum Prüfen Anbieter auf dem Computer, auf dem OpenBot läuft.",
+  "workflow.node.result.inputShortened": "Die Eingabe war zu lang. Dieser Schritt hat nicht alles erhalten.",
   "workflow.node.result.yes": "Ja",
   "workflow.node.result.no": "Nein",
   "workflow.node.result.list": "Ergebnisse",
@@ -113,6 +118,7 @@ export const messages = {
   "workflow.agent.run": "Schritt ausführen",
   "workflow.agent.task": "Aufgabe",
   "workflow.agent.taskPlaceholder": "Sag dem Agenten, was er tun soll",
+  "workflow.agent.runInThread": "In einem eigenen Thread ausführen",
   "workflow.agent.pill": "Agent: {name}",
   "workflow.agent.choose": "Agent wählen",
   "workflow.agent.removed": "Agent entfernt",
@@ -400,7 +406,7 @@ export const messages = {
   "workflow.github.event.issue.closed": "Issue geschlossen",
   "workflow.github.event.issue.labeled": "Issue gelabelt",
   "workflow.github.event.pr.opened": "Pull Request geöffnet",
-  "workflow.github.event.pr.updated": "Neue Commits",
+  "workflow.github.event.pr.updated": "Pull-Request-Commits",
   "workflow.github.event.pr.reviewRequested": "Review angefordert",
   "workflow.github.event.pr.reviewSubmitted": "Review abgegeben",
   "workflow.github.event.pr.checksFailed": "Checks fehlgeschlagen",
@@ -426,6 +432,8 @@ export const messages = {
   "workflow.github.alert.missing": "OpenBot kann {repository} auf GitHub nicht sehen.",
   "workflow.github.alert.readOnly": "OpenBot kann Issues und Pull Requests in {repository} nicht ändern.",
   "workflow.github.alert.eventsOff": "GitHub sendet noch keine Ereignisse aus {repository}.",
+  "workflow.github.alert.notReceiving":
+    "OpenBot empfängt gerade keine Ereignisse aus {repository}. Neue Ereignisse starten keine Läufe, bis die Verbindung wieder steht.",
   "workflow.github.alert.noEvent":
     "Der Auslöser ist kein GitHub-Ereignis. Wähle ein Repository und nimm die Nummer aus der Eingabe.",
   "workflow.github.alert.pullRequestOnly":
@@ -685,6 +693,7 @@ export const messages = {
   "workflow.runs.cancelConfirm": "Abbrechen",
   "workflow.runs.stopRun": "{item} stoppen",
   "workflow.runs.retryRun": "{item} wiederholen",
+  "workflow.runs.retriedAt": "Wiederholt · {time}",
   "workflow.runs.removeQueued": "{item} entfernen",
   "workflow.runs.next": "Nächster",
   "workflow.runs.stopped": "Gestoppt",

@@ -151,9 +151,9 @@ import { currentText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import { createSignal } from "solid-js";
 import type { GitHubConnectorPort } from "../connectors/github-connector-port";
-import { isTaskEvent } from "../tasks/tasks-port";
 import {
   checkPicture,
+  isWorkflowBuilderEvent,
   keptPicture,
   libraryPictures,
   type WorkflowHost,
@@ -167,7 +167,6 @@ export interface WebWorkflowHostOptions {
   request: () => TeamApiRequest;
   capabilities: () => readonly string[];
   admin: () => boolean;
-  hostName: () => string | undefined;
   onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void;
   onReconnect: (listener: () => void) => () => void;
   setSpot: (input: WorkflowSpotInput) => void;
@@ -438,7 +437,7 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
         const events = options.onHostEvent((event) => {
           if (event.type === "agent-task-conversation")
             apply({ ...event, snapshot: withoutPreviewUrls(event.snapshot) });
-          else if (isTaskEvent(event)) apply(event);
+          else if (isWorkflowBuilderEvent(event)) apply(event);
         });
         const reconnect = options.onReconnect(reload);
         return () => {
@@ -605,7 +604,6 @@ export function webWorkflowHost(options: WebWorkflowHostOptions): WorkflowHost {
       return loaded(previews, attachmentId, "image", "thumbnail", key);
     },
     githubConnector: options.githubConnector,
-    hostName: options.hostName,
     remote: () => true,
     openUrl: openWebLink,
   };

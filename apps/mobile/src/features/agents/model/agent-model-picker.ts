@@ -15,6 +15,7 @@ export interface AgentModelPickerRequest {
   model: string | undefined;
   accountModels: readonly AgentModelOption[];
   shows: (option: AgentModelOption) => boolean;
+  anyProvider?: boolean;
   choose: (option: AgentModelOption) => void;
 }
 
@@ -52,6 +53,16 @@ export function withAccountModels(
       listed.add(option.id);
       return true;
     }),
+  ];
+}
+
+export function currentProviderFirst(
+  options: readonly AgentModelOption[],
+  provider: AgentProviderId,
+): AgentModelOption[] {
+  return [
+    ...options.filter((option) => option.provider === provider),
+    ...options.filter((option) => option.provider !== provider),
   ];
 }
 

@@ -92,6 +92,8 @@ import {
   listMessages,
   locateThreadMessages,
   messageIdOf,
+  searchesText,
+  textKind,
   withoutFlags,
 } from "./email-list";
 import type {
@@ -120,7 +122,13 @@ import { suggestReplies } from "./email-suggest";
 import { createEmailSync, type EmailPageInput, type EmailSync, type EmailSyncSnapshot } from "./email-sync";
 import { EmailTemplateStore } from "./email-template-store";
 import { hasReplyPrefix } from "./email-text";
-import { type CachedThread, EmailThreadCache, EmailThreadFile, type FlagChange, threadKey } from "./email-thread-cache";
+import {
+  type CachedThread,
+  EmailThreadCache,
+  EmailThreadFiles,
+  type FlagChange,
+  threadKey,
+} from "./email-thread-cache";
 import { type ListedMessage, summarizeThreads } from "./email-threads";
 import { EmailThrottle } from "./email-throttle";
 import { type EmailArrival, EmailWatcher } from "./email-watcher";
@@ -260,10 +268,12 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const pool = new ImapPool(throttle);
   const smtp = new SmtpPool();
   const listings = new BoundedCache<CachedListing>(LISTING_CACHE_SIZE);
+  const slowTextChecks = new Set<string>();
   const messages = new BoundedCache<ReadMessage>(MESSAGE_CACHE_SIZE);
   const threads = new EmailThreadCache({ count: THREAD_CACHE_COUNT, bytes: THREAD_CACHE_BYTES });
-  const threadFile = new EmailThreadFile({
-    path: join(options.directory, "email-threads.bin"),
+  const threadFiles = new EmailThreadFiles({
+    directory: join(options.directory, "email-threads"),
+    replacedPath: join(options.directory, "email-threads.bin"),
     cipher: options.cipher,
     maxBytes: THREAD_FILE_BYTES,
   });
@@ -364,16 +374,18 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   );
 
   const restoreSnapshot = Effect.suspend(() => {
-    if (!preferences.get().enabled) return Effect.void;
+    if (!preferences.get().enabled) return threadFiles.remove();
     return Effect.flatMap(
-      Effect.all([snapshotFile.read(), threadFile.read()], { concurrency: "unbounded" }),
+      Effect.all([snapshotFile.read(), threadFiles.read()], { concurrency: "unbounded" }),
       ([saved, savedThreadList]) =>
-        Effect.sync(() => {
+        Effect.suspend(() => {
           threads.restore(savedThreadList, new Set(accounts.list().map((entry) => entry.account.id)));
           savedThreads = threads.revision();
-          if (!saved) return;
-          sync.restore(saved);
-          restoreListings(saved.pages);
+          if (saved) {
+            sync.restore(saved);
+            restoreListings(saved.pages);
+          }
+          return threadFiles.write(threads.newestFirst());
         }),
     );
   });
@@ -383,7 +395,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const revision = threads.revision();
     if (revision === savedThreads || !preferences.get().enabled) return Effect.void;
     savedThreads = revision;
-    return threadFile.write(threads.newestFirst());
+    return threadFiles.write(threads.newestFirst());
   });
 
   function persistThreadsLater(): void {
@@ -530,6 +542,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       listedIds.dropAccount(accountId);
       threads.dropAccount(accountId);
       morePages.dropAccount(accountId);
+      slowTextChecks.delete(accountId);
       return Effect.all([pool.close(accountId), smtp.close(accountId), sync.flush(), saveThreads], {
         concurrency: "unbounded",
         discard: true,
@@ -603,7 +616,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       listedIds.clear();
       morePages.clear();
       savedThreads = threads.revision();
-      yield* Effect.all([pool.closeAll(), smtp.closeAll(), threadFile.remove()], {
+      yield* Effect.all([pool.closeAll(), smtp.closeAll(), threadFiles.remove()], {
         concurrency: "unbounded",
         discard: true,
       });
@@ -758,7 +771,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       return { threads: [], next: null } satisfies EmailListPage;
     const access = yield* requireAccess(input.accountId);
     const first = input.query === undefined && input.before === undefined;
-    const page = first
+    const page: ListedPage = first
       ? yield* sync.page({
           accountId: input.accountId,
           folderPath: input.folderPath,
@@ -776,7 +789,36 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       preferences.get().tags,
       rolePath(input.accountId, ["sent"]),
     );
-    return { threads: summaries.slice(0, EMAIL_LIMITS.page), next: page.next } satisfies EmailListPage;
+    return {
+      threads: summaries.slice(0, EMAIL_LIMITS.page),
+      next: page.next,
+      ...(page.unsearchable ? { unsearchable: true } : {}),
+    } satisfies EmailListPage;
+  });
+
+  const cannotSearchText = Effect.fn("EmailService.cannotSearchText")(function* (input: EmailListInput) {
+    const query = input.query?.trim() ?? "";
+    if (query === "" || input.before !== undefined) return false;
+    if (slowTextChecks.has(input.accountId)) return false;
+    const access = yield* requireAccess(input.accountId);
+    return yield* pool
+      .use(
+        access,
+        (session) =>
+          slowTextChecks.has(input.accountId)
+            ? Effect.succeed(true)
+            : searchesText(session, input.folderPath, textKind(query)),
+        input.folderPath,
+      )
+      .pipe(
+        Effect.map((searches) => !searches),
+        Effect.catch((error: EmailError) =>
+          Effect.sync(() => {
+            if (error.code === "timeout") slowTextChecks.add(input.accountId);
+            return false;
+          }),
+        ),
+      );
   });
 
   const listPage = Effect.fn("EmailService.listPage")(function* (input: EmailListInput) {
@@ -796,6 +838,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const key = morePageKey(input);
     if (key !== null && caching() && (listGenerations.get(input.accountId) ?? 0) === generation)
       morePages.set(key, { page, version, at: Date.now() });
+    if (page.messages.length === 0 && (yield* cannotSearchText(input)))
+      return { ...page, unsearchable: true } satisfies ListedPage;
     return page;
   });
 

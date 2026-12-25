@@ -60,6 +60,7 @@ import {
   tokenCountRestText,
   tokenCountText,
   validateCustomProvider,
+  versionedBaseUrl,
 } from "./custom-provider-form";
 import { FoundModelPicker } from "./FoundModelPicker";
 import { ModelChoiceMenu } from "./ModelChoiceMenu";
@@ -395,6 +396,15 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
     const fill = fillNextList;
     fillNextList = false;
     if (!fill || list.status !== "found") return;
+    const baseUrl = untrack(() =>
+      askedEndpoint() === endpointKey() ? versionedBaseUrl(draft.baseUrl, list.baseUrl) : undefined,
+    );
+    if (baseUrl) {
+      setAskedEndpoint(untrack(() => JSON.stringify(customProviderEndpoint({ ...draft, baseUrl }))));
+      setDraft((state) => {
+        state.baseUrl = baseUrl;
+      });
+    }
     const models = list.models;
     if (models.length > 0) setPicking(true);
     if (!untrack(() => props.contextWindows)) return;
@@ -678,7 +688,6 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
                   rows={draft.models}
                   limit={CUSTOM_PROVIDER_LIMITS.models}
                   busy={busy()}
-                  sectionError={shown()?.models}
                   rowError={(index) => shown()?.modelRows[index]}
                   table={modelsTable()}
                   onAdd={() =>
@@ -817,6 +826,13 @@ export function CustomProviderDialog(props: CustomProviderDialogProps) {
               </div>
 
               <footer class="custom-provider-actions">
+                <Show when={shown()?.models}>
+                  {(message) => (
+                    <Text class="custom-provider-submit-error" tone="danger" variant="caption" role="alert">
+                      {message()}
+                    </Text>
+                  )}
+                </Show>
                 <Show when={props.submitError}>
                   {(message) => (
                     <Text class="custom-provider-submit-error" tone="danger" variant="caption" role="alert">

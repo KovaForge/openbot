@@ -23,6 +23,7 @@ export const BUILTIN_TOOL_CATALOG = [OPENBOT_DYNAMIC_TOOLS, ...BROWSER_DYNAMIC_T
 
 const DIRECT_NAMES = new Set([
   "ask_user",
+  "acknowledge_request",
   "ask_ui",
   "attach_files_to_response",
   "list_agents",
@@ -121,10 +122,11 @@ const searchShape = {
   limit: z.number().int().min(1).max(10).optional(),
 };
 const describeShape = { names: z.array(qualifiedName).min(1).max(10).optional(), name: qualifiedName.optional() };
+const callArgumentsObject = z.object({}).catchall(z.unknown());
 const callShape = {
   name: qualifiedName.optional(),
   tool: z.string().optional(),
-  arguments: z.object({}).catchall(z.unknown()),
+  arguments: callArgumentsObject.optional(),
 };
 const searchSchema = z
   .strictObject(searchShape)
@@ -132,12 +134,14 @@ const searchSchema = z
 const describeSchema = z
   .strictObject(describeShape)
   .refine((input) => input.names !== undefined || input.name !== undefined);
-const callSchema = z.strictObject(callShape).refine((input) => input.name !== undefined || input.tool !== undefined);
+const callSchema = z
+  .strictObject({ ...callShape, arguments: callArgumentsObject })
+  .refine((input) => input.name !== undefined || input.tool !== undefined);
 
 const KIMI_ARGUMENT_VALUE = { anyOf: ["string", "number", "boolean", "object", "array"].map((type) => ({ type })) };
 const kimiCallShape = {
   ...callShape,
-  arguments: callShape.arguments.meta({ additionalProperties: KIMI_ARGUMENT_VALUE }),
+  arguments: callArgumentsObject.meta({ additionalProperties: KIMI_ARGUMENT_VALUE }).optional(),
 };
 
 const TOOL_SEARCH_DESCRIPTION =
@@ -585,6 +589,21 @@ function refusedCallError(params: DynamicToolCallParams, provider: AgentProvider
     : sourceText("error.agent.toolCallUnknownTool");
 }
 
+const ANTIGRAVITY_CALL_KEYS: ReadonlySet<string> = new Set([
+  "explanation",
+  "toolSummary",
+  "toolAction",
+  "waitForPreviousTools",
+]);
+
+function withoutProviderCallKeys(args: DynamicRecord, schema: DynamicRecord, provider: AgentProviderId): DynamicRecord {
+  if (provider !== "antigravity") return args;
+  const declared = isRecord(schema.properties) ? schema.properties : {};
+  return Object.fromEntries(
+    Object.entries(args).filter(([key]) => !ANTIGRAVITY_CALL_KEYS.has(key) || Object.hasOwn(declared, key)),
+  );
+}
+
 export function resolveDeferredTool(
   params: DynamicToolCallParams,
   provider: AgentProviderId,
@@ -593,7 +612,10 @@ export function resolveDeferredTool(
   if (!parsed.success) return null;
   const entry = catalogEntry(catalogFor(provider), calledName(parsed.data));
   if (!entry) return null;
-  const args = withSchemaTypes(parsed.data.arguments, entry.inputSchema);
+  const args = withSchemaTypes(
+    withoutProviderCallKeys(parsed.data.arguments, entry.inputSchema, provider),
+    entry.inputSchema,
+  );
   return { ...params, namespace: entry.namespace, tool: entry.tool, arguments: args };
 }
 
@@ -607,7 +629,7 @@ export function deferredNullValueError(resolved: DynamicToolCallParams, provider
 
 export function deferredCall(
   params: DynamicToolCallParams,
-): { name: string; arguments: z.infer<typeof callShape.arguments> } | null {
+): { name: string; arguments: z.infer<typeof callArgumentsObject> } | null {
   const parsed = parseCall(params);
   const name = parsed.success ? (parsed.data.name ?? parsed.data.tool)?.trim() : undefined;
   return parsed.success && name ? { name, arguments: parsed.data.arguments } : null;

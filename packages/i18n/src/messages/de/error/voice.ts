@@ -43,7 +43,8 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot konnte die Antwort nicht vorlesen.",
   "error.voice.speech.providerRefused": "{provider} hat die Audioausgabe abgelehnt: {reason}",
   "error.voice.recordingNotKept": "OpenBot konnte die Sprachaufnahme nicht speichern.",
-  "error.voice.live.timedOut": "Codex-Live-Sprache ist nicht rechtzeitig gestartet. Versuche es erneut.",
+  "error.voice.live.timedOut":
+    "Codex-Live-Sprache ist nicht rechtzeitig gestartet. Prüfe die Internetverbindung und versuche es erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.failed": "Live-Sprache wurde beendet: {reason}",
   "error.voice.live.disconnected": "Live-Sprache wurde getrennt.",
   "error.voice.live.connectionLost":
@@ -73,4 +74,8 @@ export const messages = {
     "Gemini-Live-Sprache hat die Verbindung verloren. Hebe die Stummschaltung des Mikrofons auf, um sie neu zu starten.",
   "error.voice.server.modelUnsupported":
     "{host} kann mit {model} nicht transkribieren. Wähle in den Einstellungen ein anderes Diktatmodell für den Sprachserver.",
+  "error.voice.server.speechModelUnsupported":
+    "{host} kann mit {model} keine Antworten vorlesen. Wähle in den Einstellungen ein anderes Modell für gesprochene Antworten für den Sprachserver.",
+  "error.voice.server.noModels":
+    "{host} bietet keine Modelle für Diktat oder gesprochene Antworten. Prüfe die Adresse.",
 } as const satisfies PartialTranslation<typeof source>;

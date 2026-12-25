@@ -273,7 +273,6 @@ function BuilderComposer(props: { session: WorkflowBuilderSessionApi; selected: 
   const { t } = useText();
   const placeholder = () => t("workflow.builder.placeholder");
   const [removed, setRemoved] = createSignal<ReadonlySet<string>>(new Set());
-  const [menuOpen, setMenuOpen] = createSignal(false);
   let picker: HTMLInputElement | undefined;
   createEffect(
     () => props.selected.map((step) => step.id).join(" "),
@@ -363,12 +362,7 @@ function BuilderComposer(props: { session: WorkflowBuilderSessionApi; selected: 
           />
         </div>
         <div class="composer-toolbar">
-          <ComposerAddMenu
-            open={menuOpen()}
-            onOpenChange={setMenuOpen}
-            disabled={false}
-            onAttach={() => picker?.click()}
-          />
+          <ComposerAddMenu disabled={false} onAttach={() => picker?.click()} />
           <div class="composer-primary-actions">
             <ComposerSendControl
               stop={props.session.working()}
@@ -500,6 +494,7 @@ function ChatLog(props: { session: WorkflowBuilderSessionApi }) {
             <For each={props.session.entries()} keyed={(entry) => entry.key}>
               {(entry) => <BuilderEntryView session={props.session} entry={entry()} />}
             </For>
+            <Show when={props.session.failure()}>{(reason) => <p class="wfb-event wfb-failure">{reason()}</p>}</Show>
           </Show>
         </div>
       </div>

@@ -5,6 +5,8 @@ import type {
   ConnectorMessagingPlatform,
   ConnectTelegramChatInput,
   ConnectWhatsAppAgentInput,
+  DisconnectWhatsAppNumberInput,
+  FinishMessagingInstallInput,
   HostAddMessagingOrchestratorInput,
   HostMessagingConnectInput,
   HostMessagingPlatformInput,
@@ -64,6 +66,13 @@ export function parseMessagingWorkspaceInput(value: unknown): MessagingWorkspace
   return { workspaceId: requireString(value.workspaceId, "Workspace id") };
 }
 
+const MESSAGING_INSTALL_LINK_LIMIT = 17_000;
+
+export function parseFinishMessagingInstallInput(value: unknown): FinishMessagingInstallInput {
+  if (!isObject(value)) throw new Error("A messaging request is invalid.");
+  return { link: requireString(value.link, "Link", MESSAGING_INSTALL_LINK_LIMIT).trim() };
+}
+
 export function parseSetMessagingEnabledInput(value: unknown): SetMessagingEnabledInput {
   if (!isObject(value) || !isBoolean(value.enabled)) throw new Error("A messaging request is invalid.");
   return { workspaceId: requireString(value.workspaceId, "Workspace id"), enabled: value.enabled };
@@ -73,6 +82,13 @@ export function parseConnectTelegramChatInput(value: unknown): ConnectTelegramCh
   if (!isObject(value) || (value.place !== "group" && value.place !== "direct"))
     throw new Error("A messaging request is invalid.");
   return { place: value.place };
+}
+
+export function parseDisconnectWhatsAppNumberInput(value: unknown): DisconnectWhatsAppNumberInput {
+  const input = parseMessagingWorkspaceInput(value);
+  if (!isObject(value) || value.keepOrchestrator === undefined) return input;
+  if (typeof value.keepOrchestrator !== "boolean") throw new Error("A messaging request is invalid.");
+  return { ...input, keepOrchestrator: value.keepOrchestrator };
 }
 
 export function parseAddMessagingOrchestratorInput(value: unknown): AddMessagingOrchestratorInput {

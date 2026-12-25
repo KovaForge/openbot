@@ -23,6 +23,7 @@ import {
 import { matchesWindowsCertificate, verifyWindowsUpdateSignature } from "../src/main/windows-update-signature";
 
 import { checkSigningCertificate } from "./kovaforge-certificate.cjs";
+import { verifyPackagedLibraries } from "./packaged-archive";
 
 const logger = createOpenBotLogger("verify-windows-package");
 
@@ -53,6 +54,7 @@ const voiceRuntimeFiles = [
   "no-arena.cfg",
   "silero_vad_v5.onnx",
 ];
+const databaseHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/agent-database-host.js");
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
 const speechHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-speech-host.js");
 const processLauncherHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/process-launcher-host.js");
@@ -73,6 +75,7 @@ await Promise.all([
   access(resolve(resourcesPath, "app.asar")),
   access(resolve(resourcesPath, "licenses/Electron-LICENSE")),
   access(resolve(resourcesPath, "licenses/LICENSES.chromium.html")),
+  access(resolve(resourcesPath, "licenses/THIRD-PARTY-LICENSES.txt")),
   access(resolve(resourcesPath, "licenses/sherpa-onnx-LICENSE")),
   access(resolve(resourcesPath, "licenses/onnxruntime-LICENSE")),
   access(resolve(resourcesPath, "licenses/NVIDIA-Parakeet-TDT-0.6B-v3-LICENSE")),
@@ -118,6 +121,7 @@ await Promise.all(["darwin", "linux"].map((name) => assertAbsent(resolve(resourc
 await Promise.all(["codex", "claude", "grok"].map((name) => assertAbsent(resolve(resourcesPath, name))));
 await assertAbsent(resolve(resourcesPath, "cloudflared"));
 await assertAbsent(resolve(resourcesPath, "app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64"));
+await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
 
 if (
   [
@@ -143,6 +147,11 @@ if (
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 if (!isDynamicRecord(packageJson)) throw new Error("package.json is not a JSON object.");
 if (!isString(packageJson.version)) throw new Error("package.json version is missing.");
+
+const databaseHost = await readFile(databaseHostPath, "utf8");
+if (/from "(?!node:|effect["/])/.test(databaseHost)) {
+  throw new Error("The database host must import nothing but node: builtins and effect.");
+}
 
 const executable = await readFile(executablePath);
 if (executable.toString("ascii", 0, 2) !== "MZ") throw new Error("The executable has no MZ header.");

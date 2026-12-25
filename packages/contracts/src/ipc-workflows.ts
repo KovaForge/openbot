@@ -32,6 +32,36 @@ export function isWorkflowStepKind(kind: WorkflowNodeKind): boolean {
   return !isOneOf(WORKFLOW_ANNOTATION_KINDS, kind);
 }
 
+const WORKFLOW_CONSTANT_INPUT_KINDS = ["prompt", "asset"] as const satisfies readonly WorkflowNodeKind[];
+
+export function isWorkflowConstantInputKind(kind: WorkflowNodeKind | undefined): boolean {
+  return kind !== undefined && isOneOf(WORKFLOW_CONSTANT_INPUT_KINDS, kind);
+}
+
+export function workflowConstantsStart(
+  inputs: readonly WorkflowEdge[],
+  forwardInputs: ReadonlyMap<string, readonly WorkflowEdge[]>,
+  stepOf: (nodeId: string) => { status: WorkflowStepStatus; branch: string | null } | undefined,
+): boolean {
+  const ended = (edge: WorkflowEdge) => ["failed", "stopped"].includes(stepOf(edge.from)?.status ?? "");
+  const behindSkipped = (edge: WorkflowEdge, seen: Set<string>, test: typeof lineClosed) => {
+    if (stepOf(edge.from)?.status !== "skipped" || seen.has(edge.from)) return false;
+    seen.add(edge.from);
+    return (forwardInputs.get(edge.from) ?? []).some((input) => test(input, seen));
+  };
+  const lineClosed = (edge: WorkflowEdge, seen: Set<string>): boolean => {
+    const source = stepOf(edge.from);
+    if (source?.status === "done") return edge.branch !== undefined && edge.branch !== source.branch;
+    return ended(edge) || behindSkipped(edge, seen, lineClosed);
+  };
+  const answerLost = (edge: WorkflowEdge, seen: Set<string>): boolean =>
+    edge.branch === undefined && (ended(edge) || behindSkipped(edge, seen, answerLost));
+  return (
+    !inputs.some((edge) => edge.branch !== undefined && lineClosed(edge, new Set())) ||
+    inputs.some((edge) => answerLost(edge, new Set()))
+  );
+}
+
 export const WORKFLOW_PORT_TYPES = ["text", "image", "file"] as const;
 export type WorkflowPortType = (typeof WORKFLOW_PORT_TYPES)[number];
 
@@ -306,7 +336,6 @@ export const WORKFLOW_VIDEO_VOICES = [
   { id: "leo", name: "Leo" },
   { id: "rex", name: "Rex" },
 ] as const;
-export type WorkflowVideoVoice = (typeof WORKFLOW_VIDEO_VOICES)[number]["id"];
 
 export function workflowMediaKind(fields: WorkflowFields): WorkflowMediaKind {
   return fields.media === "video" ? "video" : "image";
@@ -758,6 +787,11 @@ export interface WorkflowRun {
   item?: string;
 }
 
+export interface WorkflowStepStartWait {
+  provider: string;
+  retryAt: string | null;
+}
+
 export interface WorkflowStep {
   id: string;
   workflowId: string;
@@ -773,6 +807,25 @@ export interface WorkflowStep {
   endedAt: string | null;
   waiting?: boolean;
   retryAt?: string;
+  startWait?: WorkflowStepStartWait;
+  inputShortened?: boolean;
+}
+
+export function workflowStepTries(steps: readonly WorkflowStep[]): ReadonlyMap<string, number> {
+  const tries = new Map<string, number>();
+  const last = new Map<string, WorkflowStep>();
+  const oldestFirst = [...steps].sort(
+    (left, right) => (left.startedAt ?? "").localeCompare(right.startedAt ?? "") || left.attempt - right.attempt,
+  );
+  for (const step of oldestFirst) {
+    if (step.runId === null) continue;
+    const key = `${step.runId}\u0000${step.nodeId}`;
+    const before = last.get(key);
+    const retried = before?.status === "failed" || before?.status === "stopped";
+    tries.set(step.id, retried ? (tries.get(before.id) ?? 1) + 1 : 1);
+    last.set(key, step);
+  }
+  return tries;
 }
 
 export interface WorkflowStepSource {
@@ -1126,6 +1179,10 @@ export function isWorkflowRun(value: unknown): value is WorkflowRun {
   );
 }
 
+function isWorkflowStepStartWait(value: unknown): value is WorkflowStepStartWait {
+  return isDynamicRecord(value) && isString(value.provider) && isNullableString(value.retryAt);
+}
+
 export function isWorkflowStep(value: unknown): value is WorkflowStep {
   return (
     isDynamicRecord(value) &&
@@ -1142,7 +1199,9 @@ export function isWorkflowStep(value: unknown): value is WorkflowStep {
     isNullableString(value.startedAt) &&
     isNullableString(value.endedAt) &&
     (value.waiting === undefined || typeof value.waiting === "boolean") &&
-    (value.retryAt === undefined || typeof value.retryAt === "string")
+    (value.retryAt === undefined || typeof value.retryAt === "string") &&
+    (value.startWait === undefined || isWorkflowStepStartWait(value.startWait)) &&
+    (value.inputShortened === undefined || typeof value.inputShortened === "boolean")
   );
 }
 

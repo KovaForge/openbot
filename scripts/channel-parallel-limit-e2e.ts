@@ -4,14 +4,21 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AgentSummary, CHANNEL_PARALLEL_LIMIT, parseChannelCommand } from "@openbot/contracts/ipc";
+import {
+  type AgentSummary,
+  CHANNEL_PARALLEL_LIMIT,
+  type ConversationSnapshot,
+  parseChannelCommand,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { ChannelImages } from "../src/backend/channel-images";
 import { ChannelService } from "../src/backend/channel-service";
 import type { ChannelAssignment } from "../src/backend/channel-store";
+import { withTransaction } from "../src/backend/database/sqlite-transaction";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { channelWaitsMark, type TeamSyncLogSources } from "../src/main/team-api/sync-logs";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-parallel-limit-e2e");
 const PERSON = { id: "member-e2e", name: "Owner" };
@@ -24,6 +31,8 @@ const report: {
   limitedActive: number;
   waitReason: string;
   refused: number[];
+  finishedWork: { stored: number; shown: number; marks: number };
+  otherTurnEnd: { finished: number; finishedReads: number };
   passed: boolean;
   failure: string;
 } = {
@@ -33,6 +42,8 @@ const report: {
   limitedActive: 0,
   waitReason: "",
   refused: [],
+  finishedWork: { stored: 0, shown: 0, marks: 0 },
+  otherTurnEnd: { finished: 0, finishedReads: 0 },
   passed: false,
   failure: "",
 };
@@ -56,10 +67,12 @@ const agent = (id: string): AgentSummary => ({
 });
 const wide = ["wide-1", "wide-2", "wide-3", "wide-4"].map(agent);
 const narrow = ["narrow-1", "narrow-2", "narrow-3"].map(agent);
-const agents = [...wide, ...narrow];
+const solo = ["solo-1", "solo-2"].map(agent);
+const agents = [...wide, ...narrow, ...solo];
 
 const directory = await mkdtemp(join(tmpdir(), "openbot-channel-parallel-limit-"));
 const database = new OpenBotDatabase(directory);
+const loaded = new Map<string, ConversationSnapshot>();
 let channels: ChannelService | null = null;
 
 const active = (assignment: ChannelAssignment) =>
@@ -75,6 +88,173 @@ async function settled<T>(read: () => T, done: (value: T) => boolean, what: stri
   }
 }
 
+async function otherTurnEnd(service: ChannelService, channelId: string): Promise<void> {
+  const { store } = service;
+  const [task] = store.tasks(channelId);
+  assert(task);
+  const queued = store.tasksInStates(channelId, ["queued"]).map((item) => item.id);
+  assert(queued.length > 0);
+  const finished = Array.from({ length: 300 }, (_, index) => `finished-${index}`);
+  store.update(store.get(channelId), {
+    tasks: finished.map((id) => ({
+      ...task,
+      id,
+      rootTaskId: id,
+      requestMessageId: `request-${id}`,
+      state: "completed",
+    })),
+  });
+  const single: string[] = [];
+  const readTask = store.task.bind(store);
+  store.task = (id, taskId) => {
+    if (id === channelId) single.push(taskId);
+    return readTask(id, taskId);
+  };
+  service.event({
+    type: "turn-completed",
+    agentId: "outside",
+    threadId: "thread-outside",
+    turnId: "turn-outside",
+    status: "completed",
+  });
+  await settled(
+    () => queued.every((id) => single.includes(id)),
+    (checked) => checked,
+    "check of the queued tasks",
+  );
+  store.task = readTask;
+  report.otherTurnEnd = {
+    finished: finished.length,
+    finishedReads: single.filter((id) => finished.includes(id)).length,
+  };
+  assert.equal(report.otherTurnEnd.finishedReads, 0);
+  assert.equal(store.assignments(channelId).filter(active).length, 1);
+}
+
+async function finishedWork(
+  service: ChannelService,
+  channelId: string,
+  send: (channelId: string, recipientAgentId: string) => Promise<unknown>,
+): Promise<void> {
+  const { store } = service;
+  const sources: TeamSyncLogSources = {
+    database: () => database,
+    channels: () => service,
+    agents: () => {
+      throw new Error("No agent read runs in this test.");
+    },
+    response: (_viewer, _method, _path, value) => value,
+  };
+  const marks = new Set<string>();
+  const mark = () => {
+    const value = channelWaitsMark(sources, channelId);
+    assert(value);
+    marks.add(value);
+    return value;
+  };
+  const stream = (assignment: ChannelAssignment, messageId: string, text: string) => {
+    const { agentId, turnId } = assignment;
+    assert(turnId);
+    const { threadId } = store.context(channelId, agentId);
+    const createdAt = "2026-01-01T10:00:00.000Z";
+    const message = {
+      id: messageId,
+      author: "assistant" as const,
+      text,
+      createdAt,
+      status: "streaming" as const,
+      turnId,
+    };
+    loaded.set(threadId, { agentId, threadId, activeTurnId: turnId, revision: 1, messages: [message] });
+    service.event({
+      type: "conversation-delta",
+      agentId,
+      threadId,
+      turnId,
+      messageId,
+      delta: text,
+      createdAt,
+      revision: 1,
+    });
+  };
+  const start = async (recipient: string, turnId: string) => {
+    await send(channelId, recipient);
+    const waiting = await settled(
+      () => store.assignments(channelId).find((item) => active(item) && item.deliveryId),
+      (item) => item !== undefined,
+      "started work",
+    );
+    assert(waiting?.deliveryId);
+    await Effect.runPromise(service.accepted(waiting.deliveryId, `session-${recipient}`, turnId));
+    const running = store.assignment(channelId, waiting.id);
+    assert(running);
+    return running;
+  };
+
+  const before = mark();
+  const first = await start("solo-1", "turn-first");
+  const started = mark();
+  assert.notEqual(started, before);
+  stream(first, "answer-first", "The first");
+  stream(first, "answer-first", "The first report is ready.");
+  assert.equal(store.message(channelId, "answer-first")?.message.text, "The first report is ready.");
+  assert.equal(mark(), started);
+  service.event({
+    type: "turn-completed",
+    agentId: first.agentId,
+    threadId: store.context(channelId, first.agentId).threadId,
+    turnId: "turn-first",
+    status: "completed",
+  });
+  await settled(
+    () => store.assignment(channelId, first.id)?.state,
+    (state) => state === "completed",
+    "completed work",
+  );
+  assert.notEqual(mark(), started);
+  stream(first, "answer-first", "The first report is ready. It has two pages.");
+  stream(first, "answer-late", "A message after the end of the work.");
+  assert.equal(store.message(channelId, "answer-first")?.message.text, "The first report is ready. It has two pages.");
+  assert.equal(store.message(channelId, "answer-late"), null);
+
+  const task = store.task(channelId, first.taskId);
+  assert(task);
+  store.update(store.get(channelId), {
+    tasks: ["unlinked", "retried"].map((id) => ({
+      ...task,
+      id,
+      rootTaskId: id,
+      requestMessageId: `request-${id}`,
+      sourceMessageIds: [],
+      error: id === "retried" ? "The first attempt failed." : null,
+    })),
+  });
+  const second = await start("solo-2", "turn-second");
+  const shownIds = () => service.page(channelId).tasks.map((item) => item.id);
+  const kept = [task.id, "retried", second.taskId];
+  assert.deepEqual(shownIds(), kept);
+  const steady = mark();
+  assert.throws(
+    () =>
+      withTransaction(database.connection, () => {
+        store.update(store.get(channelId), { tasks: [{ ...task, id: "rolled-back", state: "running" }] });
+        assert.equal(channelWaitsMark(sources, channelId), null);
+        assert(shownIds().includes("rolled-back"));
+        throw new Error("Roll back");
+      }),
+    /Roll back/u,
+  );
+  assert.deepEqual(shownIds(), kept);
+  report.finishedWork.stored = store.tasks(channelId).length;
+  report.finishedWork.shown = shownIds().length;
+  store.update({ ...store.get(channelId), name: "Renamed" });
+  const renamed = mark();
+  assert.notEqual(renamed, steady);
+  store.delete(channelId);
+  assert.notEqual(mark(), renamed);
+  report.finishedWork.marks = marks.size;
+}
+
 try {
   await Effect.runPromise(database.initialize());
   const service = new ChannelService(
@@ -88,6 +268,7 @@ try {
       interrupt: () => Effect.void,
       busy: () => false,
       changed: () => {},
+      loadedSnapshot: (threadId) => loaded.get(threadId),
       error: (error) => {
         throw error;
       },
@@ -201,6 +382,8 @@ try {
     ),
   );
   assert.equal(service.store.get(narrowId).parallelLimit, 1);
+  await otherTurnEnd(service, narrowId);
+  await finishedWork(service, await create(solo), send);
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? error.message : String(error);

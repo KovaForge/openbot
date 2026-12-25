@@ -78,7 +78,11 @@ export const dashboardToolSchema = z.strictObject({
   text: z.string().max(DASHBOARD_LIMITS.text).optional(),
   cols: gridArgument(DASHBOARD_LIMITS.columns).optional(),
   rows: gridArgument(DASHBOARD_LIMITS.rows).optional(),
-  before: cardIdArgument.nullable().optional(),
+  before: z
+    .string()
+    .nullable()
+    .refine((cardId) => cardId !== "", "before needs a cardId, or null for the last place.")
+    .optional(),
   request: z.string().max(DASHBOARD_LIMITS.request).optional(),
   refresh: z
     .strictObject({
@@ -154,7 +158,7 @@ function refreshFailureText(outcome: Exclude<DashboardRefreshOutcome, "ok">) {
     case "timeout":
       return "The command did not end in 20 seconds.";
     case "output":
-      return "The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number or numbers.";
+      return 'The command output did not fit the card: a chart needs chart block lines, a number its value on the first line and an optional caption on the second line, or one JSON object with the fields of number or numbers. A text card takes Markdown, not JSON. It needs at least one line and at most 64 KiB, and shows only the first 2,000 characters. When the command read the source and there is nothing to list, print a line that says so, such as "No open tasks" for a task list. Change the command to do this: new text alone stays only until the next update. When it cannot read the source, exit with an error.';
     case "start":
       return "The command could not start.";
   }

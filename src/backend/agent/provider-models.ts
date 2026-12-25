@@ -24,6 +24,13 @@ export const PREFERRED_MODEL_ORDER: ReadonlyMap<AgentProvider, (model: AgentMode
 
 const THINKING_VARIANT_SUFFIX = ",thinking";
 
+export function keepsReasoningEffort(
+  model: Pick<AgentModelOption, "supportedReasoningEfforts" | "reasoningEffortsPending">,
+  effort: AgentModelOption["defaultReasoningEffort"],
+): boolean {
+  return model.reasoningEffortsPending === true || model.supportedReasoningEfforts.includes(effort);
+}
+
 export function thinkingVariantsFirst(models: AgentModelOption[]): AgentModelOption[] {
   const byId = new Map(models.map((model) => [model.id, model]));
   const placed = new Set<string>();
@@ -97,6 +104,16 @@ function modelVariant(id: string): string {
     .join("-");
 }
 
+export function unlistedClaudeOpus(listed: readonly string[]): AgentModelOption[] {
+  if (listed.some((id) => id.includes("opus"))) return [];
+  return FALLBACK_MODELS.filter(
+    ({ provider, id }) =>
+      provider === "claude" &&
+      id.startsWith("claude-opus-") &&
+      listed.includes(id.replace("claude-opus-", "claude-sonnet-")),
+  );
+}
+
 export function claudeModelName(id: string): string | null {
   const parsed = /^([a-z0-9-]+?)(?:\[([a-z0-9]+)\])?$/u.exec(id.trim().toLowerCase());
   if (!parsed) return null;
@@ -128,28 +145,14 @@ function freeOpenCodeModel(
   };
 }
 
-const extendedEfforts: AgentModelOption["supportedReasoningEfforts"] = ["low", "medium", "high", "xhigh", "max"];
-const flashEfforts: AgentModelOption["supportedReasoningEfforts"] = ["low", "high", "max"];
-
 export const OPENCODE_FREE_MODEL_FALLBACKS: AgentModelOption[] = [
-  freeOpenCodeModel("beam-free", "Beam Free", extendedEfforts),
-  freeOpenCodeModel("big-pickle", "Big Pickle"),
-  freeOpenCodeModel("glm-5.3-flash-free", "GLM-5.3-Flash Free", flashEfforts, "low"),
-  freeOpenCodeModel("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash Free", flashEfforts, "low"),
-  freeOpenCodeModel("flint-40b-free", "Flint 40B Free", extendedEfforts),
-  freeOpenCodeModel("iceman-free", "Iceman Free"),
-  freeOpenCodeModel("inkling-2-small-free", "Inkling 2 Small Free", [
-    "none",
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "max",
-  ]),
-  freeOpenCodeModel("longcat-2.5-free", "LongCat 2.5 Free"),
+  freeOpenCodeModel("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash 1214 Free", ["low", "high", "max"], "low"),
+  freeOpenCodeModel("hy4-flash-free", "Hy4.1 flash Free", ["none", "high"], "none"),
+  freeOpenCodeModel("muse-ember-1.1-free", "Muse Ember 1.1 Free", ["minimal", "low", "medium", "high", "xhigh", "max"]),
   freeOpenCodeModel("mimo-v2.6-flash-free", "MiMo-V2.6-Flash Free"),
-  freeOpenCodeModel("minimax-m3.1-flash-free", "MiniMax M3.1 Flash Free", extendedEfforts),
-  freeOpenCodeModel("nemotron-3.5-lightning-free", "Nemotron 3.5 Lightning Free"),
+  freeOpenCodeModel("big-pickle", "Big Pickle"),
+  freeOpenCodeModel("iceman-free", "Iceman Free"),
+  freeOpenCodeModel("flint-v1.1-free", "Flint 1.1 Free"),
   freeOpenCodeModel("nemotron-3.5-super-vl-free", "Nemotron 3.5 Super VL Free", [
     "none",
     "minimal",
@@ -158,6 +161,7 @@ export const OPENCODE_FREE_MODEL_FALLBACKS: AgentModelOption[] = [
     "high",
     "xhigh",
   ]),
+  freeOpenCodeModel("nemotron-3.5-lightning-free", "Nemotron 3.5 Lightning Free"),
 ];
 
 export const FALLBACK_MODELS: AgentModelOption[] = [

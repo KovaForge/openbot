@@ -1,5 +1,6 @@
 import {
   type AgentProviderId,
+  type AgentStatus,
   agentProviderName,
   INSTALLER_PROVIDERS,
   isInstallerProvider,
@@ -18,7 +19,7 @@ import {
   providerUpdatesToAnnounce,
 } from "@openbot/ui/features/provider-updates/provider-update";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createSignal, flush, onSettled } from "solid-js";
+import { createEffect, createMemo, createSignal, flush, onSettled, untrack } from "solid-js";
 import { desktopAnalytics } from "../../analytics";
 import { FALLBACK_PROVIDER_RUNTIMES } from "../../app-defaults";
 import {
@@ -40,6 +41,7 @@ export type ProviderRuntimeSource = Omit<ProviderRuntimesDesktopApi, "measureDow
 
 const DOWNLOAD_FAILURE_CODES: Readonly<Record<string, string>> = {
   "error.provider.diskSpace": "disk_space",
+  "error.provider.storageLimit": "storage_limit",
   "error.provider.downloadHttp": "download_http",
   "error.provider.downloadIntegrity": "download_integrity",
   "error.provider.downloadSize": "download_size",
@@ -54,7 +56,11 @@ const DOWNLOAD_FAILURE_CODES: Readonly<Record<string, string>> = {
   "error.provider.ipv6Missing": "ipv6_missing",
   "error.provider.windowsBlocked": "windows_blocked",
   "error.provider.windowsBlockedUpdate": "windows_blocked",
+  "error.provider.programRefused": "program_refused",
+  "error.provider.programRefusedUpdate": "program_refused",
+  "error.provider.programNotAllowed": "program_not_allowed",
   "error.provider.runtimeInstallFailed": "runtime_install_failed",
+  "error.provider.runtimeFilesNotInstalled": "runtime_install_failed",
   "error.provider.runtimeSetupFailed": "runtime_setup_failed",
   "error.provider.cliUpdateFailed": "cli_update_failed",
   "error.provider.cliActivateFailed": "cli_activate_failed",
@@ -81,6 +87,7 @@ export interface ProviderCliOwners {
   isLocalServer?: () => boolean;
   managesRuntimes?: () => boolean;
   hostConnection?: () => number | undefined;
+  hostProviders?: () => AgentStatus["providers"] | undefined;
 }
 
 export function createProviderRuntimeStore(
@@ -407,6 +414,21 @@ export function createProviderRuntimeStore(
       hostReconnected = true;
       refreshProviderRuntimes(source);
     },
+  );
+
+  const hostProviderStates = createMemo(() => {
+    const providers = owners.hostProviders?.();
+    return providers?.map((row) => `${row.id}:${row.state}:${row.off === true}:${row.version ?? ""}`).join("|");
+  });
+  createEffect(
+    () => {
+      if (hostProviderStates() === undefined) return undefined;
+      return untrack(() => (Object.values(providerRuntimeSnapshot().providers).some(downloadRuns) ? undefined : api()));
+    },
+    (source) => {
+      refreshProviderRuntimes(source);
+    },
+    { defer: true },
   );
 
   onSettled(() => {

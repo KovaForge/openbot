@@ -41,7 +41,8 @@ export const messages = {
   "error.voice.speech.failed": "OpenBot не смог прочитать ответ вслух.",
   "error.voice.speech.providerRefused": "{provider} отказался создать аудио: {reason}",
   "error.voice.recordingNotKept": "OpenBot не смог сохранить голосовую запись.",
-  "error.voice.live.timedOut": "Живой голос Codex не запустился вовремя. Попробуйте ещё раз.",
+  "error.voice.live.timedOut":
+    "Живой голос Codex не запустился вовремя. Проверьте подключение к интернету и попробуйте ещё раз или выключите живой голос в Настройках, чтобы говорить голосом.",
   "error.voice.live.failed": "Живой голос остановлен: {reason}",
   "error.voice.live.disconnected": "Живой голос отключён.",
   "error.voice.live.connectionLost": "Живой голос потерял соединение. Включите микрофон, чтобы запустить его снова.",
@@ -69,4 +70,7 @@ export const messages = {
     "Живой голос Gemini потерял соединение. Включите микрофон, чтобы запустить его снова.",
   "error.voice.server.modelUnsupported":
     "{host} не может распознавать речь с моделью {model}. В Настройки → Голос выберите другую модель диктовки для голосового сервера.",
+  "error.voice.server.speechModelUnsupported":
+    "{host} не может озвучивать ответы с моделью {model}. В Настройки → Голос выберите другую модель озвучивания ответов для голосового сервера.",
+  "error.voice.server.noModels": "{host} не предлагает моделей для диктовки или озвучивания ответов. Проверьте адрес.",
 } as const satisfies PartialTranslation<typeof source>;

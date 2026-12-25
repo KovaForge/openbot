@@ -9,6 +9,7 @@ import type {
   EmailChange,
   EmailDomainRule,
   EmailDraftInput,
+  EmailErrorCode,
   EmailFolder,
   EmailListInput,
   EmailMessage,
@@ -25,6 +26,7 @@ import type {
 import { type UiBlockSpec, uiBlockActionIsPrivileged, uiBlockAnswersFromResponse } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
 import { redactPostText, registerSecretValue } from "@openbot/logging";
+import { decodeRemoteEmailListPage } from "@openbot/team-client/email-decoding";
 import { Effect } from "effect";
 import { z } from "zod";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
@@ -166,8 +168,19 @@ interface Calls {
 }
 
 const calls: Calls = { list: 0, thread: 0, apply: [], sent: [], drafts: [] };
-const live: { enabled: boolean; sendError: "auth" | null; staleTotals: boolean; requestedByAdministrator: boolean } = {
+const live: {
+  enabled: boolean;
+  sendError: "auth" | null;
+  staleTotals: boolean;
+  requestedByAdministrator: boolean;
+  mailboxErrors: Map<string, EmailErrorCode>;
+  listRecovers: boolean;
+  unsearchable: Set<string>;
+} = {
   enabled: true,
+  mailboxErrors: new Map(),
+  listRecovers: false,
+  unsearchable: new Set(),
   sendError: null,
   staleTotals: false,
   requestedByAdministrator: true,
@@ -210,7 +223,10 @@ const cards: EmailSignatureCardEntry[] = [
 let libraryIds = 0;
 
 const overview = (): EmailOverview => ({
-  accounts: [SUPPORT, BILLING],
+  accounts: [SUPPORT, BILLING].map((entry) => {
+    const errorCode = live.mailboxErrors.get(entry.id);
+    return errorCode ? { ...entry, state: "error", errorCode } : entry;
+  }),
   defaultAccountId: SUPPORT.id,
   folders: setup.folders.map((entry) => {
     const inside = store.filter(
@@ -352,14 +368,20 @@ const mail: AgentEmail = {
   settings: () => Effect.succeed({ enabled: live.enabled }),
   overview: () => Effect.succeed(overview()),
   list: (input) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       calls.list += 1;
+      if (live.listRecovers) live.mailboxErrors.delete(input.accountId);
+      const refusal = live.mailboxErrors.get(input.accountId);
+      if (refusal && input.before !== undefined)
+        return Effect.fail({ code: refusal, message: sourceText("error.email.auth") });
+      if (input.query !== undefined && live.unsearchable.has(input.accountId))
+        return Effect.succeed({ threads: [], next: null, unsearchable: true });
       const all = summaries(input);
       const start =
         input.before === undefined ? 0 : all.findIndex((thread) => thread.refs[0]?.uid === input.before) + 1;
       const threads = all.slice(start, start + PAGE);
       const next = start + PAGE < all.length ? (threads.at(-1)?.refs[0]?.uid ?? null) : null;
-      return { threads, next };
+      return Effect.succeed({ threads, next });
     }),
   thread: (input) => {
     calls.thread += 1;
@@ -513,7 +535,7 @@ const readSchema = z.object({
   conversations: z.array(
     z.object({
       older: z.array(z.unknown()).optional(),
-      messages: z.array(z.object({ text: z.string() })),
+      messages: z.array(z.object({ text: z.string(), htmlText: z.string().optional(), cut: z.boolean().optional() })),
     }),
   ),
 });
@@ -654,6 +676,7 @@ function showCard(card: EmailSendCard, letter: EmailSendInput, members: boolean,
       blockId: `block-${id}`,
       spec,
       confirmed: {
+        sendsEmail: true,
         actionId: EMAIL_SEND_ACTION_ID,
         ...(members ? { members: true as const } : {}),
         run: (responder) => (responder?.automatic ? tools.sendWithoutAsking(AGENT, letter) : tools.send(letter)),
@@ -678,6 +701,14 @@ function actionIds(spec: UiBlockSpec): string[] {
 
 function cardState(requestId: number) {
   return snapshot.messages.find((message) => message.uiBlock?.blockId === `block-${requestId}`)?.uiBlock?.state;
+}
+
+const answerSchema = z.object({ contentItems: z.tuple([z.object({ text: z.string() })]) });
+const sentSchema = z.object({ status: z.literal("sent"), sentBy: z.string() });
+
+function sentBy(requestId: number): string {
+  const answer = answerSchema.parse(JSON.parse(client.answers.get(requestId) ?? "null"));
+  return sentSchema.parse(JSON.parse(answer.contentItems[0].text)).sentBy;
 }
 
 async function sendMode(args: unknown, turnId: string) {
@@ -761,6 +792,41 @@ try {
     return { pages, threads: seen.length, listCalls: calls.list };
   });
 
+  await step("email_find names a mailbox that it can only list from the saved copy", async () => {
+    const problems = (json: unknown) => z.object({ problems: z.array(z.string()).optional() }).parse(json).problems;
+    const one = { mailbox: SUPPORT.address, limit: PAGE };
+    assert.equal(problems((await call("email_find", one)).json), undefined);
+    live.mailboxErrors.set(SUPPORT.id, "auth");
+    try {
+      const saved = await call("email_find", one);
+      assert.equal(found(saved.json).threads.length, PAGE);
+      const refusal = problems(saved.json);
+      assert.equal(refusal?.length, 1);
+      assert.match(refusal?.[0] ?? "", /^support@acme\.test: The mail server refused the sign-in.*without new mail/u);
+      const empty = await call("email_find", { ...one, folder: "archive" });
+      assert.ok(empty.text.includes("No mail matches."), empty.text);
+      assert.equal(problems(empty.json)?.length, 1);
+      const older = await call("email_find", { ...one, cursor: found(saved.json).next });
+      assert.ok(older.text.includes(sourceText("error.email.auth")), older.text);
+      assert.equal(problems((await call("email_find", { mailbox: BILLING.address, limit: PAGE })).json), undefined);
+      const both = await call("email_find", { limit: 1 });
+      assert.equal(problems(both.json)?.length, 1);
+      const pastSaved = await call("email_find", { limit: 50 });
+      assert.ok(pastSaved.text.includes('"failed"'), pastSaved.text);
+      assert.equal(problems(pastSaved.json), undefined);
+      live.mailboxErrors.set(SUPPORT.id, "network");
+      const unreachable = problems((await call("email_find", one)).json)?.[0] ?? "";
+      assert.match(unreachable, /could not refresh this mailbox/u);
+      assert.ok(!unreachable.includes("sign-in"), unreachable);
+      live.listRecovers = true;
+      assert.equal(problems((await call("email_find", one)).json), undefined);
+      return { refusal, unreachable };
+    } finally {
+      live.mailboxErrors.clear();
+      live.listRecovers = false;
+    }
+  });
+
   await step("email_find filters by mailbox alias and query, and names the folders of a wrong folder", async () => {
     const result = await call("email_find", { mailbox: "help@acme.test", query: "Support question" });
     const page = found(result.json);
@@ -773,6 +839,31 @@ try {
     assert.equal(bad.ok, false);
     assert.ok(bad.text.includes("Correct the arguments"), bad.text);
     return { alias: page.threads.length, wrong: wrong.text };
+  });
+
+  await step("email_find says that a mail server cannot search, and keeps the matches of the others", async () => {
+    live.unsearchable.add(SUPPORT.id);
+    try {
+      const alone = await call("email_find", { mailbox: SUPPORT.address, query: "Support question" });
+      assert.deepEqual(found(alone.json).threads, []);
+      assert.ok(alone.text.includes(`The mail server of ${SUPPORT.address} cannot search mail text`), alone.text);
+      assert.ok(!alone.text.includes("No mail matches."), alone.text);
+      const listed = await call("email_find", { mailbox: SUPPORT.address });
+      assert.ok(found(listed.json).threads.length > 0);
+      assert.ok(!listed.text.includes("cannot search"), listed.text);
+      const both = await call("email_find", { query: "Invoice" });
+      assert.ok(found(both.json).threads.length > 0, both.text);
+      assert.ok(both.text.includes(`The mail server of ${SUPPORT.address} cannot search mail text`), both.text);
+    } finally {
+      live.unsearchable.clear();
+    }
+    const searched = await call("email_find", { mailbox: SUPPORT.address, query: "no such words" });
+    assert.ok(searched.text.includes("No mail matches."), searched.text);
+    const page = { threads: [], next: null };
+    assert.deepEqual(decodeRemoteEmailListPage(page), page);
+    assert.deepEqual(decodeRemoteEmailListPage({ ...page, unsearchable: true }), { ...page, unsearchable: true });
+    assert.throws(() => decodeRemoteEmailListPage({ ...page, unsearchable: "yes" }));
+    return { note: z.object({ note: z.string() }).parse(searched.json).note };
   });
 
   await step("email_read shows the newest messages without quotes or signatures and hides the secret", async () => {
@@ -1161,7 +1252,7 @@ try {
     live.sendError = null;
     await press(card.id, card.spec, EMAIL_SEND_ACTION_ID, MEMBER);
     assert.equal(calls.sent.length, 1);
-    assert.ok(client.answers.get(card.id)?.includes("sent"));
+    assert.equal(sentBy(card.id), "person");
     return message;
   });
 
@@ -1296,6 +1387,7 @@ try {
     assert.equal(calls.sent.length, before + 1);
     assert.ok(sendsWithoutAsking.has(AGENT));
     assert.ok(client.answers.get(card.id)?.includes("automatic"), client.answers.get(card.id));
+    assert.equal(sentBy(card.id), "person");
     return client.answers.get(card.id);
   });
 
@@ -1345,14 +1437,26 @@ try {
     assert.equal(card.spec.title, sourceText("status.agent.gmailSend.automaticTitle"));
     assert.ok(!actionIds(card.spec).includes(EMAIL_SEND_ALWAYS_ACTION_ID));
     assert.equal(cardState(card.id)?.autoAnswer?.actionId, EMAIL_SEND_ACTION_ID);
-    const answer = await waitFor("the automatic send", () => client.answers.get(card.id));
-    assert.ok(answer.includes("sent"), answer);
+    await waitFor("the automatic send", () => client.answers.get(card.id));
+    assert.equal(sentBy(card.id), "countdown");
     assert.equal(calls.sent.length, before + 1);
     const state = cardState(card.id);
     assert.equal(state?.status, "answered");
     assert.equal(state?.autoAnswer?.done, true);
     assert.equal(state?.autoAnswer?.allowed, true);
     return state;
+  });
+
+  await step("a person who presses Send during the countdown is the sender", async () => {
+    const result = await plan({ to: ["dana@client.test"], subject: "Now", text: "Send now." });
+    assert.equal(result.kind, "confirm");
+    if (result.kind !== "confirm") return;
+    const before = calls.sent.length;
+    const card = showCard(result.card, result.letter, true, 60_000);
+    await press(card.id, card.spec, EMAIL_SEND_ACTION_ID, MEMBER);
+    assert.equal(calls.sent.length, before + 1);
+    assert.equal(sentBy(card.id), "person");
+    return client.answers.get(card.id);
   });
 
   await step("a person stops the automatic card with Don't send", async () => {
@@ -1387,6 +1491,110 @@ try {
     return state;
   });
 
+  await step("email_read adds the HTML text when it says much more, and never loses the plain text", async () => {
+    const FOOTER = `<p>${"You get this email because Team Example uses this address. ".repeat(8)}</p>`;
+    const DIGEST =
+      "<style>p{color:red}</style><h1>You have 3 mailpieces today</h1><table><tr><td>From: ACME BANK</td></tr><tr><td>From: CITY WATER DEPARTMENT</td></tr><tr><td>From: GRANDMA ROSE</td></tr></table><p>You also have 1 package.</p>";
+    const STUB = "To view this email online, visit https://post.example.test/view?id=42";
+    const HEADERS = "Content-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 7bit";
+    const FILLER = "&#847; &zwnj; &nbsp; &#8199; &shy; ".repeat(120);
+    const LINKS = "Approve: https://t.example.test/a81f\nReject: https://t.example.test/c93d";
+    const letter = "Hello Dana, the plan for the garden is ready. ".repeat(20).trim();
+    const read = async (subject: string, fields: Partial<EmailMessage> & Pick<EmailMessage, "text">, full = false) => {
+      addMessage(BILLING.id, `t-html-${subject}`, { from: CAROL, subject, ...fields });
+      const thread = found((await call("email_find", { mailbox: BILLING.address, query: subject })).json).threads[0];
+      assert.ok(thread, `${subject} is missing`);
+      const result = await call("email_read", { ids: [thread.id], full });
+      assert.ok(result.ok, result.text);
+      const message = readSchema.parse(result.json).conversations[0]?.messages[0];
+      assert.ok(message, `${subject} has no message`);
+      return { id: thread.id, ...message };
+    };
+
+    const stub = await read("Html stub", { text: STUB, html: DIGEST });
+    assert.equal(stub.text, STUB);
+    assert.equal(
+      stub.htmlText,
+      "You have 3 mailpieces today\n\nFrom: ACME BANK\n\nFrom: CITY WATER DEPARTMENT\n\nFrom: GRANDMA ROSE\n\nYou also have 1 package.",
+    );
+    const malformed = await read("Html malformed", { text: `${HEADERS}\n\n${STUB}`, html: DIGEST });
+    assert.equal(malformed.text, STUB);
+    assert.equal(malformed.htmlText, stub.htmlText);
+    const headersOnly = await read("Html headers", { text: HEADERS, html: "<p>Shipped.</p>" });
+    assert.deepEqual([headersOnly.text, headersOnly.htmlText], ["", "Shipped."]);
+    const request = 'Content-Type: application/json\n\n{"name": "garden"}';
+    assert.equal((await read("Html request", { text: request })).text, request);
+
+    const labels = await read("Html labels", { text: LINKS, html: `<p><a>Approve</a> <a>Reject</a></p>${FOOTER}` });
+    assert.equal(labels.text, LINKS);
+    const confirmLink = "Confirm: https://t.example.test/confirm";
+    const long = await read("Html long", { text: confirmLink, html: `<p>${"word ".repeat(3_000)}</p>` });
+    assert.equal(long.text, confirmLink);
+    assert.ok((long.htmlText?.length ?? 0) <= 4_010 && long.cut === true);
+    const answer = "Yes, use this one: https://t.example.test/doc/9";
+    const quoted = `<p>${answer}</p><p>On Mon, Dec 1, 2026 Acme wrote:</p><blockquote>${"Old text. ".repeat(80)}</blockquote>`;
+    const reply = await read("Html reply", { text: answer, html: quoted });
+    assert.deepEqual([reply.text, reply.htmlText], [answer, undefined]);
+    const history = "The old thread has many words about the order and its delivery. ".repeat(12).trim();
+    const outlook = await read("Html outlook", {
+      text: `Thanks\n\n________________________________\nFrom: Dana\nSent: Monday\n\n${history}`,
+      html: `<p>Thanks</p><hr><p>From: Dana<br>Sent: Monday</p><p>${history}</p>`,
+    });
+    assert.deepEqual([outlook.text, outlook.htmlText], ["Thanks", undefined]);
+    const quote = await read("Html blockquote", {
+      text: `Thanks\n\n> ${history}`,
+      html: `<p>Thanks</p><blockquote>${history}</blockquote>`,
+    });
+    assert.deepEqual([quote.text, quote.htmlText], ["Thanks", undefined]);
+    const parcel = "Your parcel arrives today between 2 and 4 pm.";
+    const filler = await read("Html filler", { text: parcel, html: `<div>${FILLER}</div><p>${parcel}</p>` });
+    assert.deepEqual([filler.text, filler.htmlText], [parcel, undefined]);
+    const filledStub = await read("Html filled", { text: STUB, html: `<div>${FILLER}</div>${DIGEST}` });
+    assert.equal(filledStub.htmlText, stub.htmlText);
+    const words = "<p>\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 \u{1F468}\u200D\u{1F469}\u200D\u{1F467}</p>";
+    const joined = await read("Html joined", { text: "Open", html: words.repeat(3) });
+    assert.ok(joined.htmlText?.includes("\u06CC\u200C\u062E") && joined.htmlText.includes("\u{1F468}\u200D\u{1F469}"));
+
+    const plain = await read("Html letter", { text: letter, html: `<p>${letter}</p>` });
+    assert.deepEqual([plain.text, plain.htmlText], [letter, undefined]);
+    const sent = await read("Html sent", { text: "See below.", html: DIGEST, outgoing: true });
+    assert.deepEqual([sent.text, sent.htmlText], ["See below.", undefined]);
+    const secret = await read("Html secret", { text: "Open", html: `<p>The token is ${SECRET}. Keep it.</p>` });
+    assert.ok(secret.htmlText?.includes("[redacted]"), secret.htmlText);
+
+    const page = `<p>${"news ".repeat(50_000)}</p>`;
+    const ids = await Promise.all(
+      [1, 2, 3, 4, 5].map(
+        async (index) => (await read(`Html bulk ${index}`, { text: `${STUB}&n=${index}`, html: page })).id,
+      ),
+    );
+    const bulk = readSchema
+      .parse((await call("email_read", { ids })).json)
+      .conversations.map((item) => item.messages[0]);
+    assert.deepEqual(
+      bulk.map((message) => message?.text).sort(),
+      [1, 2, 3, 4, 5].map((index) => `${STUB}&n=${index}`),
+    );
+    const htmlChars = bulk.reduce((sum, message) => sum + (message?.htmlText?.length ?? 0), 0);
+    assert.ok(htmlChars <= 20_050, `${htmlChars} characters of HTML text`);
+
+    const crafted: [string, string][] = [
+      [`Content-Type: text/plain\n${"  a\n".repeat(20_000)}end`, page],
+      [Array.from({ length: 9_000 }, (_, index) => `www.${index}`).join(" "), page],
+      ["Open", `<p>${"\u200C\u200D".repeat(100_000)}a</p>${page.slice(0, 50_000)}`],
+      ["Open", `<p>${" \u200C".repeat(100_000)}</p>`],
+      ["Open", `<p>x${"\u200C".repeat(290_000)}a</p>`],
+    ];
+    const times: number[] = [];
+    for (const [index, [text, html]] of crafted.entries()) {
+      const start = performance.now();
+      await read(`Html crafted ${index}`, { text, html });
+      times.push(Math.round(performance.now() - start));
+    }
+    assert.ok(Math.max(...times) < 5_000, `crafted emails took ${times.join(", ")} ms`);
+    return { stub, malformed, labels, htmlChars, times };
+  });
+
   await step("with Email off, every tool gives the steps to turn it on", async () => {
     live.enabled = false;
     const result = await call("email_find", {});
@@ -1396,6 +1604,65 @@ try {
     assert.ok(result.text.includes("Server Settings"), result.text);
     assert.equal(send.kind, "result");
     return result.text;
+  });
+
+  await step("email_read and email_update accept the first id of a list with 4,500 conversations", async () => {
+    const size = 4_500;
+    const pageSize = 50;
+    const moved: EmailMessageRef[] = [];
+    const conversation = (uid: number): EmailThreadSummary => ({
+      id: `t-large-${uid}`,
+      accountId: SUPPORT.id,
+      folderPath: "INBOX",
+      subject: `Large inbox ${uid}`,
+      from: BOB,
+      preview: "Hello.",
+      at: new Date(Date.UTC(2026, 11, 1) - uid * 60_000).toISOString(),
+      unread: false,
+      starred: false,
+      attachments: false,
+      noReply: false,
+      tagIds: [],
+      count: 1,
+      refs: [{ folderPath: "INBOX", uid }],
+    });
+    const largeInbox = new AgentEmailTools(() => ({
+      ...mail,
+      list: ({ before = 0 }) =>
+        Effect.sync(() => {
+          const count = Math.min(pageSize, size - before);
+          const threads = Array.from({ length: count }, (_, index) => conversation(before + index + 1));
+          const last = before + count;
+          return { threads, next: last < size ? last : null };
+        }),
+      thread: () => Effect.succeed({ messages: [] }),
+      apply: (change) =>
+        Effect.sync(() => {
+          const refs = "refs" in change ? change.refs : [];
+          moved.push(...refs);
+          return { ok: true, id: null, refs } as const;
+        }),
+    }));
+    const ask = (tool: string, args: unknown) => Effect.runPromise(largeInbox.handle(tool, args, context));
+    const ids: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = found(
+        JSON.parse(
+          textOf(await ask("email_find", { mailbox: SUPPORT.address, limit: pageSize, ...(cursor ? { cursor } : {}) })),
+        ),
+      );
+      ids.push(...page.threads.map((thread) => thread.id));
+      cursor = page.next;
+    } while (cursor);
+    assert.equal(new Set(ids).size, size);
+    const first = ids.slice(0, 1);
+    const read = await ask("email_read", { ids: first });
+    assert.ok(read.success, textOf(read));
+    const update = await ask("email_update", { ids: first, action: "move", folder: "Archive" });
+    assert.ok(update.success, textOf(update));
+    assert.deepEqual(moved, [{ folderPath: "INBOX", uid: 1 }]);
+    return { listed: ids.length };
   });
 
   await step("no secret is in an agent answer, a sent email or a stored message", () => {

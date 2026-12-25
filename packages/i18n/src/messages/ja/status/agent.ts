@@ -4,11 +4,14 @@ import type { messages as source } from "../../en/status/agent";
 export const messages = {
   "status.agent.followUpsFailedTitle": "{pull} のチェックを修正",
   "status.agent.followUpsFailedReason": "最新のコミットで GitHub のチェックが失敗しました。",
+  "status.agent.followUpsMeetingReason": "参加者: {people}",
   "status.agent.mcpToolApproval": "{app} アプリを使用: {tool}",
   "status.agent.mcpConsentAllowOnce": "今回のみ許可",
   "status.agent.mcpConsentAllowOnceDetail": "{name} のこのリクエストを許可します。",
   "status.agent.mcpConsentAllowAlways": "常に許可",
   "status.agent.mcpConsentAllowAlwaysDetail": "今後の {name} のリクエストでもこのアクセスを記憶します。",
+  "status.agent.mcpConsentAllowAlwaysToolDetail":
+    "このツールについては今後確認しません。{name} の他のツールは引き続き確認することがあります。",
   "status.agent.mcpConsentDecline": "許可しない",
   "status.agent.mcpConsentDeclineDetail": "アクセスはブロックされたままです。",
   "status.agent.claudeWriteOutside":
@@ -18,6 +21,9 @@ export const messages = {
   "status.agent.modelSwitchedForLimit": "使用量の上限に達しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForLimitStartedWork":
     "作業の開始後に使用量の上限に達したため、バックアップモデルの順番で最初に使える {model} で作業を続けました。",
+  "status.agent.modelSwitchedForLowUsage":
+    "{previous} の使用量の残りが {percent}% 以下です。{model} に切り替えました。",
+  "status.agent.modelReturnedWithoutBackup": "使える予備モデルがありません。{model} に戻しました。",
   "status.agent.modelReturnedAfterLimit": "使用量の上限が解除されました。{model} に戻しました。",
   "status.agent.modelTriedAfterLimit":
     "{model} に戻して再試行します。使用量の上限が解除されたかどうかは、プロバイダーが示していません。",
@@ -30,9 +36,19 @@ export const messages = {
     "スキップ: 前回の実行は OpenBot を実行しているコンピューターの空きを待っています",
   "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",
   "status.agent.routineSkippedUsageLimit": "スキップ: 使用量の上限に達しました",
+  "status.agent.routineSkippedNotRunning": "スキップ: OpenBot が起動していませんでした",
   "status.agent.modelSwitchedForError": "プロバイダーのエラーが発生しました。{model} に切り替えました。",
+  "status.agent.modelSwitchedForErrorReason": "プロバイダーのエラーのため、{model} に切り替えました。{reason}",
+  "status.agent.modelSwitchCauseOutputLimit": "モデルの応答が出力上限を3回超えました。",
+  "status.agent.modelSwitchCauseContextFull":
+    "このチャットがモデルのコンテキストウィンドウを使い切ったため、モデルが応答する余地がありませんでした。",
+  "status.agent.modelSwitchCauseStalled": "{provider} が応答しなくなりました。",
+  "status.agent.modelSwitchCauseConnectionLost": "{provider} の接続が切れました。",
+  "status.agent.modelSwitchedForNoAnswer": "{previous} が回答なしでターンを終了しました。{model} に切り替えました。",
   "status.agent.modelSwitchedForSpentBalance":
     "{previous} のクレジットがなくなりました。{model} に切り替えました。再び使うには、クレジットを追加してから選択してください。",
+  "status.agent.modelSwitchedForDisabledAccount":
+    "Google がこの Google アカウントでの Gemini の利用を停止しました。{model} に切り替えました。アカウントの再有効化を Google に依頼するには: {link}",
   "status.agent.modelSwitchedForNoLicense":
     "Google によると、このアカウントでは {previous} を使えません。{model} に切り替えました。もう一度試すには、選択してください。",
   "status.agent.modelReturnedAfterError": "プロバイダーのエラーの後、{model} に戻しました。",
@@ -63,6 +79,11 @@ export const messages = {
   "status.agent.screenCaptureWindow": "ウィンドウ {name} をキャプチャし、その画像をエージェントのモデルに送信します。",
   "status.agent.screenCaptureRegion":
     "画面の {x}, {y}, {width} × {height} ポイントの領域をキャプチャし、その画像をエージェントのモデルに送信します。",
+  "status.agent.vaultCardPayment":
+    "保存済みカード {card} で {site} に {amount} を支払います: {item}。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardFillNoAmount":
+    "保存済みカード {card} を {site} に入力します。ページに金額が表示されていません。承認すると、エージェントはカードの上限内でこのサイトでこのカードを使用できます。サイトは「サーバーの設定 > Vault」で削除できます。",
+  "status.agent.vaultCardUsed": "カード {card} を {site} に入力しました ({amount}): {item}",
   "status.agent.solveSecurityCheck":
     "このエージェントに {site} のセキュリティチェック（CAPTCHA）を解くことを許可します。承認すると、以降のタスクやルーティンでも同じように解きます。やめるには、エージェントの設定で {site} のメモリを削除してください。自分で解く場合は拒否してください。",
   "status.agent.reportProblem":
@@ -72,6 +93,10 @@ export const messages = {
   "status.agent.sendIdea": "公開の GitHub issue になります。あなたの名前は表示されません。",
   "status.agent.feedbackRecentErrors": "チャットの最近のエラー:",
   "status.agent.feedbackSameAs": "issue #{issue} に追加します",
+  "status.agent.feedbackKnown": "OpenBot チームに送信しました: {title}\n報告済み",
+  "status.agent.feedbackKnownIssue": "OpenBot チームに送信しました: {title}\nissue #{issue} で追跡中",
+  "status.agent.feedbackDone": "OpenBot チームに送信しました: {title}\n完了",
+  "status.agent.feedbackDoneVersion": "OpenBot チームに送信しました: {title}\nOpenBot {version} で完了",
   "status.agent.feedbackSent": "OpenBot チームに送信しました: {title}",
   "status.agent.feedbackWithdrawn": "GitHub から削除しました: {title}",
   "status.agent.feedbackWithdrawCommand": "レポート #{issue} を GitHub から削除",
@@ -85,6 +110,8 @@ export const messages = {
     "{agents} をブラウザープロファイル {profile} に移動します。そのログイン情報と Cookie を使えるようになります。開いているタブは閉じます。",
   "status.agent.commitCoAuthorOff": "すべてのエージェントのコミットに OpenBot を共同作成者として追加するのをやめます。",
   "status.agent.commitCoAuthorOn": "すべてのエージェントのコミットに OpenBot を共同作成者として再び追加します。",
+  "status.agent.whatsappReadOnly":
+    "WhatsApp 番号 {number} の {place} を読み取り専用にします。OpenBot は引き続き読みますが、そこへの投稿や返信はしません。",
   "status.agent.browserProfileNew":
     "新しいブラウザープロファイル {profile} を作成し、{agents} を移動します。ログイン情報はありません。開いているタブは閉じます。",
   "status.agent.browserProfileShared":
@@ -97,6 +124,10 @@ export const messages = {
   "status.agent.workflowDelete":
     "ワークフロー {title} を実行履歴とバージョンごと削除します。実行中のステップは停止します。",
   "status.agent.deleteAgents": "{agents} をチャットとファイルごと削除します。元に戻せません。",
+  "status.agent.deleteAgentsWithProviderHistory":
+    "{agents} をチャット、ファイル、プロバイダーの履歴ごと削除します。Codex はチャットをアーカイブするだけで、プロバイダーの履歴が一部残ることがあります。元に戻せません。",
+  "status.agent.skillReplaceEdits": "スキル「{skill}」を v{version} に置き換えますか？{files} の編集内容は失われます。",
+  "status.agent.skillRemoveEdits": "スキル「{skill}」を削除しますか？{files} の編集内容は失われます。",
   "status.agent.nearSignatureReceived": "OpenBot が署名を受け取りました。このタブは閉じてかまいません。",
   "status.agent.nearSignatureUnknown": "OpenBot はこの署名を待っていません。OpenBot でもう一度始めてください。",
   "status.agent.nearPayment":
@@ -120,6 +151,21 @@ export const messages = {
     "エージェントは、あなたのルールの範囲内で再びこのウォレットから支払えるようになります。",
   "status.agent.screenCaptureProgress": "画面のキャプチャを要求しています…",
   "status.agent.screenCaptureReviewing": "画面のキャプチャを確認しています…",
+  "status.agent.meetSearchNotConnected":
+    "Web を検索できませんでした。通話中の Web 検索には ChatGPT が必要です。サーバーの設定 → プロバイダーで接続するか、オンにしてください。",
+  "status.agent.meetSearchUsageLimit":
+    "Web を検索できませんでした。ChatGPT アカウントが使用量の上限に達しました。上限がリセットされたら、もう一度頼んでください。",
+  "status.agent.meetSearchBusy":
+    "Web を検索できませんでした。実行中の検索が多すぎます。1 分後にもう一度頼んでください。",
+  "status.agent.meetSearchFailed":
+    "Web 検索が完了しませんでした。もう一度頼んでください。また失敗する場合は、サーバーの設定 → プロバイダーで ChatGPT を確認してください。",
+  "status.agent.meetStepCamera": "アバターカメラを準備しています。",
+  "status.agent.meetStepOpen": "会議を開いています。",
+  "status.agent.meetStepName": "ゲスト名 {guest} を入力しています。",
+  "status.agent.meetStepRequest": "{guest} として Google Meet への参加をリクエストしています。",
+  "status.agent.meetNotStarted": "Google Meet の通話を開始できませんでした。数分後にもう一度お試しください。",
+  "status.agent.meetStoppedAt": "Google Meet は次の手順で停止しました: {detail}",
+  "status.agent.meetStoppedWaiting": "{guest} が参加を待っている間に Google Meet が停止しました。",
   "status.agent.browserOpening": "Web ページを開いています…",
   "status.agent.browserReading": "Web ページを読み取っています…",
   "status.agent.browserClicking": "Web ページをクリックしています…",
@@ -134,6 +180,7 @@ export const messages = {
   "status.agent.skillUsing": "スキル {name} を使用しています…",
   "status.agent.backdropSetting": "背景を変更しています…",
   "status.agent.dashboardUpdating": "ダッシュボードを更新しています…",
+  "status.agent.followUpsUpdating": "プロアクティブを確認しています…",
   "status.agent.widgetUpdating": "ホーム画面ウィジェットを更新しています…",
   "status.agent.skillReading": "スキルを読み込んでいます…",
   "status.agent.toolStepFailed": "ツールの手順が失敗しました。結果を確認して、次に試すことを考えています…",
@@ -149,7 +196,12 @@ export const messages = {
   "status.agent.agentCoordinating": "別のエージェントと連携しています…",
   "status.agent.agentResponseReviewing": "もう一方のエージェントの応答を確認しています…",
   "status.agent.commandRunningUnnamed": "コマンドを実行しています…",
+  "status.agent.stepsRunning": { other: "{count} ステップを実行しています…" },
   "status.agent.toolStepWorking": "ツールを使う次の手順に取り組んでいます…",
+  "status.agent.toolsFinding": "適切なツールを探しています…",
+  "status.agent.toolsReading": "ツールの使い方を読んでいます…",
+  "status.agent.toolUsing": "ツール「{tool}」を使用しています…",
+  "status.agent.appToolUsing": "{app} の「{tool}」を使用しています…",
   "status.agent.webSearching": "Web で「{query}」を検索しています…",
   "status.agent.urlFetching": "{host} を開いています…",
   "status.agent.fileReading": "{name} を読んでいます…",
@@ -167,7 +219,9 @@ export const messages = {
   "status.agent.memoryChangesWithConflicts":
     "メモリー: {saved} 件保存、{updated} 件更新、{forgotten} 件忘却、{notChanged} 件は別のスレッドが先に変更したため未変更。",
   "status.agent.mcpToolCall": "MCP サーバー {name} のツール {tool} を実行します。",
+  "status.agent.teammateAnswered": "{name}がこの質問に回答しました。",
   "status.agent.uiBlockClosedByMessage": "新しいメッセージで閉じられました",
+  "status.agent.emailClosedByMessage": "メールは送信されていません。新しいメッセージで閉じられました。",
   "status.agent.apiKeyScope.label": "保存先",
   "status.agent.apiKeyScope.vault": "すべてのエージェント（Vault）",
   "status.agent.apiKeyScope.agent": "このエージェントのみ",
@@ -195,6 +249,9 @@ export const messages = {
     "エージェントがコンテキストを圧縮している間に接続が切れました。エージェントは続行します。",
   "status.agent.providerExitContinues": "エージェントは回答を終える前に停止しました。エージェントは続行します。",
   "status.agent.branchTitle": "分岐したチャット",
+  "status.agent.archiveThreads.title": { other: "完了したスレッド {count} 件をアーカイブしますか?" },
+  "status.agent.archiveThreads.archive": "アーカイブ",
+  "status.agent.archiveThreads.stillOpen": "再び使用中のため、開いたままです: {threads}",
   "status.agent.gmailSend.title": "このメールを送信しますか？",
   "status.agent.gmailSend.from": "差出人",
   "status.agent.gmailSend.to": "宛先",
