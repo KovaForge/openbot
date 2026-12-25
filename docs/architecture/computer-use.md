@@ -781,6 +781,21 @@ background. Windows and Linux answers have other text and do not change. The cli
 Logic Pro. Remove the text when the pinned driver presses such controls.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
+On GNOME Wayland, a GTK 4 menu button shows as two elements with the same name: a `button` with no
+action, and in it a `toggle button` with the action `click`. Driver 0.78.0 has no action to run on the
+outer one, so it tries an X11 click with the window number of GNOME as an X11 window ID, and answers
+`AT-SPI element click failed: X11 error` for `GetWindowAttributes` (#40208). `withUnsentClickLead`
+(`src/main/cua-driver-structured-text.ts`) puts text before the driver message of a `click` or a
+`run_steps` answer: no pointer click was sent, and the agent can click the toggle button once when the
+window shows one. It matches only `sequence: 1`: the driver asks for the window before it sends the
+click, so a later request can fail after a click. The same error can come from another element with no
+action or from a closed window, so the text does not say that a toggle button is always there. A row
+of a GTK 4 list has no action and no toggle button. For it, the text names one click by `x,y` with
+`delivery_mode: "foreground"`, which the driver sends through the desktop portal. Drivers
+from 0.83.0 refuse the click with `background_unavailable`, or with `foreground_unavailable` in the
+foreground, and do not name the toggle button. When a pinned driver is 0.83.0 or newer, check if the
+text must match these answers. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
+
 On macOS, the driver reads a native field back after `type_text`. When the field shows no change for
 500 ms, it answers `type_text_incomplete` with `delivered 0`, `retry_from_character: 0` and "retry only the
 remaining suffix". The count is not a fact: a window that is hidden or on another Space can show the

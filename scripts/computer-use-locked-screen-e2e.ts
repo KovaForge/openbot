@@ -97,6 +97,24 @@ function disabledRefusal(tool: string, token: string): DynamicRecord {
   };
 }
 
+const TOGGLE_BUTTON_CLICK = "click the toggle button once";
+const POSITION_CLICK = "call click once with the x,y of the control in that picture";
+
+function failedElementClick(tool: string, failure: string): DynamicRecord {
+  const sequence = failure === "later request" ? 4 : 1;
+  const request = failure === "other request" ? "QueryTree" : "GetWindowAttributes";
+  const line = `AT-SPI element click failed: X11 error X11Error { error_kind: Window, error_code: 3, sequence: ${sequence}, bad_value: 6, minor_opcode: 0, major_opcode: 3, extension_name: None, request_name: Some("${request}") }`;
+  if (tool === "run_steps") {
+    const step = { tool: "click", ok: false, phase: "action", message: line };
+    return {
+      content: [text(`${EARLIER_STEP}\n1. click ok\n2. click ERROR (action): ${line}`), text(TREE)],
+      structuredContent: { ok: false, failed_step: 1, steps: [{ tool: "click", ok: true }, step] },
+      isError: true,
+    };
+  }
+  return { content: [text(line)], isError: true };
+}
+
 const RETRY_REST = "retry only the remaining suffix";
 const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
 
@@ -329,6 +347,8 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
     return incompleteTyping(tool, args.typed, args.unnamed !== true);
   if (tool === "launch_app") return launchResult(args);
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
+  if (typeof tool === "string" && typeof args.failed_click === "string")
+    return failedElementClick(tool, args.failed_click);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
     return {
@@ -488,6 +508,38 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
     if (step) {
       assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
       assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+    }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkUnsentClicks(client: LineClient): Promise<DynamicRecord[]> {
+  const cases: Array<[string, string, string, boolean]> = [
+    ["a click that X11 refused names the toggle button", "click", "first request", true],
+    ["a click that X11 refused in a batch names the toggle button", "run_steps", "first request", true],
+    ["a click that failed after an earlier request keeps the driver answer", "click", "later request", false],
+    ["a batch click that failed after an earlier request keeps the driver answer", "run_steps", "later request", false],
+    ["another X11 error keeps the driver answer", "click", "other request", false],
+    ["another tool keeps the driver answer of a refused click", "double_click", "first request", false],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, failure, advised] of cases) {
+    const answer = read(await client.call(tool, { failed_click: failure }));
+    const steps = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const [first = ""] = answer.texts;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.startsWith("The driver sent no pointer click"), advised, `${name}: first words`);
+    assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
+    assert.equal(first.includes(POSITION_CLICK), advised, `${name}: advice with no toggle button`);
+    assert.ok(first.includes("AT-SPI element click failed"), `${name}: keeps the driver text`);
+    assert.ok(String(answer.structured.message).startsWith(first), `${name}: the message has the same text`);
+    if (tool === "run_steps") {
+      assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
+      assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
+      const said = String(steps[1]?.message);
+      assert.equal(said.startsWith("The driver sent no pointer click"), advised, `${name}: step message`);
+      assert.ok(answer.texts.includes(TREE), `${name}: keeps the window text`);
     }
     results.push({ name, text: first });
   }
@@ -877,6 +929,7 @@ async function main(): Promise<void> {
     const plainClient = new LineClient(address("plain-tap"));
     clients.push(client, plainClient);
     results.push(...(await checkDisabledControls(plainClient)));
+    results.push(...(await checkUnsentClicks(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 
     locked = true;
