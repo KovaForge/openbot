@@ -2473,6 +2473,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!(this.#freeResetModeSettings?.autoScheduleCrossModelReview() ?? true)) return;
         if (!this.channels.store.exists(channelId)) return;
         if (!channelRequiresMixedModelFamilies(this.channels.store.get(channelId))) return;
+        const request = this.channels.store.message(channelId, task.requestMessageId);
+        if (request?.author.kind === "member" && request.author.id.startsWith("routine:")) return;
         const agent = this.#store.get(assignment.agentId);
         const summary = task.instruction.trim() || task.expectedResult.trim() || "Channel work";
         this.board.queuePostFreeResetReview({

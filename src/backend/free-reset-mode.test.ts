@@ -536,6 +536,7 @@ describe("FreeResetMode", () => {
     expect(h.getAgent("limit-moved")?.usageLimitReturn).toBeUndefined();
     expect(stopped.agents.find((entry) => entry.agentId === "gone")?.status).toBe("deleted");
     expect(stopped.agents.find((entry) => entry.agentId === "retry-me")?.status).toBe("restore-failed");
+    const reconcilesBeforeRetry = h.reconcileCount();
 
     // Retry on the next timer tick after clearing the failure.
     h.failRestore.clear();
@@ -544,6 +545,7 @@ describe("FreeResetMode", () => {
     h.advanceTo(retryAt ?? "2026-12-26T05:02:00Z");
     await Effect.runPromise(h.mode.processDue(new Date(retryAt ?? "2026-12-26T05:02:00Z"), () => true));
     expect(h.mode.status().phase).toBe("idle");
+    expect(h.reconcileCount()).toBe(reconcilesBeforeRetry + 1);
     expect(h.getAgent("retry-me")?.provider).toBe("codex");
     expect(h.getAgent("retry-me")?.model).toBe("gpt-6-2-sol");
   });
@@ -969,6 +971,42 @@ describe("FreeResetMode", () => {
         expect(loopAttempt.created).toBe(false);
         expect(loopAttempt.cardId).toBeNull();
       }
+
+      // Routine-originated root tasks must not create post-free-reset review cards.
+      channels.store.update(
+        channels.store.get("ch-r1"),
+        {
+          messages: [
+            {
+              id: "msg-routine-1",
+              channelId: "ch-r1",
+              sequence: 1,
+              author: { kind: "member", id: "routine:daily-check", name: "Daily Check" },
+              taskId: "task-routine-1",
+              superseded: false,
+              message: {
+                id: "msg-routine-1",
+                author: "user",
+                text: "Run scheduled check",
+                createdAt: "2026-12-26T05:00:00.000Z",
+                status: "completed",
+              },
+            },
+          ],
+        },
+        "seed-routine-msg",
+      );
+      const routineAttempt = board.queuePostFreeResetReview({
+        channelId: "ch-r1",
+        rootTaskId: "task-routine-1",
+        requestMessageId: "msg-routine-1",
+        producedByAgentName: "Alpha",
+        producedFamily: "google",
+        summary: "Run scheduled check",
+      });
+      expect(routineAttempt.created).toBe(false);
+      expect(routineAttempt.cardId).toBeNull();
+      expect(board.listChannelCards("ch-r1", { personId: "p1", name: "User" })).toHaveLength(1);
     } finally {
       db.close();
     }

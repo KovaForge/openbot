@@ -890,7 +890,7 @@ export class FreeResetMode implements RoutineDueSource {
         this.#state = idleState();
       }
       yield* this.#persist();
-      if (wasActive) this.#hooks.reconcileBoard();
+      if (wasActive || this.#state.phase === "idle") this.#hooks.reconcileBoard();
       this.#hooks.armTimer();
 
       return {

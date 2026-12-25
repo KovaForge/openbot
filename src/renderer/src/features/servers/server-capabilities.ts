@@ -44,6 +44,7 @@ export function serverSupportsCapability(
       capability === "channel-attention-v1" ||
       capability === "channel-isolation-v1" ||
       capability === "channel-mixed-models-v1" ||
+      capability === "free-reset-mode-v1" ||
       capability === "channel-browser-v1" ||
       capability === "agent-duplication" ||
       capability === "model-scoped-usage" ||

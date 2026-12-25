@@ -359,6 +359,10 @@ export class ChannelBoardService implements RoutineDueSource {
   }
 
   queuePostFreeResetReview(input: QueuePostFreeResetReviewInput): { created: boolean; cardId: string | null } {
+    const request = this.#channels.store.message(input.channelId, input.requestMessageId);
+    if (request?.author.kind === "member" && request.author.id.startsWith("routine:")) {
+      return { created: false, cardId: null };
+    }
     const dedupeKey = `post-free-reset-review:${input.channelId}:${input.rootTaskId}`;
     const existingId = this.#store.cardIdByDedupeKey(dedupeKey);
     if (existingId) return { created: false, cardId: existingId };
