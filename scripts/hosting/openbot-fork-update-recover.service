@@ -7,6 +7,8 @@ OnFailure=openbot-fork-update-failed.service
 [Service]
 Type=oneshot
 Environment=PATH=%h/.local/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
+# ~/Work is on the data drive, which can mount after the login starts this unit.
+ExecStartPre=/usr/bin/timeout 600 /bin/sh -c 'until [ -x "$$0" ]; do sleep 2; done' %h/Work/KovaForge/openbot/scripts/hosting/openbot-fork-switch
 ExecStart=%h/Work/KovaForge/openbot/scripts/hosting/openbot-fork-switch recover
 TimeoutStartSec=15min
 

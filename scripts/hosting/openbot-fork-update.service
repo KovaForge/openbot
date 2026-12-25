@@ -5,5 +5,7 @@ OnFailure=openbot-fork-update-failed.service
 [Service]
 Type=oneshot
 Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/share/omarchy/bin:/usr/local/bin:/usr/bin
+# A build that is ready outside these hours stays staged for the next run.
+Environment=OPENBOT_FORK_WINDOW=23:00-03:00
 ExecStart=%h/Work/KovaForge/openbot/scripts/hosting/openbot-fork-update
 TimeoutStartSec=8h

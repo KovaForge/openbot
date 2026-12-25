@@ -28,13 +28,23 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 - `openbot-fork-update-recover.service` (user unit, at login, before the update unit) runs
   `openbot-fork-switch recover`: it keeps or undoes a switch that a reboot cut off. It does not replace
   the data by itself when the cut-off switch is older than 15 minutes; it notifies a person.
-  `openbot-fork-switch status` shows the slots.
+  `openbot-fork-switch status` shows the slots. The unit waits up to 10 minutes for the data drive,
+  because `~/Work` can mount after login.
 - `openbot-fork-update` installs the changed update units from the repository and enables the
   recover unit, then runs it before the merge. A new time limit of the update unit applies from the
   next run.
 - Test the switch with `scripts/hosting/openbot-fork-switch-test.sh` (fake OpenBot, touches nothing real).
 - The saved data copies hold the saved logins. Keep `~/.local/state/openbot-fork-update` at mode 0700.
-- `openbot-fork-update.timer` (user unit, every 2 days at 04:30 on odd days of the month) runs the script.
+- `openbot-fork-update.timer` (user unit, every day at 23:00) runs the script. The unit sets
+  `OPENBOT_FORK_WINDOW=23:00-03:00`: a switch starts only between those hours and only when no agent turn
+  runs. A build that is ready outside them stays staged for the next run. A run by hand has no window.
+- After each switch the script saves the order of the database migrations in
+  `~/.local/state/openbot-fork-update/migrations`. The live database skips a migration whose number already
+  ran, so a merge that changes the number or place of a saved migration does not deploy. Put new upstream
+  migrations after the fork's own in `src/backend/migrations/registry.ts`.
+- `scripts/hosting/openbot-claude-token` saves a one-year `claude setup-token` token in the `settings.json` of
+  the Claude account folder (mode 0600). OpenBot and the resolver use it before the normal sign-in.
+  `--remove` goes back to the normal sign-in.
 - Before the merge, the script fetches `origin main` and fast-forwards the local `main` to it. When the two
   have diverged, it stops and asks a person.
 - The merge runs in its own worktree (`~/.cache/openbot-fork-update/merge`, detached), never in the

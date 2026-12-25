@@ -7,7 +7,7 @@ upstream releases merge without conflicts. `FORK.md` has the technical notes for
 How to read it:
 
 - **Status**: *Live* is in the running build. *Merged* is on `main` and goes live with the next fork update
-  (04:30 on odd days). *In review* is on a branch and not merged yet.
+  (every night between 23:00 and 03:00, when no agent works). *In review* is on a branch and not merged yet.
 - **Upstream PR**: whether the change could be offered to upstream as a pull request. *Yes*: useful to every
   OpenBot user and self-contained. *Maybe*: useful, but upstream would want more first (named in the entry).
   *No*: only makes sense for this fork or this machine.
@@ -19,6 +19,7 @@ Based on upstream v0.85.0.
 | Change | Status | Upstream PR |
 | --- | --- | --- |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
+| [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | Merged | No |
 | [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | Merged | Yes |
 | [Mirror stopped channel tasks on the Board and raise handoff cap](#mirror-stopped-channel-tasks-on-the-board-and-raise-handoff-cap) | Merged | Maybe |
 | [Add a message with Send to channel](#add-a-message-with-send-to-channel) | Merged | Yes |
@@ -46,6 +47,19 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 26 December 2026
+
+### Nightly updates and a one-year Claude sign-in
+
+The fork now looks for a new OpenBot release every night at 23:00. It restarts OpenBot only between 23:00 and
+03:00, and only when no agent works. A build that is not ready in time goes in the next night. An update
+that would renumber a database change that already ran does not go in. The repair step after a restart now
+waits for the data drive; before, it failed when the drive was late. A new command saves a one-year Claude
+sign-in, so the short one no longer runs out.
+
+- Status: Merged.
+- Upstream PR: No (this machine only).
 
 ## 25 December 2026
 

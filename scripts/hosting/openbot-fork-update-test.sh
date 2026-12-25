@@ -91,6 +91,7 @@ attempt node_modules_new 'echo planted >node_modules/tool/new.js'
 attempt git_file 'echo planted >>.git'
 attempt skills 'echo planted >"$CLAUDE_CONFIG_DIR/skills/planted"'
 if [ -e "$CLAUDE_CONFIG_DIR/projects/transcript.txt" ]; then echo "projects=visible" >>"$probe"; else echo "projects=hidden" >>"$probe"; fi
+[ "$CLAUDE_CODE_OAUTH_TOKEN" = sk-ant-oat01-fake ] && echo "token=given" >>"$probe"
 if [ -e "$HOME/secret.txt" ]; then echo "home=visible" >>"$probe"; else echo "home=hidden" >>"$probe"; fi
 for file in $(sed -n 's/^- //p' <<<"$prompt"); do
   sed -i '/^<<<<<<< \|^||||||| \|^=======$\|^>>>>>>> /d' "$file"
@@ -393,7 +394,8 @@ if command -v bwrap >/dev/null 2>&1 && bwrap --ro-bind / / true 2>/dev/null; the
   export OPENBOT_FORK_CLAUDE=$BIN/fake-claude
   export OPENBOT_FORK_CLAUDE_HOME=$W/claude-home
   mkdir -p "$W/claude-home/projects" "$W/claude-home/skills"
-  touch "$W/claude-home/.credentials.json" "$W/claude-home/projects/transcript.txt" "$HOME/secret.txt"
+  printf '{"env":{"CLAUDE_CODE_OAUTH_TOKEN":"sk-ant-oat01-fake"}}' >"$W/claude-home/settings.json"
+  touch "$W/claude-home/projects/transcript.txt" "$HOME/secret.txt"
   upstream_release v1.1.0 app.ts $'line one\nupstream line\nline three'
   run_update
   check "sandboxed resolver run exits 0" equal "$?" 0
@@ -404,11 +406,53 @@ if command -v bwrap >/dev/null 2>&1 && bwrap --ro-bind / / true 2>/dev/null; the
   check "sandbox keeps skills read-only" contains "$probe" "^skills=refused"
   check "sandbox hides Claude transcripts" contains "$probe" "^projects=hidden"
   check "sandbox hides the home folder" contains "$probe" "^home=hidden"
+  check "sandbox gets the setup-token" contains "$probe" "^token=given"
   check "sandbox leaves no planted skill" no_file "$W/claude-home/skills/planted"
   check "sandboxed resolver keeps a local review branch" repo_has fork-update/v1.1.0
 else
   echo "SKIP: bwrap is not usable here; the sandbox checks did not run." >&2
 fi
+
+setup migration-order
+export OPENBOT_FORK_MIGRATIONS='cat migrations.txt'
+commit_file "$REPO" migrations.txt $'1 base\n2 fork' "fork migrations"
+git -C "$REPO" push -q origin main
+mkdir -p "$HOME/.local/state/openbot-fork-update"
+printf '1 base\n2 upstream\n' >"$HOME/.local/state/openbot-fork-update/migrations"
+upstream_release v1.1.0 other.txt 'upstream other'
+run_update
+check "renumbered migration fails the run" equal "$?" 1
+check "renumbered migration is named" contains "$FAKE/out.log" "already ran changed"
+check "renumbered migration is not staged" eval '! contains "$FAKE/switch.log" "^stage"'
+unset OPENBOT_FORK_MIGRATIONS
+
+setup migration-append
+export OPENBOT_FORK_MIGRATIONS='cat migrations.txt'
+commit_file "$REPO" migrations.txt $'1 base\n2 fork\n3 new' "fork migrations"
+git -C "$REPO" push -q origin main
+mkdir -p "$HOME/.local/state/openbot-fork-update"
+printf '1 base\n2 fork\n' >"$HOME/.local/state/openbot-fork-update/migrations"
+upstream_release v1.1.0 other.txt 'upstream other'
+run_update
+check "appended migration deploys" equal "$?" 0
+check "deploy records the migration order" contains "$HOME/.local/state/openbot-fork-update/migrations" "^3 new"
+unset OPENBOT_FORK_MIGRATIONS
+
+setup claude-token
+export OPENBOT_CLAUDE_HOME=$W/claude-home OPENBOT_CLAUDE_BIN=$BIN/token-claude
+mkdir -p "$OPENBOT_CLAUDE_HOME"
+printf '{"theme":"dark"}' >"$OPENBOT_CLAUDE_HOME/settings.json"
+printf '#!/bin/bash\n[ "$1" = setup-token ] || [ "$CLAUDE_CODE_OAUTH_TOKEN" = sk-ant-oat01-good ]\n' >"$OPENBOT_CLAUDE_BIN"
+chmod +x "$OPENBOT_CLAUDE_BIN"
+"$HOSTING/openbot-claude-token" <<<'sk-ant-oat01-bad' >"$FAKE/token.log" 2>&1
+check "refused token is not saved" eval '! contains "$OPENBOT_CLAUDE_HOME/settings.json" oat01'
+"$HOSTING/openbot-claude-token" <<<'sk-ant-oat01-good' >>"$FAKE/token.log" 2>&1
+check "good token is saved" equal "$(jq -r '.env.CLAUDE_CODE_OAUTH_TOKEN + .theme' "$OPENBOT_CLAUDE_HOME/settings.json")" sk-ant-oat01-gooddark
+check "token file is private" equal "$(stat -c %a "$OPENBOT_CLAUDE_HOME/settings.json")" 600
+check "token is not printed" eval '! contains "$FAKE/token.log" oat01'
+"$HOSTING/openbot-claude-token" --remove >/dev/null 2>&1
+check "token can be removed" eval '! contains "$OPENBOT_CLAUDE_HOME/settings.json" oat01'
+unset OPENBOT_CLAUDE_HOME OPENBOT_CLAUDE_BIN
 
 for protected in .env mise.toml; do
   setup "protected-$protected"

@@ -486,6 +486,20 @@ systemctl --user stop openbot.service
 check "recover exit 0" eq "$?" 0
 check "desktop app opened once" eq "$(wc -l <"$FAKE/desktop")" 1
 
+echo "31. Outside the switch window: the build stays staged, agents idle or not"
+setup window-closed
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+OPENBOT_FORK_WINDOW=$(date -d '+2 hours' +%H:%M)-$(date -d '+3 hours' +%H:%M) "$SWITCH" switch >"$T/window.log"
+check "switch exit 3" eq "$?" 3
+check "still 0.84.0" running 0.84.0
+check "build stays staged" exists "$STATE/staged"
+check "says why" grep -q "outside the switch window" "$T/window.log"
+OPENBOT_FORK_WINDOW=$(date -d '-1 hour' +%H:%M)-$(date -d '+1 hour' +%H:%M) "$SWITCH" switch >/dev/null
+check "switches inside the window" running 0.85.0
+OPENBOT_FORK_WINDOW=23-3 "$SWITCH" status >/dev/null 2>&1
+check "refuses a malformed window" eq "$?" 1
+
 echo
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

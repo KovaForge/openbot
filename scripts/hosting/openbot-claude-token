@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+FOLDER=${OPENBOT_CLAUDE_HOME:-$HOME/.config/OpenBot/claude-home}
+CLAUDE_BIN=${OPENBOT_CLAUDE_BIN:-/usr/bin/claude}
+SETTINGS=$FOLDER/settings.json
+
+save() {
+  local filter=$1 new
+  new=$(mktemp "$FOLDER/.settings.XXXXXX")
+  trap 'rm -f "$new"' EXIT
+  { if [ -s "$SETTINGS" ]; then cat "$SETTINGS"; else echo '{}'; fi; } | jq "$filter" >"$new"
+  mv -f "$new" "$SETTINGS"
+}
+
+[ -d "$FOLDER" ] || { echo "No Claude account folder at $FOLDER." >&2; exit 1; }
+
+case "${1:-}" in
+  --remove)
+    [ -s "$SETTINGS" ] || { echo "No token is saved."; exit 0; }
+    save 'del(.env.CLAUDE_CODE_OAUTH_TOKEN)'
+    echo "Removed the token. OpenBot uses the normal Claude sign-in again."
+    exit 0
+    ;;
+  "") ;;
+  *) echo "Usage: openbot-claude-token [--remove]" >&2; exit 1 ;;
+esac
+
+echo "A browser page opens. Approve it, then copy the token that Claude prints."
+CLAUDE_CONFIG_DIR=$FOLDER "$CLAUDE_BIN" setup-token
+echo
+read -rsp "Paste the token here (it stays hidden), then press Enter: " token
+echo
+token=${token//[[:space:]]/}
+[[ $token =~ ^sk-ant-oat[0-9]+-[A-Za-z0-9_-]+$ ]] || { echo "That is not a setup-token. Nothing is saved." >&2; exit 1; }
+
+echo "Testing the token with one short request."
+probe=$(mktemp -d)
+if ! (cd "$probe" && env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CLAUDE_CONFIG_DIR="$probe" \
+  CLAUDE_CODE_OAUTH_TOKEN="$token" timeout 120 "$CLAUDE_BIN" -p --model haiku --tools "" "Reply with OK." </dev/null >/dev/null); then
+  rm -rf "$probe"
+  echo "Claude refused the token. Nothing is saved." >&2
+  exit 1
+fi
+rm -rf "$probe"
+
+export token
+save '.env.CLAUDE_CODE_OAUTH_TOKEN = env.token'
+echo "Saved. OpenBot uses it from the next Claude session, and it lasts one year."
+echo "To go back to the normal sign-in: $0 --remove"
