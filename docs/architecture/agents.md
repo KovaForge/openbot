@@ -633,6 +633,12 @@ to a specific post. The host checks the provider, account and sole viewer again 
 It omits a combined post if any item changed, closed, disappeared, or belongs to a paused topic.
 The data gives no permission to act.
 
+A routine owns a request to be reminded, such as "remind me at 15:00". The chat agent makes a one-time
+routine for it, and Proactivity makes no item, so the user gets one reminder at the requested time. When
+the request has only a day, the agent chooses a time and says so. When it has neither, the agent asks. The
+review model marks such a request with `reminder`, in any language, and `mergeReview` drops the marked
+item. A wait for a reply and a change to an open item stay in Proactivity.
+
 For a possible plan or change in the main chat, the agent can get a short instruction about
 Proactivity. When the user shares or changes a plan, the agent should reply in one short line.
 It can mention a check-in for a new plan if the message fits in the source quote and
