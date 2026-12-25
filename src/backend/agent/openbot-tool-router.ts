@@ -118,7 +118,7 @@ import {
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
-import { isOneOf, isString } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { usageWithoutMoney } from "@openbot/contracts/team-protocol/usage-money-v1";
 import { isUiBlockId, normalizeUiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { sourceText } from "@openbot/i18n/source";
@@ -149,6 +149,7 @@ import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
+import { isChannelRoutineTool } from "../channel-management";
 import type { ChannelService } from "../channel-service";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
@@ -3203,6 +3204,37 @@ export class OpenBotToolRouter {
           params.tool,
           params.arguments,
         ),
+      );
+    }
+    if (isChannelRoutineTool(params.tool)) {
+      if (!this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId))
+        return openBotToolFailure(
+          "Only a local person's message, in your OpenBot chat or a thread they opened, can list or change a channel's routines. Ask the user to request it there.",
+        );
+      if (!isDynamicRecord(params.arguments))
+        return openBotToolFailure("Provide channel routine arguments including channelId from openbot.list_channels.");
+      const rawChannelId = params.arguments.channelId;
+      if (!isString(rawChannelId) || !rawChannelId.trim() || rawChannelId.trim().length > INPUT_LIMITS.identifier)
+        return openBotToolFailure(
+          "Provide a valid channelId for this channel routine tool. Call openbot.list_channels to get the channel id.",
+        );
+      const targetChannelId = rawChannelId.trim();
+      const senderMember = this.#mailbox
+        .findDeliveriesByTurn(senderAgentId, params.turnId)
+        .map(({ delivery }) => this.#mailbox.senderMember(delivery.messageId))
+        .find((member) => member !== undefined);
+      const person = senderMember
+        ? { id: senderMember.id, name: senderMember.name }
+        : (this.#channels.hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" });
+      return openBotToolResult(
+        yield* this.#channels.manageChannelRoutineFromDirectChat({
+          channelId: targetChannelId,
+          agentId: senderAgentId,
+          operationId: toolCallIdempotencyKey(params),
+          person,
+          tool: params.tool,
+          args: params.arguments,
+        }),
       );
     }
     if (params.tool.startsWith("channel_")) {

@@ -14,11 +14,11 @@ import {
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
-const VERSION = 88;
+const VERSION = 91;
 const TABLE = "agent_routine_models";
 const COLUMNS = ["routine_id", "provider", "model", "provider_account_id", "reasoning_effort", "updated_at"];
 const STAMP = "2026-12-24T09:00:00.000Z";
-const SOURCES = schemaVersionsThatChange({ tables: ["projection_agent_routines"], from: 8, through: 87 });
+const SOURCES = schemaVersionsThatChange({ tables: ["projection_agent_routines"], from: 8, through: 90 });
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {

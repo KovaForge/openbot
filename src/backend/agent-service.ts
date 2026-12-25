@@ -2544,6 +2544,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ? backgroundModel(agent, this.#agentModels(agent))
               : this.#agentModels(agent).find((item) => item.provider === agent.provider && item.id === agent.model)) ??
             undefined;
+          const leadHeldWithoutBackup = !background && this.#channelHeld(lead.id) && !this.#mayFailOver(lead.id);
           const leadStarted = yield* Effect.result(this.#providers.ensureProvider(lead.provider));
           const leadModel = Result.isSuccess(leadStarted) ? modelOf(lead) : undefined;
           const readyLeadCannotRoute =
@@ -2551,14 +2552,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Result.isSuccess(leadStarted) &&
             (leadModel !== undefined || this.#listPendingAtStart(lead.provider));
           let selected = lead;
-          let model = readyLeadCannotRoute ? undefined : leadModel;
+          let model = readyLeadCannotRoute || leadHeldWithoutBackup ? undefined : leadModel;
           for (const fallback of fallbacks) {
             if (model) break;
             if (!providerRunsToolless(fallback.provider)) continue;
-            if (readyLeadCannotRoute && !this.#usageLimits.mayDrain(fallback.id)) continue;
+            if ((readyLeadCannotRoute || leadHeldWithoutBackup) && !this.#usageLimits.mayDrain(fallback.id)) continue;
             if (Result.isFailure(yield* Effect.result(this.#providers.ensureProvider(fallback.provider)))) continue;
             model = modelOf(fallback);
             selected = fallback;
+          }
+          if (!model && leadHeldWithoutBackup) {
+            model = leadModel;
+            selected = lead;
           }
           if (!model && readyLeadCannotRoute)
             return yield* new ProfileGenerationFailed({ cause: new ChannelLeadCannotRoute() });
@@ -2595,7 +2600,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               ? { ...model, defaultReasoningEffort: selected.reasoningEffort }
               : model;
           const memberCannotRoute = (cause: unknown) =>
-            !background && !readyLeadCannotRoute && selected !== lead && !leadTakesRequestAfter(cause);
+            !background &&
+            !readyLeadCannotRoute &&
+            !leadHeldWithoutBackup &&
+            selected !== lead &&
+            !leadTakesRequestAfter(cause);
           const client = this.#providers.createProfileClient(selected.provider, selected.providerAccountId);
           if (!background) this.#usageLimits.tryStarted(selected.id);
           let providerError: RoutingFailure | null = null;

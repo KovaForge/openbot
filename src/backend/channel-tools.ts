@@ -28,6 +28,17 @@ const handoff = {
 const PERSON_ONLY =
   "It changes only this channel, and only in a task that a person's message started, not a routine run.";
 
+const ROUTINE_PERSON_ONLY =
+  "It changes only the target channel, and only for a person's request (in that channel task, or from a direct chat with channelId from openbot.list_channels), not a routine run or an agent message.";
+
+const ROUTINE_CHANNEL_ID = z
+  .string()
+  .trim()
+  .min(1)
+  .max(INPUT_LIMITS.identifier)
+  .describe("Optional inside a channel task. Required from a direct chat (use an id from openbot.list_channels).")
+  .optional();
+
 export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: string; shape: z.ZodRawShape }[] = [
   {
     name: "channel_history",
@@ -106,13 +117,16 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   {
     name: "channel_list_routines",
     description:
-      "List the scheduled routines of this channel. Use it before you change or delete one. It works only in a task that a person's message started.",
-    shape: {},
+      "List the scheduled routines of this channel (or the channel named by channelId from a direct chat; get it from openbot.list_channels). Use it before you change or delete one. It works only for a person's request, not a routine run or an agent message.",
+    shape: {
+      channelId: ROUTINE_CHANNEL_ID,
+    },
   },
   {
     name: "channel_create_routine",
-    description: `Create a scheduled routine that sends its instruction to this channel. It is active by default. Without a timezone, it uses the server timezone. Interval, advanced-every, and custom schedules must not run more often than every 3 minutes. ${PERSON_ONLY}`,
+    description: `Create a scheduled routine that sends its instruction to the target channel. It is active by default. Without a timezone, it uses the server timezone. Interval, advanced-every, and custom schedules must not run more often than every 3 minutes. ${ROUTINE_PERSON_ONLY}`,
     shape: {
+      channelId: ROUTINE_CHANNEL_ID,
       name: z.string().min(1).max(INPUT_LIMITS.routineName),
       instruction: routineInstructionZodSchema,
       schedule: routineScheduleZodSchema,
@@ -124,8 +138,9 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   },
   {
     name: "channel_update_routine",
-    description: `Change, pause, or resume a scheduled routine of this channel. Fields you leave out keep their saved values. ${PERSON_ONLY}`,
+    description: `Change, pause, or resume a scheduled routine of the target channel. Fields you leave out keep their saved values. ${ROUTINE_PERSON_ONLY}`,
     shape: {
+      channelId: ROUTINE_CHANNEL_ID,
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
       name: z.string().min(1).max(INPUT_LIMITS.routineName).optional(),
       instruction: routineInstructionZodSchema.optional(),
@@ -137,8 +152,11 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   },
   {
     name: "channel_delete_routine",
-    description: `Delete a scheduled routine of this channel. ${PERSON_ONLY}`,
-    shape: { routineId: z.string().min(1).max(INPUT_LIMITS.identifier) },
+    description: `Delete a scheduled routine of the target channel. ${ROUTINE_PERSON_ONLY}`,
+    shape: {
+      channelId: ROUTINE_CHANNEL_ID,
+      routineId: z.string().min(1).max(INPUT_LIMITS.identifier),
+    },
   },
   {
     name: "channel_board_status",

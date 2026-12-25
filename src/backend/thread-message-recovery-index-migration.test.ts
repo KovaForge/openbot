@@ -14,12 +14,12 @@ import {
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
-const VERSION = 89;
+const VERSION = 92;
 const INDEX = "thread_messages_recovery";
 const SOURCES = schemaVersionsThatChange({
   tables: ["projection_thread_messages", "projection_threads"],
   from: 8,
-  through: 88,
+  through: 91,
 });
 
 const CANDIDATE = `(

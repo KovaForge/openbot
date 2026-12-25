@@ -14,7 +14,7 @@ import {
 } from "./migration-harness";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
-const VERSION = 90;
+const VERSION = 93;
 const TABLE = "agent_thread_models";
 const COLUMNS = ["thread_id", "provider", "model", "provider_account_id", "reasoning_effort", "updated_at"];
 const STAMP = "2026-12-24T09:00:00.000Z";

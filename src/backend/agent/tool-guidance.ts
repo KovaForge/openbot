@@ -250,6 +250,11 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "create_channel":
     case "update_channel":
       return "First call openbot.list_channels with {} (no search needed) and change a channel that fits instead of making a second one. Pick an icon and hue that match the channel's purpose. Removing a member or archiving stops open channel work: confirm with ask_ui unless the user asked for exactly that.";
+    case "channel_list_routines":
+    case "channel_create_routine":
+    case "channel_update_routine":
+    case "channel_delete_routine":
+      return "Inside a channel task, channelId is optional (or must match the channel). From a direct chat on a person's request, pass channelId from openbot.list_channels. Call channel_list_routines first before changing or deleting one. Routine runs and agent messages cannot use these tools.";
     default:
       return "";
   }

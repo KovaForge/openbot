@@ -214,11 +214,12 @@ export function channelRoutineTool(
     return parsed;
   };
   if (tool === "channel_list_routines") {
-    routineToolArguments(value, []);
+    routineToolArguments(value, ["channelId"]);
     return { result: { routines: visible } };
   }
   if (tool === "channel_create_routine") {
     const args = routineToolArguments(value, [
+      "channelId",
       "name",
       "instruction",
       "schedule",
@@ -257,8 +258,8 @@ export function channelRoutineTool(
   const args = routineToolArguments(
     value,
     tool === "channel_update_routine"
-      ? ["routineId", "name", "instruction", "schedule", "active", "limitPolicy", "missedPolicy"]
-      : ["routineId"],
+      ? ["channelId", "routineId", "name", "instruction", "schedule", "active", "limitPolicy", "missedPolicy"]
+      : ["channelId", "routineId"],
   );
   const routineId = routineToolString(args.routineId, "routineId", INPUT_LIMITS.identifier, "routineId is required.");
   const current = visible.find((routine) => routine.id === routineId);
