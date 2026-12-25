@@ -530,13 +530,20 @@ attachment. It does not sign the user out.
 
 To turn remote debugging on, the driver opens a setup tab and must recognize the tab strip and the
 address field. It refuses with `browser_wrong_target_refused` when it cannot, for example with side
-tabs on Windows (trycua/cua#8860) or a large side panel on macOS (#36100). The driver's own hint then
+tabs on Windows (trycua/cua#8860), a large side panel on macOS (#36100), or the Chrome address bar that
+has its text input in the "Omnibox Popup" page (`WebUIOmniboxFullPopup`, #39813). The driver's own hint then
 points to another window, which does not help. `withBrowserSetupHint`
 (`src/main/cua-driver-browser-setup.ts`) replaces that hint in the answer: the agent asks the person
 to turn on remote debugging at `chrome://inspect/#remote-debugging`, then tries one more time. The
 driver opens no setup tab when remote debugging is already on, so the tab layout has no effect. The
 driver also does not turn it off at the end, so the hint says how the person can. The tap runs on the
 computer that has the browser, so an agent on a joined server gets the same hint.
+
+The same refusal after the person turned remote debugging on means that the driver found no connection to
+that browser. For example, the option is off there, or the driver looked in a different profile folder: it
+knows only the folder of the normal edition, not Chrome Beta, Dev or Canary. The tap keeps no record of the first
+try, so the hint covers both cases: after a failed retry, the agent asks the person to check "Server
+running at:" and the edition, and does not try again by itself (#39813).
 
 Chrome shows "Allow remote debugging?" on its last active window, not on the window that the agent
 uses. It keeps the prompt open after the connection closes, so each try can add one more. The driver on
