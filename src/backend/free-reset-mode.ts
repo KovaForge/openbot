@@ -921,8 +921,9 @@ export class FreeResetMode implements RoutineDueSource {
               reasoningEffort: entry.applied.reasoningEffort,
               providerAccountId: entry.applied.providerAccountId,
             },
-            status: "person-changed",
-            problem: `Left as-is because ${personChange}.`,
+            ...(entry.startError
+              ? { status: "start-failed" as const, problem: entry.startError }
+              : { status: "person-changed" as const, problem: `Left as-is because ${personChange}.` }),
           });
           continue;
         }
