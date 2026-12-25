@@ -7,7 +7,7 @@ CLAUDE_BIN=${OPENBOT_CLAUDE_BIN:-/usr/bin/claude}
 SETTINGS=$FOLDER/settings.json
 
 save() {
-  local filter=$1 new
+  local filter=$1
   new=$(mktemp "$FOLDER/.settings.XXXXXX")
   trap 'rm -f "$new"' EXIT
   { if [ -s "$SETTINGS" ]; then cat "$SETTINGS"; else echo '{}'; fi; } | jq "$filter" >"$new"

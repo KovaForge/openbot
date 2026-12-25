@@ -553,6 +553,7 @@ export function BoardPage(props: BoardPageProps) {
               href={source().url}
               target="_blank"
               rel="noreferrer"
+              title={source().url}
               class="mt-2 inline-flex max-w-full items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
             >
               <ExternalLink class="size-3 shrink-0" />
