@@ -371,6 +371,12 @@ function formatError(cause: unknown, formatter?: (error: unknown) => string): st
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+function catchHookFailure<A>(
+  run: () => Effect.Effect<A, { readonly cause: unknown }>,
+): Effect.Effect<A, { readonly cause: unknown }> {
+  return Effect.suspend(run).pipe(Effect.catchDefect((cause) => Effect.fail({ cause })));
+}
+
 function isPersonChange(current: AgentSummary, applied: AppliedFreeResetSettings): string | null {
   const appliedChoice = modelChoiceOf(applied);
   const effective = current.pendingRuntime ?? current;
@@ -381,16 +387,21 @@ function isPersonChange(current: AgentSummary, applied: AppliedFreeResetSettings
       !current.pinnedAccountId &&
       effective.provider === applied.provider &&
       effective.model === applied.model);
+  const ret = current.usageLimitReturn;
   const movedByLimit =
     !mainMatches &&
-    current.usageLimitReturn !== undefined &&
-    (sameAgentModelChoice(modelChoiceOf(current.usageLimitReturn), appliedChoice) ||
+    ret !== undefined &&
+    (sameAgentModelChoice(modelChoiceOf(ret), appliedChoice) ||
       (applied.providerAccountId === null &&
         !current.pinnedAccountId &&
-        current.usageLimitReturn.provider === applied.provider &&
-        current.usageLimitReturn.model === applied.model));
+        ret.provider === applied.provider &&
+        ret.model === applied.model));
   if (!mainMatches && !movedByLimit) {
     return `main model was changed from ${applied.provider}/${applied.model} to ${effective.provider}/${effective.model}`;
+  }
+  const effectiveEffort = movedByLimit && ret !== undefined ? ret.reasoningEffort : effective.reasoningEffort;
+  if (effectiveEffort !== applied.reasoningEffort) {
+    return `reasoning effort was changed from ${applied.reasoningEffort} to ${effectiveEffort}`;
   }
   if (!sameBackupModels(current.backupModels ?? null, applied.backupModels)) {
     return "backup models were changed while free-reset mode was on";
@@ -525,18 +536,20 @@ export class FreeResetMode implements RoutineDueSource {
     active: () => boolean,
     _forkRun?: ForkRoutineRun,
   ): Effect.Effect<void, { readonly cause: unknown }> {
-    if (!active()) return Effect.void;
-    if (this.#state.phase === "active" && this.#state.until && now.getTime() >= Date.parse(this.#state.until)) {
-      return this.stop().pipe(Effect.asVoid);
-    }
-    if (
-      this.#state.phase === "restoring" &&
-      this.#state.retryAfter &&
-      now.getTime() >= Date.parse(this.#state.retryAfter)
-    ) {
-      return this.#retryRestores().pipe(Effect.asVoid);
-    }
-    return Effect.void;
+    return Effect.suspend(() => {
+      if (!active()) return Effect.void;
+      if (this.#state.phase === "active" && this.#state.until && now.getTime() >= Date.parse(this.#state.until)) {
+        return this.#stopIfExpired(now).pipe(Effect.asVoid);
+      }
+      if (
+        this.#state.phase === "restoring" &&
+        this.#state.retryAfter &&
+        now.getTime() >= Date.parse(this.#state.retryAfter)
+      ) {
+        return this.#retryRestores(now).pipe(Effect.asVoid);
+      }
+      return Effect.void;
+    }).pipe(Effect.catchDefect((cause) => Effect.fail({ cause })));
   }
 
   start(input: {
@@ -554,8 +567,9 @@ export class FreeResetMode implements RoutineDueSource {
               `Free-reset mode is already active for ${this.#state.family} until ${this.#state.until}. Stop it first.`,
             );
           }
-          this.#state = { ...this.#state, until: untilIso };
-          yield* this.#persist();
+          const updatedState: StoredFreeResetState = { ...this.#state, until: untilIso };
+          yield* this.#persistState(updatedState);
+          this.#state = updatedState;
           this.#hooks.armTimer();
           return {
             ...this.#buildStatus(),
@@ -617,81 +631,94 @@ export class FreeResetMode implements RoutineDueSource {
           retryAfter: null,
           agents: storedAgents,
         };
+        yield* this.#persistState(nextState);
         this.#state = nextState;
-        yield* this.#persist();
         this.#hooks.reconcileBoard();
 
-        for (const entry of this.#state.agents) {
-          const current = withoutWorkflowBuilder(this.#hooks.listAgents()).find((agent) => agent.id === entry.agentId);
-          if (!current) {
-            entry.startError = "Agent was deleted before it could be switched.";
-            yield* this.#persist();
-            continue;
-          }
-          const picked = this.#pickFamilyModel(entry.saved, input.family, input.defaultModel);
-          if (!picked) {
-            entry.startError = `No ${input.family} model is available for this agent.`;
-            yield* this.#persist();
-            continue;
-          }
-          const newBackups = buildBackups(entry.saved, picked);
-          const applied: AppliedFreeResetSettings = {
-            provider: picked.provider,
-            model: picked.model,
-            reasoningEffort: picked.reasoningEffort,
-            providerAccountId: picked.providerAccountId,
-            backupModels: newBackups,
-          };
-          const alreadyMatchingMain =
-            sameAgentModelChoice(modelChoiceOf(current.pendingRuntime ?? current), modelChoiceOf(picked)) &&
-            (current.pendingRuntime ?? current).reasoningEffort === picked.reasoningEffort &&
-            current.usageLimitReturn === undefined;
-          const alreadyMatchingBackups = sameBackupModels(current.backupModels ?? null, newBackups);
-          entry.applied = applied;
-          yield* this.#persist();
-          if (alreadyMatchingMain && alreadyMatchingBackups) {
-            continue;
-          }
-          const result = yield* Effect.result(
-            this.#hooks.applyAgent({
-              agentId: entry.agentId,
+        return yield* Effect.gen({ self: this }, function* () {
+          const persistEntry = (index: number, nextEntry: StoredFreeResetAgent) =>
+            Effect.gen({ self: this }, function* () {
+              const nextAgents = this.#state.agents.map((item, idx) => (idx === index ? nextEntry : item));
+              const draftState: StoredFreeResetState = { ...this.#state, agents: nextAgents };
+              yield* this.#persistState(draftState);
+              this.#state = draftState;
+            });
+
+          for (let index = 0; index < this.#state.agents.length; index += 1) {
+            const entry = this.#state.agents[index];
+            if (!entry) continue;
+            const current = withoutWorkflowBuilder(this.#hooks.listAgents()).find(
+              (agent) => agent.id === entry.agentId,
+            );
+            if (!current) {
+              yield* persistEntry(index, { ...entry, startError: "Agent was deleted before it could be switched." });
+              continue;
+            }
+            const picked = this.#pickFamilyModel(entry.saved, input.family, input.defaultModel);
+            if (!picked) {
+              yield* persistEntry(index, {
+                ...entry,
+                startError: `No ${input.family} model is available for this agent.`,
+              });
+              continue;
+            }
+            const newBackups = buildBackups(entry.saved, picked);
+            const applied: AppliedFreeResetSettings = {
               provider: picked.provider,
               model: picked.model,
               reasoningEffort: picked.reasoningEffort,
               providerAccountId: picked.providerAccountId,
               backupModels: newBackups,
-            }),
-          );
-          if (result._tag === "Failure") {
-            const message = formatError(result.failure.cause, this.#hooks.errorText);
-            entry.applied = null;
-            entry.startError = message;
-            logger.warn("Could not switch an agent into free-reset mode.", {
-              agentId: entry.agentId,
-              family: input.family,
-              error: message,
-            });
-            yield* this.#persist();
-          } else {
-            const updated = result.success;
-            const effective = updated.pendingRuntime ?? updated;
-            entry.applied = {
-              provider: effective.provider,
-              model: effective.model,
-              reasoningEffort: effective.reasoningEffort,
-              providerAccountId:
-                applied.providerAccountId === null && !updated.pinnedAccountId
-                  ? null
-                  : (effective.providerAccountId ?? null),
-              backupModels: cloneBackupModels(updated.backupModels),
             };
-            yield* this.#persist();
+            const alreadyMatchingMain =
+              sameAgentModelChoice(modelChoiceOf(current.pendingRuntime ?? current), modelChoiceOf(picked)) &&
+              (current.pendingRuntime ?? current).reasoningEffort === picked.reasoningEffort &&
+              current.usageLimitReturn === undefined;
+            const alreadyMatchingBackups = sameBackupModels(current.backupModels ?? null, newBackups);
+            yield* persistEntry(index, { ...entry, applied });
+            if (alreadyMatchingMain && alreadyMatchingBackups) {
+              continue;
+            }
+            const result = yield* Effect.result(
+              catchHookFailure(() =>
+                this.#hooks.applyAgent({
+                  agentId: entry.agentId,
+                  provider: picked.provider,
+                  model: picked.model,
+                  reasoningEffort: picked.reasoningEffort,
+                  providerAccountId: picked.providerAccountId,
+                  backupModels: newBackups,
+                }),
+              ),
+            );
+            if (result._tag === "Failure") {
+              const message = formatError(result.failure.cause, this.#hooks.errorText);
+              logger.warn("Could not switch an agent into free-reset mode.", {
+                agentId: entry.agentId,
+                family: input.family,
+                error: message,
+              });
+              yield* persistEntry(index, { ...entry, applied: null, startError: message });
+            } else {
+              const updated = result.success;
+              const effective = updated.pendingRuntime ?? updated;
+              const refreshedApplied: AppliedFreeResetSettings = {
+                provider: effective.provider,
+                model: effective.model,
+                reasoningEffort: effective.reasoningEffort,
+                providerAccountId:
+                  applied.providerAccountId === null && !updated.pinnedAccountId
+                    ? null
+                    : (effective.providerAccountId ?? null),
+                backupModels: cloneBackupModels(updated.backupModels),
+              };
+              yield* persistEntry(index, { ...entry, applied: refreshedApplied });
+            }
           }
-        }
-        this.#hooks.armTimer();
-        this.#hooks.reconcileBoard();
-        return this.#buildStatus();
-      }).pipe(Effect.mapError((cause) => ({ cause }))),
+          this.#hooks.reconcileBoard();
+          return this.#buildStatus();
+        }).pipe(Effect.ensuring(Effect.sync(() => this.#hooks.armTimer())));
+      }).pipe(Effect.catchDefect((cause) => Effect.fail({ cause }))),
     );
   }
 
@@ -705,16 +732,27 @@ export class FreeResetMode implements RoutineDueSource {
           };
         }
         return yield* this.#restoreAll();
-      }).pipe(Effect.mapError((cause) => ({ cause }))),
+      }).pipe(Effect.catchDefect((cause) => Effect.fail({ cause }))),
     );
   }
 
-  #retryRestores(): Effect.Effect<FreeResetActionResult, { readonly cause: unknown }> {
+  #stopIfExpired(now: Date): Effect.Effect<FreeResetActionResult, { readonly cause: unknown }> {
     return this.#lock.withPermit(
       Effect.gen({ self: this }, function* () {
-        if (this.#state.phase !== "restoring") return this.#buildStatus();
+        if (this.#state.phase !== "active" || !this.#state.until) return this.#buildStatus();
+        if (now.getTime() < Date.parse(this.#state.until)) return this.#buildStatus();
         return yield* this.#restoreAll();
-      }).pipe(Effect.mapError((cause) => ({ cause }))),
+      }).pipe(Effect.catchDefect((cause) => Effect.fail({ cause }))),
+    );
+  }
+
+  #retryRestores(now: Date): Effect.Effect<FreeResetActionResult, { readonly cause: unknown }> {
+    return this.#lock.withPermit(
+      Effect.gen({ self: this }, function* () {
+        if (this.#state.phase !== "restoring" || !this.#state.retryAfter) return this.#buildStatus();
+        if (now.getTime() < Date.parse(this.#state.retryAfter)) return this.#buildStatus();
+        return yield* this.#restoreAll();
+      }).pipe(Effect.catchDefect((cause) => Effect.fail({ cause }))),
     );
   }
 
@@ -727,7 +765,6 @@ export class FreeResetMode implements RoutineDueSource {
       const now = this.#now();
       const report: FreeResetAgentStatus[] = [];
       const keepForRetry: StoredFreeResetAgent[] = [];
-      const currentAgents = this.#hooks.listAgents();
 
       for (const entry of this.#state.agents) {
         if (!entry.applied) {
@@ -746,7 +783,7 @@ export class FreeResetMode implements RoutineDueSource {
           });
           continue;
         }
-        const current = currentAgents.find((agent) => agent.id === entry.agentId);
+        const current = this.#hooks.listAgents().find((agent) => agent.id === entry.agentId);
         if (!current) {
           report.push({
             agentId: entry.agentId,
@@ -817,18 +854,20 @@ export class FreeResetMode implements RoutineDueSource {
           continue;
         }
         const restoreResult = yield* Effect.result(
-          this.#hooks.restoreAgent({
-            agentId: entry.agentId,
-            provider: entry.saved.provider,
-            model: entry.saved.model,
-            reasoningEffort: entry.saved.reasoningEffort,
-            fastMode: entry.saved.fastMode,
-            ultrafast: entry.saved.ultrafast,
-            providerAccountId: entry.saved.providerAccountId,
-            pinnedAccountId: entry.saved.pinnedAccountId,
-            backupModels: entry.saved.backupModels,
-            usageLimitReturn: entry.saved.usageLimitReturn,
-          }),
+          catchHookFailure(() =>
+            this.#hooks.restoreAgent({
+              agentId: entry.agentId,
+              provider: entry.saved.provider,
+              model: entry.saved.model,
+              reasoningEffort: entry.saved.reasoningEffort,
+              fastMode: entry.saved.fastMode,
+              ultrafast: entry.saved.ultrafast,
+              providerAccountId: entry.saved.providerAccountId,
+              pinnedAccountId: entry.saved.pinnedAccountId,
+              backupModels: entry.saved.backupModels,
+              usageLimitReturn: entry.saved.usageLimitReturn,
+            }),
+          ),
         );
         if (restoreResult._tag === "Failure") {
           const message = formatError(restoreResult.failure.cause, this.#hooks.errorText);
@@ -876,22 +915,21 @@ export class FreeResetMode implements RoutineDueSource {
         });
       }
 
-      if (keepForRetry.length > 0) {
-        this.#state = {
-          version: 1,
-          phase: "restoring",
-          family,
-          startedAt,
-          until,
-          retryAfter: new Date(now.getTime() + RESTORE_RETRY_DELAY_MS).toISOString(),
-          agents: keepForRetry,
-        };
-      } else {
-        this.#state = idleState();
-      }
-      yield* this.#persist();
+      const nextState: StoredFreeResetState =
+        keepForRetry.length > 0
+          ? {
+              version: 1,
+              phase: "restoring",
+              family,
+              startedAt,
+              until,
+              retryAfter: new Date(now.getTime() + RESTORE_RETRY_DELAY_MS).toISOString(),
+              agents: keepForRetry,
+            }
+          : idleState();
+      yield* this.#persistState(nextState);
+      this.#state = nextState;
       if (wasActive || this.#state.phase === "idle") this.#hooks.reconcileBoard();
-      this.#hooks.armTimer();
 
       return {
         active: false,
@@ -906,7 +944,7 @@ export class FreeResetMode implements RoutineDueSource {
             }
           : {}),
       } satisfies FreeResetActionResult;
-    });
+    }).pipe(Effect.ensuring(Effect.sync(() => this.#hooks.armTimer())));
   }
 
   status(): FreeResetActionResult {
@@ -1084,9 +1122,10 @@ export class FreeResetMode implements RoutineDueSource {
     return null;
   }
 
-  #persist(): Effect.Effect<void, { readonly cause: unknown }> {
-    return writeJsonFileAtomically(this.#path, this.#state, { createDirectory: true }).pipe(
+  #persistState(state: StoredFreeResetState): Effect.Effect<void, { readonly cause: unknown }> {
+    return writeJsonFileAtomically(this.#path, state, { createDirectory: true }).pipe(
       Effect.mapError((failure) => ({ cause: failure.cause })),
+      Effect.catchDefect((cause) => Effect.fail({ cause })),
     );
   }
 }

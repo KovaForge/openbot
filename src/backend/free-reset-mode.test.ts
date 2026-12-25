@@ -409,9 +409,13 @@ describe("FreeResetMode", () => {
     expect(extended.until).toBe("2026-12-28T00:00:00.000Z");
     expect(extended.agents[0]?.normalModel.model).toBe("claude-sonnet-5-6");
 
-    await expect(Effect.runPromise(h.mode.start({ family: "openai", until: "2026-12-28T00:00:00Z" }))).rejects.toThrow(
-      "Stop it first",
+    const refused = await Effect.runPromise(
+      Effect.result(h.mode.start({ family: "openai", until: "2026-12-28T00:00:00Z" })),
     );
+    expect(refused._tag).toBe("Failure");
+    if (refused._tag === "Failure") {
+      expect(String(refused.failure.cause)).toContain("Stop it first");
+    }
   });
 
   it("validates until (offset, future, max 8 days) and defaultModel family", async () => {
@@ -419,22 +423,28 @@ describe("FreeResetMode", () => {
       agents: [makeAgent({ id: "a1", name: "One" })],
     });
 
-    await expect(Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-27T00:00:00" }))).rejects.toThrow();
-    await expect(
-      Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-25T00:00:00Z" })),
-    ).rejects.toThrow();
-    await expect(
-      Effect.runPromise(h.mode.start({ family: "google", until: "2027-01-10T00:00:00Z" })),
-    ).rejects.toThrow();
-    await expect(
-      Effect.runPromise(
+    const missingOffset = await Effect.runPromise(
+      Effect.result(h.mode.start({ family: "google", until: "2026-12-27T00:00:00" })),
+    );
+    expect(missingOffset._tag).toBe("Failure");
+    const pastUntil = await Effect.runPromise(
+      Effect.result(h.mode.start({ family: "google", until: "2026-12-25T00:00:00Z" })),
+    );
+    expect(pastUntil._tag).toBe("Failure");
+    const tooFar = await Effect.runPromise(
+      Effect.result(h.mode.start({ family: "google", until: "2027-01-10T00:00:00Z" })),
+    );
+    expect(tooFar._tag).toBe("Failure");
+    const wrongFamily = await Effect.runPromise(
+      Effect.result(
         h.mode.start({
           family: "google",
           until: "2026-12-27T00:00:00Z",
           defaultModel: { provider: "antigravity", model: "claude-opus-5-6" },
         }),
       ),
-    ).rejects.toThrow();
+    );
+    expect(wrongFamily._tag).toBe("Failure");
   });
 
   it("survives restart in the middle and ends automatically at until", async () => {
@@ -906,6 +916,82 @@ describe("FreeResetMode", () => {
         },
       });
 
+      channels.store.update(
+        channels.store.get("ch-r1"),
+        {
+          messages: [
+            {
+              id: "msg-101",
+              channelId: "ch-r1",
+              sequence: 1,
+              author: { kind: "member", id: "p1", name: "User" },
+              taskId: "task-101",
+              superseded: false,
+              message: {
+                id: "msg-101",
+                author: "user",
+                text: "Add persistent free-reset settings",
+                createdAt: "2026-12-26T04:55:00.000Z",
+                status: "completed",
+              },
+            },
+            {
+              id: "msg-remote-1",
+              channelId: "ch-r1",
+              sequence: 2,
+              author: { kind: "member", id: "remote-p2", name: "Remote Member" },
+              taskId: "task-remote-1",
+              superseded: false,
+              message: {
+                id: "msg-remote-1",
+                author: "user",
+                text: "Remote member task",
+                createdAt: "2026-12-26T04:56:00.000Z",
+                status: "completed",
+              },
+            },
+            {
+              id: "msg-agent-1",
+              channelId: "ch-r1",
+              sequence: 3,
+              author: { kind: "member", id: "agent:a1", name: "Alpha" },
+              taskId: "task-agent-1",
+              superseded: false,
+              message: {
+                id: "msg-agent-1",
+                author: "user",
+                text: "Agent handoff task",
+                createdAt: "2026-12-26T04:57:00.000Z",
+                status: "completed",
+              },
+            },
+          ],
+        },
+        "seed-review-msgs",
+      );
+
+      const missingAttempt = board.queuePostFreeResetReview({
+        channelId: "ch-r1",
+        rootTaskId: "task-missing",
+        requestMessageId: "msg-missing",
+        producedByAgentName: "Alpha",
+        producedFamily: "google",
+        summary: "Missing request message",
+      });
+      expect(missingAttempt.created).toBe(false);
+      expect(missingAttempt.cardId).toBeNull();
+
+      const agentAttempt = board.queuePostFreeResetReview({
+        channelId: "ch-r1",
+        rootTaskId: "task-agent-1",
+        requestMessageId: "msg-agent-1",
+        producedByAgentName: "Alpha",
+        producedFamily: "google",
+        summary: "Agent handoff task",
+      });
+      expect(agentAttempt.created).toBe(false);
+      expect(agentAttempt.cardId).toBeNull();
+
       const first = board.queuePostFreeResetReview({
         channelId: "ch-r1",
         rootTaskId: "task-101",
@@ -926,39 +1012,66 @@ describe("FreeResetMode", () => {
       expect(dup.created).toBe(false);
       expect(dup.cardId).toBe(first.cardId);
 
+      const remoteCard = board.queuePostFreeResetReview({
+        channelId: "ch-r1",
+        rootTaskId: "task-remote-1",
+        requestMessageId: "msg-remote-1",
+        producedByAgentName: "Alpha",
+        producedFamily: "google",
+        summary: "Remote member task",
+      });
+      expect(remoteCard.created).toBe(true);
+
       await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
       let cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
-      expect(cards).toHaveLength(1);
-      expect(cards[0]?.released).toBe(false);
-      expect(cards[0]?.tags).toEqual([
+      expect(cards).toHaveLength(2);
+      const localCardView = cards.find((card) => card.id === first.cardId);
+      const remoteCardView = cards.find((card) => card.id === remoteCard.cardId);
+      expect(localCardView?.createdByPersonId).toBe("p1");
+      expect(localCardView?.createdByName).toBe("User");
+      expect(remoteCardView?.createdByPersonId).toBe("remote-p2");
+      expect(remoteCardView?.createdByName).toBe("Remote Member");
+      expect(localCardView?.released).toBe(false);
+      expect(localCardView?.tags).toEqual([
         AWAITING_MIXED_MODELS_TAG,
         POST_FREE_RESET_REVIEW_TAG,
         freeResetFamilyTag("google"),
       ]);
-      expect(cards[0]?.description).toContain("task-101");
-      expect(cards[0]?.description).toContain("google");
+      expect(localCardView?.description).toContain("task-101");
+      expect(localCardView?.description).toContain("google");
 
       phase = "restoring";
       availableFamilies = ["anthropic", "google"];
       await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
       cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
-      expect(cards[0]?.released).toBe(false);
+      expect(cards.every((card) => !card.released)).toBe(true);
 
       phase = "idle";
       availableFamilies = ["google"];
       await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
       cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
-      expect(cards[0]?.released).toBe(false);
+      expect(cards.every((card) => !card.released)).toBe(true);
 
       availableFamilies = ["anthropic", "google"];
       await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
       cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
-      expect(cards[0]?.released).toBe(true);
-      expect(cards[0]?.tags).not.toContain(AWAITING_MIXED_MODELS_TAG);
-      expect(cards[0]?.tags).toContain(POST_FREE_RESET_REVIEW_TAG);
-      expect(cards[0]?.tags).toContain(freeResetFamilyTag("google"));
+      const releasedLocal = cards.find((card) => card.id === first.cardId);
+      const releasedRemote = cards.find((card) => card.id === remoteCard.cardId);
+      expect(releasedLocal?.released).toBe(true);
+      expect(releasedLocal?.tags).not.toContain(AWAITING_MIXED_MODELS_TAG);
+      expect(releasedLocal?.tags).toContain(POST_FREE_RESET_REVIEW_TAG);
+      expect(releasedLocal?.tags).toContain(freeResetFamilyTag("google"));
+      expect(releasedRemote?.released).toBe(true);
+      if (releasedRemote?.requestMessageId) {
+        const dispatchedMessage = channels.store.message("ch-r1", releasedRemote.requestMessageId);
+        expect(dispatchedMessage?.author).toEqual({
+          kind: "member",
+          id: "remote-p2",
+          name: "Remote Member",
+        });
+      }
 
-      const dispatchedRequestId = cards[0]?.requestMessageId;
+      const dispatchedRequestId = releasedLocal?.requestMessageId;
       if (dispatchedRequestId) {
         const loopAttempt = board.queuePostFreeResetReview({
           channelId: "ch-r1",
@@ -980,7 +1093,7 @@ describe("FreeResetMode", () => {
             {
               id: "msg-routine-1",
               channelId: "ch-r1",
-              sequence: 1,
+              sequence: 4,
               author: { kind: "member", id: "routine:daily-check", name: "Daily Check" },
               taskId: "task-routine-1",
               superseded: false,
@@ -1006,9 +1119,159 @@ describe("FreeResetMode", () => {
       });
       expect(routineAttempt.created).toBe(false);
       expect(routineAttempt.cardId).toBeNull();
-      expect(board.listChannelCards("ch-r1", { personId: "p1", name: "User" })).toHaveLength(1);
+      expect(board.listChannelCards("ch-r1", { personId: "p1", name: "User" })).toHaveLength(2);
     } finally {
       db.close();
     }
+  });
+
+  it("isolates synchronous throws and Effect defects from applyAgent and restoreAgent hooks", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openbot-free-reset-defect-"));
+    tempDirs.push(dir);
+    let agents: AgentSummary[] = [
+      makeAgent({ id: "a1", name: "Alpha", provider: "claude", model: "claude-sonnet-5-6", reasoningEffort: "medium" }),
+      makeAgent({ id: "a2", name: "Beta", provider: "claude", model: "claude-sonnet-5-6", reasoningEffort: "medium" }),
+    ];
+    let armCount = 0;
+    const now = new Date("2026-12-26T04:00:00.000Z");
+    const mode = new FreeResetMode(join(dir, FREE_RESET_STATE_FILE), {
+      listAgents: () => agents.map((agent) => structuredClone(agent)),
+      agentModels: (choice) => CATALOG.filter((model) => model.provider === choice.provider),
+      providerReady: () => true,
+      applyAgent: (input) => {
+        if (input.agentId === "a1") throw new Error("sync apply throw");
+        agents = agents.map((agent) =>
+          agent.id === input.agentId
+            ? {
+                ...agent,
+                provider: input.provider,
+                model: input.model,
+                reasoningEffort: input.reasoningEffort,
+                ...(input.backupModels ? { backupModels: input.backupModels } : {}),
+              }
+            : agent,
+        );
+        const updated = agents.find((agent) => agent.id === input.agentId);
+        return updated ? Effect.succeed(updated) : Effect.fail({ cause: new Error("missing") });
+      },
+      restoreAgent: (input) => {
+        if (input.agentId === "a2") return Effect.die(new Error("defect restore failure"));
+        return Effect.fail({ cause: new Error("unexpected") });
+      },
+      reconcileBoard: () => {},
+      armTimer: () => {
+        armCount += 1;
+      },
+      now: () => now,
+    });
+
+    const started = await Effect.runPromise(mode.start({ family: "google", until: "2026-12-26T12:00:00.000Z" }));
+    expect(started.phase).toBe("active");
+    expect(started.agents.find((a) => a.agentId === "a1")?.status).toBe("start-failed");
+    expect(started.agents.find((a) => a.agentId === "a1")?.problem).toContain("sync apply throw");
+    expect(started.agents.find((a) => a.agentId === "a2")?.status).toBe("active");
+    expect(armCount).toBe(1);
+
+    const stopped = await Effect.runPromise(mode.stop());
+    expect(stopped.phase).toBe("restoring");
+    expect(stopped.agents.find((a) => a.agentId === "a2")?.status).toBe("restore-failed");
+    expect(stopped.agents.find((a) => a.agentId === "a2")?.problem).toContain("defect restore failure");
+    expect(armCount).toBe(2);
+  });
+
+  it("treats effort-only manual edits as person-changed and re-reads agents inside restoreAll", async () => {
+    const h = createHarness({
+      agents: [
+        makeAgent({
+          id: "a1",
+          name: "Alpha",
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+          reasoningEffort: "medium",
+        }),
+        makeAgent({
+          id: "a2",
+          name: "Beta",
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+          reasoningEffort: "medium",
+        }),
+      ],
+      onRestore: (agentId) => {
+        if (agentId === "a1") {
+          h.setAgent("a2", (agent) => {
+            agent.reasoningEffort = "low";
+          });
+        }
+      },
+    });
+    await Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-26T12:00:00.000Z" }));
+    const stopped = await Effect.runPromise(h.mode.stop());
+    expect(stopped.phase).toBe("idle");
+    expect(stopped.agents.find((a) => a.agentId === "a1")?.status).toBe("unchanged");
+    expect(stopped.agents.find((a) => a.agentId === "a2")?.status).toBe("person-changed");
+    expect(stopped.agents.find((a) => a.agentId === "a2")?.problem).toContain("reasoning effort");
+    expect(h.getAgent("a2")?.reasoningEffort).toBe("low");
+  });
+
+  it("re-checks until inside the lock when processDue races with start extending the session", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "openbot-free-reset-race-"));
+    tempDirs.push(dir);
+    let agents: AgentSummary[] = [
+      makeAgent({ id: "a1", name: "Alpha", provider: "claude", model: "claude-sonnet-5-6", reasoningEffort: "medium" }),
+    ];
+    let now = new Date("2026-12-26T04:00:00.000Z");
+    let restoreCalls = 0;
+    const finishRef: { current: (() => void) | null } = { current: null };
+    let signalFirstApply!: () => void;
+    const firstApplyStarted = new Promise<void>((resolve) => {
+      signalFirstApply = resolve;
+    });
+    const mode = new FreeResetMode(join(dir, FREE_RESET_STATE_FILE), {
+      listAgents: () => agents.map((agent) => structuredClone(agent)),
+      agentModels: (choice) => CATALOG.filter((model) => model.provider === choice.provider),
+      providerReady: () => true,
+      applyAgent: (input) =>
+        Effect.promise(
+          () =>
+            new Promise<AgentSummary>((resolve) => {
+              finishRef.current = () => {
+                agents = agents.map((agent) =>
+                  agent.id === input.agentId
+                    ? {
+                        ...agent,
+                        provider: input.provider,
+                        model: input.model,
+                        reasoningEffort: input.reasoningEffort,
+                        ...(input.backupModels ? { backupModels: input.backupModels } : {}),
+                      }
+                    : agent,
+                );
+                const updated = agents.find((agent) => agent.id === input.agentId);
+                if (!updated) throw new Error("missing");
+                resolve(updated);
+              };
+              signalFirstApply();
+            }),
+        ),
+      restoreAgent: () => {
+        restoreCalls += 1;
+        return Effect.fail({ cause: new Error("should not restore") });
+      },
+      reconcileBoard: () => {},
+      armTimer: () => {},
+      now: () => now,
+    });
+
+    const firstStart = Effect.runPromise(mode.start({ family: "google", until: "2026-12-26T05:00:00.000Z" }));
+    await firstApplyStarted;
+    now = new Date("2026-12-26T05:00:00.000Z");
+    const extendPromise = Effect.runPromise(mode.start({ family: "google", until: "2026-12-26T09:00:00.000Z" }));
+    const duePromise = Effect.runPromise(mode.processDue(new Date("2026-12-26T05:00:00.000Z"), () => true));
+    finishRef.current?.();
+    await Promise.all([firstStart, extendPromise, duePromise]);
+    expect(mode.isActive()).toBe(true);
+    expect(mode.until()).toBe("2026-12-26T09:00:00.000Z");
+    expect(restoreCalls).toBe(0);
   });
 });

@@ -360,9 +360,8 @@ export class ChannelBoardService implements RoutineDueSource {
 
   queuePostFreeResetReview(input: QueuePostFreeResetReviewInput): { created: boolean; cardId: string | null } {
     const request = this.#channels.store.message(input.channelId, input.requestMessageId);
-    if (request?.author.kind === "member" && request.author.id.startsWith("routine:")) {
-      return { created: false, cardId: null };
-    }
+    const requester = requestPerson(request);
+    if (!requester) return { created: false, cardId: null };
     const dedupeKey = `post-free-reset-review:${input.channelId}:${input.rootTaskId}`;
     const existingId = this.#store.cardIdByDedupeKey(dedupeKey);
     if (existingId) return { created: false, cardId: existingId };
@@ -372,7 +371,6 @@ export class ChannelBoardService implements RoutineDueSource {
         (card) => card.requestMessageId === input.requestMessageId && card.tags.includes(POST_FREE_RESET_REVIEW_TAG),
       );
     if (fromReviewCard) return { created: false, cardId: null };
-    const actor = this.#localActor();
     const nowIso = this.#now().toISOString();
     const family = input.producedFamily.trim().toLowerCase();
     const cleanSummary = input.summary.replace(/\s+/gu, " ").trim().slice(0, 120) || "Channel work";
@@ -392,8 +390,8 @@ export class ChannelBoardService implements RoutineDueSource {
       dueAt: null,
       tags: [AWAITING_MIXED_MODELS_TAG, POST_FREE_RESET_REVIEW_TAG, freeResetFamilyTag(family)],
       released: false,
-      createdByPersonId: actor.personId,
-      createdByName: actor.name,
+      createdByPersonId: requester.id,
+      createdByName: requester.name,
       nowIso,
       origin: { dedupeKey, source: null },
     });

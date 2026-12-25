@@ -463,7 +463,8 @@ import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
 import { ChannelBoardService } from "./channel-board-service";
-import { channelModelFamilyAvailability } from "./channel-model-families";
+import { requestPerson } from "./channel-management";
+import { channelModelFamilyAvailability, modelFamilyOf } from "./channel-model-families";
 import { FREE_RESET_STATE_FILE, FreeResetMode } from "./free-reset-mode";
 
 function compactBoardToolCard(card: BoardCard) {
@@ -2474,15 +2475,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!this.channels.store.exists(channelId)) return;
         if (!channelRequiresMixedModelFamilies(this.channels.store.get(channelId))) return;
         const request = this.channels.store.message(channelId, task.requestMessageId);
-        if (request?.author.kind === "member" && request.author.id.startsWith("routine:")) return;
+        if (!requestPerson(request)) return;
         const agent = this.#store.get(assignment.agentId);
+        const rawFamily = agent ? modelFamilyOf(agent.provider, agent.model) : "unknown";
+        const producedFamily = rawFamily !== "unknown" ? rawFamily : family;
         const summary = task.instruction.trim() || task.expectedResult.trim() || "Channel work";
         this.board.queuePostFreeResetReview({
           channelId,
           rootTaskId: task.rootTaskId,
           requestMessageId: task.requestMessageId,
           producedByAgentName: agent?.name ?? assignment.agentId,
-          producedFamily: family,
+          producedFamily,
           summary,
         });
       },
@@ -7537,6 +7540,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() =>
             logger.warn("Could not finish expired free-reset mode on startup.", toLogValue(failure.cause)),
           ),
+        ),
+        Effect.catchDefect((cause) =>
+          Effect.sync(() => logger.warn("Could not finish expired free-reset mode on startup.", toLogValue(cause))),
         ),
       );
     yield* this.board
