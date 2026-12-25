@@ -264,6 +264,12 @@ const options: AutomationServerOptions = {
     const cause = new ContextResetBusyError("Wait for the active turn to finish.");
     return Effect.fail({ cause });
   },
+  board: {
+    channels: () => [],
+    importCards: () => [],
+    importedCards: () => [],
+    activity: () => [],
+  },
 };
 let server = new AutomationServer(options);
 let restarted: Promise<void> | null = null;

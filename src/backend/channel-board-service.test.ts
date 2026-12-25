@@ -919,3 +919,65 @@ describe("ChannelBoardService (OBIP006)", () => {
     expect(doneAfter?.cancelledAt).toBeNull();
   });
 });
+
+describe("cards from external tools", () => {
+  const source = {
+    url: "https://github.com/KovaForge/openbot/pull/12",
+    repo: "KovaForge/openbot",
+    number: 12,
+    action: "review",
+  };
+
+  it("adds one Backlog card for each dedupe key and never starts its work", async () => {
+    const h = await createHarness();
+    const channel = await h.createChannel("Inbox");
+    const input = { dedupeKey: "github:pr:12", source, title: "Review 12", description: "", channelId: channel.id };
+
+    const [first, twin] = h.board.importCards([input, { ...input, title: "Changed" }]);
+    expect(first).toMatchObject({ result: "created", card: { status: "backlog", source, dedupeKey: "github:pr:12" } });
+    expect(twin).toMatchObject({ result: "existing", card: { title: "Review 12" } });
+
+    await Effect.runPromise(h.board.processDue(new Date("2026-12-20T10:00:00.000Z"), () => true));
+    expect(h.board.importedCards()).toMatchObject([{ status: "backlog" }]);
+  });
+
+  it("returns a cancelled card, so a repeated feed does not bring the work back", async () => {
+    const h = await createHarness();
+    const channel = await h.createChannel("Inbox");
+    const input = { dedupeKey: "k", source: null, title: "One", description: "", channelId: channel.id };
+    h.board.importCards([input]);
+    const [card] = h.board.importedCards();
+    await Effect.runPromise(h.board.cancel({ cardId: card?.id ?? "" }, h.actor));
+
+    expect(h.board.importCards([input])).toMatchObject([{ result: "existing", card: { status: "cancelled" } }]);
+  });
+
+  it("refuses one bad card and keeps the others", async () => {
+    const h = await createHarness();
+    const channel = await h.createChannel("Inbox");
+    const card = { source: null, title: "One", description: "", channelId: channel.id };
+    const results = h.board.importCards([
+      { ...card, dedupeKey: "a", tags: ["awaiting-mixed-models"] },
+      { ...card, dedupeKey: "b", dueAt: "2020-01-01T00:00:00.000Z" },
+      { ...card, dedupeKey: "c", channelId: "missing" },
+      { ...card, dedupeKey: "d" },
+    ]);
+    expect(results.map(({ result }) => result)).toEqual(["failed", "failed", "failed", "created"]);
+    expect(h.board.importedCards()).toHaveLength(1);
+  });
+
+  it("lists each status change of a fed card once", async () => {
+    const h = await createHarness();
+    const channel = await h.createChannel("Inbox");
+    h.board.importCards([{ dedupeKey: "k", source: null, title: "One", description: "", channelId: channel.id }]);
+    const [first] = h.board.activity(0, 10);
+    expect(first).toMatchObject({ previousStatus: null, status: "backlog", card: { dedupeKey: "k" } });
+    expect(h.board.activity(first?.sequence ?? 0, 10)).toEqual([]);
+
+    await Effect.runPromise(h.board.cancel({ cardId: first?.card.id ?? "" }, h.actor));
+    expect(h.board.activity(first?.sequence ?? 0, 10)).toMatchObject([
+      { previousStatus: "backlog", status: "cancelled" },
+    ]);
+    expect(h.board.activity(0, 10)).toHaveLength(2);
+  });
+});

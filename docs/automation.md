@@ -106,16 +106,18 @@ so it can start a long command in the background and ask to be woken when it end
 ## Files
 
 While at least one agent allows local scripts, OpenBot listens on `127.0.0.1` on a free port and
-writes three files in `<userData>/automation/`:
+writes five files in `<userData>/automation/`:
 
 | File | Contents |
 | --- | --- |
 | `url` | `http://127.0.0.1:<port>` |
 | `token` | The bearer token |
 | `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
+| `board-token` | A second token that opens only the [Board routes](#board) |
+| `board-headers` | The header for `board-token`, for `curl -H @board-headers` |
 
 The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
-makes a new token and a new port at each start. A command reads the files when it runs, so a
+makes new tokens and a new port at each start. A command reads the files when it runs, so a
 command that you copied before a restart still works. When the last agent turns the setting off, or
 OpenBot quits, OpenBot stops listening and deletes the files.
 
@@ -127,11 +129,12 @@ OpenBot quits, OpenBot stops listening and deletes the files.
 
 ## Routes
 
-Each request needs `Authorization: Bearer <token>`.
+Each request needs `Authorization: Bearer <token>`. The Board token gets `403` on each route that is
+not a Board route.
 
 Responses remove secrets from text. These ID fields always have their real values: `id`, `agentId`,
-`recipientAgentId`, `threadId`, `turnId`, `requestId`, `messageId`, `deliveryId`, `runId` and
-`providerAccountId`.
+`recipientAgentId`, `threadId`, `turnId`, `requestId`, `messageId`, `deliveryId`, `runId`,
+`providerAccountId`, `cardId`, `channelId`, `parentId` and `dedupeKey`.
 
 ### `GET /v1/agents`
 
@@ -400,12 +403,70 @@ only the owner or an admin can press (a danger button or a button with confirm),
 approval that only the owner can give. These answers return `403`; ask the person to answer in
 OpenBot.
 
-All request bodies have a 32 KiB limit, except the instructions route (256 KiB). Messages and routine runs share a limit of accepted
+All request bodies have a 32 KiB limit, except the instructions route (256 KiB)
+and the Board routes (1 MiB). Messages and routine runs share a limit of accepted
 requests per agent per hour, including message retries. The limit is 30 by default; change it in
 Server Settings › Agent defaults › Local scripts › Requests an hour: 30, 60, 120, 300 or 1,000. Agent
 creations use the limit too. Reads, attention responses, settings, profile, instruction and routine
 changes, and new chats do not use that limit. Routine runs and routine creations have no retry key;
 retrying one can do it twice.
+
+## Board
+
+A tool that is not an OpenBot agent can feed cards to the Board, for example from GitHub mail. Use
+`board-token` for it: that token cannot message an agent, answer an approval or change a setting.
+
+```sh
+curl -sS -X POST "$(cat "$OPENBOT_AUTOMATION/url")/v1/board/cards" \
+  -H @"$OPENBOT_AUTOMATION/board-headers" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "dedupeKey": "github:owner/name:pull:12:review",
+    "title": "Review owner/name#12",
+    "channelId": "<channelId>",
+    "tags": ["github"],
+    "source": {
+      "url": "https://github.com/owner/name/pull/12",
+      "repo": "owner/name",
+      "number": 12,
+      "action": "review"
+    }
+  }'
+```
+
+| Route | Function |
+| --- | --- |
+| `GET /v1/openapi.json` | The OpenAPI 3.1 document of these routes, with each field and limit |
+| `GET /v1/board/channels` | The channels that can get cards |
+| `POST /v1/board/cards` | Add one card: `201` for a new card, `200` for a key that has a card |
+| `POST /v1/board/cards/bulk` | Add 1 to 50 cards in `{ "cards": [...] }` |
+| `GET /v1/board/cards` | Search the cards |
+| `GET /v1/board/cards/:cardId` | Read one card |
+| `GET /v1/board/activity` | Read the status changes of the cards that this API added |
+
+- **Channels.** The routes show and use only open channels that have an agent with Local scripts on.
+- **Backlog.** A new card always goes to Backlog. The text can come from a stranger, so a person or an
+  agent must release the card before work starts. This API cannot release, change or cancel a card.
+- **Dedupe key.** `dedupeKey` is required and belongs to one card for good. The same key returns that
+  card without a change, also when the card is done or cancelled. Put the action in the key when a
+  later request for the same item must make a new card. `card` is `null` when a person moved the card
+  to a channel that this API does not show.
+- **Bulk.** The answer is `200` with one result for each card, in the same order: `created`, `existing`
+  or `failed` with an `error`. A card that is not valid does not stop the others. It is safe to send
+  the full request again.
+- **Search.** The filters are `tag`, `url`, `repo`, `number`, `action`, `dedupeKey`,
+  `dedupeKeyPrefix`, `status` and `channelId`. All of them must match. A page has 100 cards, or
+  `limit` up to 200. Send `nextAfter` as `after` for the next page; `null` is the end.
+- **Activity.** Save `nextAfter` and send it as `after` next time. OpenBot finds the changes when you
+  call the route, so `observedAt` is the time of the call. A status that starts and ends between two
+  calls is not in the list. The last status always is. There is no webhook.
+- **Limit.** The API adds no cards when the Board has 1,800 cards. Done and cancelled cards count,
+  because the Board keeps them.
+- **After a restart.** The port and the tokens change. On `401` or a refused connection, read the
+  files again. There is no protocol or version header, so these routes do not return `426`.
+
+A joined desktop shows the source link of a card. It does not get the dedupe key, and the routes are
+only on the host, because the tool must run there as the same OS user.
 
 ## Windows
 
@@ -426,6 +487,8 @@ Invoke-RestMethod -Method Post `
 - Do not put the token in a command's arguments, for example with `-H "Authorization: Bearer
   $(cat token)"`. On Linux, other users can read the arguments of a running process. Use
   `-H @headers`.
+- The Board token keeps a tool from using the other routes by mistake or after an injected instruction.
+  It is not a wall against a program on the same OS account, which can also read `token`.
 - OpenBot logs the agent and the routine of each run, never the payload.
 - Any process that runs under your OS account can read the token. Enable access only if you
   trust these processes to send messages, make approval decisions and change the agent's model,

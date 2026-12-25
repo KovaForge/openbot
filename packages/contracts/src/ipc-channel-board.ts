@@ -11,6 +11,13 @@ export interface BoardEvidenceLink {
   url: string;
 }
 
+export interface BoardCardSource {
+  url: string;
+  repo: string | null;
+  number: number | null;
+  action: string | null;
+}
+
 export interface BoardCardPart {
   taskId: string;
   agentId: string | null;
@@ -61,6 +68,7 @@ export interface BoardCard {
   canEdit: boolean;
   canStop: boolean;
   canRetry: boolean;
+  source?: BoardCardSource;
 }
 
 export interface BoardSnapshot {
@@ -152,7 +160,8 @@ export const MAX_BOARD_TITLE = 200;
 export const MAX_BOARD_DESCRIPTION = 32_000;
 export const MAX_BOARD_TAG = 64;
 export const MAX_BOARD_TAGS = 20;
-const MAX_BOARD_CARDS = 2_000;
+export const MAX_BOARD_CARDS = 2_000;
+const MAX_BOARD_SOURCE_URL = 2_048;
 const MAX_BOARD_PARTS = 64;
 const MAX_BOARD_EVIDENCE = 32;
 
@@ -183,6 +192,23 @@ export function isBoardEvidenceLink(value: unknown): value is BoardEvidenceLink 
     value.label.length > 0 &&
     isBoundedString(value.url, 2_048) &&
     value.url.length > 0
+  );
+}
+
+function isBoardSourceUrl(value: unknown): value is string {
+  if (!isBoundedString(value, MAX_BOARD_SOURCE_URL) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password;
+}
+
+export function isBoardCardSource(value: unknown): value is BoardCardSource {
+  return (
+    isDynamicRecord(value) &&
+    isBoardSourceUrl(value.url) &&
+    (value.repo === null || (isBoundedString(value.repo, 200) && /^[\w.-]+\/[\w.-]+$/u.test(value.repo))) &&
+    (value.number === null ||
+      (typeof value.number === "number" && Number.isSafeInteger(value.number) && value.number > 0)) &&
+    (value.action === null || (isBoundedString(value.action, 64) && /^[a-z0-9][a-z0-9_-]*$/u.test(value.action)))
   );
 }
 
@@ -247,7 +273,8 @@ export function isBoardCard(value: unknown): value is BoardCard {
     typeof value.isRollup === "boolean" &&
     typeof value.canEdit === "boolean" &&
     typeof value.canStop === "boolean" &&
-    typeof value.canRetry === "boolean"
+    typeof value.canRetry === "boolean" &&
+    (value.source === undefined || isBoardCardSource(value.source))
   );
 }
 

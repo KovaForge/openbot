@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { EMPTY_BOARD_SOURCE_TABLES } from "./migration-test-tables";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -57,6 +58,7 @@ function contents(db: DatabaseSync): Contents {
 function withActiveMemories(before: Contents): Contents {
   return {
     ...before,
+    ...EMPTY_BOARD_SOURCE_TABLES,
     proactive_assistance: [],
     proactive_assistance_accounts: [],
     projection_agent_memories: (before.projection_agent_memories ?? []).map((row) => ({

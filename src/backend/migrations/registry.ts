@@ -80,6 +80,7 @@ import { migration as agentMemoryArchiveMigration } from "./0085-agent-memory-ar
 import { migration as proactiveAssistanceMigration } from "./0086-proactive-assistance";
 import { migration as agentRoutineEndTimeMigration } from "./0087-agent-routine-end-time";
 import { migration as channelBoardRepairMigration } from "./0089-channel-board-repair";
+import { migration as boardCardSourcesMigration } from "./0090-board-card-sources";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -166,4 +167,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...proactiveAssistanceMigration, version: 87 },
   { ...agentRoutineEndTimeMigration, version: 88 },
   channelBoardRepairMigration,
+  boardCardSourcesMigration,
 ];
