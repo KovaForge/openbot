@@ -4806,6 +4806,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#drain.scheduleDrain(agentId);
   }).bind(this);
 
+  modelListPending(provider: AgentProvider): boolean {
+    const state = this.#providers.status().providers?.find((row) => row.id === provider)?.state;
+    if (state === "checking") return this.#providers.currentClient(provider) === null;
+    return state !== "available";
+  }
+
   listModels(): AgentModelOption[] {
     return this.#endpoints.available();
   }
@@ -5674,11 +5680,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: Omit<CreateAgentInput, "initialMessage">,
     needsModel: boolean,
     startOnRunnableProvider = false,
+    keepUnlistedModel = false,
   ) {
     return this.#endpoints
       .runExclusive(() =>
         Effect.gen({ self: this }, function* () {
           const available = this.#endpoints.available();
+          const { provider, model, reasoningEffort } = input;
+          if (
+            keepUnlistedModel &&
+            provider &&
+            model &&
+            !available.some((option) => option.provider === provider && option.id === model)
+          )
+            return yield* this.#store.updateAgent({
+              agentId: agent.id,
+              provider,
+              model,
+              ...(reasoningEffort ? { reasoningEffort } : {}),
+            });
           const poolAccount =
             input.provider && input.model && !input.providerAccountId
               ? available.some((model) => model.provider === input.provider && model.id === input.model)
@@ -5819,6 +5839,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: Omit<CreateAgentInput, "initialMessage"> & {
       title?: string;
       startOnRunnableProvider?: boolean;
+      keepUnlistedModel?: boolean;
       workspaceOnly?: boolean;
       newAgentSkills?: boolean;
     },
@@ -5837,7 +5858,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             (failure) => new AgentLifecycleFailed({ operation: "prepare agent workspace", cause: failure.cause }),
           ),
         );
-        agent = yield* this.#assignNewAgentModel(agent, input, false, input.startOnRunnableProvider);
+        agent = yield* this.#assignNewAgentModel(
+          agent,
+          input,
+          false,
+          input.startOnRunnableProvider,
+          input.keepUnlistedModel,
+        );
         if (input.title)
           agent = yield* this.#store
             .updateAgent({ agentId: agent.id, title: input.title })

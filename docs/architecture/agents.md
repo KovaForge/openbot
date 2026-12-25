@@ -3385,12 +3385,16 @@ the file stays under a single-use token with the SHA-256 of its central director
 500,000 files (`INSTANCE_TRANSFER_LIMITS`). `apply` first adds the custom providers that are missing. It never saves a custom ACP agent:
 a saved custom agent starts its command to list its models, so a warning names the agent and its command,
 and the user adds it again after checking it. The models of an added provider are not listed yet: a save does not wait for
-model discovery, and the provider has no key until the user enters it. So an agent on such a model starts
+model discovery, and the provider has no key until the user enters it. So when OpenCode or Pi is ready, an agent on such a model starts
 on the default model, and a warning asks the user to choose it again when the provider is ready. Then it creates each selected agent through
 `AgentService` and the local skill library. Files go to the workspace root, and a name that is already
 there is saved beside it. Like the export, the import never writes `.openbot/` or the skill folders. An agent whose step fails is deleted with the skill revisions it published,
-and the others continue. A model that this computer does not offer, or whose provider is off, leaves
-the agent on the default model with a warning. Last, it adds MCP servers whose name is new, turned off, because a file can name any command, creates
+and the others continue. When the provider of an agent is not ready here (`modelListPending`), its model list
+is not known. The agent then keeps the model and effort of the file (`keepUnlistedModel`), and a warning asks the
+user to connect the provider. When the provider starts later and does not list the model,
+`moveAgentsOffUnlistedModels` moves the agent as it does for a removed model. A model that a ready provider does
+not offer, a custom ACP agent that is not here, or a provider that is off leaves the agent on the default model
+with a warning. Last, it adds MCP servers whose name is new, turned off, because a file can name any command, creates
 missing sidebar sections by name and assigns the new agents, connects routine flows with the new
 routine ids, and copies Shared files that are not already there. The result lists the providers that
 were signed in on the other computer and are not signed in here, each with a sign-in button.
