@@ -624,6 +624,7 @@ import {
 import { type RoutineDueSource, RoutineTimer } from "./routine-timer";
 import type { SidebarLayoutStore } from "./sidebar-layout-store";
 import { isCompactCommand } from "./slash-command";
+import { startInOwnTurn } from "./start-gate";
 import { shortenDiagnostic } from "./stderr-diagnostics";
 import { storedSync } from "./stored-state-effects";
 import { extractJsonObject } from "./structured-output";
@@ -4254,7 +4255,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly #forkRoutineRun = (run: Effect.Effect<void>) => {
     if (this.#scope.state._tag === "Closed") return;
-    Effect.runFork(run.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+    Effect.runFork(startInOwnTurn(run).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
 
   armRoutines(): void {
