@@ -287,6 +287,8 @@ export const messages = {
     "لم يستخدم OpenCode المفتاح الذي حفظته في OpenBot. استخدم مفتاح OpenCode Go آخر يحتفظ به OpenCode بنفسه، ورفض OpenCode Go هذا المفتاح. لإزالة هذا المفتاح، شغّل `opencode auth logout opencode-go` في طرفية على الكمبيوتر الذي يشغّل الوكيل، واختر المفتاح. ثم حاول مرة أخرى.",
   "error.provider.opencodeGoRequestRefused":
     "رفض OpenCode Go الطلب. لا يحل مفتاح API جديد هذه المشكلة. قد لا تكون خطة OpenCode Go نشطة، أو قد يحظر OpenCode Go شبكتك: بعض الخدمات تحظر شبكات VPN أو الخوادم الوكيلة أو بعض البلدان. تأكد من أن خطتك نشطة في OpenCode Console، أو أوقف VPN، ثم حاول مرة أخرى. يمكنك أيضًا اختيار نموذج آخر.",
+  "error.provider.opencodeGoRefusalReason":
+    "رفض OpenCode Go الطلب. تحقق من خطتك ومفتاح API في OpenCode Console، أو اختر نموذجًا آخر.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "تعذّر على OpenCode إكمال هذا الدور لأن خدمته المحلية فشلت. أعد المحاولة. إذا استمر الخطأ، أعد ربط OpenCode في الإعدادات.",
   "error.provider.opencodeStorageFailure":

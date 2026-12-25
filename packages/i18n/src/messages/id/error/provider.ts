@@ -310,6 +310,8 @@ export const messages = {
     "OpenCode tidak menggunakan kunci yang Anda simpan di OpenBot. OpenCode menggunakan kunci OpenCode Go lain yang disimpannya sendiri dan OpenCode Go menolak kunci itu. Untuk menghapusnya, jalankan `opencode auth logout opencode-go` di terminal pada komputer yang menjalankan agen dan pilih kuncinya. Lalu coba lagi.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go menolak permintaan. Kunci API baru tidak akan mengatasinya. Paket OpenCode Go Anda mungkin tidak aktif atau OpenCode Go memblokir jaringan Anda. Beberapa layanan memblokir VPN, proksi, atau negara tertentu. Pastikan paket Anda aktif di OpenCode Console atau nonaktifkan VPN, lalu coba lagi. Anda juga dapat memilih model lain.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go menolak permintaan. Periksa paket dan kunci API Anda di OpenCode Console, atau pilih model lain.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode gagal menyelesaikan giliran ini karena layanan lokalnya bermasalah. Coba lagi. Jika kesalahan berlanjut, hubungkan kembali OpenCode di Pengaturan.",
   "error.provider.opencodeStorageFailure":

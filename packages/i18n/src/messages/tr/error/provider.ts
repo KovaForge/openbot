@@ -307,6 +307,8 @@ export const messages = {
     "OpenCode, OpenBot'a kaydettiğiniz anahtarı kullanmadı. OpenCode'un kendisinin sakladığı başka bir OpenCode Go anahtarını kullandı ve OpenCode Go bu anahtarı reddetti. Bu anahtarı kaldırmak için ajanı çalıştıran bilgisayarda bir terminalde `opencode auth logout opencode-go` komutunu çalıştırın ve anahtarı seçin. Ardından yeniden deneyin.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go isteği reddetti. Yeni bir API anahtarı bunu düzeltmez. OpenCode Go planınız etkin olmayabilir veya OpenCode Go ağınızı engelliyor olabilir: bazı hizmetler VPN'leri, proxy'leri veya bazı ülkeleri engeller. Planınızın OpenCode Console'da etkin olduğundan emin olun ya da VPN'i kapatın, sonra yeniden deneyin. Başka bir model de seçebilirsiniz.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go isteği reddetti. OpenCode Console'da planınızı ve API anahtarınızı kontrol edin veya başka bir model seçin.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode, yerel hizmeti başarısız olduğu için bu turu tamamlayamadı. Tekrar deneyin. Hata sürerse Ayarlar'da OpenCode'u yeniden bağlayın.",
   "error.provider.opencodeStorageFailure":

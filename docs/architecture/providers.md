@@ -1567,7 +1567,7 @@ OpenCode 2.2.5 sends the same error, with no reason, when OpenCode Go refuses a 
 expired one (#9095). OpenBot sends its saved key only to OpenCode Go, so with a saved key and an
 `opencode-go/` model the client's `savedKey` option makes the flavor show
 `error.provider.opencodeKeyRefused`. With no saved key, a refused key and a missing key look the
-same, and the text stays `error.provider.opencodeAuthRequired`.
+same in this error, so the flavor uses the stored refusal below to tell them apart.
 
 OpenCode 2.2.5 sends a 401 and a 403 as the same `-32000`, but it keeps the provider's status in the
 newest `session_message` row of the failed turn (`{"error":{"type":"provider.auth","status":403,…}}`).
@@ -1576,6 +1576,16 @@ plan is not active or the network is blocked. The client's `providerRefusal` opt
 row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved key a 403 shows
 `error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
 status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
+
+With no saved key and an `opencode-go/` model, a stored 401 or 403 shows
+`error.provider.opencodeGoRefusalReason`: OpenCode Go refused the request, and its reason (#39897). The
+reason goes through the client's redaction, and the whole text stays under the 300 characters of the
+chat in every language. When the reason is a web page, raw JSON or one word, a 403 shows
+`error.provider.opencodeGoRequestRefused` and a 401 shows `error.provider.opencodeKeyRefused`. With no
+stored 401 or 403, or a 401 that asks for a key when OpenCode has none, the text stays
+`error.provider.opencodeAuthRequired`. OpenCode 2.6.7 sends a 403 that names the workspace and the state
+of the plan as `-32603` with `errorName` `provider.go-access` and the reason in the message. It shows the
+same text, also with a saved key.
 
 OpenCode 2.2.5 sends an HTTP 400 of a provider as `-32603` `Internal error: Invalid request parameters`
 with `errorName` `provider.invalid-request`, and keeps the provider's reply only in the same row
@@ -1591,8 +1601,7 @@ OpenCode's own store (`hasOpenCodeProviderKey` in `opencode-usage.ts`): an activ
 of OpenCode 2, an `auth.json` entry, or `OPENCODE_AUTH_CONTENT`. With a key for the provider, the
 flavor shows `error.provider.opencodeProviderRefused`: the provider refused the request, and a VPN,
 a proxy or a blocked country can be the cause. A key in an environment variable or a config file is
-not found, so the text stays `error.provider.opencodeAuthRequired`. An `opencode-go/` model keeps
-that text too, because it names the fix in OpenBot's settings for an expired Go key.
+not found, so the text stays `error.provider.opencodeAuthRequired`.
 
 For a custom provider with a saved key or secret header, OpenBot also shows the provider's message from
 that row (`error.provider.customEndpointRefusalReason`, #9172), for example a rate limit or a blocked

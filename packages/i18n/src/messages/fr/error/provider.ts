@@ -325,6 +325,8 @@ export const messages = {
     "OpenCode n’a pas utilisé la clé que vous avez enregistrée dans OpenBot. Il a utilisé une autre clé OpenCode Go qu’OpenCode conserve lui-même, et OpenCode Go a refusé cette clé. Pour supprimer cette clé, exécutez `opencode auth logout opencode-go` dans un terminal sur l’ordinateur qui exécute l’agent, puis choisissez la clé. Réessayez ensuite.",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go a refusé la requête. Une nouvelle clé d'API ne corrige pas ce problème. Votre forfait OpenCode Go n'est peut-être pas actif, ou OpenCode Go bloque peut-être votre réseau : certains services bloquent les VPN, les proxys ou certains pays. Vérifiez que votre forfait est actif dans OpenCode Console ou désactivez le VPN, puis réessayez. Vous pouvez aussi choisir un autre modèle.",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go a refusé la requête. Vérifiez le forfait et la clé d’API dans OpenCode Console ou choisissez un autre modèle.\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode n’a pas pu terminer ce tour, car son service local a échoué. Réessayez. Si l’erreur continue, reconnectez OpenCode dans les réglages.",
   "error.provider.opencodeStorageFailure":

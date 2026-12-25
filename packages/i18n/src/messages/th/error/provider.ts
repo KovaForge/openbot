@@ -273,6 +273,8 @@ export const messages = {
     "OpenCode ไม่ได้ใช้คีย์ที่คุณบันทึกไว้ใน OpenBot แต่ใช้คีย์ OpenCode Go อีกคีย์ที่ OpenCode เก็บไว้เอง และ OpenCode Go ปฏิเสธคีย์นั้น หากต้องการนำคีย์นั้นออก ให้รัน `opencode auth logout opencode-go` ในเทอร์มินัลบนคอมพิวเตอร์ที่รันเอเจนต์ แล้วเลือกคีย์ จากนั้นลองอีกครั้ง",
   "error.provider.opencodeGoRequestRefused":
     "OpenCode Go ปฏิเสธคำขอ API key ใหม่แก้ปัญหานี้ไม่ได้ แพ็กเกจ OpenCode Go ของคุณอาจไม่ได้ใช้งานอยู่ หรือ OpenCode Go อาจบล็อกเครือข่ายของคุณ: บางบริการบล็อก VPN พร็อกซี หรือบางประเทศ ตรวจสอบว่าแพ็กเกจของคุณใช้งานอยู่ใน OpenCode Console หรือปิด VPN แล้วลองอีกครั้ง คุณยังเลือกโมเดลอื่นได้ด้วย",
+  "error.provider.opencodeGoRefusalReason":
+    "OpenCode Go ปฏิเสธคำขอ ตรวจสอบแพ็กเกจและ API key ของคุณใน OpenCode Console หรือเลือกโมเดลอื่น\n{detail}",
   "error.provider.opencodeServiceFailure":
     "OpenCode ทำรอบนี้ไม่เสร็จเพราะบริการภายในเครื่องล้มเหลว ลองอีกครั้ง หากข้อผิดพลาดยังเกิดอยู่ ให้เชื่อมต่อ OpenCode อีกครั้งในการตั้งค่า",
   "error.provider.opencodeStorageFailure":
