@@ -475,7 +475,10 @@ agent, the review and the finish check use `checkModel` instead: Gemini 4 Hydrog
 costs less than that choice. The tests of 2026-12-23 covered only these two calls on Hydrogen
 (`scripts/finish-check-bench.ts --provider=antigravity`, 73 cases), so thread titles, routine report
 checks, the skill writer, channel summaries and Proactivity keep the choice above. Proactivity also
-stops until the user confirms again when its model changes. The review
+stops until the user confirms again when its model changes. The normal follow-up check of an agent on a
+Gemini Orchestrator model (`gemini-pro-orchestrator*`) uses Gemini 4 Neon instead (`followUpCheckModel`), when Neon is
+listed for the account and supports low effort: an Orchestrator has no effort setting and can pass the 120 s
+limit of the check. The check of the primary agent and the text of a due reminder keep the choice above. The review
 does not reuse the main chat's prompt cache: its prompt and tools are not the chat's, so its input
 is billed at the full rate. It reads the agent's profile, its memories, and the conversation since the last review and after
 the latest context reset, with the side-question transcript budget. The prompt holds every

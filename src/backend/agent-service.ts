@@ -572,7 +572,7 @@ import {
 import { reportOriginalFailure } from "./effect-boundary";
 import { assistanceModel } from "./follow-ups/assistance-review";
 import { calendarApps } from "./follow-ups/calendar-apps";
-import { type FollowUpModel, followUpComposer, followUpReviewer } from "./follow-ups/review";
+import { type FollowUpModel, followUpComposer, followUpFailureReason, followUpReviewer } from "./follow-ups/review";
 import { FollowUps } from "./follow-ups/service";
 import type { FollowUpSources } from "./follow-ups/sources";
 import { GMAIL_MCP_URL } from "./gmail-drafts";
@@ -1496,9 +1496,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         composeFollowUp(input).pipe(
           Effect.tapError((error) =>
             Effect.sync(() =>
-              logger.warn("Could not write a message for a due reminder.", {
-                reason: typeof error === "string" ? error : error instanceof Error ? error.name : "unknown",
-              }),
+              logger.warn("Could not write a message for a due reminder.", { reason: followUpFailureReason(error) }),
             ),
           ),
         ),
