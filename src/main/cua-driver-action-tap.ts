@@ -96,7 +96,7 @@ interface ObservedRequest {
   pointer: ObservedPointer | "unplaced" | null;
   sessionId: string | null;
   session: DriverSession | null;
-  connection: "begins" | "ends" | null;
+  connection: "begins" | "begins-versioned" | "ends" | null;
   typesText: boolean;
   input: boolean;
   controls: boolean;
@@ -294,7 +294,8 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
   if (!isDynamicRecord(parsed)) return NOTHING;
   const sessionId = typeof parsed.session_id === "string" ? parsed.session_id : null;
   if (parsed.method === "list") return { ...TOOL_LIST, sessionId };
-  if (parsed.method === "session_begin") return { ...NOTHING, sessionId, connection: "begins" };
+  if (parsed.method === "session_begin")
+    return { ...NOTHING, sessionId, connection: isVersionedSessionBegin(parsed) ? "begins-versioned" : "begins" };
   if (parsed.method === "session_end") return { ...NOTHING, sessionId, connection: "ends" };
   if (parsed.method !== "call") return { ...NOTHING, sessionId };
   const tool = parsed.name;
@@ -326,6 +327,10 @@ function readRequest(line: string, at: number, screenshotWidth: (windowId: numbe
     element: elementOf(tool, args, sessionId, at),
     readScope,
   };
+}
+
+function isVersionedSessionBegin({ args, session_id }: DynamicRecord): boolean {
+  return isDynamicRecord(args) && args.version !== undefined && session_id === undefined;
 }
 
 const START_SESSION_TOOL = "start_session";
@@ -628,6 +633,7 @@ interface PendingCall {
   tool: string;
   at: number;
   input: boolean;
+  atPoint: boolean;
   screenLocked: boolean;
   scriptWritesPicture: boolean;
   settle?: (() => void) | undefined;
@@ -797,7 +803,7 @@ class CallAnswerLines extends Transform {
         call && takesWindowPicture(call.tool) && (call.screenLocked || this.#screenLocked())
           ? (answer: DynamicRecord) => withoutLockedScreenPicture(call.tool, answer, call.scriptWritesPicture)
           : null;
-      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call?.tool));
+      this.push(withCopy(line, read, this.#compact, this.#correction(withoutLockedScreen), call));
       if (isAccessibilityRefusal(line)) this.#refused();
       if (call?.input) this.#inputAnswered(inputOutcome(line));
       if (call?.tool === DESKTOP_READ_TOOL) this.#reportCapture(desktopCaptureOutcome(line));
@@ -900,7 +906,7 @@ function withCopy(
   read: ((answer: DynamicRecord) => void) | undefined,
   compact: CompactScreenshot | null,
   correct: AnswerCorrection | null,
-  tool: string | undefined,
+  call: PendingCall | null,
 ): Buffer {
   const pngCompact = compact && line.includes('"image/png"') ? compact : null;
   if (
@@ -917,7 +923,7 @@ function withCopy(
   const answer = corrected ?? parsed;
   read?.(answer);
   const compacted = (pngCompact ? withCompactImages(answer, pngCompact) : null) ?? corrected;
-  const rewritten = rewriteCallAnswer(compacted ?? answer, tool);
+  const rewritten = rewriteCallAnswer(compacted ?? answer, call?.tool, call?.atPoint);
   if (rewritten !== null) return Buffer.from(`${rewritten}\n`, "utf8");
   return compacted ? Buffer.from(`${JSON.stringify(compacted)}\n`, "utf8") : line;
 }
@@ -930,6 +936,11 @@ function sessionCallLine(tool: string, { connectionId, label }: DriverSession): 
 function refusedAnswer(error: string): Buffer {
   return Buffer.from(`${JSON.stringify({ ok: false, error })}\n`, "utf8");
 }
+
+const UNVERSIONED_SESSION_ANSWER = Buffer.from(
+  `${JSON.stringify({ ok: true, result: { session_begin: true } })}\n`,
+  "utf8",
+);
 
 function callDriverSession(
   upstream: string,
@@ -1433,6 +1444,10 @@ export class CuaDriverActionTap {
       settle: (() => void) | undefined,
       launchLine: string | null,
     ) => {
+      if (request.connection === "begins-versioned") {
+        answers.reply(UNVERSIONED_SESSION_ANSWER);
+        return;
+      }
       if (isStopped(agent) && request.tool !== null) {
         answers.reply(refusedAnswer(sourceText("error.computerUse.stoppedByUser")));
         settle?.();
@@ -1492,6 +1507,7 @@ export class CuaDriverActionTap {
               tool,
               at,
               input: request.input,
+              atPoint: pointer !== null,
               screenLocked,
               scriptWritesPicture: writesPictureInScript(tool, line),
               settle: settled,

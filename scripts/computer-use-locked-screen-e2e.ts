@@ -115,6 +115,31 @@ function failedElementClick(tool: string, failure: string): DynamicRecord {
   return { content: [text(line)], isError: true };
 }
 
+const NO_BACKGROUND_INPUT =
+  "Background delivery is not available: the requested target has no focus-free input backend; the remaining input route can only deliver to the globally focused widget.";
+const NO_POINTER_FALLBACK =
+  "foreground_unavailable: this Wayland element has no pointer fallback. Use invoke_menu for a menu command or click a verified pixel with x and y.";
+const RETRY_FOREGROUND = "Retry this action with delivery_mode:foreground.";
+
+function refusedWaylandInput(tool: string, args: DynamicRecord): DynamicRecord {
+  const foreground = args.wayland_refusal === "foreground";
+  const message = foreground ? NO_POINTER_FALLBACK : NO_BACKGROUND_INPUT;
+  const report = {
+    code: foreground ? "foreground_unavailable" : "background_unavailable",
+    hint: RETRY_FOREGROUND,
+    next_call: { tool: "list_windows", arguments: {} },
+  };
+  if (tool !== "run_steps")
+    return { content: [text(message)], structuredContent: { ...report, suggestion: RETRY_FOREGROUND }, isError: true };
+  const target = typeof args.element === "string" ? { target: { element: args.element } } : {};
+  const step = { tool: args.failed_tool, ok: false, phase: "action", message, ...report, ...target };
+  return {
+    content: [text(`run_steps: step 1 of 1 failed\n1. ${args.failed_tool} ERROR (action): ${message}`)],
+    structuredContent: { ok: false, failed_step: 0, steps: [step] },
+    isError: true,
+  };
+}
+
 const RETRY_REST = "retry only the remaining suffix";
 const RESEND_REST = "Read the field to confirm, then type only the missing rest; do not resend it all.";
 
@@ -349,6 +374,7 @@ function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
   if (typeof tool === "string" && typeof args.disabled === "string") return disabledRefusal(tool, args.disabled);
   if (typeof tool === "string" && typeof args.failed_click === "string")
     return failedElementClick(tool, args.failed_click);
+  if (typeof tool === "string" && typeof args.wayland_refusal === "string") return refusedWaylandInput(tool, args);
   if (tool === "get_window_state") return windowRead(args);
   if (tool === "zoom")
     return {
@@ -509,6 +535,57 @@ async function checkDisabledControls(client: LineClient): Promise<DynamicRecord[
       assert.ok(first.includes(EARLIER_STEP), `${name}: says that an earlier step ran`);
       assert.deepEqual(steps[0], { tool: "click", ok: true }, `${name}: keeps the earlier step`);
     }
+    results.push({ name, text: first });
+  }
+  return results;
+}
+
+async function checkRefusedWaylandInput(client: LineClient): Promise<DynamicRecord[]> {
+  const token = { element_token: "s00000001:7" };
+  const element = '[7] button "Main Menu"';
+  const background = { wayland_refusal: "background" };
+  const foreground = { wayland_refusal: "foreground" };
+  const cases: Array<[string, string, DynamicRecord, boolean]> = [
+    ["a refused background element click names the toggle button", "click", { ...background, ...token }, true],
+    ["a refused foreground element click names the toggle button", "click", { ...foreground, ...token }, true],
+    ["a refused background click at a point keeps the driver answer", "click", { ...background, x: 5, y: 5 }, false],
+    ["refused background typing keeps the driver answer", "type_text", { ...background, text: "a" }, false],
+    [
+      "a refused background element click in a batch names the toggle button",
+      "run_steps",
+      { ...background, failed_tool: "click", element },
+      true,
+    ],
+    [
+      "a refused foreground element click in a batch names the toggle button",
+      "run_steps",
+      { ...foreground, failed_tool: "click", element },
+      true,
+    ],
+    [
+      "a refused background click at a point in a batch keeps the driver answer",
+      "run_steps",
+      { ...background, failed_tool: "click" },
+      false,
+    ],
+    [
+      "refused background typing in a batch keeps the driver answer",
+      "run_steps",
+      { ...background, failed_tool: "type_text", element },
+      false,
+    ],
+  ];
+  const results: DynamicRecord[] = [];
+  for (const [name, tool, args, advised] of cases) {
+    const answer = read(await client.call(tool, args));
+    const [first = ""] = answer.texts;
+    const [step] = Array.isArray(answer.structured.steps) ? answer.structured.steps.filter(isDynamicRecord) : [];
+    const report = step ?? answer.structured;
+    assert.equal(answer.isError, true, `${name}: stays an error`);
+    assert.equal(first.startsWith("The driver sent no pointer click"), advised, `${name}: first words`);
+    assert.equal(first.includes(TOGGLE_BUTTON_CLICK), advised, `${name}: advice`);
+    assert.equal(report.hint === RETRY_FOREGROUND, !advised, `${name}: hint`);
+    assert.equal(Object.hasOwn(report, "next_call"), !advised, `${name}: next call`);
     results.push({ name, text: first });
   }
   return results;
@@ -930,6 +1007,7 @@ async function main(): Promise<void> {
     clients.push(client, plainClient);
     results.push(...(await checkDisabledControls(plainClient)));
     results.push(...(await checkUnsentClicks(plainClient)));
+    results.push(...(await checkRefusedWaylandInput(plainClient)));
     results.push(...(await checkIncompleteTyping(plainClient)));
 
     locked = true;
