@@ -551,7 +551,7 @@ const SESSION_RELOAD_START = "<openbot_session_reload>";
 
 export const SESSION_RELOAD_NOTE = [
   SESSION_RELOAD_START,
-  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again. Start again only your own background work that you still need and that no longer runs.",
+  "OpenBot stopped the idle process of this session and loaded the session again. No server restarted. If a notice says that your subagents and background tasks stopped because of a server restart: OpenBot, your teammates and the tasks that you gave them with OpenBot tools still run, and their replies still come to you. Do not send those tasks again, and do not ask your teammates for their status because of that notice. Start again only your own background work that you still need and that no longer runs.",
   "</openbot_session_reload>",
 ].join("\n");
 
