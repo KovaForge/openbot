@@ -5986,6 +5986,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (changed) this.#drain.scheduleDrain(after.id);
   }
 
+  #forgetFailureOfLeftModel(left: AgentModelChoice | undefined, agent: AgentSummary): void {
+    const current = agentModelChoice(agent);
+    if (left && !sameAgentModelChoice(left, current))
+      this.#turn.movedOffLimitedModel(agent.id, usageLimitOf(left), usageLimitOf(current));
+  }
+
   #accountPin(
     input: AgentUpdate,
     move: ModelMove | null,
@@ -6489,6 +6495,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     if (previous && !sameAgentBrowserProfile(agentBrowserProfile(previous), agentBrowserProfile(agent)))
       yield* this.#removal.closeBrowserTabs(agent);
+    this.#forgetFailureOfLeftModel(previousChoice, agent);
     if (moved && (leaving || returning || steppingUp))
       this.#appendModelSwitchMarker(
         agent,
