@@ -49,6 +49,7 @@ import type { AgentStore } from "../agent-store";
 import type { BrowserOperationError } from "../browser-effects";
 import type { BrowserDynamicToolHooks } from "../browser-tool-actions";
 import { newAssistantMessage, normalizeCompletionStatus } from "../conversation-snapshots";
+import type { ProviderSession } from "../database/provider-sessions";
 import { causeHelpers, reportOriginalFailure } from "../effect-boundary";
 import {
   AUTO_RESULT_KEY_PREFIX,
@@ -3450,6 +3451,8 @@ export class TurnLifecycle {
         } catch {
           this.#hooks.emitError("usage_collection_failed", new Error("Usage data could not be saved."), agentId);
         }
+        if (notification.method === "turn/started" && "threadId" in usage.session)
+          this.#recordSessionModel(usage.agent, usage.session);
       }
     }
     if (threadId && notification.method === source.modelResponseSignal?.(threadId)?.method)
@@ -7112,6 +7115,20 @@ export class TurnLifecycle {
         ? { id: `routine:${threadId}`, provider: source.provider, createdAt: new Date().toISOString() }
         : undefined);
     return session ? { agent, session } : undefined;
+  }
+
+  #recordSessionModel(agent: AgentSummary, session: Pick<ProviderSession, "id" | "threadId" | "provider">): void {
+    if (agent.provider !== session.provider) return;
+    try {
+      this.#store.database.updateProviderSessionConfig(
+        session.id,
+        session.threadId,
+        agent.model,
+        agent.reasoningEffort,
+      );
+    } catch (error) {
+      logger.warn("OpenBot could not save the model of a provider session.", { agentId: agent.id, error });
+    }
   }
 
   readonly #recordSkillLoads = Effect.fn("TurnLifecycle.recordSkillLoads")(function* (
