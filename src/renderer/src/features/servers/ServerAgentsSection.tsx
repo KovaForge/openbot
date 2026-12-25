@@ -512,6 +512,8 @@ export function createServerAgentsSection(
               {...options()}
               serverId={props.server.id}
               agents={state.profiles}
+              agentsLoaded={defaultsAvailable() ? state.overview !== null : true}
+              agentsLoadFailed={state.loadFailed}
               disabled={Boolean(busy())}
               run={run}
             />

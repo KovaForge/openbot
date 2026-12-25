@@ -43,6 +43,8 @@ export function ServerFreeResetModeSetting(
   props: ServerFreeResetModeOptions & {
     serverId: string;
     agents?: readonly RoleAgent[] | undefined;
+    agentsLoaded?: boolean | undefined;
+    agentsLoadFailed?: boolean | undefined;
     disabled: boolean;
     run: (key: string, action: () => Promise<void>) => Promise<boolean>;
   },
@@ -121,8 +123,7 @@ export function ServerFreeResetModeSetting(
   function toggleExcluded(agentId: string, excluded: boolean): void {
     const current = status();
     if (!current) return;
-    const liveIds = new Set(visibleAgents().map((agent) => agent.id));
-    const next = new Set(current.settings.excludedAgentIds.filter((id) => liveIds.has(id)));
+    const next = new Set(current.settings.excludedAgentIds);
     if (excluded) next.add(agentId);
     else next.delete(agentId);
     save({ excludedAgentIds: [...next] });
@@ -254,11 +255,24 @@ export function ServerFreeResetModeSetting(
         <Show
           when={visibleAgents().length > 0}
           fallback={
-            <Item class="settings-modal-row">
-              <ItemContent>
-                <ItemDescription>{t("server.freeResetMode.excludedAgentsEmpty")}</ItemDescription>
-              </ItemContent>
-            </Item>
+            <Show when={!props.agentsLoadFailed} fallback={undefined}>
+              <Show
+                when={props.agentsLoaded ?? true}
+                fallback={
+                  <Item class="settings-modal-row">
+                    <ItemContent>
+                      <ServerSettingPendingControl />
+                    </ItemContent>
+                  </Item>
+                }
+              >
+                <Item class="settings-modal-row">
+                  <ItemContent>
+                    <ItemDescription>{t("server.freeResetMode.excludedAgentsEmpty")}</ItemDescription>
+                  </ItemContent>
+                </Item>
+              </Show>
+            </Show>
           }
         >
           <For each={visibleAgents()} keyed={(agent) => agent.id}>

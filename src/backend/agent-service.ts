@@ -465,7 +465,7 @@ import { automationRunCommand } from "./automation-command";
 import { ChannelBoardService } from "./channel-board-service";
 import { requestPerson } from "./channel-management";
 import { channelModelFamilyAvailability, modelFamilyOf } from "./channel-model-families";
-import { FREE_RESET_STATE_FILE, FreeResetMode } from "./free-reset-mode";
+import { FREE_RESET_STATE_FILE, FreeResetMode, resolveExcludedAgentIds } from "./free-reset-mode";
 
 function compactBoardToolCard(card: BoardCard) {
   return {
@@ -3303,8 +3303,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                       });
                     }
                     const liveIds = new Set(withoutWorkflowBuilder(this.listAgents()).map((agent) => agent.id));
-                    const pruned = [...new Set(input.excludedAgentIds)].filter((id) => liveIds.has(id));
-                    return this.#freeResetModeSettings.setExcludedAgentIds(pruned).pipe(
+                    let resolved: string[];
+                    try {
+                      resolved = resolveExcludedAgentIds(input.excludedAgentIds, liveIds);
+                    } catch (cause) {
+                      return Effect.fail({ cause });
+                    }
+                    return this.#freeResetModeSettings.setExcludedAgentIds(resolved).pipe(
                       Effect.map(() => {
                         const status = this.#freeResetMode.status();
                         return this.#freeResetMode.phase() === "idle"

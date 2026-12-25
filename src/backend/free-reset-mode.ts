@@ -91,6 +91,13 @@ export interface StoredFreeResetState {
   agents: StoredFreeResetAgent[];
 }
 
+interface PickedFamilyModel {
+  provider: AgentProviderId;
+  model: string;
+  reasoningEffort: AgentReasoningEffort;
+  providerAccountId: string | null;
+}
+
 export interface FreeResetApplyInput {
   agentId: string;
   provider: AgentProviderId;
@@ -392,26 +399,23 @@ function catchHookFailure<A>(
 function isPersonChange(current: AgentSummary, applied: AppliedFreeResetSettings): string | null {
   const appliedChoice = modelChoiceOf(applied);
   const effective = current.pendingRuntime ?? current;
-  const effectiveChoice = modelChoiceOf(effective);
-  const mainMatches =
-    sameAgentModelChoice(effectiveChoice, appliedChoice) ||
+  const matchesApplied = (choice: {
+    provider: AgentProviderId;
+    model: string;
+    providerAccountId?: string | null | undefined;
+  }): boolean =>
+    sameAgentModelChoice(modelChoiceOf(choice), appliedChoice) ||
     (applied.providerAccountId === null &&
       !current.pinnedAccountId &&
-      effective.provider === applied.provider &&
-      effective.model === applied.model);
+      choice.provider === applied.provider &&
+      choice.model === applied.model);
+  const mainMatches = matchesApplied(effective);
   const ret = current.usageLimitReturn;
-  const movedByLimit =
-    !mainMatches &&
-    ret !== undefined &&
-    (sameAgentModelChoice(modelChoiceOf(ret), appliedChoice) ||
-      (applied.providerAccountId === null &&
-        !current.pinnedAccountId &&
-        ret.provider === applied.provider &&
-        ret.model === applied.model));
-  if (!mainMatches && !movedByLimit) {
+  const retMatches = ret !== undefined && matchesApplied(ret);
+  if (!mainMatches && !retMatches) {
     return `main model was changed from ${applied.provider}/${applied.model} to ${effective.provider}/${effective.model}`;
   }
-  const effectiveEffort = movedByLimit && ret !== undefined ? ret.reasoningEffort : effective.reasoningEffort;
+  const effectiveEffort = retMatches ? ret.reasoningEffort : effective.reasoningEffort;
   if (effectiveEffort !== applied.reasoningEffort) {
     return `reasoning effort was changed from ${applied.reasoningEffort} to ${effectiveEffort}`;
   }
@@ -419,6 +423,15 @@ function isPersonChange(current: AgentSummary, applied: AppliedFreeResetSettings
     return "backup models were changed while free-reset mode was on";
   }
   return null;
+}
+
+export function resolveExcludedAgentIds(requested: readonly string[], liveAgentIds: ReadonlySet<string>): string[] {
+  const unique = [...new Set(requested)];
+  const unknown = unique.filter((id) => !liveAgentIds.has(id));
+  if (unknown.length > 0) {
+    throw new Error(`Unknown agent ID(s): ${unknown.join(", ")}. Pass exact agent IDs, not names.`);
+  }
+  return unique;
 }
 
 function settingsEqualToSaved(current: AgentSummary, saved: SavedAgentNormalSettings): boolean {
@@ -669,7 +682,19 @@ export class FreeResetMode implements RoutineDueSource {
               yield* persistEntry(index, { ...entry, startError: "Agent was deleted before it could be switched." });
               continue;
             }
-            const picked = this.#pickFamilyModel(entry.saved, input.family, input.defaultModel);
+            let picked: PickedFamilyModel | null;
+            try {
+              picked = this.#pickFamilyModel(entry.saved, input.family, input.defaultModel);
+            } catch (pickError) {
+              const message = formatError(pickError, this.#hooks.errorText);
+              logger.warn("Could not pick a free-reset model for an agent.", {
+                agentId: entry.agentId,
+                family: input.family,
+                error: message,
+              });
+              yield* persistEntry(index, { ...entry, applied: null, startError: message });
+              continue;
+            }
             if (!picked) {
               yield* persistEntry(index, {
                 ...entry,
@@ -713,7 +738,25 @@ export class FreeResetMode implements RoutineDueSource {
                 family: input.family,
                 error: message,
               });
-              yield* persistEntry(index, { ...entry, applied: null, startError: message });
+              let afterFailure: AgentSummary | undefined;
+              let readFailed = false;
+              try {
+                afterFailure = withoutWorkflowBuilder(this.#hooks.listAgents()).find(
+                  (agent) => agent.id === entry.agentId,
+                );
+              } catch (readError) {
+                readFailed = true;
+                logger.warn("Could not re-read agent after failed free-reset switch.", {
+                  agentId: entry.agentId,
+                  error: formatError(readError, this.#hooks.errorText),
+                });
+              }
+              const unchanged = !readFailed && (!afterFailure || settingsEqualToSaved(afterFailure, entry.saved));
+              yield* persistEntry(index, {
+                ...entry,
+                applied: unchanged ? null : applied,
+                startError: message,
+              });
             } else {
               const updated = result.success;
               const effective = updated.pendingRuntime ?? updated;
@@ -1044,6 +1087,16 @@ export class FreeResetMode implements RoutineDueSource {
           problem: entry.restoreError,
         };
       }
+      if (entry.startError) {
+        return {
+          agentId: entry.agentId,
+          name: current.name,
+          normalModel,
+          freeResetModel,
+          status: "start-failed",
+          problem: entry.startError,
+        };
+      }
       const personChange = isPersonChange(current, entry.applied);
       if (personChange !== null) {
         return {
@@ -1079,12 +1132,7 @@ export class FreeResetMode implements RoutineDueSource {
     normal: SavedAgentNormalSettings,
     family: FreeResetFamily,
     defaultModel: FreeResetDefaultModel | undefined,
-  ): {
-    provider: AgentProviderId;
-    model: string;
-    reasoningEffort: AgentReasoningEffort;
-    providerAccountId: string | null;
-  } | null {
+  ): PickedFamilyModel | null {
     // 1. Agent's own normal main model if already in the target family.
     if (modelFamilyOf(normal.provider, normal.model) === family) {
       return {

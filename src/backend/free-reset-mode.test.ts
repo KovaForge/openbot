@@ -22,6 +22,7 @@ import {
   type FreeResetApplyInput,
   FreeResetMode,
   type FreeResetRestoreInput,
+  resolveExcludedAgentIds,
 } from "./free-reset-mode";
 import { MailboxStore } from "./mailbox-store";
 import { OpenBotDatabase } from "./openbot-database";
@@ -1424,5 +1425,274 @@ describe("FreeResetMode", () => {
     expect(harness.mode.isDamaged()).toBe(false);
     expect(harness.mode.isActive()).toBe(true);
     expect(harness.mode.status().agents[0]?.status).toBe("active");
+  });
+
+  it("keeps applied settings and restores on stop when applyAgent commits then fails or throws", async () => {
+    const dir = makeTempDir();
+    const statePath = join(dir, FREE_RESET_STATE_FILE);
+    let agents: AgentSummary[] = [
+      makeAgent({
+        id: "throw-after-commit",
+        name: "Thrower",
+        provider: "claude",
+        model: "claude-sonnet-5-6",
+        reasoningEffort: "medium",
+      }),
+      makeAgent({
+        id: "fail-after-commit",
+        name: "Failer",
+        provider: "claude",
+        model: "claude-opus-5-6",
+        reasoningEffort: "medium",
+      }),
+    ];
+    const restored: string[] = [];
+    const mode = new FreeResetMode(statePath, {
+      listAgents: () => agents.map((agent) => structuredClone(agent)),
+      agentModels: (choice) => CATALOG.filter((model) => model.provider === choice.provider),
+      providerReady: () => true,
+      applyAgent: (input) => {
+        agents = agents.map((agent) =>
+          agent.id === input.agentId
+            ? {
+                ...agent,
+                provider: input.provider,
+                model: input.model,
+                reasoningEffort: input.reasoningEffort,
+                ...(input.backupModels ? { backupModels: input.backupModels } : {}),
+              }
+            : agent,
+        );
+        if (input.agentId === "throw-after-commit") {
+          throw new Error("boom after commit");
+        }
+        return Effect.fail({ cause: new Error("typed failure after commit") });
+      },
+      restoreAgent: (input) =>
+        Effect.sync(() => {
+          restored.push(input.agentId);
+          const updated: AgentSummary = {
+            ...makeAgent({ id: input.agentId, name: input.agentId }),
+            provider: input.provider,
+            model: input.model,
+            reasoningEffort: input.reasoningEffort,
+            ...(input.backupModels ? { backupModels: input.backupModels } : {}),
+          };
+          agents = agents.map((agent) => (agent.id === input.agentId ? updated : agent));
+          return updated;
+        }),
+      reconcileBoard: () => {},
+      armTimer: () => {},
+      now: () => new Date("2026-12-26T05:00:00.000Z"),
+    });
+
+    const started = await Effect.runPromise(mode.start({ family: "google", until: "2026-12-27T07:42:00+08:00" }));
+    expect(started.agents).toMatchObject([
+      {
+        agentId: "throw-after-commit",
+        status: "start-failed",
+        problem: "boom after commit",
+        freeResetModel: { provider: "antigravity" },
+      },
+      {
+        agentId: "fail-after-commit",
+        status: "start-failed",
+        problem: "typed failure after commit",
+        freeResetModel: { provider: "antigravity" },
+      },
+    ]);
+
+    const stopped = await Effect.runPromise(mode.stop());
+    expect(stopped.phase).toBe("idle");
+    expect(restored).toEqual(["throw-after-commit", "fail-after-commit"]);
+    expect(agents.find((agent) => agent.id === "throw-after-commit")).toMatchObject({
+      provider: "claude",
+      model: "claude-sonnet-5-6",
+      reasoningEffort: "medium",
+    });
+    expect(agents.find((agent) => agent.id === "fail-after-commit")).toMatchObject({
+      provider: "claude",
+      model: "claude-opus-5-6",
+      reasoningEffort: "medium",
+    });
+  });
+
+  it("keeps applied settings if re-reading the agent after applyAgent failure throws", async () => {
+    const dir = makeTempDir();
+    const statePath = join(dir, FREE_RESET_STATE_FILE);
+    let readCalls = 0;
+    const restored: string[] = [];
+    let agents: AgentSummary[] = [
+      makeAgent({
+        id: "a1",
+        name: "Alpha",
+        provider: "claude",
+        model: "claude-sonnet-5-6",
+        reasoningEffort: "medium",
+      }),
+    ];
+    const mode = new FreeResetMode(statePath, {
+      listAgents: () => {
+        readCalls += 1;
+        // Call 1: initial start snapshot, Call 2: loop read before apply, Call 3: re-read after apply failure.
+        if (readCalls === 3) throw new Error("transient read failure");
+        return agents.map((agent) => structuredClone(agent));
+      },
+      agentModels: (choice) => CATALOG.filter((model) => model.provider === choice.provider),
+      providerReady: () => true,
+      applyAgent: (input) => {
+        agents = agents.map((agent) =>
+          agent.id === input.agentId
+            ? {
+                ...agent,
+                provider: input.provider,
+                model: input.model,
+                reasoningEffort: input.reasoningEffort,
+                ...(input.backupModels ? { backupModels: input.backupModels } : {}),
+              }
+            : agent,
+        );
+        return Effect.fail({ cause: new Error("post-commit error") });
+      },
+      restoreAgent: (input) =>
+        Effect.sync(() => {
+          restored.push(input.agentId);
+          const updated: AgentSummary = {
+            ...makeAgent({ id: input.agentId, name: "Alpha" }),
+            provider: input.provider,
+            model: input.model,
+            reasoningEffort: input.reasoningEffort,
+          };
+          agents = [updated];
+          return updated;
+        }),
+      reconcileBoard: () => {},
+      armTimer: () => {},
+      now: () => new Date("2026-12-26T05:00:00.000Z"),
+    });
+
+    const started = await Effect.runPromise(mode.start({ family: "google", until: "2026-12-27T07:42:00+08:00" }));
+    expect(started.agents[0]).toMatchObject({
+      agentId: "a1",
+      status: "start-failed",
+      freeResetModel: { provider: "antigravity" },
+    });
+    const stopped = await Effect.runPromise(mode.stop());
+    expect(stopped.phase).toBe("idle");
+    expect(restored).toEqual(["a1"]);
+  });
+
+  it("does not treat a usage-limit fallback to the same model on another account with different effort as person-changed", async () => {
+    const harness = createHarness({
+      agents: [
+        makeAgent({
+          id: "a1",
+          name: "Alpha",
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+          reasoningEffort: "medium",
+          backupModels: {
+            automatic: true,
+            order: [{ provider: "antigravity", model: "gemini-4-neon", reasoningEffort: "high" }],
+          },
+        }),
+      ],
+    });
+
+    await Effect.runPromise(harness.mode.start({ family: "google", until: "2026-12-27T07:42:00+08:00" }));
+    // Simulate usage-limit fallback to the same provider+model on a different unpinned account with lower effort.
+    harness.setAgent("a1", (agent) => {
+      agent.providerAccountId = "acct-2";
+      agent.reasoningEffort = "medium";
+      agent.usageLimitReturn = {
+        provider: "antigravity",
+        model: "gemini-4-neon",
+        reasoningEffort: "high",
+        providerAccountId: "acct-1",
+      };
+    });
+
+    expect(harness.mode.status().agents[0]?.status).toBe("active");
+    const stopped = await Effect.runPromise(harness.mode.stop());
+    expect(stopped.phase).toBe("idle");
+    expect(stopped.agents[0]?.status).toBe("unchanged");
+    expect(harness.getAgent("a1")).toMatchObject({
+      provider: "claude",
+      model: "claude-sonnet-5-6",
+      reasoningEffort: "medium",
+    });
+  });
+
+  it("isolates throws from providerReady/agentModels during model picking so other agents still switch", async () => {
+    const dir = makeTempDir();
+    const statePath = join(dir, FREE_RESET_STATE_FILE);
+    const applied: string[] = [];
+    let agents: AgentSummary[] = [
+      makeAgent({
+        id: "bad-lookup",
+        name: "Bad",
+        provider: "claude",
+        model: "claude-sonnet-5-6",
+        reasoningEffort: "medium",
+        backupModels: {
+          automatic: true,
+          order: [{ provider: "antigravity", model: "gemini-4-neon", reasoningEffort: "high" }],
+        },
+      }),
+      makeAgent({
+        id: "good",
+        name: "Good",
+        provider: "claude",
+        model: "claude-opus-5-6",
+        reasoningEffort: "medium",
+      }),
+    ];
+    let providerCalls = 0;
+    const mode = new FreeResetMode(statePath, {
+      listAgents: () => agents.map((agent) => structuredClone(agent)),
+      agentModels: (choice) => {
+        if (choice.provider === "antigravity" && providerCalls === 1) {
+          throw new Error("catalog lookup boom");
+        }
+        return CATALOG.filter((model) => model.provider === choice.provider);
+      },
+      providerReady: (provider) => {
+        if (provider === "antigravity") providerCalls += 1;
+        return true;
+      },
+      applyAgent: (input) =>
+        Effect.sync(() => {
+          applied.push(input.agentId);
+          const updated: AgentSummary = {
+            ...makeAgent({ id: input.agentId, name: input.agentId }),
+            provider: input.provider,
+            model: input.model,
+            reasoningEffort: input.reasoningEffort,
+            ...(input.backupModels ? { backupModels: input.backupModels } : {}),
+          };
+          agents = agents.map((agent) => (agent.id === input.agentId ? updated : agent));
+          return updated;
+        }),
+      restoreAgent: () => Effect.fail({ cause: new Error("unused") }),
+      reconcileBoard: () => {},
+      armTimer: () => {},
+      now: () => new Date("2026-12-26T05:00:00.000Z"),
+    });
+
+    const started = await Effect.runPromise(mode.start({ family: "google", until: "2026-12-27T07:42:00+08:00" }));
+    expect(started.active).toBe(true);
+    expect(applied).toEqual(["good"]);
+    expect(started.agents.find((agent) => agent.agentId === "bad-lookup")).toMatchObject({
+      status: "start-failed",
+      problem: "catalog lookup boom",
+    });
+    expect(started.agents.find((agent) => agent.agentId === "good")?.status).toBe("active");
+  });
+
+  it("rejects unknown agent IDs in resolveExcludedAgentIds instead of silently dropping them", () => {
+    const liveIds = new Set(["agent-1", "agent-2"]);
+    expect(resolveExcludedAgentIds(["agent-1", "agent-1", "agent-2"], liveIds)).toEqual(["agent-1", "agent-2"]);
+    expect(() => resolveExcludedAgentIds(["Opus", "agent-1"], liveIds)).toThrow(/Unknown agent ID.*Opus/u);
+    expect(() => resolveExcludedAgentIds(["ghost-1", "ghost-2"], liveIds)).toThrow(/ghost-1, ghost-2/u);
   });
 });
