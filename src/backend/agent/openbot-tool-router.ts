@@ -760,6 +760,7 @@ export interface OpenBotToolRouterHooks {
   updateAgent(input: UpdateAgentInput, initiatingAgentId: string): Effect.Effect<AgentSummary, ToolOperationFailed>;
   ensureAgentDeletable(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   deleteAgent(agentId: string): Effect.Effect<void, ToolOperationFailed>;
+  agentFolderLeft(agentId: string): boolean;
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
   enabledMcpServers(agentId?: string): McpServerConfig[];
   computerUseMissingPermissions?(): readonly MacPermissionId[];
@@ -4292,6 +4293,7 @@ export class OpenBotToolRouter {
         listAgents: () => this.#peerAgents(senderAgentId),
         ensureDeletable: (agentId) => this.#hooks.ensureAgentDeletable(agentId),
         deleteAgent: (agentId) => this.#hooks.deleteAgent(agentId),
+        folderLeft: (agentId) => this.#hooks.agentFolderLeft(agentId),
         requestedByPerson: this.#requestedByPerson(senderAgentId, params.turnId, params.threadId),
         approve: (reason) => this.#ownerApproval(client, request, params, senderAgentId, reason),
         redactMcp: (text) => this.#hooks.redactMcp(text),

@@ -580,6 +580,7 @@ import type { FollowUpSources } from "./follow-ups/sources";
 import { GMAIL_MCP_URL } from "./gmail-drafts";
 import { type HostMemory, lowMemoryStopText } from "./host-memory";
 import type { SignInRegion } from "./kimi-region";
+import type { LeftAgentFolder } from "./left-agent-folders";
 import type { LinkWallet } from "./link-wallet";
 import {
   channelLane,
@@ -1866,7 +1867,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isProviderAssigned: (provider) => this.#store.list().some((agent) => this.#usesProvider(agent, provider)),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => this.#usesProvider(agent, provider)),
-        afterIdleCheck: () => this.#deleteReleasedFolders(),
+        afterIdleCheck: () => this.#removeLeftFolders(),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
         onModelsRelisted: (provider, configRevision) =>
@@ -3362,16 +3363,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               try: () => this.#sharedProcessesToRelease(agentId),
               catch: (cause) => new AgentRemovalFailed({ cause }),
             });
-            const folder = this.#store.list().find((agent) => agent.id === agentId)?.workspacePath;
-            let kept = false;
-            for (const provider of providers) {
-              if (provider === "opencode" || provider === "codex") continue;
-              const folderKept = folder ? yield* this.#providers.releaseFolderProcesses(provider, folder) : null;
-              if (folderKept ?? (yield* this.#providers.releaseSharedProcess(provider))) kept = true;
-            }
-            return kept;
+            return yield* this.#releaseFolderHolders(
+              providers.filter((provider) => provider !== "opencode"),
+              this.#store.get(agentId)?.workspacePath ?? null,
+            );
           }),
-        folderHeld: (agentId) => this.#folderHeld(agentId),
+        folderProviders: (agentId) => this.#folderProviders(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
         sessionHistoryEnvironments: (provider) => this.#providers.sessionHistoryEnvironments(provider),
         sessionHistoryClient: (provider) =>
@@ -3568,6 +3565,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         setAvatar: (agentId, image) => this.setAvatar(agentId, image).pipe(toToolOperationFailed),
         ensureAgentDeletable: (agentId) => this.ensureAgentDeletable(agentId).pipe(toToolOperationFailed),
         deleteAgent: (agentId) => this.#deleteAgentAndPlaces(agentId).pipe(toToolOperationFailed),
+        agentFolderLeft: (agentId) => this.#store.leftFolders.has(agentId),
         enabledMcpServers: (agentId) => this.enabledMcpServers(agentId),
         computerUseMissingPermissions: () => options.computerUseMissingPermissions?.() ?? [],
         computerUseArrival: (agentId, threadId, externalThreadId) =>
@@ -8631,11 +8629,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
   }
 
-  #deleteAgentAndPlaces(
-    agentId: string,
-    providerHistory: ProviderHistoryChoice = "delete",
-  ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.deleteAgent(agentId, providerHistory).pipe(
+  #deleteAgentAndPlaces(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
+    return this.deleteAgent(agentId).pipe(
       Effect.andThen(() =>
         Effect.all([
           this.#sidebarLayout?.removeAgent(agentId) ?? Effect.void,
@@ -8655,22 +8650,33 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  #deleteReleasedFolders(): Effect.Effect<void> {
-    return Effect.suspend(() =>
-      this.#stopping
-        ? Effect.void
-        : Effect.forEach(
-            this.#removal.heldFoldersReleased(),
-            ({ agentId, providerHistory }) =>
-              this.#deleteAgentAndPlaces(agentId, providerHistory).pipe(
-                Effect.catch((failure) =>
-                  Effect.sync(() => this.#emitError("agent_delete_failed", failure.cause, agentId)),
-                ),
-              ),
-            { discard: true },
-          ),
-    );
-  }
+  readonly #removeLeftFolders = Effect.fn("AgentService.removeLeftFolders")(
+    function* (this: AgentService) {
+      if (!this.#providers.isReady()) return;
+      for (const folder of yield* this.#store.leftFolders.list()) {
+        if (this.#stopping) return;
+        if (!this.#folderHeld(folder.providers)) yield* this.#removeLeftFolder(folder);
+      }
+    },
+    Effect.catch((failure) =>
+      Effect.sync(() => logger.warn("Could not check the folders of deleted agents.", toLogValue(failure.cause))),
+    ),
+  );
+
+  readonly #removeLeftFolder = Effect.fn("AgentService.removeLeftFolder")(function* (
+    this: AgentService,
+    folder: LeftAgentFolder,
+  ) {
+    const first = yield* Effect.result(this.#store.removeLeftFolder(folder));
+    if (Result.isSuccess(first) || folder.noticeShown) return;
+    if (this.#folderHeld(folder.providers)) return;
+    if (yield* this.#releaseFolderHolders(folder.providers, folder.workspacePath)) return;
+    const second = yield* Effect.result(this.#store.removeLeftFolder(folder));
+    if (Result.isSuccess(second)) return;
+    yield* this.#store.leftFolders.save({ ...folder, noticeShown: true });
+    logger.warn("Could not remove the folder of a deleted agent.", toLogValue(second.failure.cause));
+    this.#emitError("agent_folder_held", new Error(sourceText("error.agent.deletedFolderHeld")));
+  });
 
   deleteChannel(channelId: string): Effect.Effect<void, AgentLifecycleFailed> {
     return this.channels
@@ -9627,10 +9633,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#folderProviders(agentId).filter((provider) => !reading.has(provider));
   }
 
-  #folderHeld(agentId: string): boolean {
-    if (!this.#providers.isReady()) return true;
+  readonly #releaseFolderHolders = Effect.fn("AgentService.releaseFolderHolders")(function* (
+    this: AgentService,
+    providers: readonly AgentProvider[],
+    folder: string | null,
+  ) {
+    let kept = false;
+    for (const provider of providers) {
+      if (provider === "codex") continue;
+      const folderKept = folder ? yield* this.#providers.releaseFolderProcesses(provider, folder) : null;
+      if (folderKept ?? (yield* this.#providers.releaseSharedProcess(provider))) kept = true;
+    }
+    return kept;
+  });
+
+  #folderHeld(providers: readonly AgentProvider[]): boolean {
     const reading = this.#providersReadingSessionSettings();
-    return this.#folderProviders(agentId).some(
+    return providers.some(
       (provider) => provider !== "codex" && (reading.has(provider) || this.#providers.keepsSharedProcess(provider)),
     );
   }
