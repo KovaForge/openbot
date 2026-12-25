@@ -3326,6 +3326,18 @@ export async function createApplicationServices({
     ...turnHistory,
     updateAgent: service.updateAgent.bind(service),
     clearAgentContext: service.clearAgentContext.bind(service),
+    board: {
+      channels: () =>
+        service.channels.store.ids().flatMap((channelId) => {
+          const channel = service.channels.store.get(channelId);
+          if (channel.archived) return [];
+          const title = channel.name.trim() || channel.title.trim() || channel.id;
+          return [{ id: channel.id, title, agentIds: channel.members.map(({ agentId }) => agentId) }];
+        }),
+      importCards: (inputs) => service.board.importCards(inputs),
+      importedCards: () => service.board.importedCards(),
+      activity: (after, limit) => service.board.activity(after, limit),
+    },
   });
   await Effect.runPromise(automation.removeStaleFiles());
   agentEventHandlers.push((event) => {

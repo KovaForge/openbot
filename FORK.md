@@ -153,6 +153,11 @@ whether it could go upstream as a pull request). Update its status when it merge
   `src/backend/workflows/github-matching.ts`): the setting `postAs` is `account` or `app`. In `account`
   mode, writes use the user token, new commits use the account name and noreply address, and agents do
   not add the OpenBot co-author trailer.
+- Board feed for outside tools (`src/main/automation-board.ts`, `automation-board-openapi.ts`,
+  `automation-http.ts`, `automation-server.ts`, `src/backend/channel-board-service.ts`,
+  `channel-board-store.ts`, `migrations/0090-board-card-sources.ts`): Board routes and a Board-only token
+  in the Local scripts server. The dedupe keys, sources and activity are in side tables, so the migration
+  can run again when upstream uses version 90. `src/main/automation-board.test.ts` checks it.
 - Mirror stopped channel tasks on the Board, allow routine Backlog parking, and raise handoff cap
   (`packages/contracts/src/ipc-chat-channels.ts`, `src/backend/channel-service.ts`,
   `src/backend/channel-tools.ts`, `src/backend/channel-board-store.ts`,

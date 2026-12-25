@@ -19,6 +19,7 @@ Based on upstream v0.85.0.
 | Change | Status | Upstream PR |
 | --- | --- | --- |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
+| [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | Merged | Yes |
 | [Mirror stopped channel tasks on the Board and raise handoff cap](#mirror-stopped-channel-tasks-on-the-board-and-raise-handoff-cap) | Merged | Maybe |
 | [Add a message with Send to channel](#add-a-message-with-send-to-channel) | Merged | Yes |
 | [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | Merged | Maybe |
@@ -46,7 +47,21 @@ Based on upstream v0.85.0.
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
-## Post to GitHub as your own account
+## 25 December 2026
+
+### Outside tools can feed the Board
+
+A tool that is not an OpenBot agent, such as an assistant that reads GitHub mail, can now add cards to the
+Board. Each card has a key, so the same feed can run again without duplicates, and a link to the pull request
+or issue. The tool can add 50 cards at a time, search the cards, and read which ones changed status. New cards
+always wait in Backlog until a person or an agent releases them. The tool gets its own key that opens only the
+Board. It works on the computer that runs OpenBot, in channels with an agent that has **Local scripts** on.
+`docs/automation.md` has the details.
+
+- Status: Merged.
+- Upstream PR: Yes (useful for anyone who feeds work from another tool).
+
+### Post to GitHub as your own account
 
 Comments, pull requests, workflow actions and new commits show your GitHub account, not
 `openbotgit[bot]`. It is on by default. The switch is in the GitHub connection settings.

@@ -2,7 +2,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
-import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
+import { EMPTY_BOARD_SOURCE_TABLES, EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
 import { THREAD_EVENT_COMPACTION_TABLES_AFTER_MIGRATION } from "./migrations/0065-thread-event-compaction";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase } from "./openbot-database-schema";
 
@@ -810,6 +810,7 @@ describe("workflow email migration", () => {
     migrateOpenBotDatabase(db);
     expect(contents(db)).toEqual({
       ...withLaterColumns(before),
+      ...EMPTY_BOARD_SOURCE_TABLES,
       workflow_trigger_queue: [],
       proactive_follow_ups: [],
       proactive_assistance: [],

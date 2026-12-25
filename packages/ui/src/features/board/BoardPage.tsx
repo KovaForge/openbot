@@ -1,6 +1,7 @@
 import type {
   BoardActiveSubtask,
   BoardCard,
+  BoardCardSource,
   BoardCardStatus,
   BoardSnapshot,
   CancelBoardCardInput,
@@ -155,6 +156,11 @@ function formatBoardTimestamp(iso: string, timeZone: string): string {
   } catch {
     return iso;
   }
+}
+
+function boardSourceLabel(source: BoardCardSource): string {
+  if (!source.repo) return source.url;
+  return source.number === null ? source.repo : `${source.repo}#${source.number}`;
 }
 
 function isSameCalendarDay(iso: string, now: Date, timeZone: string): boolean {
@@ -538,6 +544,20 @@ export function BoardPage(props: BoardPageProps) {
         <Show when={card.lastUpdate}>
           {(update) => (
             <p class="mt-2 line-clamp-2 rounded-md bg-muted/50 px-2 py-1 text-xs text-muted-foreground">{update()}</p>
+          )}
+        </Show>
+
+        <Show when={card.source}>
+          {(source) => (
+            <a
+              href={source().url}
+              target="_blank"
+              rel="noreferrer"
+              class="mt-2 inline-flex max-w-full items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+            >
+              <ExternalLink class="size-3 shrink-0" />
+              <span class="truncate">{boardSourceLabel(source())}</span>
+            </a>
           )}
         </Show>
 

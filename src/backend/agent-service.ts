@@ -472,6 +472,7 @@ function compactBoardToolCard(card: BoardCard) {
     tags: card.tags,
     startAt: card.startAt,
     dueAt: card.dueAt,
+    ...(card.source ? { source: card.source } : {}),
   };
 }
 

@@ -14,7 +14,7 @@ describe("channel board repair migration", () => {
     migrateOpenBotDatabase(db, { throughVersion: 88 });
     db.exec("DROP TABLE board_my_day; DROP TABLE board_cards");
 
-    migrateOpenBotDatabase(db);
+    migrateOpenBotDatabase(db, { throughVersion: 89 });
 
     expect(boardTables(db)).toEqual(["board_cards", "board_my_day"]);
     db.close();

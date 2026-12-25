@@ -3,6 +3,7 @@ import {
   type BoardActiveSubtask,
   type BoardCard,
   type BoardCardPart,
+  type BoardCardSource,
   type BoardCardStatus,
   type BoardEvidenceLink,
   type BoardNeedsYouKind,
@@ -12,6 +13,7 @@ import {
   type ChannelMessage,
   type ChannelTask,
   type CreateBoardCardInput,
+  MAX_BOARD_CARDS,
   MAX_BOARD_DESCRIPTION,
   MAX_BOARD_TITLE,
   type ReorderBoardCardsInput,
@@ -61,6 +63,33 @@ export interface ChannelBoardHooks {
   localActor?(): { id: string; name: string };
   now?: () => Date;
 }
+
+export interface ImportBoardCardInput {
+  dedupeKey: string;
+  source: BoardCardSource | null;
+  title: string;
+  description: string;
+  channelId: string;
+  startAt?: string;
+  dueAt?: string | null;
+  tags?: string[];
+}
+
+export type ImportBoardCardResult =
+  | { result: "created" | "existing"; card: ImportedBoardCard }
+  | { result: "failed"; error: string };
+
+export type ImportedBoardCard = BoardCard & { dedupeKey: string | null };
+
+export interface BoardActivityEvent {
+  sequence: number;
+  previousStatus: string | null;
+  status: string;
+  observedAt: string;
+  card: ImportedBoardCard;
+}
+
+export const MAX_IMPORT_BOARD_CARDS = MAX_BOARD_CARDS - 200;
 
 export interface ChannelBoardServiceOptions {
   channels: ChannelService;
@@ -157,10 +186,14 @@ function terminalOutcomeForTasks(tasks: readonly ChannelTask[]): "done" | "cance
   return check.every((task) => task.state === "completed") ? "done" : "cancelled";
 }
 
-function formatCardPrompt(card: BoardCardRow, parent: BoardCardRow | null): string {
+function formatCardPrompt(card: BoardCardRow, parent: BoardCardRow | null, source: BoardCardSource | null): string {
   const header = parent ? `${parent.title} — ${card.title}` : card.title;
-  const body = card.description.trim();
-  return body ? `${header}\n\n${body}` : header;
+  return [header, card.description.trim(), source ? formatSource(source) : ""].filter(Boolean).join("\n\n");
+}
+
+function formatSource({ url, repo, number, action }: BoardCardSource): string {
+  const item = [repo, number === null ? null : `#${number}`].filter(Boolean).join(" ");
+  return [`Source: ${url}`, item ? `Item: ${item}` : "", action ? `Action: ${action}` : ""].filter(Boolean).join("\n");
 }
 
 function extractEvidenceLinks(messages: readonly ChannelMessage[]): BoardEvidenceLink[] {
@@ -301,6 +334,7 @@ export class ChannelBoardService implements RoutineDueSource {
     const nowMs = now.getTime();
     const rows = this.#store.listCards();
     const myDay = this.#store.listMyDay(actor.personId);
+    const origins = this.#store.origins();
     const byId = new Map(rows.map((row) => [row.id, row]));
     const subtasksByParent = new Map<string, BoardCardRow[]>();
     for (const row of rows) {
@@ -342,6 +376,11 @@ export class ChannelBoardService implements RoutineDueSource {
     const overdueOutsideMyDayCount = cards.filter(
       (card) => card.overdue && !card.inMyDay && card.status !== "done" && card.status !== "cancelled",
     ).length;
+
+    for (const card of cards) {
+      const source = origins.get(card.id)?.source;
+      if (source) card.source = source;
+    }
 
     return {
       revision: this.#revision,
@@ -400,6 +439,81 @@ export class ChannelBoardService implements RoutineDueSource {
     if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
     return card;
   });
+
+  importCards(inputs: readonly ImportBoardCardInput[]): ImportBoardCardResult[] {
+    const actor = this.#localActor();
+    const nowIso = this.#now().toISOString();
+    const stored = inputs.map((input) => {
+      try {
+        const existingId = this.#store.cardIdByDedupeKey(input.dedupeKey);
+        if (existingId) return { result: "existing" as const, cardId: existingId };
+        const { id } = this.#importCard(input, actor, nowIso);
+        return { result: "created" as const, cardId: id };
+      } catch (error) {
+        return { result: "failed" as const, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+    if (stored.some(({ result }) => result === "created")) this.#bump();
+    const cards = new Map(this.importedCards().map((card) => [card.id, card]));
+    return stored.map((entry) => {
+      if (entry.result === "failed") return entry;
+      const card = cards.get(entry.cardId);
+      if (!card) return { result: "failed", error: sourceText("error.backend.boardCardNotFound") };
+      return { result: entry.result, card };
+    });
+  }
+
+  #importCard(input: ImportBoardCardInput, actor: BoardActor, nowIso: string): BoardCardRow {
+    const tags = normalizeTags(input.tags);
+    if (tags.includes(AWAITING_MIXED_MODELS_TAG)) throw new Error(`The tag ${AWAITING_MIXED_MODELS_TAG} is reserved.`);
+    if (!this.#hooks.canAccessChannel(actor.personId, input.channelId))
+      throw new Error(sourceText("error.backend.boardChannelUnavailable"));
+    if (this.#store.cardCount() >= MAX_IMPORT_BOARD_CARDS)
+      throw new Error(`The Board has ${MAX_IMPORT_BOARD_CARDS} cards and accepts no more from other tools.`);
+    const startAt = input.startAt ?? nowIso;
+    const dueAt = input.dueAt ?? null;
+    validateDateRange(startAt, dueAt);
+    return this.#store.createCard({
+      parentId: null,
+      title: input.title.trim(),
+      description: input.description,
+      channelId: input.channelId,
+      startAt,
+      dueAt,
+      tags,
+      released: false,
+      createdByPersonId: actor.personId,
+      createdByName: actor.name,
+      nowIso,
+      origin: { dedupeKey: input.dedupeKey, source: input.source },
+    });
+  }
+
+  importedCards(): ImportedBoardCard[] {
+    const origins = this.#store.origins();
+    return this.snapshot(this.#localActor()).cards.map((card) => ({
+      ...card,
+      dedupeKey: origins.get(card.id)?.dedupeKey ?? null,
+    }));
+  }
+
+  activity(after: number, limit: number): BoardActivityEvent[] {
+    const cards = new Map(
+      this.importedCards()
+        .filter((card) => card.dedupeKey !== null)
+        .map((card) => [card.id, card]),
+    );
+    this.#store.recordActivity(new Map([...cards].map(([id, card]) => [id, card.status])), this.#now().toISOString());
+    return this.#store.listActivity(after, limit).flatMap(({ cardId, ...event }) => {
+      const card = cards.get(cardId);
+      return card ? [{ ...event, card }] : [];
+    });
+  }
+
+  #localActor(): BoardActor {
+    const { id, name } = this.#hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
+    return { personId: id, name };
+  }
 
   readonly update = Effect.fn("ChannelBoardService.update")(function* (
     this: ChannelBoardService,
@@ -803,7 +917,7 @@ export class ChannelBoardService implements RoutineDueSource {
     recordRestartActivity();
     const requestMessageId = card.requestMessageId;
     const submissionId = card.submissionId;
-    const promptText = formatCardPrompt(card, parent);
+    const promptText = formatCardPrompt(card, parent, this.#store.cardSource(card.id));
     const issued = yield* Effect.result(
       this.#channels
         .command(

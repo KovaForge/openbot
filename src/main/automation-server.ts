@@ -23,10 +23,10 @@ import {
   type UpdateAgentInput,
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
-import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, type LogValue, registerSecretValue, toLogValue } from "@openbot/logging";
+import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
 import { AgentSettingsRefused } from "../backend/agent/agent-settings-refused";
@@ -41,10 +41,17 @@ import {
 } from "../backend/agent/model-tools";
 import type { AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
-import { AUTOMATION_HEADERS_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_URL_FILE } from "../backend/automation-command";
+import {
+  AUTOMATION_BOARD_HEADERS_FILE,
+  AUTOMATION_BOARD_TOKEN_FILE,
+  AUTOMATION_HEADERS_FILE,
+  AUTOMATION_TOKEN_FILE,
+  AUTOMATION_URL_FILE,
+} from "../backend/automation-command";
 import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
 import { AgentInstructionsRefusedError } from "./agent-instructions-files";
-import { readBodyWithin } from "./http-body";
+import { type AutomationBoard, type BoardChannel, isBoardPath, routeAutomationBoard } from "./automation-board";
+import { decodePathPart, readJson, responseValue, send } from "./automation-http";
 import { parseCreateRoutine, parseUpdateRoutine } from "./ipc/agent-inputs";
 import { listenLoopback } from "./listen-loopback";
 import { HttpError } from "./team-api/http-error";
@@ -53,7 +60,6 @@ import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
 const logger = createOpenBotLogger("automation");
 
 const HOUR_MS = 60 * 60 * 1000;
-const BODY_LIMIT_BYTES = 32 * 1024;
 const RUN_PATH = /^\/v1\/agents\/([^/]+)\/routines\/([^/]+)\/run$/;
 const INSTRUCTIONS_BODY_LIMIT_BYTES = 256 * 1024;
 const AGENT_PATH =
@@ -121,6 +127,9 @@ export interface AutomationServerOptions {
   turnAnswer: (agentId: string, turnId: string) => string | null;
   updateAgent: (input: UpdateAgentInput) => AgentChange<UpdatedAgent>;
   clearAgentContext: (agentId: string) => AgentChange<void>;
+  board: AutomationBoard & {
+    channels: () => readonly (BoardChannel & { agentIds: readonly string[] })[];
+  };
 }
 
 export class AutomationServer {
@@ -130,6 +139,7 @@ export class AutomationServer {
   #server: Server | null = null;
   #port = 0;
   #token: Buffer = Buffer.alloc(0);
+  #boardToken: Buffer = Buffer.alloc(0);
   readonly #lock = Semaphore.makeUnsafe(1);
   readonly #scope = Scope.makeUnsafe();
   #stopped = false;
@@ -180,7 +190,9 @@ export class AutomationServer {
 
   readonly #start = Effect.fn("AutomationServer.start")(function* (this: AutomationServer) {
     const token = randomBytes(32).toString("base64url");
+    const boardToken = randomBytes(32).toString("base64url");
     registerSecretValue(token);
+    registerSecretValue(boardToken);
     const server = createServer((request, response) => void this.#handle(request, response));
     const port = yield* automationIO(() =>
       listenLoopback(server, () => new Error("Unable to bind the automation server.")),
@@ -188,6 +200,7 @@ export class AutomationServer {
     this.#server = server;
     this.#port = port;
     this.#token = Buffer.from(token);
+    this.#boardToken = Buffer.from(boardToken);
     this.#filesClean = false;
     const { root } = this.#options;
     yield* Effect.gen(function* () {
@@ -195,6 +208,8 @@ export class AutomationServer {
       if (process.platform !== "win32") yield* automationIO(() => chmod(root, 0o700));
       yield* writeAutomationFile(join(root, AUTOMATION_TOKEN_FILE), token);
       yield* writeAutomationFile(join(root, AUTOMATION_HEADERS_FILE), `Authorization: Bearer ${token}\n`);
+      yield* writeAutomationFile(join(root, AUTOMATION_BOARD_TOKEN_FILE), boardToken);
+      yield* writeAutomationFile(join(root, AUTOMATION_BOARD_HEADERS_FILE), `Authorization: Bearer ${boardToken}\n`);
       yield* writeAutomationFile(join(root, AUTOMATION_URL_FILE), `http://127.0.0.1:${port}`);
     }).pipe(Effect.catch((error) => Effect.andThen(this.#close(), Effect.fail(error))));
     logger.info(`The automation server listens on port ${this.#port}.`);
@@ -205,13 +220,18 @@ export class AutomationServer {
     if (!server && this.#filesClean) return;
     this.#server = null;
     this.#token = Buffer.alloc(0);
+    this.#boardToken = Buffer.alloc(0);
     this.#runs.clear();
     const { root } = this.#options;
     yield* automationIO(() =>
       Promise.all(
-        [AUTOMATION_URL_FILE, AUTOMATION_TOKEN_FILE, AUTOMATION_HEADERS_FILE].map((name) =>
-          rm(join(root, name), { force: true }),
-        ),
+        [
+          AUTOMATION_URL_FILE,
+          AUTOMATION_TOKEN_FILE,
+          AUTOMATION_HEADERS_FILE,
+          AUTOMATION_BOARD_TOKEN_FILE,
+          AUTOMATION_BOARD_HEADERS_FILE,
+        ].map((name) => rm(join(root, name), { force: true })),
       ),
     );
     this.#filesClean = true;
@@ -228,8 +248,15 @@ export class AutomationServer {
       if (request.headers.host !== `127.0.0.1:${this.#port}` || request.headers.origin !== undefined) {
         return send(response, 403, { error: "forbidden" });
       }
-      if (!this.#authorized(request.headers.authorization)) return send(response, 401, { error: "unauthorized" });
-      const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+      const { authorization } = request.headers;
+      const full = matchesToken(authorization, this.#token);
+      if (!full && !matchesToken(authorization, this.#boardToken))
+        return send(response, 401, { error: "unauthorized" });
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const path = url.pathname;
+      if (isBoardPath(path))
+        return await routeAutomationBoard({ request, response, url }, this.#options.board, this.#boardChannels());
+      if (!full) return send(response, 403, { error: "This token opens only the Board routes." });
       if (path === "/v1/agents") {
         if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
         return send(response, 200, this.#listAgents());
@@ -309,7 +336,7 @@ export class AutomationServer {
       logger.info(`A local script deleted routine ${routineId} of agent ${agentId}.`);
       return send(response, 200, { ok: true });
     }
-    const value = await readJson(request, route === "instructions" ? INSTRUCTIONS_BODY_LIMIT_BYTES : BODY_LIMIT_BYTES);
+    const value = await readJson(request, route === "instructions" ? INSTRUCTIONS_BODY_LIMIT_BYTES : undefined);
     const agent = this.#requireAgent(agentId);
     if (route === "profile") {
       const updated = await runCauseEffect(this.#options.updateAgent({ agentId, ...profileRequest(value) }));
@@ -549,70 +576,29 @@ export class AutomationServer {
     if (runs && index >= 0) runs.splice(index, 1);
   }
 
-  #authorized(header: string | undefined): boolean {
-    if (!header?.startsWith("Bearer ") || this.#token.length === 0) return false;
-    const candidate = Buffer.from(header.slice(7));
-    return candidate.length === this.#token.length && timingSafeEqual(candidate, this.#token);
+  #boardChannels(): BoardChannel[] {
+    const defaults = this.#options.agentDefaults();
+    const allowed = new Set(
+      this.#options
+        .listAgents()
+        .filter((agent) => agentAutomationAllowed(agent, defaults))
+        .map((agent) => agent.id),
+    );
+    return this.#options.board
+      .channels()
+      .filter(({ agentIds }) => agentIds.some((agentId) => allowed.has(agentId)))
+      .map(({ id, title }) => ({ id, title }));
   }
+}
+
+function matchesToken(header: string | undefined, token: Buffer): boolean {
+  if (!header?.startsWith("Bearer ") || token.length === 0) return false;
+  const candidate = Buffer.from(header.slice(7));
+  return candidate.length === token.length && timingSafeEqual(candidate, token);
 }
 
 function writeAutomationFile(path: string, content: string): Effect.Effect<void, AutomationServerFailed> {
   return writeFileAtomically(path, content).pipe(toAutomationServerFailed);
-}
-
-function decodePathPart(value: string): string | null {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return null;
-  }
-}
-
-async function readBody(request: IncomingMessage, limit: number): Promise<string | null> {
-  const body = await readBodyWithin(request, limit);
-  return body === null ? null : body.toString("utf8");
-}
-
-const ROUTING_ID_KEYS: ReadonlySet<string> = new Set([
-  "id",
-  "agentId",
-  "recipientAgentId",
-  "threadId",
-  "turnId",
-  "requestId",
-  "messageId",
-  "deliveryId",
-  "runId",
-  "providerAccountId",
-]);
-
-function send(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-  response.end(JSON.stringify(responseValue(body)));
-}
-
-function responseValue(value: unknown, key?: string): LogValue {
-  if (key !== undefined && ROUTING_ID_KEYS.has(key) && isString(value)) return value;
-  if (Array.isArray(value)) return value.map((entry) => responseValue(entry));
-  if (isDynamicRecord(value))
-    return Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, responseValue(entry, name)]));
-  return toLogValue(value);
-}
-
-async function readJson(request: IncomingMessage, limit = BODY_LIMIT_BYTES): Promise<DynamicRecord> {
-  if (request.headers["content-type"]?.split(";", 1)[0]?.trim() !== "application/json") {
-    throw new HttpError(415, "Content-Type must be application/json.");
-  }
-  const body = await readBody(request, limit);
-  if (body === null) throw new HttpError(413, "The request body is too large.");
-  let value: unknown;
-  try {
-    value = body.length === 0 ? {} : JSON.parse(body);
-  } catch {
-    throw new HttpError(400, "The request body is not JSON.");
-  }
-  if (!isDynamicRecord(value)) throw new HttpError(400, "The request body must be an object.");
-  return value;
 }
 
 const SETTINGS_KEYS: ReadonlySet<string> = new Set(["provider", "model", "reasoningEffort", "providerAccountId"]);

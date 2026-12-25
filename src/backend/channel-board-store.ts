@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { BoardNeedsYouKind } from "@openbot/contracts/ipc";
+import { type BoardCardSource, type BoardNeedsYouKind, isBoardCardSource } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { withTransaction } from "./database/sqlite-transaction";
 import type { OpenBotDatabase } from "./openbot-database";
@@ -42,6 +42,20 @@ export interface CreateBoardCardRowInput {
   createdByName: string;
   nowIso: string;
   addToMyDay?: boolean;
+  origin?: BoardCardOrigin;
+}
+
+export interface BoardCardOrigin {
+  dedupeKey: string;
+  source: BoardCardSource | null;
+}
+
+export interface BoardActivityRow {
+  sequence: number;
+  cardId: string;
+  previousStatus: string | null;
+  status: string;
+  observedAt: string;
 }
 
 export interface UpdateBoardCardRowPatch {
@@ -94,6 +108,27 @@ function readNullableString(value: unknown, field: string): string | null {
 function readNumber(value: unknown, field: string): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   throw new Error(`Invalid board row number field: ${field}`);
+}
+
+function decodeSource(raw: string | null): BoardCardSource | null {
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return isBoardCardSource(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function decodeActivityRow(row: unknown): BoardActivityRow {
+  if (!isDynamicRecord(row)) throw new Error("Invalid board activity row.");
+  return {
+    sequence: readNumber(row.sequence, "sequence"),
+    cardId: readString(row.card_id, "card_id"),
+    previousStatus: readNullableString(row.previous_status, "previous_status"),
+    status: readString(row.status, "status"),
+    observedAt: readString(row.observed_at, "observed_at"),
+  };
 }
 
 function decodeBoardCardRow(row: unknown): BoardCardRow {
@@ -229,10 +264,73 @@ export class ChannelBoardStore {
           .prepare("INSERT OR REPLACE INTO board_my_day (person_id, card_id, added_at) VALUES (?, ?, ?)")
           .run(input.createdByPersonId, id, input.nowIso);
       }
+      if (input.origin) {
+        const { dedupeKey, source } = input.origin;
+        this.db
+          .prepare("INSERT INTO board_card_sources (card_id, dedupe_key, source_json) VALUES (?, ?, ?)")
+          .run(id, dedupeKey, source ? JSON.stringify(source) : null);
+      }
       const created = this.getCard(id);
       if (!created) throw new Error("Failed to read created board card.");
       return created;
     });
+  }
+
+  cardCount(): number {
+    const row = this.db.prepare("SELECT COUNT(*) AS count FROM board_cards").get();
+    return isDynamicRecord(row) ? readNumber(row.count, "count") : 0;
+  }
+
+  cardIdByDedupeKey(dedupeKey: string): string | null {
+    const row = this.db.prepare("SELECT card_id FROM board_card_sources WHERE dedupe_key = ?").get(dedupeKey);
+    return isDynamicRecord(row) ? readString(row.card_id, "card_id") : null;
+  }
+
+  origins(): Map<string, BoardCardOrigin> {
+    const origins = new Map<string, BoardCardOrigin>();
+    for (const row of this.db.prepare("SELECT card_id, dedupe_key, source_json FROM board_card_sources").all()) {
+      if (!isDynamicRecord(row)) continue;
+      origins.set(readString(row.card_id, "card_id"), {
+        dedupeKey: readString(row.dedupe_key, "dedupe_key"),
+        source: decodeSource(readNullableString(row.source_json, "source_json")),
+      });
+    }
+    return origins;
+  }
+
+  cardSource(cardId: string): BoardCardSource | null {
+    const row = this.db.prepare("SELECT source_json FROM board_card_sources WHERE card_id = ?").get(cardId);
+    return isDynamicRecord(row) ? decodeSource(readNullableString(row.source_json, "source_json")) : null;
+  }
+
+  recordActivity(statuses: ReadonlyMap<string, string>, observedAt: string): void {
+    const latest = new Map<string, string>();
+    for (const row of this.db
+      .prepare(
+        `SELECT card_id, status FROM board_activity
+         WHERE sequence IN (SELECT MAX(sequence) FROM board_activity GROUP BY card_id)`,
+      )
+      .all()) {
+      if (isDynamicRecord(row)) latest.set(readString(row.card_id, "card_id"), readString(row.status, "status"));
+    }
+    const changed = [...statuses].filter(([cardId, status]) => latest.get(cardId) !== status);
+    if (changed.length === 0) return;
+    withTransaction(this.db, () => {
+      const insert = this.db.prepare(
+        "INSERT INTO board_activity (card_id, previous_status, status, observed_at) VALUES (?, ?, ?, ?)",
+      );
+      for (const [cardId, status] of changed) insert.run(cardId, latest.get(cardId) ?? null, status, observedAt);
+    });
+  }
+
+  listActivity(after: number, limit: number): BoardActivityRow[] {
+    return this.db
+      .prepare(
+        `SELECT sequence, card_id, previous_status, status, observed_at
+         FROM board_activity WHERE sequence > ? ORDER BY sequence ASC LIMIT ?`,
+      )
+      .all(after, limit)
+      .map(decodeActivityRow);
   }
 
   updateCard(id: string, patch: UpdateBoardCardRowPatch): BoardCardRow {

@@ -2,6 +2,7 @@ import {
   type BoardActiveSubtask,
   type BoardCard,
   type BoardCardPart,
+  type BoardCardSource,
   type BoardEvidenceLink,
   type BoardSnapshot,
   type CancelBoardCardInput,
@@ -51,6 +52,10 @@ export function channelBoardEvent(value: unknown): ChannelBoardEvent | null {
 
 function evidenceJson(link: BoardEvidenceLink): TeamProtocolV2Json {
   return { label: link.label, url: link.url };
+}
+
+function sourceJson(source: BoardCardSource): TeamProtocolV2Json {
+  return { url: source.url, repo: source.repo, number: source.number, action: source.action };
 }
 
 function partJson(part: BoardCardPart): TeamProtocolV2Json {
@@ -106,6 +111,7 @@ function cardJson(card: BoardCard): TeamProtocolV2Json {
     canEdit: card.canEdit,
     canStop: card.canStop,
     canRetry: card.canRetry,
+    ...(card.source ? { source: sourceJson(card.source) } : {}),
   };
 }
 
