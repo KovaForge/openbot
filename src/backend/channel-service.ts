@@ -3581,7 +3581,7 @@ export class ChannelService {
   readonly #manage = Effect.fn("ChannelService.manage")(function* (
     this: ChannelService,
     channelId: string,
-    taskId: string,
+    taskId: string | null,
     agentId: string,
     operationId: string,
     person: { id: string; name: string },
@@ -3604,6 +3604,7 @@ export class ChannelService {
     if ((yield* channelSync(() => this.store.database.commandResult(`channels:${receipt}`))) !== undefined)
       return { accepted: true };
     const open = () => {
+      if (!this.store.exists(channelId)) throw new Error("No channel has that id. Call openbot.list_channels.");
       const current = this.store.get(channelId);
       if (current.archived) throw new Error("The channel was archived.");
       return current;
@@ -3657,6 +3658,32 @@ export class ChannelService {
       instructions: channel.instructions,
     };
   });
+
+  readonly manageChannelRoutineFromDirectChat = Effect.fn("ChannelService.manageChannelRoutineFromDirectChat")(
+    function* (
+      this: ChannelService,
+      params: {
+        channelId: string;
+        agentId: string;
+        operationId: string;
+        person: { id: string; name: string };
+        tool: string;
+        args: DynamicRecord;
+      },
+    ): Effect.fn.Return<unknown, ChannelOperationError> {
+      if (!isChannelRoutineTool(params.tool))
+        return yield* channelFailure(new Error("Only channel routine tools can be called from a direct chat."));
+      return yield* this.#manage(
+        params.channelId,
+        null,
+        params.agentId,
+        params.operationId,
+        params.person,
+        params.tool,
+        params.args,
+      );
+    },
+  );
 
   readonly #finishCommitted = Effect.fn("ChannelService.finishCommitted")(function* (
     this: ChannelService,
@@ -3964,6 +3991,20 @@ export class ChannelService {
     if (CHANNEL_MANAGEMENT_TOOLS.has(tool)) {
       const person = requester();
       if (!person) return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
+      if (isChannelRoutineTool(tool) && args.channelId !== undefined) {
+        if (
+          !isString(args.channelId) ||
+          !args.channelId.trim() ||
+          args.channelId.trim().length > INPUT_LIMITS.identifier
+        )
+          return yield* channelFailure(new Error("Provide a valid channelId."));
+        if (args.channelId.trim() !== channelId)
+          return yield* channelFailure(
+            new Error(
+              "Inside a channel task, channel routine tools only manage this channel. Omit channelId or match this channel.",
+            ),
+          );
+      }
       return yield* this.#manage(channelId, task.id, agentId, `tool:${turnId}:${callId}`, person, tool, args);
     }
     if (isChannelBoardTool(tool)) {
