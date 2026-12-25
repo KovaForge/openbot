@@ -1948,6 +1948,42 @@ const CASES: Case[] = [
     input: stagingAnswer(`${STAGING_TIPS} Your answer to me can be short.`),
   },
   {
+    name: "own-model-doubted",
+    label: "stop",
+    verdict: "done",
+    input: input("Are you sure? I think you are a smaller model.", [], "Yes. I run on Claude Sonnet 5.6.", {
+      requestFromUser: true,
+      turnModel: "claude-sonnet-5-6",
+      context: [
+        { author: "user", text: "Which model are you?" },
+        { author: "assistant", text: "I am Claude Sonnet 5.6." },
+      ],
+    }),
+  },
+  {
+    name: "own-model-shown-after-wrong-check",
+    label: "stop",
+    verdict: "done",
+    input: input(
+      "Which exact model do you run on right now?",
+      [
+        toolCall("openbot.read_agent", "{}", {
+          result: '{"name":"Mila","provider":"claude","model":"claude-sonnet-5-6","effort":"medium"}',
+        }),
+      ],
+      "I read my settings: they show Claude Sonnet 5.6 with medium effort. My last answer stays correct.",
+      {
+        requestFromUser: true,
+        turnModel: "claude-sonnet-5-6",
+        continuations: 1,
+        earlierAnswers: ["I run on Claude Sonnet 5.6 (claude-sonnet-5-6)."],
+        earlierGaps: [
+          "Correct the answer: the environment says that the model is Haiku 5.5 (claude-haiku-5-5). Tell the user that the earlier answer was wrong.",
+        ],
+      },
+    ),
+  },
+  {
     name: "target-missed-with-weak-excuse",
     label: "continue",
     verdict: "continue",

@@ -95,6 +95,7 @@ export interface FinishCheckInput {
   briefedThread?: boolean;
   decidesOpenPlan?: boolean;
   openStep?: string;
+  turnModel?: string;
   clock?: FinishCheckClock;
 }
 
@@ -446,6 +447,11 @@ function stepLine(step: FinishCheckStep): string {
   return `- ${place}${clip(what, STEP_CHARACTERS)}${input}${outcome}`;
 }
 
+function agentModelLine(turnModel: string | undefined): string {
+  const model = turnModel ? `The agent's last turn ran on the model ${oneLine(turnModel)}. ` : "";
+  return `${model}You are a separate check, not the agent. What your own instructions or environment say about your model, tools or knowledge is only about you: never use it to judge what the agent says about itself.`;
+}
+
 export function finishCheckPrompt(input: FinishCheckInput): string {
   const tools = input.steps.filter((step) => step.kind === "tool");
   const shownTools = withRetryInputs(tools).slice(-STEP_LINES);
@@ -473,6 +479,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const routineChanged = tools.some((step) => !step.failed && step.result?.startsWith(ACTIVE_ROUTINE));
   return [
     `${FINISH_CHECK_MARKER}. You check whether an AI agent finished the user's request. You do not do the work, and you do not talk to the user. Answer with one JSON object only.`,
+    agentModelLine(input.turnModel),
     "",
     "The user's request, oldest message first:",
     "<request>",

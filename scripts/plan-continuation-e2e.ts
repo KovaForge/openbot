@@ -962,6 +962,10 @@ try {
         `${item.name}: the check reads the answer.`,
       );
       assert.ok(checked[0]?.text.includes('"waitsForUser"'), `${item.name}: the check asks if the agent waits.`);
+      assert.ok(
+        checked[0]?.text.includes("The agent's last turn ran on the model gpt-6-luna."),
+        `${item.name}: the check knows the model of the turn.`,
+      );
       assert.equal(continuationLines(agent.id).length - lines, item.waits ? 0 : 1, `${item.name}: the continue lines.`);
       assert.equal(stopLines(agent.id).length, 0, `${item.name}: no stop line shows.`);
     }
