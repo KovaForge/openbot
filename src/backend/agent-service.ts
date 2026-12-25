@@ -1385,33 +1385,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             true,
           ),
         ),
-      restoreAgent: (input) => {
-        const current = this.#store.get(input.agentId);
-        const fastChanged =
-          current !== undefined &&
-          ((input.fastMode ?? false) !== (current.fastMode ?? false) ||
-            ((input.fastMode ?? false) && (input.ultrafast ?? false) !== (current.ultrafast ?? false)));
-        const update: AgentUpdate = {
-          agentId: input.agentId,
-          provider: input.provider,
-          model: input.model,
-          reasoningEffort: input.reasoningEffort,
-          providerAccountId: input.providerAccountId,
-          backupModels: input.backupModels,
-          ...(fastChanged
-            ? {
-                fastMode: input.fastMode ?? false,
-                ...(input.fastMode ? { ultrafast: input.ultrafast ?? false } : {}),
-              }
-            : {}),
-        };
-        return this.#endpoints.runExclusive(() =>
-          this.#applyAgentUpdate(update, undefined, null, true, null, true, false, {
+      restoreAgent: (input) =>
+        this.#endpoints.runExclusive(() => {
+          const current = this.#store.get(input.agentId);
+          const fastChanged =
+            current !== undefined &&
+            ((input.fastMode ?? false) !== (current.fastMode ?? false) ||
+              ((input.fastMode ?? false) && (input.ultrafast ?? false) !== (current.ultrafast ?? false)));
+          const update: AgentUpdate = {
+            agentId: input.agentId,
+            provider: input.provider,
+            model: input.model,
+            reasoningEffort: input.reasoningEffort,
+            providerAccountId: input.providerAccountId,
+            backupModels: input.backupModels,
+            ...(fastChanged
+              ? {
+                  fastMode: input.fastMode ?? false,
+                  ...(input.fastMode ? { ultrafast: input.ultrafast ?? false } : {}),
+                }
+              : {}),
+          };
+          return this.#applyAgentUpdate(update, undefined, null, true, null, true, false, {
             pinnedAccountId: input.pinnedAccountId,
             usageLimitReturn: input.usageLimitReturn,
-          }),
-        );
-      },
+          });
+        }),
       reconcileBoard: () => this.#reconcileMixedModelBoard(),
       armTimer: () => this.#routineTimer.arm(),
       errorText: (cause) => this.#mcp.redact(cause instanceof Error ? cause.message : String(cause)),

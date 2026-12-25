@@ -571,7 +571,137 @@ describe("FreeResetMode", () => {
     await Effect.runPromise(h.mode.stop());
     expect(h.getAgent("on-backup")?.provider).toBe("claude");
     expect(h.getAgent("on-backup")?.model).toBe("claude-opus-5-6");
-    expect(h.getAgent("on-backup")?.usageLimitReturn).toMatchObject({ provider: "claude", model: "claude-opus-5-6" });
+    expect(h.getAgent("on-backup")?.usageLimitReturn).toBeUndefined();
+  });
+
+  it("reports unchanged instead of person-changed after a crash mid-start or mid-restore", async () => {
+    const h = createHarness({
+      agents: [
+        makeAgent({
+          id: "crashed-agent",
+          name: "Crashed Agent",
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+          reasoningEffort: "medium",
+          backupModels: {
+            automatic: true,
+            order: [{ provider: "codex", model: "gpt-6-2-sol", reasoningEffort: "medium" }],
+          },
+        }),
+      ],
+    });
+
+    await Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-27T00:00:00Z" }));
+
+    // Simulate crash before SQLite write on start (or after SQLite restore on stop before final persist).
+    h.setAgent("crashed-agent", (agent) => {
+      agent.provider = "claude";
+      agent.model = "claude-sonnet-5-6";
+      agent.reasoningEffort = "medium";
+      agent.backupModels = {
+        automatic: true,
+        order: [{ provider: "codex", model: "gpt-6-2-sol", reasoningEffort: "medium" }],
+      };
+    });
+
+    const stopped = await Effect.runPromise(h.mode.stop());
+    expect(stopped.phase).toBe("idle");
+    expect(stopped.agents.find((entry) => entry.agentId === "crashed-agent")?.status).toBe("unchanged");
+  });
+
+  it("allows unpinned pooled-account shifts on the same model and still preserves explicit person pins", async () => {
+    const dir = makeTempDir();
+    const statePath = join(dir, FREE_RESET_STATE_FILE);
+    let agents: AgentSummary[] = [
+      makeAgent({
+        id: "pool-agent",
+        name: "Pool Agent",
+        provider: "claude",
+        model: "claude-sonnet-5-6",
+        reasoningEffort: "medium",
+      }),
+      makeAgent({
+        id: "pinned-by-person",
+        name: "Pinned By Person",
+        provider: "claude",
+        model: "claude-sonnet-5-6",
+        reasoningEffort: "medium",
+      }),
+    ];
+    const mode = new FreeResetMode(statePath, {
+      listAgents: () => agents.map((agent) => structuredClone(agent)),
+      agentModels: (choice) => CATALOG.filter((model) => model.provider === choice.provider),
+      providerReady: () => true,
+      applyAgent: (input) =>
+        Effect.sync(() => {
+          agents = agents.map((agent) => {
+            if (agent.id !== input.agentId) return agent;
+            const next = structuredClone(agent);
+            next.provider = input.provider;
+            next.model = input.model;
+            next.reasoningEffort = input.reasoningEffort;
+            // Simulate #applyAgentUpdate choosing an unpinned pooled account.
+            next.providerAccountId = "pool-acct-1";
+            delete next.pinnedAccountId;
+            if (input.backupModels === null) delete next.backupModels;
+            else next.backupModels = structuredClone(input.backupModels);
+            return next;
+          });
+          const updated = agents.find((agent) => agent.id === input.agentId);
+          if (!updated) throw new Error("Agent missing");
+          return updated;
+        }),
+      restoreAgent: (input) =>
+        Effect.sync(() => {
+          agents = agents.map((agent) => {
+            if (agent.id !== input.agentId) return agent;
+            const next = structuredClone(agent);
+            next.provider = input.provider;
+            next.model = input.model;
+            next.reasoningEffort = input.reasoningEffort;
+            if (input.providerAccountId) next.providerAccountId = input.providerAccountId;
+            else delete next.providerAccountId;
+            if (input.pinnedAccountId) next.pinnedAccountId = input.pinnedAccountId;
+            else delete next.pinnedAccountId;
+            if (input.backupModels === null) delete next.backupModels;
+            else next.backupModels = structuredClone(input.backupModels);
+            if (input.usageLimitReturn === null) delete next.usageLimitReturn;
+            else next.usageLimitReturn = structuredClone(input.usageLimitReturn);
+            return next;
+          });
+          const updated = agents.find((agent) => agent.id === input.agentId);
+          if (!updated) throw new Error("Agent missing");
+          return updated;
+        }),
+      reconcileBoard: () => {},
+      armTimer: () => {},
+      now: () => new Date("2026-12-26T05:00:00.000Z"),
+    });
+
+    await Effect.runPromise(mode.start({ family: "google", until: "2026-12-27T00:00:00Z" }));
+
+    // Simulate unpinned pool rotation (move: "pool") on pool-agent.
+    agents = agents.map((agent) =>
+      agent.id === "pool-agent" ? { ...agent, providerAccountId: "pool-acct-2" } : agent,
+    );
+    // Simulate a person explicitly pinning another account on pinned-by-person.
+    agents = agents.map((agent) =>
+      agent.id === "pinned-by-person"
+        ? { ...agent, providerAccountId: "personal-acct-9", pinnedAccountId: "personal-acct-9" }
+        : agent,
+    );
+
+    const stopped = await Effect.runPromise(mode.stop());
+    expect(stopped.agents.find((entry) => entry.agentId === "pool-agent")?.status).toBe("unchanged");
+    expect(agents.find((agent) => agent.id === "pool-agent")).toMatchObject({
+      provider: "claude",
+      model: "claude-sonnet-5-6",
+    });
+    expect(stopped.agents.find((entry) => entry.agentId === "pinned-by-person")?.status).toBe("person-changed");
+    expect(agents.find((agent) => agent.id === "pinned-by-person")).toMatchObject({
+      providerAccountId: "personal-acct-9",
+      pinnedAccountId: "personal-acct-9",
+    });
   });
 
   it("keeps a damaged state file untouched and does not crash", () => {

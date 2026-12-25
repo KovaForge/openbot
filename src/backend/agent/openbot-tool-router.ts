@@ -3202,13 +3202,15 @@ export class OpenBotToolRouter {
 
     if (params.tool === "free_reset_mode") {
       const args = freeResetModeToolSchema.parse(params.arguments ?? {}, { reportInput: true });
-      if (
-        (args.action === "start" || args.action === "stop") &&
-        !this.#requestedByPerson(senderAgentId, params.turnId, params.threadId)
-      ) {
-        return openBotToolFailure(
-          "Only a person's message can start or stop free-reset mode. You can check its status with action status.",
-        );
+      if (args.action === "start" || args.action === "stop") {
+        const byPerson = channelId
+          ? yield* this.#channels.requestedByLocalPerson(channelId, senderAgentId, params.turnId)
+          : this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId);
+        if (!byPerson) {
+          return openBotToolFailure(
+            "Only a person's message can start or stop free-reset mode. You can check its status with action status.",
+          );
+        }
       }
       const result = yield* this.#hooks.freeResetMode(args);
       return openBotToolResult(result);

@@ -304,7 +304,7 @@ function normalSettingsOf(agent: AgentSummary): SavedAgentNormalSettings {
       providerAccountId: ret.providerAccountId ?? null,
       pinnedAccountId: sameAccount ? (agent.pinnedAccountId ?? null) : null,
       backupModels: cloneBackupModels(agent.backupModels),
-      usageLimitReturn: { ...ret },
+      usageLimitReturn: null,
     };
   }
   return {
@@ -375,11 +375,20 @@ function isPersonChange(current: AgentSummary, applied: AppliedFreeResetSettings
   const appliedChoice = modelChoiceOf(applied);
   const effective = current.pendingRuntime ?? current;
   const effectiveChoice = modelChoiceOf(effective);
-  const mainMatches = sameAgentModelChoice(effectiveChoice, appliedChoice);
+  const mainMatches =
+    sameAgentModelChoice(effectiveChoice, appliedChoice) ||
+    (applied.providerAccountId === null &&
+      !current.pinnedAccountId &&
+      effective.provider === applied.provider &&
+      effective.model === applied.model);
   const movedByLimit =
     !mainMatches &&
     current.usageLimitReturn !== undefined &&
-    sameAgentModelChoice(modelChoiceOf(current.usageLimitReturn), appliedChoice);
+    (sameAgentModelChoice(modelChoiceOf(current.usageLimitReturn), appliedChoice) ||
+      (applied.providerAccountId === null &&
+        !current.pinnedAccountId &&
+        current.usageLimitReturn.provider === applied.provider &&
+        current.usageLimitReturn.model === applied.model));
   if (!mainMatches && !movedByLimit) {
     return `main model was changed from ${applied.provider}/${applied.model} to ${effective.provider}/${effective.model}`;
   }
@@ -663,6 +672,20 @@ export class FreeResetMode implements RoutineDueSource {
               error: message,
             });
             yield* this.#persist();
+          } else {
+            const updated = result.success;
+            const effective = updated.pendingRuntime ?? updated;
+            entry.applied = {
+              provider: effective.provider,
+              model: effective.model,
+              reasoningEffort: effective.reasoningEffort,
+              providerAccountId:
+                applied.providerAccountId === null && !updated.pinnedAccountId
+                  ? null
+                  : (effective.providerAccountId ?? null),
+              backupModels: cloneBackupModels(updated.backupModels),
+            };
+            yield* this.#persist();
           }
         }
         this.#hooks.armTimer();
@@ -745,28 +768,6 @@ export class FreeResetMode implements RoutineDueSource {
           });
           continue;
         }
-        const personChange = isPersonChange(current, entry.applied);
-        if (personChange !== null) {
-          report.push({
-            agentId: entry.agentId,
-            name: current.name,
-            normalModel: {
-              provider: entry.saved.provider,
-              model: entry.saved.model,
-              reasoningEffort: entry.saved.reasoningEffort,
-              providerAccountId: entry.saved.providerAccountId,
-            },
-            freeResetModel: {
-              provider: entry.applied.provider,
-              model: entry.applied.model,
-              reasoningEffort: entry.applied.reasoningEffort,
-              providerAccountId: entry.applied.providerAccountId,
-            },
-            status: "person-changed",
-            problem: `Left as-is because ${personChange}.`,
-          });
-          continue;
-        }
         const alreadyRestored =
           settingsEqualToSaved(current, entry.saved) &&
           !fastModeDiffers(current, entry.saved) &&
@@ -790,6 +791,28 @@ export class FreeResetMode implements RoutineDueSource {
               providerAccountId: entry.applied.providerAccountId,
             },
             status: "unchanged",
+          });
+          continue;
+        }
+        const personChange = isPersonChange(current, entry.applied);
+        if (personChange !== null) {
+          report.push({
+            agentId: entry.agentId,
+            name: current.name,
+            normalModel: {
+              provider: entry.saved.provider,
+              model: entry.saved.model,
+              reasoningEffort: entry.saved.reasoningEffort,
+              providerAccountId: entry.saved.providerAccountId,
+            },
+            freeResetModel: {
+              provider: entry.applied.provider,
+              model: entry.applied.model,
+              reasoningEffort: entry.applied.reasoningEffort,
+              providerAccountId: entry.applied.providerAccountId,
+            },
+            status: "person-changed",
+            problem: `Left as-is because ${personChange}.`,
           });
           continue;
         }
