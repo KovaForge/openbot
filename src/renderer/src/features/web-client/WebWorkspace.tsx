@@ -2258,6 +2258,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       hostRequest(serverId)("POST", FREE_RESET_MODE_ROUTES.update, decodeFreeResetModeStatus, {
         overrideMixedModelFamilies: settings.overrideMixedModelFamilies,
         autoScheduleCrossModelReview: settings.autoScheduleCrossModelReview,
+        excludedAgentIds: settings.excludedAgentIds,
       }),
     stopFreeResetMode: async (serverId) =>
       hostRequest(serverId)("POST", FREE_RESET_MODE_ROUTES.stop, decodeFreeResetModeStatus, {}),

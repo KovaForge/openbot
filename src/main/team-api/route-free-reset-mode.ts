@@ -1,4 +1,5 @@
 import { type FreeResetModeSettings, parseFreeResetModeSettings } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   FREE_RESET_MODE_CAPABILITY,
   FREE_RESET_MODE_ROUTES,
@@ -27,7 +28,11 @@ export async function routeFreeResetMode(
   if (url.pathname === FREE_RESET_MODE_ROUTES.stop) return json(200, await runCauseEffect(freeResetMode.stop()));
   let settings: FreeResetModeSettings;
   try {
-    settings = parseFreeResetModeSettings(body);
+    const parsed = parseFreeResetModeSettings(body);
+    settings =
+      isDynamicRecord(body) && body.excludedAgentIds === undefined
+        ? { ...parsed, excludedAgentIds: [...freeResetMode.status().settings.excludedAgentIds] }
+        : parsed;
   } catch {
     throw new HttpError(400, sourceText("error.team.freeResetModeInvalid"));
   }

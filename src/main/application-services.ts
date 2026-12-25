@@ -3148,7 +3148,7 @@ export async function createApplicationServices({
   const freeResetMode = {
     status: () => service.freeResetModeStatus(),
     update: (settings: Parameters<FreeResetModePreferenceStore["set"]>[0]) =>
-      freeResetModeSettings.set(settings).pipe(
+      freeResetModeSettings.set(service.pruneFreeResetModeSettings(settings)).pipe(
         Effect.map(() => service.freeResetModeStatus()),
         Effect.mapError((error) => ({ cause: error.cause })),
       ),

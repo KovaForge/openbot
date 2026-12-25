@@ -10,9 +10,9 @@ export function createMockFreeResetMode(): Pick<
   HostAdminDesktopApi,
   "getFreeResetMode" | "setFreeResetMode" | "stopFreeResetMode"
 > {
-  let settings: FreeResetModeSettings = { ...DEFAULT_FREE_RESET_MODE_SETTINGS };
+  let settings: FreeResetModeSettings = { ...DEFAULT_FREE_RESET_MODE_SETTINGS, excludedAgentIds: [] };
   const snapshot = (): FreeResetModeStatus => ({
-    settings: { ...settings },
+    settings: { ...settings, excludedAgentIds: [...settings.excludedAgentIds] },
     active: false,
     phase: "idle",
     family: null,

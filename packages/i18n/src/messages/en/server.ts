@@ -1108,6 +1108,11 @@ export const messages = defineMessages("server", {
   "server.freeResetMode.autoCrossModelReview": "Schedule cross-model Board review after free-reset",
   "server.freeResetMode.autoCrossModelReviewDescription":
     "In channels with Require mixed model families enabled, parks a follow-up Board review card for finished work during free-reset mode and releases it once a different model family is back.",
+  "server.freeResetMode.excludedAgents": "Excluded agents",
+  "server.freeResetMode.excludedAgentsDescription":
+    "Keep these agents on their own model during free-reset windows. Changes apply on the next free-reset start.",
+  "server.freeResetMode.excludedAgentsEmpty": "No agents are available to exclude.",
+  "server.freeResetMode.excludeAgent": "Exclude {name} from free-reset mode",
   "server.freeResetMode.loadFailed": "Could not load free-reset mode settings for this server.",
   "server.freeResetMode.family.google": "Google",
   "server.freeResetMode.family.anthropic": "Anthropic",

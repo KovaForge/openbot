@@ -95,6 +95,7 @@ interface HarnessOptions {
   failRestore?: Set<string>;
   busyAgents?: Set<string>;
   unavailableProviders?: Set<AgentProviderId>;
+  excludedAgentIds?: () => readonly string[];
   onApply?: (agentId: string) => void;
   onRestore?: (agentId: string) => void;
 }
@@ -180,6 +181,7 @@ function createHarness(options: HarnessOptions) {
   const makeMode = () =>
     new FreeResetMode(statePath, {
       listAgents: () => agents.map((agent) => structuredClone(agent)),
+      ...(options.excludedAgentIds ? { excludedAgentIds: options.excludedAgentIds } : {}),
       agentModels: (choice) => CATALOG.filter((model) => model.provider === choice.provider),
       providerReady: (provider) => !unavailableProviders.has(provider),
       applyAgent: (input) =>
@@ -1273,5 +1275,154 @@ describe("FreeResetMode", () => {
     expect(mode.isActive()).toBe(true);
     expect(mode.until()).toBe("2026-12-26T09:00:00.000Z");
     expect(restoreCalls).toBe(0);
+  });
+
+  it("skips excluded agents across start, stop, restart, and prunes deleted IDs from status", async () => {
+    const dir = makeTempDir();
+    let excludedIds = ["opus-reserve", "deleted-agent"];
+    const applied: string[] = [];
+    const restored: string[] = [];
+    const opusBackups = {
+      automatic: false,
+      order: [{ provider: "codex" as const, model: "gpt-6-3-astra", reasoningEffort: "medium" as const }],
+    };
+    const harness = createHarness({
+      dir,
+      agents: [
+        makeAgent({
+          id: "worker",
+          name: "Worker",
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+          reasoningEffort: "medium",
+        }),
+        makeAgent({
+          id: "opus-reserve",
+          name: "Opus",
+          provider: "claude",
+          model: "claude-opus-5-6",
+          reasoningEffort: "medium",
+          backupModels: opusBackups,
+        }),
+      ],
+      excludedAgentIds: () => excludedIds,
+      onApply: (id) => applied.push(id),
+      onRestore: (id) => restored.push(id),
+    });
+
+    const started = await Effect.runPromise(
+      harness.mode.start({ family: "google", until: "2026-12-27T07:42:00+08:00" }),
+    );
+    expect(started.active).toBe(true);
+    expect(started.excludedAgentIds).toEqual(["opus-reserve"]);
+    expect(applied).toEqual(["worker"]);
+    expect(harness.getAgent("worker")?.provider).toBe("antigravity");
+    expect(harness.getAgent("opus-reserve")).toMatchObject({
+      provider: "claude",
+      model: "claude-opus-5-6",
+      reasoningEffort: "medium",
+      backupModels: opusBackups,
+    });
+    expect(started.agents.find((agent) => agent.agentId === "opus-reserve")).toMatchObject({
+      status: "excluded",
+      freeResetModel: null,
+    });
+    expect(started.agents.find((agent) => agent.agentId === "worker")?.status).toBe("active");
+
+    // Changing excludedAgentIds mid-session does not alter the in-flight session until next start.
+    excludedIds = ["opus-reserve", "worker"];
+    const midStatus = harness.mode.status();
+    expect(midStatus.agents.find((agent) => agent.agentId === "worker")?.status).toBe("active");
+    expect(midStatus.agents.find((agent) => agent.agentId === "opus-reserve")?.status).toBe("excluded");
+
+    // Simulate restart mid-session: excluded flag persists in free-reset-mode.json.
+    const reloaded = harness.makeMode();
+    expect(reloaded.status().agents.find((agent) => agent.agentId === "opus-reserve")).toMatchObject({
+      status: "excluded",
+      freeResetModel: null,
+    });
+
+    // Stop restores worker only; opus-reserve is untouched and reported excluded.
+    const stopped = await Effect.runPromise(reloaded.stop());
+    expect(stopped.phase).toBe("idle");
+    expect(restored).toEqual(["worker"]);
+    expect(stopped.agents.find((agent) => agent.agentId === "opus-reserve")).toMatchObject({
+      status: "excluded",
+      freeResetModel: null,
+    });
+    expect(harness.getAgent("opus-reserve")).toMatchObject({
+      provider: "claude",
+      model: "claude-opus-5-6",
+      backupModels: opusBackups,
+    });
+
+    // Next start uses the updated excludedAgentIds, so both agents are now skipped.
+    applied.length = 0;
+    const secondStart = await Effect.runPromise(
+      reloaded.start({ family: "google", until: "2026-12-28T07:42:00+08:00" }),
+    );
+    expect(applied).toEqual([]);
+    expect(secondStart.agents.find((agent) => agent.agentId === "opus-reserve")?.status).toBe("excluded");
+    expect(secondStart.agents.find((agent) => agent.agentId === "worker")?.status).toBe("excluded");
+    expect(secondStart.excludedAgentIds).toEqual(["opus-reserve", "worker"]);
+
+    // Deleting an agent prunes its ID from status output.
+    harness.deleteAgent("worker");
+    expect(reloaded.status().excludedAgentIds).toEqual(["opus-reserve"]);
+  });
+
+  it("loads existing free-reset-mode.json files saved without an excluded field", () => {
+    const dir = makeTempDir();
+    const statePath = join(dir, FREE_RESET_STATE_FILE);
+    writeFileSync(
+      statePath,
+      JSON.stringify({
+        version: 1,
+        phase: "active",
+        family: "google",
+        startedAt: "2026-12-26T05:00:00.000Z",
+        until: "2026-12-27T07:42:00.000Z",
+        retryAfter: null,
+        agents: [
+          {
+            agentId: "worker",
+            name: "Worker",
+            saved: {
+              provider: "claude",
+              model: "claude-sonnet-5-6",
+              reasoningEffort: "medium",
+              fastMode: null,
+              ultrafast: null,
+              providerAccountId: null,
+              pinnedAccountId: null,
+              backupModels: null,
+              usageLimitReturn: null,
+            },
+            applied: {
+              provider: "antigravity",
+              model: "gemini-helium",
+              reasoningEffort: "high",
+              providerAccountId: null,
+              backupModels: null,
+            },
+          },
+        ],
+      }),
+    );
+    const harness = createHarness({
+      dir,
+      agents: [
+        makeAgent({
+          id: "worker",
+          name: "Worker",
+          provider: "antigravity",
+          model: "gemini-helium",
+          reasoningEffort: "high",
+        }),
+      ],
+    });
+    expect(harness.mode.isDamaged()).toBe(false);
+    expect(harness.mode.isActive()).toBe(true);
+    expect(harness.mode.status().agents[0]?.status).toBe("active");
   });
 });

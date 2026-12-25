@@ -65,14 +65,25 @@ describe("FreeResetModePreferenceStore and routeFreeResetMode", () => {
     expect(store.get()).toEqual(DEFAULT_FREE_RESET_MODE_SETTINGS);
     expect(store.overrideMixedModelFamilies()).toBe(true);
     expect(store.autoScheduleCrossModelReview()).toBe(true);
+    expect(store.excludedAgentIds()).toEqual([]);
 
-    await Effect.runPromise(store.set({ overrideMixedModelFamilies: false, autoScheduleCrossModelReview: true }));
+    await Effect.runPromise(
+      store.set({
+        overrideMixedModelFamilies: false,
+        autoScheduleCrossModelReview: true,
+        excludedAgentIds: [" opus-1 ", "opus-1", "neon-2"],
+      }),
+    );
     const reloaded = new FreeResetModePreferenceStore(path);
     await Effect.runPromise(reloaded.load());
     expect(reloaded.get()).toEqual({
       overrideMixedModelFamilies: false,
       autoScheduleCrossModelReview: true,
+      excludedAgentIds: ["opus-1", "neon-2"],
     });
+
+    await Effect.runPromise(reloaded.setExcludedAgentIds(["opus-1"]));
+    expect(reloaded.excludedAgentIds()).toEqual(["opus-1"]);
   });
 
   it("gates Team API routes on capability and admin role and validates payloads", async () => {
@@ -142,19 +153,43 @@ describe("FreeResetModePreferenceStore and routeFreeResetMode", () => {
     expect(decodeFreeResetModeStatus(readRes.captured.payload)).toMatchObject({
       active: true,
       family: "google",
-      settings: { overrideMixedModelFamilies: true, autoScheduleCrossModelReview: true },
+      settings: { overrideMixedModelFamilies: true, autoScheduleCrossModelReview: true, excludedAgentIds: [] },
     });
 
     await expect(
       call(FREE_RESET_MODE_ROUTES.update, { body: { overrideMixedModelFamilies: "yes" } }),
     ).rejects.toThrow();
+    await expect(
+      call(FREE_RESET_MODE_ROUTES.update, {
+        body: {
+          overrideMixedModelFamilies: true,
+          autoScheduleCrossModelReview: true,
+          excludedAgentIds: [""],
+        },
+      }),
+    ).rejects.toThrow();
 
     const updateRes = await call(FREE_RESET_MODE_ROUTES.update, {
-      body: { overrideMixedModelFamilies: false, autoScheduleCrossModelReview: false },
+      body: {
+        overrideMixedModelFamilies: false,
+        autoScheduleCrossModelReview: false,
+        excludedAgentIds: ["opus-reserve", "neon-reserve"],
+      },
     });
     expect(decodeFreeResetModeStatus(updateRes.captured.payload).settings).toEqual({
       overrideMixedModelFamilies: false,
       autoScheduleCrossModelReview: false,
+      excludedAgentIds: ["opus-reserve", "neon-reserve"],
+    });
+
+    // Omitting excludedAgentIds preserves existing exclusions for older clients.
+    const legacyUpdateRes = await call(FREE_RESET_MODE_ROUTES.update, {
+      body: { overrideMixedModelFamilies: true, autoScheduleCrossModelReview: false },
+    });
+    expect(decodeFreeResetModeStatus(legacyUpdateRes.captured.payload).settings).toEqual({
+      overrideMixedModelFamilies: true,
+      autoScheduleCrossModelReview: false,
+      excludedAgentIds: ["opus-reserve", "neon-reserve"],
     });
 
     const stopRes = await call(FREE_RESET_MODE_ROUTES.stop);

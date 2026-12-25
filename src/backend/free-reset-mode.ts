@@ -12,6 +12,7 @@ import {
   type AgentSummary,
   type AgentUsageLimitReturn,
   defaultProviderModel,
+  FREE_RESET_MODE_EXCLUDED_AGENTS_MAX,
   isAgentBackupModels,
   isAgentProvider,
   isAgentUsageLimitReturn,
@@ -75,6 +76,7 @@ export interface StoredFreeResetAgent {
   name: string;
   saved: SavedAgentNormalSettings;
   applied: AppliedFreeResetSettings | null;
+  excluded?: boolean;
   startError?: string;
   restoreError?: string;
 }
@@ -107,6 +109,7 @@ export interface FreeResetRestoreInput extends FreeResetApplyInput {
 
 export interface FreeResetModeHooks {
   listAgents(): AgentSummary[];
+  excludedAgentIds?(): readonly string[];
   agentModels(choice: Pick<AgentModelChoice, "provider" | "providerAccountId">): AgentModelOption[];
   providerReady(provider: AgentProviderId): boolean;
   defaultModelForProvider?(provider: AgentProviderId, models: AgentModelOption[]): AgentModelOption | null;
@@ -133,7 +136,7 @@ export interface FreeResetAgentStatus {
     reasoningEffort: AgentReasoningEffort;
     providerAccountId: string | null;
   } | null;
-  status: "active" | "unchanged" | "start-failed" | "restore-failed" | "person-changed" | "deleted";
+  status: "active" | "unchanged" | "excluded" | "start-failed" | "restore-failed" | "person-changed" | "deleted";
   problem?: string;
 }
 
@@ -143,6 +146,7 @@ export interface FreeResetActionResult {
   family: FreeResetFamily | null;
   startedAt: string | null;
   until: string | null;
+  excludedAgentIds: string[];
   agents: FreeResetAgentStatus[];
   note?: string;
 }
@@ -205,6 +209,7 @@ const storedAgentSchema = z
     name: z.string(),
     saved: savedSettingsSchema,
     applied: appliedSettingsSchema.nullable(),
+    excluded: z.boolean().optional(),
     startError: z.string().optional(),
     restoreError: z.string().optional(),
   })
@@ -224,7 +229,7 @@ const storedStateSchema = z
 
 export const freeResetModeToolSchema = z
   .object({
-    action: z.enum(["start", "stop", "status"]),
+    action: z.enum(["start", "stop", "status", "set_excluded"]),
     family: z.enum(FREE_RESET_FAMILIES).optional(),
     until: z
       .string()
@@ -239,6 +244,13 @@ export const freeResetModeToolSchema = z
         reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).optional(),
       })
       .strict()
+      .optional(),
+    excludedAgentIds: z
+      .array(z.string().trim().min(1).max(128))
+      .max(FREE_RESET_MODE_EXCLUDED_AGENTS_MAX)
+      .describe(
+        "Full list of agent IDs excluded from free-reset switching. Used by set_excluded; changes apply on the next start.",
+      )
       .optional(),
   })
   .strict();
@@ -447,6 +459,7 @@ function isValidStoredState(value: unknown): StoredFreeResetState | null {
       name: entry.name,
       saved: entry.saved,
       applied: entry.applied,
+      ...(entry.excluded !== undefined ? { excluded: entry.excluded } : {}),
       ...(entry.startError !== undefined ? { startError: entry.startError } : {}),
       ...(entry.restoreError !== undefined ? { restoreError: entry.restoreError } : {}),
     })),
@@ -615,12 +628,14 @@ export class FreeResetMode implements RoutineDueSource {
           }
           this.#damaged = false;
         }
+        const excluded = new Set(this.#hooks.excludedAgentIds?.() ?? []);
         const agents = withoutWorkflowBuilder(this.#hooks.listAgents());
         const storedAgents: StoredFreeResetAgent[] = agents.map((agent) => ({
           agentId: agent.id,
           name: agent.name,
           saved: normalSettingsOf(agent),
           applied: null,
+          ...(excluded.has(agent.id) ? { excluded: true } : {}),
         }));
         const nextState: StoredFreeResetState = {
           version: 1,
@@ -646,7 +661,7 @@ export class FreeResetMode implements RoutineDueSource {
 
           for (let index = 0; index < this.#state.agents.length; index += 1) {
             const entry = this.#state.agents[index];
-            if (!entry) continue;
+            if (!entry || entry.excluded) continue;
             const current = withoutWorkflowBuilder(this.#hooks.listAgents()).find(
               (agent) => agent.id === entry.agentId,
             );
@@ -767,6 +782,21 @@ export class FreeResetMode implements RoutineDueSource {
       const keepForRetry: StoredFreeResetAgent[] = [];
 
       for (const entry of this.#state.agents) {
+        if (entry.excluded) {
+          report.push({
+            agentId: entry.agentId,
+            name: this.#hooks.listAgents().find((agent) => agent.id === entry.agentId)?.name ?? entry.name,
+            normalModel: {
+              provider: entry.saved.provider,
+              model: entry.saved.model,
+              reasoningEffort: entry.saved.reasoningEffort,
+              providerAccountId: entry.saved.providerAccountId,
+            },
+            freeResetModel: null,
+            status: "excluded",
+          });
+          continue;
+        }
         if (!entry.applied) {
           report.push({
             agentId: entry.agentId,
@@ -937,6 +967,7 @@ export class FreeResetMode implements RoutineDueSource {
         family: this.#state.phase === "restoring" ? family : null,
         startedAt: this.#state.phase === "restoring" ? startedAt : null,
         until: this.#state.phase === "restoring" ? until : null,
+        excludedAgentIds: this.#liveExcludedAgentIds(),
         agents: report,
         ...(keepForRetry.length > 0
           ? {
@@ -949,6 +980,11 @@ export class FreeResetMode implements RoutineDueSource {
 
   status(): FreeResetActionResult {
     return this.#buildStatus();
+  }
+
+  #liveExcludedAgentIds(): string[] {
+    const liveIds = new Set(withoutWorkflowBuilder(this.#hooks.listAgents()).map((agent) => agent.id));
+    return [...new Set(this.#hooks.excludedAgentIds?.() ?? [])].filter((id) => liveIds.has(id));
   }
 
   #buildStatus(): FreeResetActionResult {
@@ -977,6 +1013,15 @@ export class FreeResetMode implements RoutineDueSource {
           freeResetModel,
           status: "deleted",
           problem: "Agent no longer exists.",
+        };
+      }
+      if (entry.excluded) {
+        return {
+          agentId: entry.agentId,
+          name: current.name,
+          normalModel,
+          freeResetModel: null,
+          status: "excluded",
         };
       }
       if (!entry.applied) {
@@ -1024,6 +1069,7 @@ export class FreeResetMode implements RoutineDueSource {
       family: this.#state.family,
       startedAt: this.#state.startedAt,
       until: this.#state.until,
+      excludedAgentIds: this.#liveExcludedAgentIds(),
       agents,
       ...(this.#damaged ? { note: "The saved free-reset state file is damaged and was kept untouched." } : {}),
     };

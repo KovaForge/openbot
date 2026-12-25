@@ -7,10 +7,12 @@ export const FREE_RESET_MODE_PHASES = ["idle", "active", "restoring"] as const;
 export type FreeResetModePhase = (typeof FREE_RESET_MODE_PHASES)[number];
 
 export const FREE_RESET_MODE_NOTE_MAX = 500;
+export const FREE_RESET_MODE_EXCLUDED_AGENTS_MAX = 500;
 
 export interface FreeResetModeSettings {
   overrideMixedModelFamilies: boolean;
   autoScheduleCrossModelReview: boolean;
+  excludedAgentIds: string[];
 }
 
 export interface FreeResetModeStatus {
@@ -29,6 +31,7 @@ export interface FreeResetModeStatus {
 export const DEFAULT_FREE_RESET_MODE_SETTINGS: FreeResetModeSettings = {
   overrideMixedModelFamilies: true,
   autoScheduleCrossModelReview: true,
+  excludedAgentIds: [],
 };
 
 export function isFreeResetModeFamily(value: unknown): value is FreeResetModeFamily {
@@ -51,6 +54,24 @@ function nonNegativeCount(value: unknown): number {
   return value;
 }
 
+export function parseFreeResetModeExcludedAgentIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > FREE_RESET_MODE_EXCLUDED_AGENTS_MAX) {
+    throw new Error("Invalid free-reset mode settings.");
+  }
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of value) {
+    if (!isString(item)) throw new Error("Invalid free-reset mode settings.");
+    const trimmed = item.trim();
+    if (!trimmed || trimmed.length > 128) throw new Error("Invalid free-reset mode settings.");
+    if (seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+  }
+  return result;
+}
+
 export function parseFreeResetModeSettings(value: unknown): FreeResetModeSettings {
   if (
     !isDynamicRecord(value) ||
@@ -62,6 +83,7 @@ export function parseFreeResetModeSettings(value: unknown): FreeResetModeSetting
   return {
     overrideMixedModelFamilies: value.overrideMixedModelFamilies,
     autoScheduleCrossModelReview: value.autoScheduleCrossModelReview,
+    excludedAgentIds: parseFreeResetModeExcludedAgentIds(value.excludedAgentIds),
   };
 }
 

@@ -1,8 +1,9 @@
-import type {
-  FreeResetModeFamily,
-  FreeResetModeSettings,
-  FreeResetModeStatus,
-  OpenBotDesktopApi,
+import {
+  type FreeResetModeFamily,
+  type FreeResetModeSettings,
+  type FreeResetModeStatus,
+  type OpenBotDesktopApi,
+  withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -16,8 +17,9 @@ import {
   SettingsSection,
   Switch,
 } from "@openbot/ui";
+import type { RoleAgent } from "@openbot/ui/features/servers/ServerRoles";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { ServerSettingPendingControl } from "./ServerSettingPendingControl";
 
 export type HostFreeResetModeCalls = Pick<
@@ -40,6 +42,7 @@ const lastStatus = new Map<string, FreeResetModeStatus>();
 export function ServerFreeResetModeSetting(
   props: ServerFreeResetModeOptions & {
     serverId: string;
+    agents?: readonly RoleAgent[] | undefined;
     disabled: boolean;
     run: (key: string, action: () => Promise<void>) => Promise<boolean>;
   },
@@ -84,16 +87,25 @@ export function ServerFreeResetModeSetting(
     },
   );
 
+  const visibleAgents = createMemo(() => withoutWorkflowBuilder(props.agents ?? []));
+  const excludedSet = createMemo(() => new Set(status()?.settings.excludedAgentIds ?? []));
+
   function save(patch: Partial<FreeResetModeSettings>): void {
     const current = status();
     if (!current) return;
+    const nextExcludedAgentIds = patch.excludedAgentIds ?? current.settings.excludedAgentIds;
     const nextSettings: FreeResetModeSettings = {
       overrideMixedModelFamilies: patch.overrideMixedModelFamilies ?? current.settings.overrideMixedModelFamilies,
       autoScheduleCrossModelReview: patch.autoScheduleCrossModelReview ?? current.settings.autoScheduleCrossModelReview,
+      excludedAgentIds: [...nextExcludedAgentIds],
     };
+    const sameExcluded =
+      nextSettings.excludedAgentIds.length === current.settings.excludedAgentIds.length &&
+      nextSettings.excludedAgentIds.every((id, index) => id === current.settings.excludedAgentIds[index]);
     if (
       nextSettings.overrideMixedModelFamilies === current.settings.overrideMixedModelFamilies &&
-      nextSettings.autoScheduleCrossModelReview === current.settings.autoScheduleCrossModelReview
+      nextSettings.autoScheduleCrossModelReview === current.settings.autoScheduleCrossModelReview &&
+      sameExcluded
     ) {
       return;
     }
@@ -104,6 +116,16 @@ export function ServerFreeResetModeSetting(
       lastStatus.set(serverId, next);
       if (request === generation) setStatus(next);
     });
+  }
+
+  function toggleExcluded(agentId: string, excluded: boolean): void {
+    const current = status();
+    if (!current) return;
+    const liveIds = new Set(visibleAgents().map((agent) => agent.id));
+    const next = new Set(current.settings.excludedAgentIds.filter((id) => liveIds.has(id)));
+    if (excluded) next.add(agentId);
+    else next.delete(agentId);
+    save({ excludedAgentIds: [...next] });
   }
 
   function stop(): void {
@@ -223,6 +245,43 @@ export function ServerFreeResetModeSetting(
             )}
           </Show>
         </Item>
+        <Item>
+          <ItemContent>
+            <ItemTitle>{t("server.freeResetMode.excludedAgents")}</ItemTitle>
+            <ItemDescription>{t("server.freeResetMode.excludedAgentsDescription")}</ItemDescription>
+          </ItemContent>
+        </Item>
+        <Show
+          when={visibleAgents().length > 0}
+          fallback={
+            <Item class="settings-modal-row">
+              <ItemContent>
+                <ItemDescription>{t("server.freeResetMode.excludedAgentsEmpty")}</ItemDescription>
+              </ItemContent>
+            </Item>
+          }
+        >
+          <For each={visibleAgents()} keyed={(agent) => agent.id}>
+            {(agent) => (
+              <Item class="settings-modal-row">
+                <ItemContent>
+                  <ItemTitle>{agent().name}</ItemTitle>
+                  <Show when={agent().title}>{(title) => <ItemDescription>{title()}</ItemDescription>}</Show>
+                </ItemContent>
+                <Show when={status()} fallback={loadError() === null ? <ServerSettingPendingControl /> : undefined}>
+                  <ItemActions>
+                    <Switch
+                      checked={excludedSet().has(agent().id)}
+                      disabled={props.disabled || !loaded()}
+                      onChange={(checked) => toggleExcluded(agent().id, checked)}
+                      aria-label={t("server.freeResetMode.excludeAgent", { name: agent().name })}
+                    />
+                  </ItemActions>
+                </Show>
+              </Item>
+            )}
+          </For>
+        </Show>
       </ItemGroup>
     </SettingsSection>
   );

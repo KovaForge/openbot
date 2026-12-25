@@ -745,6 +745,8 @@ export interface AgentServiceOptions {
     get(): FreeResetModeSettings;
     overrideMixedModelFamilies(): boolean;
     autoScheduleCrossModelReview(): boolean;
+    excludedAgentIds(): string[];
+    setExcludedAgentIds(agentIds: readonly string[]): Effect.Effect<FreeResetModeSettings, { readonly cause: unknown }>;
   };
   hostedStorageGb?: () => number | null;
   agentCursorDrawn?: boolean;
@@ -1365,6 +1367,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#freeResetMode = new FreeResetMode(join(store.database.userDataPath, FREE_RESET_STATE_FILE), {
       listAgents: () => this.listAgents(),
+      excludedAgentIds: () => this.#freeResetModeSettings?.excludedAgentIds() ?? [],
       agentModels: (choice) => this.#agentModels(choice),
       providerReady: (provider) => providerCanRun(provider, this.#providers.status().providers ?? []),
       defaultModelForProvider: (provider, models) => this.#offeredStartingModel(provider, models),
@@ -3287,16 +3290,42 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ? Effect.sync(() => this.#freeResetMode.status())
             : input.action === "stop"
               ? this.#freeResetMode.stop()
-              : Effect.suspend(() => {
-                  if (!input.family) {
-                    return Effect.fail({ cause: new Error("family is required to start free-reset mode.") });
-                  }
-                  return this.#freeResetMode.start({
-                    family: input.family,
-                    until: input.until,
-                    defaultModel: input.defaultModel,
-                  });
-                })
+              : input.action === "set_excluded"
+                ? Effect.suspend(() => {
+                    if (input.excludedAgentIds === undefined) {
+                      return Effect.fail({
+                        cause: new Error("excludedAgentIds is required for action set_excluded."),
+                      });
+                    }
+                    if (!this.#freeResetModeSettings) {
+                      return Effect.fail({
+                        cause: new Error("Free-reset mode settings are not available."),
+                      });
+                    }
+                    const liveIds = new Set(withoutWorkflowBuilder(this.listAgents()).map((agent) => agent.id));
+                    const pruned = [...new Set(input.excludedAgentIds)].filter((id) => liveIds.has(id));
+                    return this.#freeResetModeSettings.setExcludedAgentIds(pruned).pipe(
+                      Effect.map(() => {
+                        const status = this.#freeResetMode.status();
+                        return this.#freeResetMode.phase() === "idle"
+                          ? status
+                          : {
+                              ...status,
+                              note: "Updated excluded agents. Changes apply on the next free-reset start.",
+                            };
+                      }),
+                    );
+                  })
+                : Effect.suspend(() => {
+                    if (!input.family) {
+                      return Effect.fail({ cause: new Error("family is required to start free-reset mode.") });
+                    }
+                    return this.#freeResetMode.start({
+                      family: input.family,
+                      until: input.until,
+                      defaultModel: input.defaultModel,
+                    });
+                  })
           ).pipe(toToolOperationFailed),
         setAvatar: (agentId, image) => this.setAvatar(agentId, image).pipe(toToolOperationFailed),
         ensureAgentDeletable: (agentId) => this.ensureAgentDeletable(agentId).pipe(toToolOperationFailed),
@@ -8970,9 +8999,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#freeResetMode.isActive() && (this.#freeResetModeSettings?.overrideMixedModelFamilies() ?? true);
   }
 
+  pruneFreeResetModeSettings(settings: FreeResetModeSettings): FreeResetModeSettings {
+    const liveIds = new Set(withoutWorkflowBuilder(this.listAgents()).map((agent) => agent.id));
+    return {
+      ...settings,
+      excludedAgentIds: [...new Set(settings.excludedAgentIds)].filter((id) => liveIds.has(id)),
+    };
+  }
+
   freeResetModeStatus(): FreeResetModeStatus {
     const status = this.#freeResetMode.status();
-    const settings = this.#freeResetModeSettings?.get() ?? { ...DEFAULT_FREE_RESET_MODE_SETTINGS };
+    const rawSettings = this.#freeResetModeSettings?.get() ?? {
+      ...DEFAULT_FREE_RESET_MODE_SETTINGS,
+      excludedAgentIds: [],
+    };
+    const settings = this.pruneFreeResetModeSettings(rawSettings);
     const problemCount = status.agents.filter(
       (agent) =>
         agent.status === "start-failed" || agent.status === "restore-failed" || agent.status === "person-changed",

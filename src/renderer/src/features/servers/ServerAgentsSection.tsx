@@ -511,6 +511,7 @@ export function createServerAgentsSection(
             <ServerFreeResetModeSetting
               {...options()}
               serverId={props.server.id}
+              agents={state.profiles}
               disabled={Boolean(busy())}
               run={run}
             />

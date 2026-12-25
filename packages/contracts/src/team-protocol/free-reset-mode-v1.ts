@@ -1,10 +1,17 @@
-import { FREE_RESET_MODE_FAMILIES, FREE_RESET_MODE_NOTE_MAX, FREE_RESET_MODE_PHASES } from "../ipc-free-reset-mode";
+import {
+  FREE_RESET_MODE_EXCLUDED_AGENTS_MAX,
+  FREE_RESET_MODE_FAMILIES,
+  FREE_RESET_MODE_NOTE_MAX,
+  FREE_RESET_MODE_PHASES,
+} from "../ipc-free-reset-mode";
 import {
   adminRoute,
   boolean,
   count,
   empty,
   fields,
+  identifier,
+  list,
   nullable,
   type OptionalRouteCodec,
   oneOf,
@@ -19,10 +26,15 @@ export const FREE_RESET_MODE_ROUTES = {
   stop: "/v1/admin/host/free-reset-mode/stop",
 } as const;
 
-const settings = fields({
-  overrideMixedModelFamilies: boolean,
-  autoScheduleCrossModelReview: boolean,
-});
+const settings = fields(
+  {
+    overrideMixedModelFamilies: boolean,
+    autoScheduleCrossModelReview: boolean,
+  },
+  {
+    excludedAgentIds: list(identifier, FREE_RESET_MODE_EXCLUDED_AGENTS_MAX),
+  },
+);
 
 const status = fields({
   settings,

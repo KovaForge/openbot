@@ -620,7 +620,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "free_reset_mode",
     description:
-      "Temporarily switch every local agent (except the workflow builder) onto one model family (google, anthropic, or openai) until its weekly reset, then automatically restore every agent's exact saved normal settings. While active, the mixed-family channel deferral guard counts as off without changing saved channel settings. Only a person's message can start or stop it; status is always allowed. Call free_reset_mode with action start, family, until (ISO timestamp with offset, up to 8 days ahead), and optional defaultModel for agents without a model in that family. Starting again for the same family only moves until; another family is refused until stopped.",
+      "Temporarily switch every local agent (except the workflow builder and agents in excludedAgentIds) onto one model family (google, anthropic, or openai) until its weekly reset, then automatically restore every agent's exact saved normal settings. While active, the mixed-family channel deferral guard counts as off without changing saved channel settings. Only a person's message can start, stop, or call set_excluded; status is always allowed. Call free_reset_mode with action start, family, until (ISO timestamp with offset, up to 8 days ahead), and optional defaultModel for agents without a model in that family. Use action set_excluded with excludedAgentIds to keep pinned agents on their own model across free-reset cycles (changes apply on the next start). Starting again for the same family only moves until; another family is refused until stopped.",
     shape: freeResetModeToolSchema.shape,
   },
   {

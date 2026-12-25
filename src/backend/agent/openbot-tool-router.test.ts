@@ -231,6 +231,7 @@ async function createRouterFixture() {
           family: input.action === "start" ? (input.family ?? null) : null,
           startedAt: null,
           until: input.action === "start" ? (input.until ?? null) : null,
+          excludedAgentIds: input.excludedAgentIds ?? [],
           agents: [],
         };
       }),
@@ -316,15 +317,38 @@ describe("OpenBotToolRouter free_reset_mode authorization", () => {
       expect(firstItem?.type === "inputText" ? firstItem.text : "").toContain("Only a person's message");
       const chRoutineStop = await f.invoke(f.channelThreadId, "turn-ch-routine", { action: "stop" });
       expect(chRoutineStop.success).toBe(false);
+      const chPersonExclude = await f.invoke(f.channelThreadId, "turn-ch-person", {
+        action: "set_excluded",
+        excludedAgentIds: ["a1"],
+      });
+      expect(chPersonExclude.success).toBe(true);
+      const chRoutineExclude = await f.invoke(f.channelThreadId, "turn-ch-routine", {
+        action: "set_excluded",
+        excludedAgentIds: ["a1"],
+      });
+      expect(chRoutineExclude.success).toBe(false);
       const chRoutineStatus = await f.invoke(f.channelThreadId, "turn-ch-routine", { action: "status" });
       expect(chRoutineStatus.success).toBe(true);
 
       const directStart = await f.invoke("thread-direct", "turn-direct-person", startArgs);
       expect(directStart.success).toBe(true);
+      const directExclude = await f.invoke("thread-direct", "turn-direct-person", {
+        action: "set_excluded",
+        excludedAgentIds: [],
+      });
+      expect(directExclude.success).toBe(true);
       const directStop = await f.invoke("thread-direct", "turn-direct-person", { action: "stop" });
       expect(directStop.success).toBe(true);
 
-      expect(f.calls.map((call) => call.action)).toEqual(["start", "stop", "status", "start", "stop"]);
+      expect(f.calls.map((call) => call.action)).toEqual([
+        "start",
+        "stop",
+        "set_excluded",
+        "status",
+        "start",
+        "set_excluded",
+        "stop",
+      ]);
     } finally {
       f.db.close();
     }
