@@ -2311,6 +2311,16 @@ Computer Use, or notifications setting in one call. Each agent gets the checks o
 and its own `updateAgent` write, in order. A failure for one agent does not stop or undo the others,
 and the result reports `ok` with the new settings, or the error, for each agent id. A provider or
 model that is not listed fails the whole call before any write.
+`openbot.free_reset_mode` temporarily switches every local agent (except the workflow builder) onto
+one model family (`google`, `anthropic`, or `openai`) until a reset time, then restores each
+agent's exact saved settings automatically through the existing `RoutineTimer`. State is kept in
+`free-reset-mode.json` in OpenBot's data directory (mode `0600`, written atomically before the
+first agent change, with no database migration). Calling `start` for the same family only moves
+`until`; another family is refused until `stop`. While active, a channel's mixed-model deferral
+guard counts as off without changing the saved channel setting, and the Board reconciles when the
+mode starts and ends. On `stop` or expiry, agents changed by a person stay untouched, usage-limit
+moves still restore, deleted agents are skipped, and failed restores retry on the next timer check.
+Only a person's message can start or stop it; `status` is always allowed.
 `openbot.delete_agent` deletes up to 20 other local agents in one call, with their chats and files,
 through the same steps as the app's Delete agent: `AgentService.deleteAgent`, then the sidebar and
 Library places. A deletion cannot be undone, so the tool asks the owner on one owner-only card

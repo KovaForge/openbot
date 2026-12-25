@@ -129,6 +129,7 @@ import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelService } from "../channel-service";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
+import type { FreeResetActionResult, FreeResetModeToolInput } from "../free-reset-mode";
 import { saveGmailAttachments } from "../gmail-attachments";
 import {
   findGmailDraft,
@@ -326,6 +327,7 @@ import {
 } from "./model-tools";
 import {
   createAgentToolSchema,
+  freeResetModeToolSchema,
   listModelsToolSchema,
   PROFILE_TOOL_NAMES,
   profileAgentToolErrorMessage,
@@ -633,6 +635,7 @@ export interface OpenBotToolRouterHooks {
     request?: TeammateRequestSender,
   ): Effect.Effect<AgentSummary, ToolOperationFailed>;
   updateAgent(input: UpdateAgentInput, initiatingAgentId: string): Effect.Effect<AgentSummary, ToolOperationFailed>;
+  freeResetMode(input: FreeResetModeToolInput): Effect.Effect<FreeResetActionResult, ToolOperationFailed>;
   ensureAgentDeletable(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   deleteAgent(agentId: string): Effect.Effect<void, ToolOperationFailed>;
   setAvatar(agentId: string, image: AvatarImageInput | null): Effect.Effect<AgentSummary, ToolOperationFailed>;
@@ -3196,6 +3199,20 @@ export class OpenBotToolRouter {
     if (params.tool === "update_profile") return yield* this.#updateProfile(params, senderAgentId);
 
     if (params.tool === "update_agents") return yield* handleUpdateAgentsTool(params, senderAgentId, this.#hooks);
+
+    if (params.tool === "free_reset_mode") {
+      const args = freeResetModeToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+      if (
+        (args.action === "start" || args.action === "stop") &&
+        !this.#requestedByPerson(senderAgentId, params.turnId, params.threadId)
+      ) {
+        return openBotToolFailure(
+          "Only a person's message can start or stop free-reset mode. You can check its status with action status.",
+        );
+      }
+      const result = yield* this.#hooks.freeResetMode(args);
+      return openBotToolResult(result);
+    }
 
     if (params.tool === "start_new_chat")
       return yield* handleStartNewChatTool(params, {

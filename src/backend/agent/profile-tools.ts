@@ -16,7 +16,10 @@ import {
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
 import { z } from "zod";
+import { freeResetModeToolSchema } from "../free-reset-mode";
 import { agentFoldersArgument } from "./agent-folders-tool";
+
+export { freeResetModeToolSchema };
 
 const AVATAR_HUE_NAMES = {
   0: "red",
@@ -207,6 +210,7 @@ export const PROFILE_TOOL_NAMES: ReadonlySet<string> = new Set([
   "create_agent",
   "update_profile",
   "update_agents",
+  "free_reset_mode",
   "set_browser_profile",
   "add_agent_folders",
   "set_commit_co_author",
@@ -257,6 +261,7 @@ const PROFILE_TOOL_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
   ["create_agent", Object.keys(createAgentToolSchema.shape)],
   ["update_profile", Object.keys(updateProfileToolSchema.shape)],
   ["update_agents", Object.keys(updateAgentsToolSchema.shape)],
+  ["free_reset_mode", Object.keys(freeResetModeToolSchema.shape)],
 ]);
 const BACKUP_MODELS_FIELDS = Object.keys(backupModelsToolSchema.shape).join(", ");
 const BACKUP_MODEL_FIELDS = Object.keys(backupModelToolSchema.shape).join(", ");

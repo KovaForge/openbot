@@ -1,0 +1,714 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentModelOption, AgentProviderId, AgentSummary } from "@openbot/contracts/ipc";
+import { Effect } from "effect";
+import { afterEach, describe, expect, it } from "vitest";
+import { PROFILE_TOOL_NAMES } from "./agent/profile-tools";
+import { toolGuidance } from "./agent/tool-guidance";
+import { ChannelBoardService } from "./channel-board-service";
+import { ChannelHistory } from "./channel-history";
+import { ChannelImages } from "./channel-images";
+import { ChannelMemoryStore } from "./channel-memory-store";
+import { AWAITING_MIXED_MODELS_TAG, channelModelFamilyAvailability } from "./channel-model-families";
+import { ChannelService } from "./channel-service";
+import {
+  FREE_RESET_STATE_FILE,
+  type FreeResetApplyInput,
+  FreeResetMode,
+  type FreeResetRestoreInput,
+} from "./free-reset-mode";
+import { MailboxStore } from "./mailbox-store";
+import { OpenBotDatabase } from "./openbot-database";
+import { OPENBOT_TOOL_DEFINITIONS } from "./openbot-tools";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix = "openbot-free-reset-"): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function modelOption(
+  provider: AgentProviderId,
+  id: string,
+  defaultReasoningEffort: "low" | "medium" | "high" = "medium",
+): AgentModelOption {
+  return {
+    provider,
+    id,
+    name: id,
+    description: id,
+    defaultReasoningEffort,
+    supportedReasoningEfforts: ["low", "medium", "high"],
+    reasoningEffortConfigurable: true,
+  };
+}
+
+const CATALOG: AgentModelOption[] = [
+  modelOption("antigravity", "gemini-4-neon", "high"),
+  modelOption("antigravity", "gemini-helium", "high"),
+  modelOption("antigravity", "claude-opus-5-6", "medium"),
+  modelOption("claude", "claude-sonnet-5-6", "medium"),
+  modelOption("claude", "claude-opus-5-6", "medium"),
+  modelOption("codex", "gpt-6-2-sol", "medium"),
+  modelOption("codex", "gpt-6-3-astra", "medium"),
+];
+
+function makeAgent(overrides: Partial<AgentSummary> & { id: string; name: string }): AgentSummary {
+  return {
+    title: "",
+    description: "",
+    notifications: true,
+    provider: "claude",
+    model: "claude-sonnet-5-6",
+    reasoningEffort: "medium",
+    threadId: `thread-${overrides.id}`,
+    workspacePath: `/tmp/${overrides.id}`,
+    preview: "",
+    updatedAt: "2026-12-26T00:00:00.000Z",
+    avatarSeed: "seed-1",
+    avatarHue: 215,
+    avatarUrl: null,
+    ...overrides,
+  };
+}
+
+interface HarnessOptions {
+  dir?: string;
+  agents: AgentSummary[];
+  initialNow?: string;
+  failApply?: Set<string>;
+  failRestore?: Set<string>;
+  busyAgents?: Set<string>;
+  unavailableProviders?: Set<AgentProviderId>;
+  onApply?: (agentId: string) => void;
+  onRestore?: (agentId: string) => void;
+}
+
+function createHarness(options: HarnessOptions) {
+  const dir = options.dir ?? makeTempDir();
+  const statePath = join(dir, FREE_RESET_STATE_FILE);
+  let now = new Date(options.initialNow ?? "2026-12-26T05:00:00.000Z");
+  let agents = options.agents.map((agent) => structuredClone(agent));
+  const failApply = options.failApply ?? new Set<string>();
+  const failRestore = options.failRestore ?? new Set<string>();
+  const busyAgents = options.busyAgents ?? new Set<string>();
+  const unavailableProviders = options.unavailableProviders ?? new Set<AgentProviderId>();
+  let reconcileCount = 0;
+  let armCount = 0;
+
+  const find = (id: string) => agents.find((agent) => agent.id === id);
+
+  const applyInput = (agent: AgentSummary, input: FreeResetApplyInput): AgentSummary => {
+    const next = structuredClone(agent);
+    if (busyAgents.has(agent.id) && input.provider !== agent.provider) {
+      next.pendingRuntime = {
+        provider: input.provider,
+        model: input.model,
+        reasoningEffort: input.reasoningEffort,
+        ...(input.providerAccountId ? { providerAccountId: input.providerAccountId } : {}),
+      };
+    } else {
+      next.provider = input.provider;
+      next.model = input.model;
+      next.reasoningEffort = input.reasoningEffort;
+      if (input.providerAccountId) next.providerAccountId = input.providerAccountId;
+      else delete next.providerAccountId;
+      delete next.pendingRuntime;
+      if (input.provider !== agent.provider && next.fastMode) {
+        next.fastMode = false;
+        delete next.ultrafast;
+      }
+      delete next.usageLimitReturn;
+    }
+    if (input.backupModels === null) delete next.backupModels;
+    else next.backupModels = structuredClone(input.backupModels);
+    return next;
+  };
+
+  const restoreInput = (agent: AgentSummary, input: FreeResetRestoreInput): AgentSummary => {
+    const next = structuredClone(agent);
+    if (busyAgents.has(agent.id) && input.provider !== agent.provider && input.fastMode) {
+      throw new Error("Wait for the current turn to finish before changing provider.");
+    }
+    if (busyAgents.has(agent.id) && input.provider !== agent.provider) {
+      next.pendingRuntime = {
+        provider: input.provider,
+        model: input.model,
+        reasoningEffort: input.reasoningEffort,
+        ...(input.providerAccountId ? { providerAccountId: input.providerAccountId } : {}),
+      };
+    } else {
+      next.provider = input.provider;
+      next.model = input.model;
+      next.reasoningEffort = input.reasoningEffort;
+      if (input.providerAccountId) next.providerAccountId = input.providerAccountId;
+      else delete next.providerAccountId;
+      delete next.pendingRuntime;
+    }
+    if (input.fastMode === null) {
+      delete next.fastMode;
+      delete next.ultrafast;
+    } else {
+      next.fastMode = input.fastMode;
+      if (input.fastMode && input.ultrafast) next.ultrafast = true;
+      else delete next.ultrafast;
+    }
+    if (input.pinnedAccountId === null) delete next.pinnedAccountId;
+    else next.pinnedAccountId = input.pinnedAccountId;
+    if (input.backupModels === null) delete next.backupModels;
+    else next.backupModels = structuredClone(input.backupModels);
+    if (input.usageLimitReturn === null) delete next.usageLimitReturn;
+    else next.usageLimitReturn = structuredClone(input.usageLimitReturn);
+    return next;
+  };
+
+  const makeMode = () =>
+    new FreeResetMode(statePath, {
+      listAgents: () => agents.map((agent) => structuredClone(agent)),
+      agentModels: (choice) => CATALOG.filter((model) => model.provider === choice.provider),
+      providerReady: (provider) => !unavailableProviders.has(provider),
+      applyAgent: (input) =>
+        Effect.suspend(() => {
+          options.onApply?.(input.agentId);
+          if (failApply.has(input.agentId)) {
+            return Effect.fail({ cause: new Error(`apply failed for ${input.agentId}`) });
+          }
+          const current = find(input.agentId);
+          if (!current) return Effect.fail({ cause: new Error("Agent not found") });
+          const updated = applyInput(current, input);
+          agents = agents.map((agent) => (agent.id === input.agentId ? updated : agent));
+          return Effect.succeed(updated);
+        }),
+      restoreAgent: (input) =>
+        Effect.suspend(() => {
+          options.onRestore?.(input.agentId);
+          if (failRestore.has(input.agentId)) {
+            return Effect.fail({ cause: new Error(`restore failed for ${input.agentId}`) });
+          }
+          const current = find(input.agentId);
+          if (!current) return Effect.fail({ cause: new Error("Agent not found") });
+          const updated = restoreInput(current, input);
+          agents = agents.map((agent) => (agent.id === input.agentId ? updated : agent));
+          return Effect.succeed(updated);
+        }),
+      reconcileBoard: () => {
+        reconcileCount += 1;
+      },
+      armTimer: () => {
+        armCount += 1;
+      },
+      now: () => now,
+    });
+
+  const mode = makeMode();
+
+  return {
+    dir,
+    statePath,
+    mode,
+    makeMode,
+    getAgent: (id: string) => find(id),
+    setAgent: (id: string, mutate: (agent: AgentSummary) => void) => {
+      agents = agents.map((agent) => {
+        if (agent.id !== id) return agent;
+        const next = structuredClone(agent);
+        mutate(next);
+        return next;
+      });
+    },
+    deleteAgent: (id: string) => {
+      agents = agents.filter((agent) => agent.id !== id);
+    },
+    advanceTo: (iso: string) => {
+      now = new Date(iso);
+    },
+    failApply,
+    failRestore,
+    busyAgents,
+    reconcileCount: () => reconcileCount,
+    armCount: () => armCount,
+  };
+}
+
+describe("FreeResetMode", () => {
+  it("switches agents by family priority, excludes workflow builder, ignores Claude-on-Antigravity, saves 0600 before first write, and restores exact settings", async () => {
+    let sawSavedBeforeFirstApply = false;
+    const h = createHarness({
+      agents: [
+        makeAgent({
+          id: "workflow-builder",
+          name: "Workflow Builder",
+          setupGuide: true,
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+        }),
+        makeAgent({
+          id: "a-google",
+          name: "Agent Alpha",
+          provider: "antigravity",
+          model: "gemini-helium",
+          reasoningEffort: "high",
+          backupModels: {
+            automatic: true,
+            order: [{ provider: "claude", model: "claude-sonnet-5-6", reasoningEffort: "medium" }],
+          },
+        }),
+        makeAgent({
+          id: "a-backup",
+          name: "Agent Beta",
+          provider: "claude",
+          model: "claude-opus-5-6",
+          reasoningEffort: "medium",
+          fastMode: true,
+          ultrafast: true,
+          providerAccountId: "acct-claude-1",
+          pinnedAccountId: "acct-claude-1",
+          backupModels: {
+            automatic: false,
+            order: [
+              { provider: "antigravity", model: "claude-opus-5-6", reasoningEffort: "medium" },
+              { provider: "antigravity", model: "gemini-helium", reasoningEffort: "high" },
+              { provider: "codex", model: "gpt-6-2-sol", reasoningEffort: "medium" },
+            ],
+          },
+        }),
+        makeAgent({
+          id: "a-none",
+          name: "Agent Gamma",
+          provider: "codex",
+          model: "gpt-6-2-sol",
+          reasoningEffort: "medium",
+          // No backups at all (must restore to absent/null).
+        }),
+      ],
+      onApply: () => {
+        if (!sawSavedBeforeFirstApply && existsSync(h.statePath)) {
+          const mode = statSync(h.statePath).mode & 0o777;
+          const stored: {
+            phase: string;
+            agents: Array<{ agentId: string; saved: { model: string } }>;
+          } = JSON.parse(readFileSync(h.statePath, "utf8"));
+          expect(mode).toBe(0o600);
+          expect(stored.phase).toBe("active");
+          expect(
+            stored.agents.some((entry) => entry.agentId === "a-backup" && entry.saved.model === "claude-opus-5-6"),
+          ).toBe(true);
+          sawSavedBeforeFirstApply = true;
+        }
+      },
+    });
+
+    const until = "2026-12-27T07:42:00+08:00";
+    const started = await Effect.runPromise(h.mode.start({ family: "google", until }));
+    expect(started.active).toBe(true);
+    expect(started.family).toBe("google");
+    expect(sawSavedBeforeFirstApply).toBe(true);
+    expect(h.reconcileCount()).toBeGreaterThanOrEqual(1);
+    expect(h.mode.nextDueAt()).toBe(new Date(until).toISOString());
+
+    // Already in Google family -> untouched.
+    expect(h.getAgent("a-google")?.provider).toBe("antigravity");
+    expect(h.getAgent("a-google")?.model).toBe("gemini-helium");
+    expect(h.getAgent("a-google")?.backupModels?.order).toHaveLength(1);
+
+    // Picked Google backup (skipping Claude-on-Antigravity!), put old main first, dropped used backup.
+    const beta = h.getAgent("a-backup");
+    expect(beta?.provider).toBe("antigravity");
+    expect(beta?.model).toBe("gemini-helium");
+    expect(beta?.reasoningEffort).toBe("high");
+    expect(beta?.backupModels).toEqual({
+      automatic: false,
+      order: [
+        { provider: "claude", model: "claude-opus-5-6", reasoningEffort: "medium", providerAccountId: "acct-claude-1" },
+        { provider: "antigravity", model: "claude-opus-5-6", reasoningEffort: "medium" },
+        { provider: "codex", model: "gpt-6-2-sol", reasoningEffort: "medium" },
+      ],
+    });
+
+    // No family model or backup -> used provider default for Google (antigravity / gemini-4-neon).
+    const gamma = h.getAgent("a-none");
+    expect(gamma?.provider).toBe("antigravity");
+    expect(gamma?.model).toBe("gemini-4-neon");
+    expect(gamma?.backupModels?.automatic).toBe(true);
+    expect(gamma?.backupModels?.order).toEqual([
+      { provider: "codex", model: "gpt-6-2-sol", reasoningEffort: "medium" },
+    ]);
+
+    // Stop restores exact saved settings, including pin, fast/ultrafast, and absent backups.
+    const stopped = await Effect.runPromise(h.mode.stop());
+    expect(stopped.active).toBe(false);
+    expect(h.getAgent("a-backup")?.provider).toBe("claude");
+    expect(h.getAgent("a-backup")?.model).toBe("claude-opus-5-6");
+    expect(h.getAgent("a-backup")?.fastMode).toBe(true);
+    expect(h.getAgent("a-backup")?.ultrafast).toBe(true);
+    expect(h.getAgent("a-backup")?.providerAccountId).toBe("acct-claude-1");
+    expect(h.getAgent("a-backup")?.pinnedAccountId).toBe("acct-claude-1");
+    expect(h.getAgent("a-backup")?.backupModels?.order).toHaveLength(3);
+    expect(h.getAgent("a-none")?.provider).toBe("codex");
+    expect(h.getAgent("a-none")?.model).toBe("gpt-6-2-sol");
+    expect(h.getAgent("a-none")?.backupModels).toBeUndefined();
+    expect(h.mode.nextDueAt()).toBeNull();
+  });
+
+  it("queues busy agents via pendingRuntime, isolates one failing agent, and respects defaultModel", async () => {
+    const h = createHarness({
+      agents: [
+        makeAgent({ id: "busy", name: "Busy Agent", provider: "codex", model: "gpt-6-2-sol" }),
+        makeAgent({ id: "fail", name: "Fail Agent", provider: "claude", model: "claude-sonnet-5-6" }),
+      ],
+      busyAgents: new Set(["busy"]),
+      failApply: new Set(["fail"]),
+    });
+
+    const res = await Effect.runPromise(
+      h.mode.start({
+        family: "google",
+        until: "2026-12-27T00:00:00Z",
+        defaultModel: { provider: "antigravity", model: "gemini-helium", reasoningEffort: "high" },
+      }),
+    );
+
+    expect(res.active).toBe(true);
+    // Busy agent kept its running provider/model and queued the change.
+    const busy = h.getAgent("busy");
+    expect(busy?.provider).toBe("codex");
+    expect(busy?.pendingRuntime).toEqual({
+      provider: "antigravity",
+      model: "gemini-helium",
+      reasoningEffort: "high",
+    });
+
+    // Failing agent reported its error without stopping the other.
+    const failEntry = res.agents.find((entry) => entry.agentId === "fail");
+    expect(failEntry?.status).toBe("start-failed");
+    expect(failEntry?.problem).toContain("apply failed for fail");
+  });
+
+  it("moves until for same family without overwriting saved models and refuses another family", async () => {
+    const h = createHarness({
+      agents: [makeAgent({ id: "a1", name: "One", provider: "claude", model: "claude-sonnet-5-6" })],
+    });
+
+    await Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-27T00:00:00Z" }));
+    const extended = await Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-28T00:00:00Z" }));
+    expect(extended.until).toBe("2026-12-28T00:00:00.000Z");
+    expect(extended.agents[0]?.normalModel.model).toBe("claude-sonnet-5-6");
+
+    await expect(Effect.runPromise(h.mode.start({ family: "openai", until: "2026-12-28T00:00:00Z" }))).rejects.toThrow(
+      "Stop it first",
+    );
+  });
+
+  it("validates until (offset, future, max 8 days) and defaultModel family", async () => {
+    const h = createHarness({
+      agents: [makeAgent({ id: "a1", name: "One" })],
+    });
+
+    await expect(Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-27T00:00:00" }))).rejects.toThrow();
+    await expect(
+      Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-25T00:00:00Z" })),
+    ).rejects.toThrow();
+    await expect(
+      Effect.runPromise(h.mode.start({ family: "google", until: "2027-01-10T00:00:00Z" })),
+    ).rejects.toThrow();
+    await expect(
+      Effect.runPromise(
+        h.mode.start({
+          family: "google",
+          until: "2026-12-27T00:00:00Z",
+          defaultModel: { provider: "antigravity", model: "claude-opus-5-6" },
+        }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it("survives restart in the middle and ends automatically at until", async () => {
+    const h = createHarness({
+      agents: [makeAgent({ id: "a1", name: "One", provider: "claude", model: "claude-sonnet-5-6" })],
+    });
+
+    await Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-26T08:00:00Z" }));
+
+    // Simulate restart before expiry.
+    const restarted = h.makeMode();
+    expect(restarted.isActive()).toBe(true);
+    expect(restarted.family()).toBe("google");
+    expect(restarted.nextDueAt()).toBe("2026-12-26T08:00:00.000Z");
+
+    // Advance past until and trigger timer check.
+    h.advanceTo("2026-12-26T08:00:01Z");
+    await Effect.runPromise(restarted.processDue(new Date("2026-12-26T08:00:01Z"), () => true));
+    expect(restarted.isActive()).toBe(false);
+    expect(h.getAgent("a1")?.provider).toBe("claude");
+    expect(h.getAgent("a1")?.model).toBe("claude-sonnet-5-6");
+  });
+
+  it("keeps person changes, still restores usage-limit moves, skips deleted agents, and retries failed restores", async () => {
+    const h = createHarness({
+      agents: [
+        makeAgent({
+          id: "person-main",
+          name: "Person Main",
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+        }),
+        makeAgent({
+          id: "person-backup",
+          name: "Person Backup",
+          provider: "claude",
+          model: "claude-sonnet-5-6",
+        }),
+        makeAgent({
+          id: "limit-moved",
+          name: "Limit Moved",
+          provider: "claude",
+          model: "claude-opus-5-6",
+          reasoningEffort: "medium",
+        }),
+        makeAgent({
+          id: "gone",
+          name: "Deleted",
+          provider: "codex",
+          model: "gpt-6-2-sol",
+        }),
+        makeAgent({
+          id: "retry-me",
+          name: "Retry Me",
+          provider: "codex",
+          model: "gpt-6-2-sol",
+        }),
+      ],
+    });
+
+    await Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-27T00:00:00Z" }));
+
+    // Person changed main model on person-main.
+    h.setAgent("person-main", (agent) => {
+      agent.provider = "codex";
+      agent.model = "gpt-6-3-astra";
+    });
+    // Person changed backups on person-backup.
+    h.setAgent("person-backup", (agent) => {
+      agent.backupModels = {
+        automatic: true,
+        order: [{ provider: "codex", model: "gpt-6-3-astra", reasoningEffort: "medium" }],
+      };
+    });
+    // Usage limit moved limit-moved off Google back to its backup, recording usageLimitReturn = applied Google model.
+    h.setAgent("limit-moved", (agent) => {
+      agent.provider = "claude";
+      agent.model = "claude-opus-5-6";
+      agent.usageLimitReturn = {
+        provider: "antigravity",
+        model: "gemini-4-neon",
+        reasoningEffort: "high",
+      };
+    });
+    // Deleted agent.
+    h.deleteAgent("gone");
+    // Fail restore once for retry-me.
+    h.failRestore.add("retry-me");
+
+    const stopped = await Effect.runPromise(h.mode.stop());
+    expect(stopped.active).toBe(false);
+    expect(stopped.phase).toBe("restoring");
+    expect(stopped.agents.find((entry) => entry.agentId === "person-main")?.status).toBe("person-changed");
+    expect(h.getAgent("person-main")?.model).toBe("gpt-6-3-astra");
+    expect(stopped.agents.find((entry) => entry.agentId === "person-backup")?.status).toBe("person-changed");
+    expect(h.getAgent("person-backup")?.backupModels?.order[0]?.model).toBe("gpt-6-3-astra");
+    expect(h.getAgent("limit-moved")?.provider).toBe("claude");
+    expect(h.getAgent("limit-moved")?.model).toBe("claude-opus-5-6");
+    expect(h.getAgent("limit-moved")?.usageLimitReturn).toBeUndefined();
+    expect(stopped.agents.find((entry) => entry.agentId === "gone")?.status).toBe("deleted");
+    expect(stopped.agents.find((entry) => entry.agentId === "retry-me")?.status).toBe("restore-failed");
+
+    // Retry on the next timer tick after clearing the failure.
+    h.failRestore.clear();
+    const retryAt = h.mode.nextDueAt();
+    expect(retryAt).not.toBeNull();
+    h.advanceTo(retryAt ?? "2026-12-26T05:02:00Z");
+    await Effect.runPromise(h.mode.processDue(new Date(retryAt ?? "2026-12-26T05:02:00Z"), () => true));
+    expect(h.mode.status().phase).toBe("idle");
+    expect(h.getAgent("retry-me")?.provider).toBe("codex");
+    expect(h.getAgent("retry-me")?.model).toBe("gpt-6-2-sol");
+  });
+
+  it("saves usageLimitReturn as the normal model when starting during a limit backup", async () => {
+    const h = createHarness({
+      agents: [
+        makeAgent({
+          id: "on-backup",
+          name: "On Backup",
+          provider: "codex",
+          model: "gpt-6-2-sol",
+          reasoningEffort: "medium",
+          usageLimitReturn: {
+            provider: "claude",
+            model: "claude-opus-5-6",
+            reasoningEffort: "medium",
+          },
+        }),
+      ],
+    });
+
+    const started = await Effect.runPromise(h.mode.start({ family: "google", until: "2026-12-27T00:00:00Z" }));
+    expect(started.agents[0]?.normalModel).toMatchObject({ provider: "claude", model: "claude-opus-5-6" });
+    await Effect.runPromise(h.mode.stop());
+    expect(h.getAgent("on-backup")?.provider).toBe("claude");
+    expect(h.getAgent("on-backup")?.model).toBe("claude-opus-5-6");
+    expect(h.getAgent("on-backup")?.usageLimitReturn).toMatchObject({ provider: "claude", model: "claude-opus-5-6" });
+  });
+
+  it("keeps a damaged state file untouched and does not crash", () => {
+    const dir = makeTempDir();
+    const statePath = join(dir, FREE_RESET_STATE_FILE);
+    writeFileSync(statePath, "{not valid json", { mode: 0o600 });
+
+    const h = createHarness({ dir, agents: [makeAgent({ id: "a1", name: "One" })] });
+    expect(h.mode.isActive()).toBe(false);
+    expect(h.mode.isDamaged()).toBe(true);
+    expect(readFileSync(statePath, "utf8")).toBe("{not valid json");
+    expect(h.mode.status().note).toContain("damaged");
+  });
+
+  it("disables mixed-family rule, prompt text, and Board holds while active without changing saved channel settings", async () => {
+    const root = makeTempDir("openbot-free-reset-board-");
+    const db = new OpenBotDatabase(root);
+    await Effect.runPromise(db.initialize());
+    try {
+      const alpha = makeAgent({ id: "a1", name: "Alpha", provider: "antigravity", model: "gemini-4-neon" });
+      const beta = makeAgent({ id: "a2", name: "Beta", provider: "antigravity", model: "gemini-helium" });
+      const agents = [alpha, beta];
+      let freeResetActive = false;
+      const mailbox = new MailboxStore(root, root, db);
+      const images = new ChannelImages(root);
+      const channels = new ChannelService(db, mailbox, images, {
+        agents: () => agents,
+        generate: () => Effect.succeed(""),
+        schedule: () => {},
+        interrupt: () => Effect.void,
+        busy: () => false,
+        usageLimited: () => false,
+        changed: () => {},
+        error: () => {},
+        localActor: () => ({ id: "p1", name: "User" }),
+        freeResetActive: () => freeResetActive,
+      });
+      await Effect.runPromise(
+        channels.command(
+          {
+            type: "save",
+            operationId: "create-1",
+            channelId: "ch-1",
+            draft: {
+              name: "Dev",
+              title: "",
+              instructions: "",
+              members: [{ agentId: "a1" }, { agentId: "a2" }],
+              leadAgentId: "a1",
+              requireMixedModelFamilies: true,
+            },
+          },
+          { id: "p1", name: "User" },
+        ),
+      );
+      const channel = channels.store.get("ch-1");
+      const noHold = { quotaHold: () => null };
+
+      expect(channelModelFamilyAvailability(channel, agents, noHold).requireMixedModelFamilies).toBe(true);
+      expect(
+        channelModelFamilyAvailability(channel, agents, noHold, { freeResetActive: true }).requireMixedModelFamilies,
+      ).toBe(false);
+      expect(channels.store.get("ch-1").requireMixedModelFamilies).toBe(true);
+
+      const memories = new ChannelMemoryStore(db);
+      freeResetActive = true;
+      const history = new ChannelHistory(
+        channels.store,
+        () => Effect.succeed(""),
+        memories,
+        () => freeResetActive,
+      );
+      const task = {
+        id: "t1",
+        channelId: "ch-1",
+        parentTaskId: null,
+        rootTaskId: "t1",
+        ownerAgentId: "a1",
+        requestMessageId: "m1",
+        instruction: "Check mixed models",
+        expectedResult: "Done",
+        attachmentDraftIds: [],
+        sourceMessageIds: [],
+        dependencies: [],
+        resources: [],
+        state: "queued" as const,
+        revision: 0,
+        assignmentCount: 0,
+        error: null,
+      };
+      const onPacket = await Effect.runPromise(history.prepare(task, alpha, null, []));
+      expect(onPacket.channelFacts).toContain('"requireMixedModelFamilies":false');
+      expect(onPacket.text).toContain("mixed-model deferral guard is off");
+
+      freeResetActive = false;
+      const offPacket = await Effect.runPromise(history.prepare(task, alpha, null, []));
+      expect(offPacket.channelFacts).toContain('"requireMixedModelFamilies":true');
+      expect(offPacket.text).toContain("awaiting-mixed-models");
+
+      const board = new ChannelBoardService({
+        channels,
+        hooks: {
+          changed: () => {},
+          emitError: () => {},
+          timeZone: () => "UTC",
+          canAccessChannel: () => true,
+          quotaHold: () => ({ waiting: false, resetsAt: null }),
+          requireMixedModelFamilies: () =>
+            !freeResetActive && (channels.store.get("ch-1").requireMixedModelFamilies ?? true),
+          mixedModelFamiliesAvailable: () => false,
+        },
+      });
+      await Effect.runPromise(
+        board.create(
+          {
+            title: "Parked task",
+            description: "Deferred while single-family.",
+            channelId: "ch-1",
+            startAt: "2026-12-26T05:00:00.000Z",
+            tags: [AWAITING_MIXED_MODELS_TAG],
+            released: false,
+          },
+          { personId: "p1", name: "User" },
+        ),
+      );
+
+      freeResetActive = true;
+      await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-1"));
+      const cards = board.listChannelCards("ch-1", { personId: "p1", name: "User" });
+      expect(cards[0]?.released).toBe(true);
+      expect(cards[0]?.tags).not.toContain(AWAITING_MIXED_MODELS_TAG);
+      expect(channels.store.get("ch-1").requireMixedModelFamilies).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("registers free_reset_mode in tool definitions, profile tool names, and guidance", () => {
+    expect(OPENBOT_TOOL_DEFINITIONS.some((tool) => tool.name === "free_reset_mode")).toBe(true);
+    expect(PROFILE_TOOL_NAMES.has("free_reset_mode")).toBe(true);
+    const guidance = toolGuidance("openbot", "free_reset_mode").join(" ");
+    expect(guidance).toContain("openbot.free_reset_mode");
+    expect(guidance).toContain("do not change agents one by one");
+  });
+});

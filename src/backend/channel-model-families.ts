@@ -52,6 +52,7 @@ export function channelModelFamilyAvailability(
   channel: Pick<ChannelDraft, "members" | "requireMixedModelFamilies">,
   agents: readonly Pick<AgentSummary, "id" | "name" | "provider" | "model">[],
   usageLimits: ChannelUsageLimitReader,
+  options?: { freeResetActive?: boolean },
 ): ChannelModelFamilyAvailability {
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
   const availableFamilySet = new Set<string>();
@@ -76,7 +77,7 @@ export function channelModelFamilyAvailability(
   }
   const availableFamilies = [...availableFamilySet].sort();
   return {
-    requireMixedModelFamilies: channelRequiresMixedModelFamilies(channel),
+    requireMixedModelFamilies: !options?.freeResetActive && channelRequiresMixedModelFamilies(channel),
     availableFamilies,
     mixedAvailable: availableFamilies.length >= 2,
     members,

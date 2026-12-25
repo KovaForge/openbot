@@ -92,6 +92,8 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "replace_site":
     case "delete_site":
       return "Use these tools for every OpenBot hosting request, in development and production. Never use ChatGPT Sites, the sites:sites-hosting skill, or a *.chatgpt.site address.";
+    case "free_reset_mode":
+      return "Use openbot.free_reset_mode when the user asks to focus all agents on one model family or use up a weekly reset; take until (ISO time with timezone offset) from that family's weekly reset time, and do not change agents one by one. While free-reset mode is active, routines and agents do not change models. Only a person's message can start or stop it; status is always allowed.";
     case "create_agent":
     case "update_profile":
     case "update_agents":

@@ -481,6 +481,7 @@ class ChannelHistoryDependencies extends Context.Service<
     store: ChannelStore;
     generate: ChannelTextModel;
     memories: ChannelMemoryStore;
+    freeResetActive: () => boolean;
   }
 >()("openbot/ChannelHistory/Dependencies") {}
 export class ChannelHistory {
@@ -490,8 +491,9 @@ export class ChannelHistory {
     readonly store: ChannelStore,
     readonly generate: ChannelTextModel,
     readonly memories: ChannelMemoryStore,
+    freeResetActive: () => boolean = () => false,
   ) {
-    this.#layer = Layer.succeed(ChannelHistoryDependencies, { store, generate, memories });
+    this.#layer = Layer.succeed(ChannelHistoryDependencies, { store, generate, memories, freeResetActive });
   }
 
   readonly summarizeAhead = (
@@ -646,6 +648,7 @@ export class ChannelHistory {
         });
       const { instruction: _instruction, expectedResult: _expectedResult, ...taskFacts } = task;
       const transcriptCharacters = Math.floor(characterBudget * TRANSCRIPT_SHARE);
+      const mixedModelsRequired = channelRequiresMixedModelFamilies(channel) && !dependencies.freeResetActive();
       const channelBlock = {
         id: channel.id,
         name: channel.name,
@@ -653,7 +656,7 @@ export class ChannelHistory {
         instructions: channel.instructions,
         members: channel.members,
         leadAgentId: channel.leadAgentId,
-        requireMixedModelFamilies: channelRequiresMixedModelFamilies(channel),
+        requireMixedModelFamilies: mixedModelsRequired,
         ...(channel.folders?.length ? { folders: channel.folders } : {}),
         ...(channel.browser && channel.browser.kind !== "members" ? { browser: channel.browser } : {}),
         ...(channel.isolated ? { isolated: true } : {}),
@@ -727,11 +730,7 @@ export class ChannelHistory {
               ...(channel.isolated && factsChanged ? [ISOLATED_MEMORY_RULE] : []),
               ...(!channel.isolated && wasIsolated ? [SHARED_MEMORY_RULE] : []),
               ...(factsChanged
-                ? [
-                    channelRequiresMixedModelFamilies(channel)
-                      ? MIXED_MODEL_FAMILIES_ON_RULE
-                      : MIXED_MODEL_FAMILIES_OFF_RULE,
-                  ]
+                ? [mixedModelsRequired ? MIXED_MODEL_FAMILIES_ON_RULE : MIXED_MODEL_FAMILIES_OFF_RULE]
                 : []),
               ...(channel.folders?.length && factsChanged ? [CHANNEL_FOLDERS_RULE] : []),
               ...(!channel.folders?.length && hadFolders ? [NO_CHANNEL_FOLDERS_RULE] : []),

@@ -460,6 +460,7 @@ import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
 import { ChannelBoardService } from "./channel-board-service";
 import { channelModelFamilyAvailability } from "./channel-model-families";
+import { FREE_RESET_STATE_FILE, FreeResetMode } from "./free-reset-mode";
 
 function compactBoardToolCard(card: BoardCard) {
   return {
@@ -869,6 +870,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #routines: RoutineScheduler;
   readonly followUps: FollowUps;
   readonly #routineTimer: RoutineTimer;
+  readonly #freeResetMode: FreeResetMode;
   readonly #channelRoutines: ChannelRoutineScheduler;
   readonly board: ChannelBoardService;
   readonly #channelRequestReturns: ChannelRequestReturns;
@@ -1348,12 +1350,67 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       arm: () => this.#routineTimer.arm(),
       failed: () => logger.warn("Could not check follow-ups."),
     });
+    this.#freeResetMode = new FreeResetMode(join(store.database.userDataPath, FREE_RESET_STATE_FILE), {
+      listAgents: () => this.listAgents(),
+      agentModels: (choice) => this.#agentModels(choice),
+      providerReady: (provider) => providerCanRun(provider, this.#providers.status().providers ?? []),
+      defaultModelForProvider: (provider, models) => this.#offeredStartingModel(provider, models),
+      applyAgent: (input) =>
+        this.#endpoints.runExclusive(() =>
+          this.#applyAgentUpdate(
+            {
+              agentId: input.agentId,
+              provider: input.provider,
+              model: input.model,
+              reasoningEffort: input.reasoningEffort,
+              providerAccountId: input.providerAccountId,
+              backupModels: input.backupModels,
+            },
+            undefined,
+            null,
+            true,
+            null,
+            true,
+          ),
+        ),
+      restoreAgent: (input) => {
+        const current = this.#store.get(input.agentId);
+        const fastChanged =
+          current !== undefined &&
+          ((input.fastMode ?? false) !== (current.fastMode ?? false) ||
+            ((input.fastMode ?? false) && (input.ultrafast ?? false) !== (current.ultrafast ?? false)));
+        const update: AgentUpdate = {
+          agentId: input.agentId,
+          provider: input.provider,
+          model: input.model,
+          reasoningEffort: input.reasoningEffort,
+          providerAccountId: input.providerAccountId,
+          backupModels: input.backupModels,
+          ...(fastChanged
+            ? {
+                fastMode: input.fastMode ?? false,
+                ...(input.fastMode ? { ultrafast: input.ultrafast ?? false } : {}),
+              }
+            : {}),
+        };
+        return this.#endpoints.runExclusive(() =>
+          this.#applyAgentUpdate(update, undefined, null, true, null, true, false, {
+            pinnedAccountId: input.pinnedAccountId,
+            usageLimitReturn: input.usageLimitReturn,
+          }),
+        );
+      },
+      reconcileBoard: () => this.#reconcileMixedModelBoard(),
+      armTimer: () => this.#routineTimer.arm(),
+      errorText: (cause) => this.#mcp.redact(cause instanceof Error ? cause.message : String(cause)),
+    });
     this.#routineTimer = new RoutineTimer(
       () => [
         this.#routines,
         this.#channelRoutines,
         this.board,
         this.followUps,
+        this.#freeResetMode,
         ...(options.extraRoutineSources?.() ?? []),
       ],
       () => this.#initialized && !this.#stopping,
@@ -2397,6 +2454,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
       localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
       mixedModelSettingChanged: (channelId) => this.#reconcileMixedModelBoard(channelId),
+      freeResetActive: () => this.#freeResetMode.isActive(),
       routines: {
         list: (channelId) => this.#channelRoutines.list(channelId),
         create: (input) => this.#channelRoutines.create(input),
@@ -2408,7 +2466,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         status: (channelId) => {
           if (!this.channels.store.exists(channelId)) throw new Error("Channel not found.");
           const channel = this.channels.store.get(channelId);
-          const modelFamilies = channelModelFamilyAvailability(channel, this.#store.list(), this.#usageLimits);
+          const modelFamilies = channelModelFamilyAvailability(channel, this.#store.list(), this.#usageLimits, {
+            freeResetActive: this.#freeResetMode.isActive(),
+          });
           const actor = options.channelLocalActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
           const cards = this.board
             .listChannelCards(channelId, { personId: actor.id, name: actor.name })
@@ -2512,6 +2572,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return { waiting: true, resetsAt: earliest !== null ? new Date(earliest).toISOString() : null };
         },
         requireMixedModelFamilies: (channelId) =>
+          !this.#freeResetMode.isActive() &&
           this.channels.store.exists(channelId) &&
           channelRequiresMixedModelFamilies(this.channels.store.get(channelId)),
         mixedModelFamiliesAvailable: (channelId) =>
@@ -3181,6 +3242,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ).pipe(toToolOperationFailed),
         updateAgent: (input, initiatingAgentId) =>
           this.updateAgent(input, initiatingAgentId).pipe(toToolOperationFailed),
+        freeResetMode: (input) =>
+          (input.action === "status"
+            ? Effect.sync(() => this.#freeResetMode.status())
+            : input.action === "stop"
+              ? this.#freeResetMode.stop()
+              : Effect.suspend(() => {
+                  if (!input.family) {
+                    return Effect.fail({ cause: new Error("family is required to start free-reset mode.") });
+                  }
+                  return this.#freeResetMode.start({
+                    family: input.family,
+                    until: input.until,
+                    defaultModel: input.defaultModel,
+                  });
+                })
+          ).pipe(toToolOperationFailed),
         setAvatar: (agentId, image) => this.setAvatar(agentId, image).pipe(toToolOperationFailed),
         ensureAgentDeletable: (agentId) => this.ensureAgentDeletable(agentId).pipe(toToolOperationFailed),
         deleteAgent: (agentId) => this.#deleteAgentAndPlaces(agentId).pipe(toToolOperationFailed),
@@ -5436,6 +5513,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     returnWhenListed: AgentUsageLimitReturn | null = null,
     modelChosen = false,
     continuesStartedWork = false,
+    restoreOverride?: { pinnedAccountId: string | null; usageLimitReturn: AgentUsageLimitReturn | null },
   ) {
     const returning = move === "return" || move === "trial-return";
     const failingOver = move === "provider-error";
@@ -5572,7 +5650,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       : poolAccount !== undefined && move === null
         ? null
         : this.#accountPin(input, move, initiatingAgentId, nextChoice);
-    const pin = pinnedAccountId === undefined ? {} : { pinnedAccountId };
+    const pin = restoreOverride
+      ? { pinnedAccountId: restoreOverride.pinnedAccountId }
+      : pinnedAccountId === undefined
+        ? {}
+        : { pinnedAccountId };
     const queue = (pendingRuntime: AgentPendingRuntime, pinUpdate: typeof pin = pin) =>
       this.#store.updateAgent({ agentId: input.agentId, pendingRuntime, ...pinUpdate }, initiatingAgentId).pipe(
         Effect.tap(() =>
@@ -5688,8 +5770,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           : returnWhenListed
             ? (previous?.usageLimitReturn ?? returnWhenListed)
             : undefined;
-    const usageLimitReturn =
-      returning || (returnTo && nextChoice && sameAgentModelChoice(returnTo, nextChoice))
+    const usageLimitReturn = restoreOverride
+      ? restoreOverride.usageLimitReturn
+      : returning || (returnTo && nextChoice && sameAgentModelChoice(returnTo, nextChoice))
         ? null
         : returnTo !== undefined || moved || input.leaveUsageLimit
           ? returnTo
@@ -7408,6 +7491,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .pipe(
         Effect.mapError(
           (failure) => new AgentLifecycleFailed({ operation: "resume channel routines", cause: failure.cause }),
+        ),
+      );
+    yield* this.#freeResetMode
+      .processDue(new Date(), () => true)
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not finish expired free-reset mode on startup.", toLogValue(failure.cause)),
+          ),
         ),
       );
     yield* this.board

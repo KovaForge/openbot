@@ -57,6 +57,7 @@ import { MCP_SERVER_TOOL_DEFINITIONS } from "./agent/mcp-tools";
 import { MEMORY_RECALL_TOOL_DEFINITIONS } from "./agent/memory-tool-inputs";
 import {
   createAgentToolSchema,
+  freeResetModeToolSchema,
   listModelsToolSchema,
   readAgentToolSchema,
   updateAgentsToolSchema,
@@ -615,6 +616,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     description:
       "Give several local OpenBot agents the same provider, model, reasoning effort, access, Computer Use, or notifications setting in one call, from the user's request. Each agent gets the checks of update_profile and its own change, one after the other. A failure for one agent does not stop the others and does not undo the earlier changes. The result has updated and failed counts and, for each agent id, ok with its new settings or the error. A provider or model that list_models does not list fails the whole call. Tell the user which agents failed and why. You can restrict access to workspace and turn Computer Use off; only the user can widen them again. Call list_models before you change a model.",
     shape: updateAgentsToolSchema.shape,
+  },
+  {
+    name: "free_reset_mode",
+    description:
+      "Temporarily switch every local agent (except the workflow builder) onto one model family (google, anthropic, or openai) until its weekly reset, then automatically restore every agent's exact saved normal settings. While active, the mixed-family channel deferral guard counts as off without changing saved channel settings. Only a person's message can start or stop it; status is always allowed. Call free_reset_mode with action start, family, until (ISO timestamp with offset, up to 8 days ahead), and optional defaultModel for agents without a model in that family. Starting again for the same family only moves until; another family is refused until stopped.",
+    shape: freeResetModeToolSchema.shape,
   },
   {
     name: "set_browser_profile",

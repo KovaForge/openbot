@@ -159,6 +159,7 @@ export interface ChannelHooks {
   remotePerson?(personId: string): boolean;
   localActor?(): { id: string; name: string };
   mixedModelSettingChanged?(channelId: string): void;
+  freeResetActive?(): boolean;
   routines?: ChannelRoutineToolPort;
   board?: ChannelBoardToolPort;
   error(error: unknown): void;
@@ -304,7 +305,12 @@ export class ChannelService {
     );
     setChannelFolderSource((agentId) => this.store.memberFolders(agentId));
     this.memories = new ChannelMemoryStore(database);
-    this.#history = new ChannelHistory(this.store, hooks.generate, this.memories);
+    this.#history = new ChannelHistory(
+      this.store,
+      hooks.generate,
+      this.memories,
+      () => hooks.freeResetActive?.() ?? false,
+    );
   }
 
   committed(actorId: string, operationId: string): boolean {

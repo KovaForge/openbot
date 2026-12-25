@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | In review | Maybe |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
 | [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | Merged | No |
 | [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | Merged | Yes |
@@ -49,6 +50,20 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 26 December 2026
+
+### Free-reset mode for weekly model resets
+
+When one model family still has spare weekly allowance just before its reset, you can tell OpenBot to
+switch every local agent (except the workflow builder) onto that family until the reset time.
+OpenBot saves every agent's exact normal settings first in a private file (`free-reset-mode.json`,
+no database change), puts each agent's old main model first in its backup list, and queues the switch
+for busy agents without interrupting running turns. While free-reset mode is on, channels treat the
+"Require mixed model families" rule as off without changing the saved setting, so multi-agent work
+keeps moving. When the reset time arrives (or when you stop it), OpenBot restores everyone's normal
+settings, keeps any change made by a person, and retries any failed restore automatically.
+
+- Status: In review.
+- Upstream PR: Maybe (useful to anyone who shares quotas across several model families).
 
 ### Nightly updates and a one-year Claude sign-in
 
