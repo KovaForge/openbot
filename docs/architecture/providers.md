@@ -2868,8 +2868,10 @@ characters. OpenBot does not read a percent from it, so `acp` keeps `reportsUsag
 shows the agent's logo with no ring, and its hover card shows the text. The renderer polls with the
 plan usage interval, only while the local server is active. One read runs at a time, and a read from
 the last minute answers the next request. While `acp` is released, the read returns the last answers
-and starts the router again only when an answer is older than an hour or its prompt changed. A read
-that times out cancels the prompt in the agent. A prompt that the agent does not answer itself is a
+and starts the router again only when an answer is older than an hour or its prompt changed. The idle
+check does not stop `acp` while a read runs. A read does not count as use, so an idle `acp` still
+stops at a later check. A read that times out cancels the prompt in the agent. A prompt that the
+agent does not answer itself is a
 model turn on each read. The registry install result of `acp-registry-v1` has no `usagePrompt`, so
 the summary check accepts a summary without it. An older build drops `usagePrompt` from `custom-agents.json`
 the next time it saves the file. An instance transfer does not carry it, because the import never

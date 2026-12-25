@@ -574,6 +574,7 @@ export class ProviderRuntime implements ProviderPort {
   readonly #releasedUsage = new PacedUsageReads();
   readonly #customAgentUsage = new Map<string, { prompt: string; text: string | null; readAt: number }>();
   readonly #customAgentUsageLock = Semaphore.makeUnsafe(1);
+  #readingCustomAgentUsage = false;
   #idleCheck: NodeJS.Timeout | null = null;
   readonly #signInFiles = new Map<AgentProvider, { paths: readonly string[]; seen: string }>();
   #signInCheck: NodeJS.Timeout | null = null;
@@ -1178,6 +1179,7 @@ export class ProviderRuntime implements ProviderPort {
         ? assignedProviderIdleReleaseMs(provider, this.#idleRelease)
         : this.#unassignedProviderIdleReleaseMs();
       if (now - lastUsed < limit) continue;
+      if (provider === "acp" && this.#readingCustomAgentUsage) continue;
       logger.info("Stopped an idle provider CLI.", { provider });
       yield* this.#releaseClient(provider, client, true);
     }
@@ -1816,6 +1818,7 @@ export class ProviderRuntime implements ProviderPort {
     const client = this.#clients.get("acp");
     const readUsageText = client?.readUsageText?.bind(client);
     if (!readUsageText) return kept();
+    this.#readingCustomAgentUsage = true;
     yield* Effect.forEach(
       agents,
       ({ id, prompt }) =>
@@ -1843,6 +1846,12 @@ export class ProviderRuntime implements ProviderPort {
           ),
         ),
       { concurrency: "unbounded", discard: true },
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#readingCustomAgentUsage = false;
+        }),
+      ),
     );
     return kept();
   });
