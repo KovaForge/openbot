@@ -2631,7 +2631,11 @@ true (`#onlyCommandsHoldPrompt`):
 OpenBot sends no `session/cancel`, so the command runs on. The next message ends the old prompt in the CLI,
 also with a command that still runs. When the CLI answers the old prompt, OpenBot books its usage on the turn
 that sent it. If the CLI refuses the old prompt during the reply after the command, that reply fails with the
-error. OpenBot sends no background wake prompt while such an old prompt is open. A reply that comes while a
+error. OpenBot sends no background wake prompt while such an old prompt is open. An old prompt that stays
+open with no command left means that the agent still works, for example on the report of a second command.
+The turn then does not end 3 s after a `usage_update`: it ends when the CLI answers the old prompt, or after
+`ACP_OWN_REPLY_QUIET_MS` with no update (`#openPromptGoesOn`, #40216). A message that the user sends in that time closes the shown reply, so its
+answer comes below it. If the CLI refuses the message, it goes back to the queue (`outlivingPrompt`). A reply that comes while a
 command still runs, such as a timer report, keeps the wait. A later turn that fails also keeps it, unless the
 user stopped that turn or OpenBot cancelled the session. After a failed turn no prompt is open, and the CLI
 sends no `usage_update` for its report, so that report ends after `ACP_OWN_REPLY_QUIET_MS` with no update. Threads, teammate requests, channels, chat apps,

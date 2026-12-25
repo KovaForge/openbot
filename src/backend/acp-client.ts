@@ -529,6 +529,7 @@ interface AcpTurn {
   textMessageId: string | null;
   textMessageStart: number;
   leadingThought: LeadingThoughtSplitter;
+  steerUndecided: boolean;
   steeredReplyId: string | null;
   replyStreaming: boolean;
   steerCut: "none" | "pending" | "closed";
@@ -541,6 +542,7 @@ interface AcpTurn {
 
 interface AcpOpenPrompt {
   readonly replied: Deferred.Deferred<void>;
+  readonly answered: Deferred.Deferred<void>;
   outlivesTurn: boolean;
 }
 
@@ -596,6 +598,7 @@ interface AcpThread {
   abandonedTurn: boolean;
   openPrompts: number;
   promptsOutlivingTurn: number;
+  outlivingPrompt: Deferred.Deferred<void> | null;
   responseEndedAt: number | null;
   transport: AcpConnection | null;
   dynamicTools: DynamicToolNamespace[];
@@ -756,8 +759,8 @@ function resetResponses(turn: AcpTurn): void {
   turn.backgroundEnded = false;
 }
 
-function ownReplyQuiet(turn: AcpTurn): boolean {
-  const quietMs = turn.ownReply === "ended" ? ACP_OWN_REPLY_SETTLE_MS : ACP_OWN_REPLY_QUIET_MS;
+function ownReplyQuiet(turn: AcpTurn, moreComes: boolean): boolean {
+  const quietMs = turn.ownReply === "ended" && !moreComes ? ACP_OWN_REPLY_SETTLE_MS : ACP_OWN_REPLY_QUIET_MS;
   if (turn.waitingOnUser > 0 || Date.now() - turn.lastActivityAt < quietMs) return false;
   return [...turn.toolItems.values()].every((item) => item.toolKind === "execute");
 }
@@ -3250,6 +3253,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
               abandonedTurn: false,
               openPrompts: 0,
               promptsOutlivingTurn: 0,
+              outlivingPrompt: null,
               responseEndedAt: null,
               transport: sessionTransport,
               dynamicTools,
@@ -4075,6 +4079,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       textMessageId: null,
       textMessageStart: 0,
       leadingThought: new LeadingThoughtSplitter(),
+      steerUndecided: false,
       steeredReplyId: null,
       replyStreaming: false,
       steerCut: "none",
@@ -4743,9 +4748,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     while (Date.now() < until) {
       yield* Effect.sleep(ACP_BACKGROUND_POLL_MS);
       if (thread.activeTurn !== turn || turn.completing || turn.stopped) return "none";
+      if (turn.steerUndecided) continue;
       if (turn.steerReplies.length > 0) return "steered";
       if (turn.ownReply !== "none") {
-        if (!ownReplyQuiet(turn)) continue;
+        if (!ownReplyQuiet(turn, this.#openPromptGoesOn(thread, turn))) continue;
         if (turn.ownReply !== "reported") return "replied";
         if (thread.promptsOutlivingTurn === 0) return "changed";
         if (this.#earlierCommandRuns(thread)) return "replied";
@@ -4802,8 +4808,9 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       turn.waitingOnUser > 0
     )
       return yield* providerFailure(new Error(sourceText("error.backend.steerTurnChanged")));
-    const open = turn.lastPrompt;
+    const open = turn.lastPrompt ?? (turn.awaitedOwnReply ? thread.outlivingPrompt : null);
     const { openPrompt, replyEnd, lastActivityAt } = turn;
+    const ownReplyEnded = turn.awaitingCommands && turn.ownReply === "ended";
     const running = userSteer ? this.#backgroundCommandIds(turn) : [];
     if (running.length) prompt.unshift({ type: "text", text: geminiCommandSteerNote(running.length) });
     const reply = Deferred.makeUnsafe<Result.Result<PromptResponse, ProviderClientOperationError>>();
@@ -4817,14 +4824,21 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       { startImmediately: true },
     );
     if (this.#flavor.steerByPromptSince === undefined || !open || Deferred.isDoneUnsafe(open)) return;
+    turn.steerUndecided = true;
     const first = yield* Effect.raceFirst(
       Effect.raceFirst(Deferred.await(reply), Deferred.await(open).pipe(Effect.as("taken" as const))),
       Effect.sleep(ACP_STEER_ANSWER_MS).pipe(Effect.as(null)),
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          turn.steerUndecided = false;
+        }),
+      ),
     );
     if (first === "taken") {
       if (thread.activeTurn !== turn || turn.completing) return;
       turn.replyEnd = null;
-      if (turn.replyStreaming) turn.steerCut = "pending";
+      if (turn.replyStreaming && !ownReplyEnded) turn.steerCut = "pending";
       else this.#closeReplyBeforeSteer(thread, turn);
       return;
     }
@@ -4850,7 +4864,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   ): Effect.Effect<Result.Result<PromptResponse, ProviderClientOperationError>> {
     return Effect.suspend(() => {
       const answered = Deferred.makeUnsafe<void>();
-      const open: AcpOpenPrompt = { replied: Deferred.makeUnsafe<void>(), outlivesTurn: false };
+      const open: AcpOpenPrompt = {
+        replied: Deferred.makeUnsafe<void>(),
+        answered: Deferred.makeUnsafe<void>(),
+        outlivesTurn: false,
+      };
       turn.commandReplyPending = commandReplyPending;
       turn.lastPrompt = answered;
       turn.openPrompt = open;
@@ -4880,6 +4898,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     thread.openPrompts += 1;
     const settle = (failure: unknown) => {
       thread.openPrompts -= 1;
+      Deferred.doneUnsafe(open.answered, Exit.void);
       if (!open.outlivesTurn) return;
       thread.promptsOutlivingTurn -= 1;
       this.#settleLatePrompt(thread, failure);
@@ -4917,6 +4936,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (turn.replyEnd !== end || open === null || !this.#onlyCommandsHoldPrompt(thread, turn)) return;
       open.outlivesTurn = true;
       thread.promptsOutlivingTurn += 1;
+      thread.outlivingPrompt = open.answered;
       Deferred.doneUnsafe(open.replied, Exit.void);
     });
     Effect.runFork(Effect.sleep(ACP_OWN_REPLY_SETTLE_MS).pipe(Effect.andThen(settle), Effect.forkIn(this.#scope)));
@@ -4926,6 +4946,11 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const held = thread.workHold?.commands;
     if (!held?.size) return false;
     return (this.#selfWakes.get(thread)?.commands ?? "").split("\n").some((id) => held.has(id));
+  }
+
+  #openPromptGoesOn(thread: AcpThread, turn: AcpTurn): boolean {
+    if (thread.promptsOutlivingTurn === 0 || !this.#waitsForCommands(turn)) return false;
+    return this.#backgroundCommandIds(turn).length === 0 && !this.#earlierCommandRuns(thread);
   }
 
   #onlyCommandsHoldPrompt(thread: AcpThread, turn: AcpTurn): boolean {
@@ -7802,7 +7827,15 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (thread.activeTurn !== turn || turn.completing || turn.stopped) return;
     if (wake === "changed")
       return yield* this.#consumePrompt(thread, turn, [{ type: "text", text: BACKGROUND_WAKE_NOTE }], {});
-    for (let steer = turn.steerReplies.shift(); steer; steer = turn.steerReplies.shift()) yield* Deferred.await(steer);
+    for (let steer = turn.steerReplies.shift(); steer; steer = turn.steerReplies.shift()) {
+      const reply = yield* Deferred.await(steer);
+      if (thread.activeTurn !== turn || turn.completing) return;
+      if (Result.isFailure(reply)) {
+        const [status, error] = turn.stopped ? ["interrupted", null] : ["failed", reply.failure.cause];
+        return yield* this.#completeTurn(thread, turn, status, error);
+      }
+      this.#reportPromptUsage(thread, turn, reply.success);
+    }
     yield* this.#completeTurn(thread, turn, "completed", null);
   });
 
