@@ -14,6 +14,10 @@ export const messages = {
   "connector.github.openGitHub": "GitHub'ı aç",
   "connector.github.cancel": "Vazgeç",
   "connector.github.connectedAs": "@{login} olarak bağlı",
+  "connector.github.postingTitle": "Paylaşım",
+  "connector.github.postAsAccount": "Kendi hesabınla paylaş",
+  "connector.github.postAsAccountDescription":
+    "Yorumlar, pull request'ler ve yeni commit'ler openbotgit[bot] yerine GitHub hesabını gösterir.",
   "connector.github.repositoriesTitle": "Depolar",
   "connector.github.repositoriesDescription":
     "Ajanlar yalnızca OpenBot GitHub Uygulamasının kurulu olduğu depoları kullanabilir.",

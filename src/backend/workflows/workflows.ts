@@ -389,6 +389,7 @@ export interface WorkflowsDependencies {
   runEnded?: (end: WorkflowRunEnd) => void;
   github: WorkflowGitHubStore;
   githubApp(): string | null;
+  githubSelfLogins?(): readonly string[];
   watchGitHub?: (repositories: string[]) => void;
   githubApi?: WorkflowGitHubApi;
   now?: () => Date;
@@ -2416,7 +2417,12 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const receiveGitHub = Effect.fn("Workflows.receiveGitHub")(function* (input: WorkflowGitHubEventInput) {
           return yield* locked(
             Effect.gen(function* (): Effect.fn.Return<WorkflowGitHubResult, WorkflowFailed> {
-              const facts = githubEventFacts(input.event, input.body, dependencies.githubApp());
+              const facts = githubEventFacts(
+                input.event,
+                input.body,
+                dependencies.githubApp(),
+                dependencies.githubSelfLogins?.(),
+              );
               if (!facts) return { kind: "unwatched" };
               const receivedAt = now();
               const triggers = (yield* attempt(githubTriggers)).filter((trigger) =>

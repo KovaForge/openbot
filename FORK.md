@@ -148,6 +148,11 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Post GitHub activity as the connected account, on by default
+  (`src/main/github-connector-service.ts`, `src/main/github-connector-store.ts`,
+  `src/backend/workflows/github-matching.ts`): the setting `postAs` is `account` or `app`. In `account`
+  mode, writes use the user token, new commits use the account name and noreply address, and agents do
+  not add the OpenBot co-author trailer.
 - Mirror stopped channel tasks on the Board, allow routine Backlog parking, and raise handoff cap
   (`packages/contracts/src/ipc-chat-channels.ts`, `src/backend/channel-service.ts`,
   `src/backend/channel-tools.ts`, `src/backend/channel-board-store.ts`,

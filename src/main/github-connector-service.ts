@@ -10,6 +10,7 @@ import {
   type GitHubConnectorRepository,
   type GitHubConnectorState,
   type GitHubConnectorStatus,
+  type GitHubPostAs,
   MAX_GITHUB_CONNECTOR_ACCOUNTS,
   type McpServerConfig,
   type WorkflowGitHubCatalog,
@@ -198,7 +199,13 @@ export class GitHubConnectorService {
           state: this.#expired.has(record.userId) ? "expired" : "connected",
         }),
       ),
+      postAs: this.#app ? this.#store.postAs() : null,
     };
+  }
+
+  /** True when GitHub writes and new commits go under the connected account. */
+  postsAsAccount(): boolean {
+    return this.#agentConnected() && this.#store.postAs() === "account";
   }
 
   onChanged(listener: (status: GitHubConnectorStatus) => void): () => void {
@@ -309,6 +316,26 @@ export class GitHubConnectorService {
       this.#syncAgentAccess();
       const { revokeUrl } = this.pages();
       if (revokeUrl && opensPage) yield* Effect.forkIn(this.#owned(this.#open(revokeUrl)), this.#scope);
+      return this.status();
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  readonly setPostAs = Effect.fn("GitHubConnector.setPostAs")(
+    function* (
+      this: GitHubConnectorService,
+      postAs: GitHubPostAs,
+    ): Effect.fn.Return<GitHubConnectorStatus, GitHubOperationError, GitHubPlatform> {
+      if (!this.#app || postAs === this.#store.postAs()) return this.status();
+      yield* this.#serialize(() =>
+        Effect.gen({ self: this }, function* () {
+          yield* this.#store.writePostAs(postAs);
+          if (this.#agentConnected()) yield* this.#syncToolFilesEffect();
+        }),
+      );
+      this.#emitStatus();
+      // The agents keep their environment until they reload it.
+      if (this.#agentConnected()) for (const listener of this.#accessListeners) listener();
       return this.status();
     },
     (operation) => this.#owned(operation),
@@ -466,7 +493,9 @@ export class GitHubConnectorService {
       if (!account) return null;
       const user = yield* this.#accessTokenFor(account.userId);
       if (!user) return null;
-      return { user, bot: this.#runtimes.get(account.userId)?.botTokens.forRepository(owner, name) ?? null };
+      const bot = this.#runtimes.get(account.userId)?.botTokens.forRepository(owner, name) ?? null;
+      // A bot token also says that OpenBot may write here, so it stays null when there is none.
+      return { user, bot: bot && this.postsAsAccount() ? user : bot };
     },
     (operation) => this.#owned(operation),
   ).bind(this);
@@ -530,8 +559,10 @@ export class GitHubConnectorService {
       [GIT_CREDENTIAL_KEY, helper],
       [GIT_USE_HTTP_PATH_KEY, "true"],
     ];
+    const identity = this.#gitIdentity();
     if (gitConfig === "count")
       return {
+        ...identity,
         GH_CONFIG_DIR: this.#ghConfigDirectory(),
         GIT_CONFIG_COUNT: String(first + settings.length),
         ...Object.fromEntries(
@@ -542,11 +573,25 @@ export class GitHubConnectorService {
         ),
       };
     return {
+      ...identity,
       GH_CONFIG_DIR: this.#ghConfigDirectory(),
       GIT_CONFIG_PARAMETERS: [
         ...(inheritedGitConfig ? [inheritedGitConfig] : []),
         ...settings.map(([key, value]) => gitConfigParameter(key, value)),
       ].join(" "),
+    };
+  }
+
+  /** The environment wins over `user.name` and `user.email`. The noreply address keeps the real one private. */
+  #gitIdentity(): Record<string, string> {
+    const account = this.postsAsAccount() ? this.#connectedRecords()[0] : undefined;
+    if (!account) return {};
+    const email = `${account.userId}+${account.login}@users.noreply.github.com`;
+    return {
+      GIT_AUTHOR_NAME: account.login,
+      GIT_AUTHOR_EMAIL: email,
+      GIT_COMMITTER_NAME: account.login,
+      GIT_COMMITTER_EMAIL: email,
     };
   }
 
@@ -636,7 +681,7 @@ export class GitHubConnectorService {
   }
 
   #repositoryToken(owner: string, name: string): string | null {
-    const bot = this.#botTokenFor(owner, name);
+    const bot = this.postsAsAccount() ? null : this.#botTokenFor(owner, name);
     if (bot) return bot;
     const account = this.#accountFor(owner, name);
     if (!account || account.userId === this.#connectedRecords()[0]?.userId) return null;
@@ -1151,7 +1196,8 @@ export class GitHubConnectorService {
       const botTokens = this.#runtimes.get(record.userId)?.botTokens;
       if (!botTokens) continue;
       for (const [repository, token] of botTokens.entries()) {
-        if (!repositories.has(repository)) repositories.set(repository, token);
+        if (!repositories.has(repository))
+          repositories.set(repository, this.postsAsAccount() ? record.accessToken : token);
       }
       for (const owner of botTokens.owners()) {
         if (!owners.has(owner)) owners.set(owner, record.accessToken);

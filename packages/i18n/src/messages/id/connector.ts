@@ -14,6 +14,10 @@ export const messages = {
   "connector.github.openGitHub": "Buka GitHub",
   "connector.github.cancel": "Batal",
   "connector.github.connectedAs": "Terhubung sebagai @{login}",
+  "connector.github.postingTitle": "Posting",
+  "connector.github.postAsAccount": "Posting sebagai akun Anda",
+  "connector.github.postAsAccountDescription":
+    "Komentar, pull request, dan commit baru menampilkan akun GitHub Anda, bukan openbotgit[bot].",
   "connector.github.repositoriesTitle": "Repositori",
   "connector.github.repositoriesDescription":
     "Agen hanya dapat menggunakan repositori yang sudah dipasangi aplikasi GitHub OpenBot.",

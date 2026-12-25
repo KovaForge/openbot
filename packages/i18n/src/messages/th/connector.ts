@@ -14,6 +14,10 @@ export const messages = {
   "connector.github.openGitHub": "เปิด GitHub",
   "connector.github.cancel": "ยกเลิก",
   "connector.github.connectedAs": "เชื่อมต่อในชื่อ @{login}",
+  "connector.github.postingTitle": "การโพสต์",
+  "connector.github.postAsAccount": "โพสต์ด้วยบัญชีของคุณ",
+  "connector.github.postAsAccountDescription":
+    "ความคิดเห็น พูลรีเควสต์ และคอมมิตใหม่จะแสดงบัญชี GitHub ของคุณ ไม่ใช่ openbotgit[bot]",
   "connector.github.repositoriesTitle": "ที่เก็บ",
   "connector.github.repositoriesDescription": "เอเจนต์ใช้ได้เฉพาะที่เก็บที่ติดตั้ง OpenBot GitHub App ไว้",
   "connector.github.chooseRepositories": "เลือกที่เก็บ",

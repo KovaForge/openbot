@@ -6,6 +6,13 @@ export type GitHubConnectorAccountState = "connected" | "expired";
 
 export const MAX_GITHUB_CONNECTOR_ACCOUNTS = 10;
 
+/** The author of GitHub writes: the OpenBot GitHub App, or the signed-in account. */
+export type GitHubPostAs = "app" | "account";
+
+export function isGitHubPostAs(value: unknown): value is GitHubPostAs {
+  return value === "app" || value === "account";
+}
+
 export interface GitHubConnectorAccount {
   login: string;
   avatarUrl: string | null;
@@ -25,6 +32,8 @@ export interface GitHubConnectorStatus {
   verificationUri: string | null;
   error: string | null;
   accounts: GitHubConnectorAccount[] | null;
+  /** `null` when the host is too old to have this setting. */
+  postAs: GitHubPostAs | null;
 }
 
 export const DISCONNECTED_GITHUB_CONNECTOR: GitHubConnectorStatus = {
@@ -36,6 +45,7 @@ export const DISCONNECTED_GITHUB_CONNECTOR: GitHubConnectorStatus = {
   verificationUri: null,
   error: null,
   accounts: null,
+  postAs: null,
 };
 
 export function githubConnectorAccountsState(status: GitHubConnectorStatus): GitHubConnectorState {
@@ -85,6 +95,8 @@ export function parseGitHubConnectorStatus(value: unknown): GitHubConnectorStatu
   }
   const accounts = parseGitHubConnectorAccounts(value.accounts);
   if (accounts === undefined) return null;
+  const postAs = value.postAs ?? null;
+  if (postAs !== null && !isGitHubPostAs(postAs)) return null;
   return {
     available: value.available,
     state: value.state,
@@ -94,6 +106,7 @@ export function parseGitHubConnectorStatus(value: unknown): GitHubConnectorStatu
     verificationUri: value.verificationUri,
     error: value.error,
     accounts,
+    postAs,
   };
 }
 
@@ -148,8 +161,8 @@ export function decodeHostGitHubConnectorRepositories(value: unknown): GitHubCon
 }
 
 export function withoutGitHubPages(status: HostGitHubConnectorStatus): GitHubConnectorStatus {
-  const { available, state, login, avatarUrl, userCode, verificationUri, error, accounts } = status;
-  return { available, state, login, avatarUrl, userCode, verificationUri, error, accounts };
+  const { available, state, login, avatarUrl, userCode, verificationUri, error, accounts, postAs } = status;
+  return { available, state, login, avatarUrl, userCode, verificationUri, error, accounts, postAs };
 }
 
 export function githubPage(address: string | null): string | null {

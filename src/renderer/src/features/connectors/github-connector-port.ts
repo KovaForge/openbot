@@ -1,4 +1,4 @@
-import type { GitHubConnectorStatus, OpenBotDesktopApi } from "@openbot/contracts/ipc";
+import type { GitHubConnectorStatus, GitHubPostAs, OpenBotDesktopApi } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 
 export type GitHubConnectorPort = Pick<
@@ -8,6 +8,7 @@ export type GitHubConnectorPort = Pick<
   | "cancel"
   | "disconnect"
   | "disconnectAccount"
+  | "setPostAs"
   | "repositories"
   | "openVerification"
   | "openInstall"
@@ -75,6 +76,7 @@ export function polledGitHubConnectorPort(actions: Omit<GitHubConnectorPort, "on
     cancel: tracked(actions.cancel),
     disconnect: tracked(actions.disconnect),
     disconnectAccount: tracked(actions.disconnectAccount),
+    setPostAs: tracked(actions.setPostAs),
     onChanged: (listener) => {
       listeners.add(listener);
       return () => {
@@ -105,6 +107,7 @@ export function hostGitHubConnectorPort(serverId: () => string | undefined): Git
     cancel: call((api, id) => api.hostCancel(id)),
     disconnect: call((api, id) => api.hostDisconnect(id)),
     disconnectAccount: call((api, id, login: string) => api.hostDisconnectAccount(login, id)),
+    setPostAs: call((api, id, postAs: GitHubPostAs) => api.hostSetPostAs(postAs, id)),
     repositories: call((api, id) => api.hostRepositories(id)),
     openVerification: call((api, id) => api.hostOpenVerification(id)),
     openInstall: call((api, id) => api.hostOpenInstall(id)),

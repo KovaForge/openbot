@@ -14,6 +14,10 @@ export const messages = {
   "connector.github.openGitHub": "GitHub 열기",
   "connector.github.cancel": "취소",
   "connector.github.connectedAs": "@{login}(으)로 연결됨",
+  "connector.github.postingTitle": "게시",
+  "connector.github.postAsAccount": "내 계정으로 게시",
+  "connector.github.postAsAccountDescription":
+    "댓글, 풀 리퀘스트, 새 커밋이 openbotgit[bot]이 아닌 내 GitHub 계정으로 표시됩니다.",
   "connector.github.repositoriesTitle": "저장소",
   "connector.github.repositoriesDescription": "에이전트는 OpenBot GitHub 앱이 설치된 저장소만 사용할 수 있어요.",
   "connector.github.chooseRepositories": "저장소 선택",

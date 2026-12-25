@@ -14,6 +14,10 @@ export const messages = {
   "connector.github.openGitHub": "فتح GitHub",
   "connector.github.cancel": "إلغاء",
   "connector.github.connectedAs": "متصل باسم @{login}",
+  "connector.github.postingTitle": "النشر",
+  "connector.github.postAsAccount": "النشر باسم حسابك",
+  "connector.github.postAsAccountDescription":
+    "تظهر التعليقات وطلبات السحب وعمليات الإيداع الجديدة باسم حسابك على GitHub، وليس openbotgit[bot].",
   "connector.github.repositoriesTitle": "المستودعات",
   "connector.github.repositoriesDescription": "يمكن للوكلاء استخدام المستودعات المثبَّت فيها OpenBot GitHub App فقط.",
   "connector.github.chooseRepositories": "اختيار المستودعات",

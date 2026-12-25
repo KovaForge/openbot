@@ -502,7 +502,7 @@ import type {
   ExternalLinkFallback,
   ExternalLinkPreference,
 } from "./ipc-external-links";
-import type { GitHubConnectorRepositories, GitHubConnectorStatus } from "./ipc-github-connector";
+import type { GitHubConnectorRepositories, GitHubConnectorStatus, GitHubPostAs } from "./ipc-github-connector";
 import type { GithubSkillSource } from "./ipc-github-skills";
 import type { GlobalShortcutKey, GlobalShortcutStatus } from "./ipc-global-shortcut";
 import type { ApplyHermesImportInput, HermesImportPreview } from "./ipc-hermes-import";
@@ -1657,6 +1657,7 @@ export const IPC_ENDPOINTS = {
     cancel: request<undefined, GitHubConnectorStatus>()("github-connector:cancel"),
     disconnect: request<undefined, GitHubConnectorStatus>()("github-connector:disconnect"),
     disconnectAccount: request<string, GitHubConnectorStatus>()("github-connector:disconnect-account"),
+    setPostAs: request<GitHubPostAs, GitHubConnectorStatus>()("github-connector:set-post-as"),
     repositories: request<undefined, GitHubConnectorRepositories>()("github-connector:repositories"),
     openVerification: request<undefined, void>()("github-connector:open-verification"),
     openInstall: request<undefined, void>()("github-connector:open-install"),
@@ -1667,6 +1668,9 @@ export const IPC_ENDPOINTS = {
     hostDisconnect: scopedQuery<GitHubConnectorStatus, "required">()("github-connector:host-disconnect"),
     hostDisconnectAccount: scopedRequest<string, GitHubConnectorStatus, "required">()(
       "github-connector:host-disconnect-account",
+    ),
+    hostSetPostAs: scopedRequest<GitHubPostAs, GitHubConnectorStatus, "required">()(
+      "github-connector:host-set-post-as",
     ),
     hostRepositories: scopedQuery<GitHubConnectorRepositories, "required">()("github-connector:host-repositories"),
     hostOpenVerification: scopedQuery<void, "required">()("github-connector:host-open-verification"),

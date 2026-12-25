@@ -15,6 +15,7 @@ import {
 
 export const CONNECTORS_CAPABILITY = "connectors-v1";
 export const GITHUB_ACCOUNTS_CAPABILITY = "github-accounts-v1";
+export const GITHUB_POST_AS_CAPABILITY = "github-post-as-v1";
 
 export const CONNECTORS_ROUTES = {
   githubStatus: "/v1/admin/connectors/github/status",
@@ -35,6 +36,12 @@ export const GITHUB_ACCOUNTS_ROUTES = {
   githubDisconnectAccount: "/v1/admin/connectors/github/disconnect-account",
 } as const;
 
+export const GITHUB_POST_AS_ROUTES = {
+  githubPostAs: "/v1/admin/connectors/github/post-as",
+} as const;
+
+const postAs = oneOf("app", "account");
+
 const githubAccount = fields({
   login: string(255),
   avatarUrl: nullable(string(2_048)),
@@ -53,7 +60,7 @@ const githubStatus = fields(
     installUrl: nullable(string(2_048)),
     revokeUrl: nullable(string(2_048)),
   },
-  { accounts: nullable(list(githubAccount, MAX_GITHUB_CONNECTOR_ACCOUNTS)) },
+  { accounts: nullable(list(githubAccount, MAX_GITHUB_CONNECTOR_ACCOUNTS)), postAs: nullable(postAs) },
 );
 const githubRepositories = fields({
   repositories: list(fields({ fullName: string(255), private: boolean }), 500),
@@ -83,6 +90,7 @@ export const CONNECTORS_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Ma
   [CONNECTORS_ROUTES.githubDisconnect, adminRoute(empty, githubStatus)],
   [CONNECTORS_ROUTES.githubRepositories, adminRoute(empty, githubRepositories)],
   [GITHUB_ACCOUNTS_ROUTES.githubDisconnectAccount, adminRoute(fields({ login: string(255) }), githubStatus)],
+  [GITHUB_POST_AS_ROUTES.githubPostAs, adminRoute(fields({ postAs }), githubStatus)],
   [
     CONNECTORS_ROUTES.messagingOverview,
     adminRoute(fields({ platform }), fields({ connections: list(messagingConnection, 64) })),

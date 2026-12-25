@@ -1729,6 +1729,8 @@ export async function createApplicationServices({
   const workspaceData = defaultServerDeleted
     ? join(app.getPath("userData"), "desktop-client")
     : app.getPath("userData");
+  // The connector is made later. Until then, the trailer follows the saved default.
+  let githubPostsAsAccount = () => false;
   const store = new AgentStore(
     workspaceData,
     homedir(),
@@ -1745,7 +1747,11 @@ export async function createApplicationServices({
           )
         : checkDatabaseIntegrityOffMainThread(databasePath, usesDatabaseHostCheck),
     ),
-    () => agentDefaults.get(),
+    () => {
+      const defaults = agentDefaults.get();
+      // The trailer names the OpenBot GitHub App, so it is off when the user posts as their account.
+      return githubPostsAsAccount() ? { ...defaults, commitCoAuthor: false } : defaults;
+    },
     defaultServerDeleted ? join(workspaceData, "workspace") : localServerChild?.agentRoot,
     () => hostAgentLimitPreference.agentLimit(),
   );
@@ -2437,6 +2443,7 @@ export async function createApplicationServices({
     fetch: sessionFetch,
   });
   await runCauseEffect(githubConnector.load());
+  githubPostsAsAccount = () => githubConnector.postsAsAccount();
   teardown.push(TEARDOWN_ORDER.githubConnector, "the GitHub connection", () =>
     runCauseEffect(githubConnector.dispose()),
   );
@@ -3371,6 +3378,8 @@ export async function createApplicationServices({
       runs: workflowRuns,
       github: new WorkflowGitHubStore({ database: store.database }),
       githubApp: () => githubAppConfig()?.slug ?? null,
+      githubSelfLogins: () =>
+        githubConnector.postsAsAccount() ? (githubConnector.status().accounts ?? []).map(({ login }) => login) : [],
       watchGitHub: (repositories) => githubRelay.setRepositories(repositories),
       githubApi: githubRest,
       delivery: (deliveryId) => {

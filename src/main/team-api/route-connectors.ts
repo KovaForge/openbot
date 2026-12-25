@@ -1,9 +1,11 @@
-import { CONNECTOR_MESSAGING_PLATFORMS, type MessagingConnectPage } from "@openbot/contracts/ipc";
+import { CONNECTOR_MESSAGING_PLATFORMS, isGitHubPostAs, type MessagingConnectPage } from "@openbot/contracts/ipc";
 import {
   CONNECTORS_CAPABILITY,
   CONNECTORS_ROUTES,
   GITHUB_ACCOUNTS_CAPABILITY,
   GITHUB_ACCOUNTS_ROUTES,
+  GITHUB_POST_AS_CAPABILITY,
+  GITHUB_POST_AS_ROUTES,
 } from "@openbot/contracts/team-protocol/connectors-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -15,6 +17,7 @@ import { readJson, requireAdmin, stringField } from "./request-helpers";
 const ROUTES: ReadonlySet<string> = new Set([
   ...Object.values(CONNECTORS_ROUTES),
   ...Object.values(GITHUB_ACCOUNTS_ROUTES),
+  ...Object.values(GITHUB_POST_AS_ROUTES),
 ]);
 
 const page = (opened: MessagingConnectPage | null) => ({ url: opened?.url ?? null, nonce: opened?.nonce ?? null });
@@ -49,6 +52,11 @@ export async function routeConnectors(
         200,
         status(await runCauseEffect(github.disconnectAccount(stringField(body, "login", false, 255), false))),
       );
+    case GITHUB_POST_AS_ROUTES.githubPostAs: {
+      if (!capabilities.has(GITHUB_POST_AS_CAPABILITY) || !isGitHubPostAs(body.postAs))
+        throw new HttpError(400, sourceText("error.team.connectorsUnsupported"));
+      return json(200, status(await runCauseEffect(github.setPostAs(body.postAs))));
+    }
     case CONNECTORS_ROUTES.githubRepositories:
       return json(200, await runCauseEffect(github.repositories()));
     case CONNECTORS_ROUTES.messagingOverview:

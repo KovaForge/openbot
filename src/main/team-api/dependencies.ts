@@ -286,7 +286,7 @@ export type TeamApiMcpSignIns = Pick<
 export interface TeamApiConnectors {
   github: Pick<
     GitHubConnectorService,
-    "status" | "pages" | "connect" | "cancel" | "disconnect" | "disconnectAccount" | "repositories"
+    "status" | "pages" | "connect" | "cancel" | "disconnect" | "disconnectAccount" | "setPostAs" | "repositories"
   >;
   messaging: Pick<
     MessagingService,

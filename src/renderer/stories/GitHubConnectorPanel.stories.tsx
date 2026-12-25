@@ -23,6 +23,7 @@ const DISCONNECTED: GitHubConnectorStatus = {
   verificationUri: null,
   error: null,
   accounts: [],
+  postAs: "account",
 };
 
 const REPOSITORIES: GitHubConnectorRepositories = {
@@ -48,6 +49,7 @@ const args = (
   onCancel: fn(),
   onDisconnect: fn(),
   onDisconnectAccount: fn(),
+  onPostAsChange: fn(),
   onOpenVerification: fn(),
   onOpenInstall: fn(),
 });

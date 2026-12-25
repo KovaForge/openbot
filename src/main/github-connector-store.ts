@@ -1,4 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { type GitHubPostAs, isGitHubPostAs } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Semaphore } from "effect";
 import { z } from "zod";
@@ -23,6 +25,9 @@ const envelopeSchema = z.object({ version: z.literal(1), record: z.string(), acc
 
 const MAX_ENVELOPE_BYTES = 256 * 1024;
 
+const POSTING_FILE = "openbot-github-posting-v1.json";
+const DEFAULT_POST_AS: GitHubPostAs = "account";
+
 export class GitHubConnectorStore {
   readonly #path: string;
   readonly #cipher: SecretCipher;
@@ -34,8 +39,14 @@ export class GitHubConnectorStore {
     this.#cipher = cipher;
   }
 
+  #postAs: GitHubPostAs = DEFAULT_POST_AS;
+
   readonly load = Effect.fn("GitHubConnectorStore.load")(function* (this: GitHubConnectorStore) {
     this.#records = [];
+    this.#postAs = yield* githubCall(async () => {
+      const postAs = JSON.parse(await readFile(this.#postingPath(), "utf8"))?.postAs;
+      return isGitHubPostAs(postAs) ? postAs : DEFAULT_POST_AS;
+    }).pipe(Effect.orElseSucceed(() => DEFAULT_POST_AS));
     const result = yield* this.#readEffect().pipe(Effect.result);
     if (Result.isFailure(result)) {
       const error = result.failure.cause;
@@ -44,6 +55,25 @@ export class GitHubConnectorStore {
     this.#records = result.success;
     return null;
   });
+
+  postAs(): GitHubPostAs {
+    return this.#postAs;
+  }
+
+  /** A separate file, so the choice stays when the user disconnects and connects again. */
+  readonly writePostAs = Effect.fn("GitHubConnectorStore.writePostAs")(
+    function* (this: GitHubConnectorStore, postAs: GitHubPostAs) {
+      yield* writeJsonFileAtomically(this.#postingPath(), { version: 1, postAs }, { createDirectory: true }).pipe(
+        toGitHubOperationError,
+      );
+      this.#postAs = postAs;
+    },
+    (operation) => this.#queue.withPermit(operation).pipe(Effect.uninterruptible),
+  );
+
+  #postingPath(): string {
+    return join(dirname(this.#path), POSTING_FILE);
+  }
 
   read(): readonly GitHubConnectorRecord[] {
     return this.#records;

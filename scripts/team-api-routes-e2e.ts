@@ -813,6 +813,8 @@ import {
   CONNECTORS_CAPABILITY,
   GITHUB_ACCOUNTS_CAPABILITY,
   GITHUB_ACCOUNTS_ROUTES,
+  GITHUB_POST_AS_CAPABILITY,
+  GITHUB_POST_AS_ROUTES,
 } from "@openbot/contracts/team-protocol/connectors-v1";
 import { decodeTeamProtocolV10WebRtcHttpResponse } from "@openbot/contracts/team-protocol/v10-webrtc-adapter";
 import { VAULT_IMPORT_CAPABILITY, VAULT_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/vault-import-v1";
@@ -3522,6 +3524,7 @@ const whatsappMessaging: TeamApiConnectors["messaging"] = {
       whatsappAgentConnections.delete(workspaceId);
     }),
 };
+const githubPostAsChanges: string[] = [];
 const githubAccountRemovals: { login: string; opensPage: boolean }[] = [];
 let githubAccountLogins = ["octocat", "octo-org-bot"];
 const githubAccountsStatus = (): GitHubConnectorStatus => ({
@@ -3538,6 +3541,11 @@ const connectors: TeamApiConnectors = {
     connect: unused("github.connect"),
     cancel: unused("github.cancel"),
     disconnect: unused("github.disconnect"),
+    setPostAs: (postAs) =>
+      Effect.sync(() => {
+        githubPostAsChanges.push(postAs);
+        return { ...githubAccountsStatus(), postAs };
+      }),
     disconnectAccount: (login, opensPage) =>
       Effect.sync(() => {
         githubAccountRemovals.push({ login, opensPage });
@@ -11931,6 +11939,28 @@ try {
       "a removal without a login gets 400",
       blank.status === 400 && githubAccountRemovals.length === 1,
       summary(blank),
+    );
+
+    const postAsRequest = {
+      protocol: TEAM_PROTOCOL_V10,
+      capabilities: [CONNECTORS_CAPABILITY, GITHUB_POST_AS_CAPABILITY],
+      json: { postAs: "app" },
+    };
+    const oldClient = await call("POST", GITHUB_POST_AS_ROUTES.githubPostAs, {
+      ...postAsRequest,
+      capabilities: [CONNECTORS_CAPABILITY],
+      token: adaToken,
+    });
+    const postAsMember = await call("POST", GITHUB_POST_AS_ROUTES.githubPostAs, { ...postAsRequest, token: bobToken });
+    const changed = await call("POST", GITHUB_POST_AS_ROUTES.githubPostAs, { ...postAsRequest, token: adaToken });
+    check(
+      "only an admin with github-post-as-v1 changes the GitHub posting setting",
+      errorIs(oldClient, 400, sourceText("error.team.connectorsUnsupported")) &&
+        errorIs(postAsMember, 403, sourceText("error.team.adminRequired")) &&
+        changed.status === 200 &&
+        field(changed.body, "postAs") === "app" &&
+        isDeepStrictEqual(githubPostAsChanges, ["app"]),
+      { oldClient: summary(oldClient), member: summary(postAsMember), changed: summary(changed) },
     );
   }
 

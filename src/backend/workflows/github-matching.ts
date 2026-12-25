@@ -64,7 +64,13 @@ export function githubObjectKey(
   }
 }
 
-export function githubEventFacts(name: string, body: unknown, bot: string | null): GitHubEventFacts | null {
+export function githubEventFacts(
+  name: string,
+  body: unknown,
+  bot: string | null,
+  /** Accounts that OpenBot writes as, so its own events do not start a loop. */
+  selfLogins: readonly string[] = [],
+): GitHubEventFacts | null {
   if (!isDynamicRecord(body)) return null;
   const repository = record(body.repository);
   const fullName = repository?.full_name;
@@ -78,7 +84,7 @@ export function githubEventFacts(name: string, body: unknown, bot: string | null
     repository: fullName,
     actor,
     actorIsBot: isBotAccount(sender),
-    causedByBot: botLogin !== null && actor.toLowerCase() === botLogin,
+    causedByBot: [botLogin, ...selfLogins.map((login) => login.toLowerCase())].includes(actor.toLowerCase()),
   };
   const mentions = (value: unknown) => bot !== null && isString(value) && mentionPattern(bot).test(value);
 

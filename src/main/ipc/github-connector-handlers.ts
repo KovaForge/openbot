@@ -1,7 +1,9 @@
 import {
   decodeHostGitHubConnectorRepositories,
   decodeHostGitHubConnectorStatus,
+  type GitHubPostAs,
   githubPage,
+  isGitHubPostAs,
   withoutGitHubPages,
 } from "@openbot/contracts/ipc";
 import {
@@ -9,6 +11,8 @@ import {
   CONNECTORS_ROUTES,
   GITHUB_ACCOUNTS_CAPABILITY,
   GITHUB_ACCOUNTS_ROUTES,
+  GITHUB_POST_AS_CAPABILITY,
+  GITHUB_POST_AS_ROUTES,
 } from "@openbot/contracts/team-protocol/connectors-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
@@ -30,6 +34,7 @@ export interface GitHubConnectorIpcDependencies {
     | "cancel"
     | "disconnect"
     | "disconnectAccount"
+    | "setPostAs"
     | "repositories"
     | "openVerification"
     | "openInstall"
@@ -44,6 +49,11 @@ export interface GitHubConnectorIpcDependencies {
     ): Effect.Effect<T, RemoteWorkflowError>;
   };
   openExternal: (url: string) => Promise<void>;
+}
+
+function postAsPayload(value: unknown): GitHubPostAs {
+  if (!isGitHubPostAs(value)) throw new Error("Invalid GitHub posting setting.");
+  return value;
 }
 
 export function githubConnectorIpcHandlers({
@@ -77,6 +87,7 @@ export function githubConnectorIpcHandlers({
       disconnectAccount: payloadHandler(stringPayload("login"), (login) =>
         runCauseEffect(githubConnector.disconnectAccount(login, true)),
       ),
+      setPostAs: payloadHandler(postAsPayload, (postAs) => runCauseEffect(githubConnector.setPostAs(postAs))),
       repositories: handler(() => runCauseEffect(githubConnector.repositories())),
       openVerification: handler(() => runCauseEffect(githubConnector.openVerification())),
       openInstall: handler(() => runCauseEffect(githubConnector.openInstall())),
@@ -119,6 +130,16 @@ export function githubConnectorIpcHandlers({
           );
           void open(status.revokeUrl).catch(() => undefined);
           return withoutGitHubPages(status);
+        },
+      }),
+      hostSetPostAs: scopedHandler(postAsPayload, {
+        local: (postAs) => runCauseEffect(githubConnector.setPostAs(postAs)),
+        remote: async (postAs, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, GITHUB_POST_AS_CAPABILITY))
+            throw new Error(sourceText("error.team.connectorsUnsupported"));
+          return withoutGitHubPages(
+            await post(serverId, GITHUB_POST_AS_ROUTES.githubPostAs, decodeHostGitHubConnectorStatus, { postAs }),
+          );
         },
       }),
       hostRepositories: scopedQueryHandler({

@@ -15,6 +15,10 @@ export const messages = {
   "connector.github.openGitHub": "GitHub を開く",
   "connector.github.cancel": "キャンセル",
   "connector.github.connectedAs": "@{login} として接続済み",
+  "connector.github.postingTitle": "投稿",
+  "connector.github.postAsAccount": "自分のアカウントで投稿",
+  "connector.github.postAsAccountDescription":
+    "コメント、プルリクエスト、新しいコミットは openbotgit[bot] ではなく、あなたの GitHub アカウントで表示されます。",
   "connector.github.repositoriesTitle": "リポジトリ",
   "connector.github.repositoriesDescription":
     "エージェントが使えるのは、OpenBot GitHub App がインストールされたリポジトリだけです。",

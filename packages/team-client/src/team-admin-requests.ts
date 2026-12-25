@@ -161,6 +161,7 @@ import {
   decodeVoiceAudioSetting,
   type GetStorageUsageInput,
   type GitHubConnectorRepositories,
+  type GitHubPostAs,
   type GithubSkillSource,
   type HiddenAgentsSnapshot,
   type HostAddMessagingOrchestratorInput,
@@ -411,7 +412,11 @@ import {
   CLAUDE_COMPACT_WINDOW_ROUTES,
   decodeClaudeCompactWindowResponse,
 } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
-import { CONNECTORS_ROUTES, GITHUB_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/connectors-v1";
+import {
+  CONNECTORS_ROUTES,
+  GITHUB_ACCOUNTS_ROUTES,
+  GITHUB_POST_AS_ROUTES,
+} from "@openbot/contracts/team-protocol/connectors-v1";
 import { CONTEXT_COMPACTION_SIZES_ROUTES } from "@openbot/contracts/team-protocol/context-compaction-sizes-v1";
 import { CUSTOM_AGENTS_ROUTES } from "@openbot/contracts/team-protocol/custom-agents-v1";
 import { CUSTOM_PROVIDER_EDIT_ROUTES } from "@openbot/contracts/team-protocol/custom-provider-edit-v1";
@@ -2732,6 +2737,15 @@ export function githubConnectorDisconnectAccount(
 ): Effect.Effect<HostGitHubConnectorStatus, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", GITHUB_ACCOUNTS_ROUTES.githubDisconnectAccount, decodeHostGitHubConnectorStatus, { login }),
+  );
+}
+
+export function githubConnectorSetPostAs(
+  request: TeamApiRequest,
+  postAs: GitHubPostAs,
+): Effect.Effect<HostGitHubConnectorStatus, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", GITHUB_POST_AS_ROUTES.githubPostAs, decodeHostGitHubConnectorStatus, { postAs }),
   );
 }
 

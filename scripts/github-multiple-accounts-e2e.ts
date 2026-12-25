@@ -80,6 +80,27 @@ const service = new GitHubConnectorService({
 let error: string | undefined;
 try {
   await Effect.runPromise(service.load());
+  check("posting defaults to the account", service.status().postAs === "account");
+  const asAccount = await Effect.runPromise(service.repositoryTokens("octocat/hello"));
+  check("account posting writes with the user token", asAccount?.bot === FIRST_TOKEN);
+  const noApp = await Effect.runPromise(service.repositoryTokens("someone/else"));
+  check("account posting adds no write access", noApp?.bot === null);
+  const routed = await waitForFile(join(toolDirectory, "repositories"), (content) => content.includes("octocat/hello"));
+  check("account posting routes git to the user token", routed.includes(`octocat/hello\t${FIRST_TOKEN}`));
+  const environment = service.agentEnvironment({}, "parameters");
+  check(
+    "account posting makes the account the commit author",
+    environment.GIT_AUTHOR_NAME === "octocat" &&
+      environment.GIT_COMMITTER_EMAIL === "1+octocat@users.noreply.github.com",
+  );
+  await Effect.runPromise(service.setPostAs("app"));
+  check(
+    "app posting keeps the git identity of the user",
+    service.agentEnvironment({}, "parameters").GIT_AUTHOR_NAME === undefined,
+  );
+  const reopened = new GitHubConnectorStore(join(root, "github.json"), cipher);
+  await Effect.runPromise(reopened.load());
+  check("the posting choice is saved", reopened.postAs() === "app");
   const status = service.status();
   check(
     "both accounts show as connected",

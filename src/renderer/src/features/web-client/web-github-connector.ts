@@ -5,6 +5,7 @@ import {
   githubConnectorDisconnectAccount,
   githubConnectorRepositories,
   githubConnectorRequest,
+  githubConnectorSetPostAs,
   type TeamAdminRequestError,
 } from "@openbot/team-client/team-admin-requests";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
@@ -67,6 +68,8 @@ export function webGitHubConnectorPort(request: () => TeamApiRequest): GitHubCon
         remember((target) => githubConnectorDisconnectAccount(target, login)),
         (status) => status.revokeUrl,
       ),
+    setPostAs: async (postAs) =>
+      withoutGitHubPages(await remember((target) => githubConnectorSetPostAs(target, postAs))()),
     repositories: () => run(githubConnectorRepositories),
     openVerification: async () => open(last?.verificationUri ?? null),
     openInstall: async () => open(last?.installUrl ?? null),

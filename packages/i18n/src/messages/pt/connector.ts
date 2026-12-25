@@ -14,6 +14,10 @@ export const messages = {
   "connector.github.openGitHub": "Abrir o GitHub",
   "connector.github.cancel": "Cancelar",
   "connector.github.connectedAs": "Conta conectada: @{login}",
+  "connector.github.postingTitle": "Publicação",
+  "connector.github.postAsAccount": "Publicar com a sua conta",
+  "connector.github.postAsAccountDescription":
+    "Comentários, pull requests e novos commits mostram a sua conta do GitHub, não openbotgit[bot].",
   "connector.github.repositoriesTitle": "Repositórios",
   "connector.github.repositoriesDescription":
     "Os agentes só podem usar os repositórios em que o app OpenBot do GitHub está instalado.",

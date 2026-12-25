@@ -13,6 +13,10 @@ export const messages = defineMessages("connector", {
   "connector.github.openGitHub": "Open GitHub",
   "connector.github.cancel": "Cancel",
   "connector.github.connectedAs": "Connected as @{login}",
+  "connector.github.postingTitle": "Posting",
+  "connector.github.postAsAccount": "Post as your account",
+  "connector.github.postAsAccountDescription":
+    "Comments, pull requests and new commits show your GitHub account, not openbotgit[bot].",
   "connector.github.repositoriesTitle": "Repositories",
   "connector.github.repositoriesDescription":
     "Agents can use only the repositories where the OpenBot GitHub App is installed.",

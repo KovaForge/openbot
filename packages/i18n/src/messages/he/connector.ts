@@ -14,6 +14,10 @@ export const messages = {
   "connector.github.openGitHub": "פתיחת GitHub",
   "connector.github.cancel": "ביטול",
   "connector.github.connectedAs": "מחובר בתור @{login}",
+  "connector.github.postingTitle": "פרסום",
+  "connector.github.postAsAccount": "פרסום בשם החשבון שלך",
+  "connector.github.postAsAccountDescription":
+    "תגובות, בקשות משיכה וקומיטים חדשים מוצגים עם חשבון GitHub שלך, לא openbotgit[bot].",
   "connector.github.repositoriesTitle": "מאגרים",
   "connector.github.repositoriesDescription":
     "סוכנים יכולים להשתמש רק במאגרים שבהם מותקנת אפליקציית OpenBot GitHub App.",

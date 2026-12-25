@@ -10,7 +10,12 @@ const MOCK_SIGN_IN_MS = 4_000;
 
 const MOCK_LOGINS = ["octocat", "hubot", "monalisa"];
 
-const DISCONNECTED: GitHubConnectorStatus = { ...DISCONNECTED_GITHUB_CONNECTOR, available: true, accounts: [] };
+const DISCONNECTED: GitHubConnectorStatus = {
+  ...DISCONNECTED_GITHUB_CONNECTOR,
+  available: true,
+  accounts: [],
+  postAs: "account",
+};
 
 function connectedStatus(logins: readonly string[]): GitHubConnectorStatus {
   if (logins.length === 0) return DISCONNECTED;
@@ -71,6 +76,7 @@ export function createMockGitHubConnector(): GitHubConnectorDesktopApi {
       logins = logins.filter((known) => known !== login);
       return set(connectedStatus(logins));
     },
+    setPostAs: async (postAs) => set({ ...status, postAs }),
     repositories: async () =>
       status.state === "connected"
         ? {
@@ -95,6 +101,7 @@ export function createMockGitHubConnector(): GitHubConnectorDesktopApi {
     hostCancel: api.cancel,
     hostDisconnect: api.disconnect,
     hostDisconnectAccount: api.disconnectAccount,
+    hostSetPostAs: api.setPostAs,
     hostRepositories: api.repositories,
     hostOpenVerification: api.openVerification,
     hostOpenInstall: api.openInstall,

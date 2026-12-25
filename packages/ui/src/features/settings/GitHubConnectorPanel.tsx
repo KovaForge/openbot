@@ -2,6 +2,7 @@ import {
   type GitHubConnectorAccount,
   type GitHubConnectorRepositories,
   type GitHubConnectorStatus,
+  type GitHubPostAs,
   githubConnectorAccountsState,
   MAX_GITHUB_CONNECTOR_ACCOUNTS,
 } from "@openbot/contracts/ipc";
@@ -31,6 +32,7 @@ import {
   PlushLoader,
   Search,
   SettingsSection,
+  SwitchField,
   Text,
   TriangleAlert,
   UserAvatar,
@@ -58,6 +60,7 @@ export interface GitHubConnectorPanelProps extends IntegrationPageSlots {
   onCancel: () => void;
   onDisconnect: () => void;
   onDisconnectAccount: (login: string) => void;
+  onPostAsChange: (postAs: GitHubPostAs) => void;
   onOpenVerification: () => void;
   onOpenInstall: () => void;
 }
@@ -237,6 +240,20 @@ export function GitHubConnectorPanel(props: GitHubConnectorPanelProps) {
             onRemove={setRemoving}
           />
         </Show>
+      </Show>
+
+      <Show when={accountsState() === "connected" && props.status.postAs !== null}>
+        <SettingsSection title={t("connector.github.postingTitle")}>
+          <ItemGroup class="settings-modal-card">
+            <SwitchField
+              checked={props.status.postAs === "account"}
+              disabled={props.busy}
+              onChange={(checked) => props.onPostAsChange(checked ? "account" : "app")}
+              label={t("connector.github.postAsAccount")}
+              description={t("connector.github.postAsAccountDescription")}
+            />
+          </ItemGroup>
+        </SettingsSection>
       </Show>
 
       <Show when={accountsState() === "connected"}>

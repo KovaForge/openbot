@@ -738,6 +738,7 @@ export const STORY_GITHUB: WorkflowGitHubCanvas = {
       verificationUri: null,
       error: null,
       accounts: [{ login: "octocat", avatarUrl: null, state: "connected" }],
+      postAs: "account",
     },
     busy: false,
     repositories: null,

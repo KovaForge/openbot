@@ -139,6 +139,7 @@ export function createGitHubConnector(
         onCancel: () => run(() => port().cancel(), false),
         onDisconnect: () => run(() => port().disconnect(), true, "disconnected"),
         onDisconnectAccount: (login) => run(() => port().disconnectAccount(login), true),
+        onPostAsChange: (postAs) => run(() => port().setPostAs(postAs), false),
         onOpenVerification: () => run(async () => void (await port().openVerification())),
         onOpenInstall: () =>
           run(async () => {

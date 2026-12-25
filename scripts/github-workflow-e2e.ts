@@ -8,6 +8,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { EXTERNAL_EVENT_END } from "../src/backend/webhook-trigger";
+import { githubEventFacts } from "../src/backend/workflows/github-matching";
 import type { WorkflowGitHubApi, WorkflowGitHubChange } from "../src/backend/workflows/workflow-github-api";
 import { WorkflowGitHubStore } from "../src/backend/workflows/workflow-github-store";
 import { WorkflowRunStore } from "../src/backend/workflows/workflow-run-store";
@@ -254,6 +255,14 @@ try {
   const ownBot = await send(comment("acme/app", 4, `${BOT}[bot]`, "Bot").body);
   const ownBotRow = await delivery(queue.summary.id, ownBot.deliveryId);
   check('"not a bot" refuses OpenBot\'s own bot', ownBotRow?.reason === "filter", ownBotRow);
+
+  const accountComment = JSON.parse(comment("acme/chain", 9, "McoreD").body);
+  check(
+    "an event of an account that OpenBot posts as counts as its own, so the loop limit applies",
+    githubEventFacts("issue_comment", accountComment, BOT, ["mcored"])?.causedByBot === true &&
+      githubEventFacts("issue_comment", accountComment, BOT)?.causedByBot === false,
+    accountComment,
+  );
 
   const chainRows = [];
   for (let index = 0; index < 4; index += 1) {
