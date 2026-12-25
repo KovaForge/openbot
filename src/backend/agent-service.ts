@@ -1375,7 +1375,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#memories = new AgentMemories({
       store,
       conversation: this.#conversation,
-      emit: (event) => this.#emit(event),
+      emit: (event) => {
+        if (event.type === "turn-progress") this.#turn.noteTurnProgress(event);
+        this.#emit(event);
+      },
       emitError: (code, error, agentId) => this.#emitError(code, error, agentId),
       ...(options.agentMemoryLimit ? { limit: options.agentMemoryLimit } : {}),
     });

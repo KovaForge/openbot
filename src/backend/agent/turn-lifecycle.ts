@@ -761,7 +761,10 @@ interface RunningTurn {
   narrationStepKnown: boolean;
   narrationOpenTools: ReadonlySet<string>;
   narrationLaterTools: Set<string>;
-  openTools: Set<string>;
+  openTools: Map<string, OpenTool>;
+  modelResponses: number;
+  lastToolResponse: number;
+  lastProgress: TurnProgressEvent | null;
   openMcpTools: Map<string, string>;
   failureReports: Set<string>;
   readFiles: readonly string[];
@@ -781,6 +784,30 @@ interface SelfStartedOrigins {
   origins: readonly string[];
   startedAt: string;
   state: "open" | "completed" | "stopped";
+}
+
+interface OpenTool {
+  text: string;
+  activity: AgentStepActivity;
+  modelResponse: number;
+  waitsForCommand: boolean;
+}
+
+type TurnProgressEvent = Extract<AgentEvent, { type: "turn-progress" }>;
+
+function countedOpenTools(turn: RunningTurn): OpenTool[] {
+  const signal = turn.client.modelResponseSignal?.(turn.threadId);
+  if (signal?.precedesCalls && turn.modelResponses === 0) return [];
+  return [...turn.openTools.values()].filter(
+    (tool) => !tool.waitsForCommand && (!signal || tool.modelResponse === turn.lastToolResponse),
+  );
+}
+
+function openCallsOf(tools: readonly OpenTool[]): Pick<TurnProgressEvent, "openCalls"> {
+  const newest = tools.at(-1);
+  return newest && newest.text.length <= INPUT_LIMITS.promptQuestion
+    ? { openCalls: { count: tools.length, detail: newest.text, activity: newest.activity } }
+    : {};
 }
 
 export class TurnLifecycle {
@@ -3423,6 +3450,9 @@ export class TurnLifecycle {
         }
       }
     }
+    if (threadId && notification.method === source.modelResponseSignal?.(threadId)?.method)
+      for (const turn of this.#runningTurns.values())
+        if (turn.threadId === threadId && turn.client === source) turn.modelResponses += 1;
     if (threadId && !agentId && notification.method === "thread/tokenUsage/updated")
       this.#collectCodexChildUsage(threadId, params, source);
     if (threadId && agentId && MODEL_ANSWERED_METHODS.has(notification.method))
@@ -3484,7 +3514,10 @@ export class TurnLifecycle {
           narrationStepKnown: false,
           narrationOpenTools: new Set(),
           narrationLaterTools: new Set(),
-          openTools: new Set(),
+          openTools: new Map(),
+          modelResponses: 0,
+          lastToolResponse: 0,
+          lastProgress: null,
           openMcpTools: new Map(),
           failureReports: new Set(),
           readFiles: [],
@@ -3621,7 +3654,7 @@ export class TurnLifecycle {
             running.lastNote = itemId;
             running.workedAfterNote = false;
             running.narrationStepKnown = false;
-            running.narrationOpenTools = new Set(running.openTools);
+            running.narrationOpenTools = new Set(running.openTools.keys());
             running.narrationLaterTools.clear();
           }
         } else if (running && isRepeatedWork(item)) {
@@ -7143,11 +7176,21 @@ export class TurnLifecycle {
     const toolProgress = toolProgressText(item, completed, (text) => this.#hooks.redactMcp(text));
     const running = this.#runningTurns.get(turnId);
     const openTools = running?.openTools;
-    let lastToolClosed = false;
+    const waitsForCommand = openBotTool(item) === "wait_for_command";
+    let toolClosed = false;
     if (openTools && isToolItem(item) && isString(item.id)) {
       running.toolsSinceCompaction.add(item.id);
-      if (completed) lastToolClosed = openTools.delete(item.id) && openTools.size === 0;
-      else openTools.add(item.id);
+      if (completed) toolClosed = openTools.delete(item.id);
+      else {
+        const modelResponse = openTools.get(item.id)?.modelResponse ?? running.modelResponses;
+        if (!waitsForCommand) running.lastToolResponse = Math.max(running.lastToolResponse, modelResponse);
+        openTools.set(item.id, {
+          text: toolProgress ?? sourceText("status.agent.toolStepWorking"),
+          activity: toolActivity(item, false) ?? "working",
+          modelResponse,
+          waitsForCommand,
+        });
+      }
       const mcpTool = completed ? undefined : toolUsage(item)?.tool;
       if (completed) running.openMcpTools.delete(item.id);
       else if (mcpTool) running.openMcpTools.set(item.id, mcpTool);
@@ -7155,13 +7198,28 @@ export class TurnLifecycle {
     const failure = completed ? toolFailureText(item, (text) => this.#hooks.redactMcp(text)) : null;
     if (isToolItem(item) && isNoUpdateToolCall(item)) this.#noteAnswerBeforeNoUpdate(agentId, threadId, turnId);
     this.#observeTraceStep(turnId, item, { completed, toolProgress, failure });
-    const progress = toolProgress ?? (lastToolClosed ? sourceText("status.agent.toolResultReviewing") : null);
+    if (toolClosed && !toolProgress && running && running.openTools.size > 0) {
+      if (!waitsForCommand) this.#repeatTurnProgress(running);
+      return;
+    }
+    const progress = toolProgress ?? (toolClosed ? sourceText("status.agent.toolResultReviewing") : null);
     if (progress) {
       const activity = toolProgress ? toolActivity(item, completed) : "reviewing";
       const publicThreadId = this.#conversation.publicThreadId(agentId, threadId);
       const openRetry = running?.openRetry;
       const error = toolProgress ? failure : null;
-      this.#emitTurnProgress(agentId, publicThreadId, turnId, progress, activity, error, openRetry?.wait);
+      const callId = completed || waitsForCommand || !isString(item.id) ? null : item.id;
+      this.#emitTurnProgress(
+        agentId,
+        publicThreadId,
+        turnId,
+        progress,
+        activity,
+        error,
+        openRetry?.wait,
+        undefined,
+        callId,
+      );
       if (openRetry && !openRetry.wait) this.#emitTurnProgress(agentId, publicThreadId, turnId, openRetry.detail);
       return;
     }
@@ -7687,9 +7745,12 @@ export class TurnLifecycle {
     error: string | null = null,
     retry: TurnRetryWait | null = null,
     writesCall = false,
+    callId: string | null = null,
   ): void {
-    const running = writesCall || (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
-    this.#hooks.emit({
+    const turn = this.#runningTurns.get(turnId);
+    const running = writesCall || (turn !== undefined && turn.openTools.size > 0);
+    const open = turn && activity ? countedOpenTools(turn) : [];
+    const event: TurnProgressEvent = {
       type: "turn-progress",
       agentId,
       threadId,
@@ -7699,7 +7760,22 @@ export class TurnLifecycle {
       ...(activity ? { activity } : {}),
       ...(error ? { error } : {}),
       ...(retry ? { retry } : {}),
-    });
+      ...(callId && callId.length <= INPUT_LIMITS.identifier ? { callId } : {}),
+      ...(open.length > 1 || activity === "reviewing" ? openCallsOf(open) : {}),
+    };
+    this.noteTurnProgress(event);
+    this.#hooks.emit(event);
+  }
+
+  noteTurnProgress(event: TurnProgressEvent): void {
+    const turn = this.#runningTurns.get(event.turnId);
+    if (turn) turn.lastProgress = event;
+  }
+
+  #repeatTurnProgress(turn: RunningTurn): void {
+    if (!turn.lastProgress || turn.lastProgress.retry || turn.openRetry) return;
+    const { openCalls: _before, ...event } = turn.lastProgress;
+    this.#hooks.emit({ ...event, running: true, ...openCallsOf(countedOpenTools(turn)) });
   }
 }
 

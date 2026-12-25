@@ -14,6 +14,7 @@ import {
   AgentProcessExitError,
   type AgentProvider,
   type CommandWaitTarget,
+  type ModelResponseSignal,
   ProviderSessionBusyError,
   ProviderStoppedError,
   RequestTimeoutError,
@@ -1520,6 +1521,10 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#autoCompactLimits.delete(params.threadId);
     } else if (method === "thread/unsubscribe") this.#autoCompactLimits.delete(params.threadId);
     else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
+  }
+
+  modelResponseSignal(): ModelResponseSignal {
+    return { method: "thread/tokenUsage/updated", precedesCalls: false };
   }
 
   autoCompactTokenLimit(externalThreadId: string): number | null | undefined {

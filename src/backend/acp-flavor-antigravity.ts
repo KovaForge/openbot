@@ -630,6 +630,7 @@ export const ANTIGRAVITY_ACP_FLAVOR: AcpFlavor = {
   interruptToolsOnStop: true,
   streamAnswerBeforePromptReturns: true,
   usageUpdatePerResponse: true,
+  backgroundCallsStayOpen: true,
   commandBackgroundWaitMs: antigravityCommandWaitMs,
   resumesAnswerAfterThought: {
     report:
