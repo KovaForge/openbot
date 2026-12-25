@@ -1531,6 +1531,7 @@ async function presentApplication(): Promise<void> {
         iconPath: await linuxLauncherIconPath(),
         isPackaged: app.isPackaged,
         executablePath: process.execPath,
+        appVersion: app.getVersion(),
       }),
     );
     ownsLinuxDesktopEntry = entryPath !== null;
