@@ -1458,6 +1458,8 @@ It can check the sender address against an earlier recipient in Sent. The model 
 redacted excerpts of both the message and the plan. A second request can include a longer excerpt
 of that plan if a fact is missing. The review has no tools. The server does not send another
 request to announce a result.
+If the model does not finish a review of your chat messages, the server can try again two times.
+That request can include redacted excerpts of up to 40 messages that you sent later in the same chat.
 
 Suggestions start in your private list. You can turn on messages from the primary agent.
 There is no daily message limit. The server uses alert hours, event times, recent suggestions,

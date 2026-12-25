@@ -869,6 +869,14 @@ agent checks keep separate counts. Neither has a daily request limit.
    A focused investigation uses the usual background setting. For an approval, the model
    can request one additional excerpt of the linked chat message. A request to send, book
    or pay is outside this review. The host does not retry an invalid response.
+   If the provider does not finish the answer, for example at the time limit, the messages
+   stay in the queue for at most three tries. The host waits one hour, then four hours. Check now
+   starts the next try. A newer chat message is reviewed at its usual time without the waiting
+   messages, and a waiting message holds no reminder. A new try also sends the person's later
+   messages in that chat, up to 40, so a finished or cancelled plan does not come back. It saves
+   nothing from those later messages alone. If they do not fit, the host drops the waiting
+   messages. A message changes the saved schedule only at its first review, so a new try does not
+   restore a cancelled event. Each try has its own reservation.
    A later correction can invalidate the result.
 4. After the provider starts a private thread and before it receives the prompt, the host
    claims the work and reserves its estimated cost in one
