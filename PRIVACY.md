@@ -3118,7 +3118,9 @@ computer, Sign in saves a Gemini API key instead: OpenBot encrypts it in its exi
 credential store, gives it to the server as `GEMINI_API_KEY`, and redacts it from logs. The server
 sends the key to Google. The server keeps its login and session files in `~/.gemini/openbot-acp`, a folder that other tools do not
 use, or in `antigravity-acp` in `$GEMINI_HOME`. Once, when only the shared folder `~/.gemini/antigravity-acp` exists,
-OpenBot copies it there, without its logs and crash reports; the shared folder stays as it was. OpenBot tells
+OpenBot copies it there, without its logs and crash reports; the shared folder stays as it was. When
+the copy is slow or fails, a partial copy stays in `~/.gemini` until a later start of OpenBot finishes it. OpenBot leaves the
+Google token out of a partial copy, but the token can be in it when OpenBot ends while it copies the last files. OpenBot tells
 the server to keep the Google token in a file there, not in the macOS Keychain. Each Gemini
 account that you add after the first keeps them in a folder of its own in OpenBot's data folder, and gets no saved API key;
 Remove deletes that folder. Once, when an account still has the token file of the earlier Antigravity server
