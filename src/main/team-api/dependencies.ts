@@ -6,6 +6,8 @@ import type {
   CentralAuthUser,
   DirectMessageRealtimeEvent,
   DirectTypingRealtimeEvent,
+  FreeResetModeSettings,
+  FreeResetModeStatus,
   McpAccessLevel,
   NotificationDefaults,
   NotificationException,
@@ -609,6 +611,11 @@ export interface TeamApiAdmin {
   signalHome?: Pick<HostSignalHomeService, "snapshot" | "set">;
   turnLimits?: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync?: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
+  freeResetMode?: {
+    status(): FreeResetModeStatus;
+    update(settings: FreeResetModeSettings): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
+    stop(): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
+  };
   agentLimit?: Pick<HostAgentLimitSetting, "get" | "set">;
   personality?: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   sharedInstructions?: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;

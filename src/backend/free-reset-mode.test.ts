@@ -10,7 +10,12 @@ import { ChannelBoardService } from "./channel-board-service";
 import { ChannelHistory } from "./channel-history";
 import { ChannelImages } from "./channel-images";
 import { ChannelMemoryStore } from "./channel-memory-store";
-import { AWAITING_MIXED_MODELS_TAG, channelModelFamilyAvailability } from "./channel-model-families";
+import {
+  AWAITING_MIXED_MODELS_TAG,
+  channelModelFamilyAvailability,
+  freeResetFamilyTag,
+  POST_FREE_RESET_REVIEW_TAG,
+} from "./channel-model-families";
 import { ChannelService } from "./channel-service";
 import {
   FREE_RESET_STATE_FILE,
@@ -710,5 +715,132 @@ describe("FreeResetMode", () => {
     const guidance = toolGuidance("openbot", "free_reset_mode").join(" ");
     expect(guidance).toContain("openbot.free_reset_mode");
     expect(guidance).toContain("do not change agents one by one");
+  });
+
+  it("holds post-free-reset review cards until idle and another family is available, deduplicates, and avoids review loops", async () => {
+    const root = makeTempDir("openbot-free-reset-review-");
+    const db = new OpenBotDatabase(root);
+    await Effect.runPromise(db.initialize());
+    try {
+      const alpha = makeAgent({ id: "a1", name: "Alpha", provider: "antigravity", model: "gemini-4-neon" });
+      const beta = makeAgent({ id: "a2", name: "Beta", provider: "antigravity", model: "gemini-helium" });
+      let phase: "idle" | "active" | "restoring" = "active";
+      let availableFamilies: string[] = ["google"];
+      const mailbox = new MailboxStore(root, root, db);
+      const images = new ChannelImages(root);
+      const channels = new ChannelService(db, mailbox, images, {
+        agents: () => [alpha, beta],
+        generate: () => Effect.succeed(""),
+        schedule: () => {},
+        interrupt: () => Effect.void,
+        busy: () => false,
+        usageLimited: () => false,
+        changed: () => {},
+        error: () => {},
+        localActor: () => ({ id: "p1", name: "User" }),
+        freeResetActive: () => phase === "active",
+      });
+      await Effect.runPromise(
+        channels.command(
+          {
+            type: "save",
+            operationId: "create-review-ch",
+            channelId: "ch-r1",
+            draft: {
+              name: "Review",
+              title: "",
+              instructions: "",
+              members: [{ agentId: "a1" }, { agentId: "a2" }],
+              leadAgentId: "a1",
+              requireMixedModelFamilies: true,
+            },
+          },
+          { id: "p1", name: "User" },
+        ),
+      );
+      const board = new ChannelBoardService({
+        channels,
+        hooks: {
+          changed: () => {},
+          emitError: () => {},
+          timeZone: () => "UTC",
+          canAccessChannel: () => true,
+          quotaHold: () => ({ waiting: false, resetsAt: null }),
+          requireMixedModelFamilies: () =>
+            phase !== "active" && (channels.store.get("ch-r1").requireMixedModelFamilies ?? true),
+          mixedModelFamiliesAvailable: () => availableFamilies.length >= 2,
+          availableModelFamilies: () => availableFamilies,
+          freeResetPhase: () => phase,
+        },
+      });
+
+      const first = board.queuePostFreeResetReview({
+        channelId: "ch-r1",
+        rootTaskId: "task-101",
+        requestMessageId: "msg-101",
+        producedByAgentName: "Alpha",
+        producedFamily: "google",
+        summary: "Add persistent free-reset settings",
+      });
+      const dup = board.queuePostFreeResetReview({
+        channelId: "ch-r1",
+        rootTaskId: "task-101",
+        requestMessageId: "msg-101",
+        producedByAgentName: "Alpha",
+        producedFamily: "google",
+        summary: "Add persistent free-reset settings",
+      });
+      expect(first.created).toBe(true);
+      expect(dup.created).toBe(false);
+      expect(dup.cardId).toBe(first.cardId);
+
+      await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
+      let cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
+      expect(cards).toHaveLength(1);
+      expect(cards[0]?.released).toBe(false);
+      expect(cards[0]?.tags).toEqual([
+        AWAITING_MIXED_MODELS_TAG,
+        POST_FREE_RESET_REVIEW_TAG,
+        freeResetFamilyTag("google"),
+      ]);
+      expect(cards[0]?.description).toContain("task-101");
+      expect(cards[0]?.description).toContain("google");
+
+      phase = "restoring";
+      availableFamilies = ["anthropic", "google"];
+      await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
+      cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
+      expect(cards[0]?.released).toBe(false);
+
+      phase = "idle";
+      availableFamilies = ["google"];
+      await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
+      cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
+      expect(cards[0]?.released).toBe(false);
+
+      availableFamilies = ["anthropic", "google"];
+      await Effect.runPromise(board.reconcileMixedModelDeferrals("ch-r1"));
+      cards = board.listChannelCards("ch-r1", { personId: "p1", name: "User" });
+      expect(cards[0]?.released).toBe(true);
+      expect(cards[0]?.tags).not.toContain(AWAITING_MIXED_MODELS_TAG);
+      expect(cards[0]?.tags).toContain(POST_FREE_RESET_REVIEW_TAG);
+      expect(cards[0]?.tags).toContain(freeResetFamilyTag("google"));
+
+      const dispatchedRequestId = cards[0]?.requestMessageId;
+      if (dispatchedRequestId) {
+        const loopAttempt = board.queuePostFreeResetReview({
+          channelId: "ch-r1",
+          rootTaskId: "task-review-loop",
+          requestMessageId: dispatchedRequestId,
+          producedByAgentName: "Beta",
+          producedFamily: "anthropic",
+          summary: "Review follow-up",
+        });
+        expect(loopAttempt.created).toBe(false);
+        expect(loopAttempt.cardId).toBeNull();
+      }
+    } finally {
+      db.close();
+    }
   });
 });

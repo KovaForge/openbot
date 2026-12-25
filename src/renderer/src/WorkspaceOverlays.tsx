@@ -1111,6 +1111,7 @@ function ServerSettings() {
           geminiLiveKey={{}}
           hostSignalHome={{}}
           hostConfigSync={{}}
+          hostFreeResetMode={{}}
           hostTurnLimits={{}}
           hostAgentLimit={{}}
           mediaApprovalCredits={{}}

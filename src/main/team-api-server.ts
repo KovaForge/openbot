@@ -338,6 +338,7 @@ import {
 } from "@openbot/contracts/team-protocol/email-v1";
 import { FOCUS_USE_INTERVAL_MS } from "@openbot/contracts/team-protocol/focus-use-v1";
 import { FOLLOW_UPS_CAPABILITY, type FollowUpsEvent } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { FREE_RESET_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/free-reset-mode-v1";
 import { GEMINI_LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
@@ -694,6 +695,7 @@ import { routeFeedbackWithdraw } from "./team-api/route-feedback-withdraw";
 import { routeFiles } from "./team-api/route-files";
 import { routeFocusUse } from "./team-api/route-focus-use";
 import { routeFollowUps } from "./team-api/route-follow-ups";
+import { routeFreeResetMode } from "./team-api/route-free-reset-mode";
 import { geminiLiveVoiceWireEvent, routeGeminiLiveVoice } from "./team-api/route-gemini-live-voice";
 import { routeGithubSkills } from "./team-api/route-github-skills";
 import { routeGoogleAppsUsage } from "./team-api/route-google-apps-usage";
@@ -2044,6 +2046,7 @@ export class TeamApiServer {
       if ((await routeHostSignalHome(context, this.#options.admin)) === "handled") return;
       if ((await routeHostTurnLimits(context, this.#options.admin)) === "handled") return;
       if ((await routeConfigSync(context, this.#options.admin)) === "handled") return;
+      if ((await routeFreeResetMode(context, this.#options.admin)) === "handled") return;
       if ((await routeHostAgentLimit(context, this.#options.admin)) === "handled") return;
       if ((await routeHostRestart(context, this.#options.admin)) === "handled") return;
       if ((await routeHostPersonality(context, this.#options.admin)) === "handled") return;
@@ -4256,6 +4259,7 @@ export class TeamApiServer {
         if (capability === HOST_TURN_LIMITS_CAPABILITY || capability === HOST_TURN_LIMITS_EVENTS_CAPABILITY)
           return this.#options.admin?.turnLimits !== undefined;
         if (capability === CONFIG_SYNC_CAPABILITY) return this.#options.admin?.configSync !== undefined;
+        if (capability === FREE_RESET_MODE_CAPABILITY) return this.#options.admin?.freeResetMode !== undefined;
         if (capability === HOST_AGENT_LIMIT_CAPABILITY) return this.#options.admin?.agentLimit !== undefined;
         if (capability === HOST_RESTART_CAPABILITY) return this.#options.admin?.restart !== undefined;
         if (capability === OWNER_TRANSFER_CAPABILITY) return this.#options.admin?.ownerTransfer === true;

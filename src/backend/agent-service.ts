@@ -184,8 +184,12 @@ import {
   DEFAULT_BUSY_MESSAGE_MODE,
   DEFAULT_CHANNEL_TASK_RECOVERY,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
+  DEFAULT_FREE_RESET_MODE_SETTINGS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   DEFAULT_RESPONSE_STYLE,
+  FREE_RESET_MODE_NOTE_MAX,
+  type FreeResetModeSettings,
+  type FreeResetModeStatus,
   GITHUB_CONNECTOR_MCP_SERVER_NAME,
   type HostSharedInstructions,
   isAgentAnswer,
@@ -736,6 +740,11 @@ export interface AgentServiceOptions {
     agentTaskLimit(): number;
     channelTaskRecovery?(): ChannelTaskRecovery;
   };
+  freeResetModeSettings?: {
+    get(): FreeResetModeSettings;
+    overrideMixedModelFamilies(): boolean;
+    autoScheduleCrossModelReview(): boolean;
+  };
   hostedStorageGb?: () => number | null;
   agentCursorDrawn?: boolean;
   computerUseOnWayland?: boolean;
@@ -871,6 +880,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly followUps: FollowUps;
   readonly #routineTimer: RoutineTimer;
   readonly #freeResetMode: FreeResetMode;
+  readonly #freeResetModeSettings: AgentServiceOptions["freeResetModeSettings"];
   readonly #channelRoutines: ChannelRoutineScheduler;
   readonly board: ChannelBoardService;
   readonly #channelRequestReturns: ChannelRequestReturns;
@@ -1039,10 +1049,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       githubConnector = null,
       hostMemory = null,
       hostTurnLimits,
+      freeResetModeSettings,
       busyMessageMode = () => DEFAULT_BUSY_MESSAGE_MODE,
       approvalAutomation,
     } = options;
     this.#developmentDefaults = developmentDefaults;
+    this.#freeResetModeSettings = freeResetModeSettings;
     this.#computerUseMcpServer = computerUseMcpServer;
     this.#stopComputerUse = stopComputerUse;
     this.#busyMessageMode = busyMessageMode;
@@ -2454,7 +2466,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
       localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
       mixedModelSettingChanged: (channelId) => this.#reconcileMixedModelBoard(channelId),
-      freeResetActive: () => this.#freeResetMode.isActive(),
+      freeResetActive: () => this.#freeResetOverridesMixedModels(),
+      rootTaskCompleted: (channelId, task, assignment) => {
+        if (!this.#freeResetMode.isActive()) return;
+        const family = this.#freeResetMode.family();
+        if (!family) return;
+        if (!(this.#freeResetModeSettings?.autoScheduleCrossModelReview() ?? true)) return;
+        if (!this.channels.store.exists(channelId)) return;
+        if (!channelRequiresMixedModelFamilies(this.channels.store.get(channelId))) return;
+        const agent = this.#store.get(assignment.agentId);
+        const summary = task.instruction.trim() || task.expectedResult.trim() || "Channel work";
+        this.board.queuePostFreeResetReview({
+          channelId,
+          rootTaskId: task.rootTaskId,
+          requestMessageId: task.requestMessageId,
+          producedByAgentName: agent?.name ?? assignment.agentId,
+          producedFamily: family,
+          summary,
+        });
+      },
       routines: {
         list: (channelId) => this.#channelRoutines.list(channelId),
         create: (input) => this.#channelRoutines.create(input),
@@ -2467,7 +2497,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           if (!this.channels.store.exists(channelId)) throw new Error("Channel not found.");
           const channel = this.channels.store.get(channelId);
           const modelFamilies = channelModelFamilyAvailability(channel, this.#store.list(), this.#usageLimits, {
-            freeResetActive: this.#freeResetMode.isActive(),
+            freeResetActive: this.#freeResetOverridesMixedModels(),
           });
           const actor = options.channelLocalActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
           const cards = this.board
@@ -2572,13 +2602,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return { waiting: true, resetsAt: earliest !== null ? new Date(earliest).toISOString() : null };
         },
         requireMixedModelFamilies: (channelId) =>
-          !this.#freeResetMode.isActive() &&
+          !this.#freeResetOverridesMixedModels() &&
           this.channels.store.exists(channelId) &&
           channelRequiresMixedModelFamilies(this.channels.store.get(channelId)),
         mixedModelFamiliesAvailable: (channelId) =>
           this.channels.store.exists(channelId) &&
           channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits)
             .mixedAvailable,
+        availableModelFamilies: (channelId) =>
+          this.channels.store.exists(channelId)
+            ? channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits)
+                .availableFamilies
+            : [],
+        freeResetPhase: () => this.#freeResetMode.phase(),
         localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
         pendingAttention: (channelId, agentIds) => {
           if (agentIds.length === 0 || !this.channels.store.exists(channelId)) return null;
@@ -8921,6 +8957,39 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       queueMicrotask(() => {
         for (const provider of changed) this.#emitProviderQueues(provider);
       });
+  }
+
+  #freeResetOverridesMixedModels(): boolean {
+    return this.#freeResetMode.isActive() && (this.#freeResetModeSettings?.overrideMixedModelFamilies() ?? true);
+  }
+
+  freeResetModeStatus(): FreeResetModeStatus {
+    const status = this.#freeResetMode.status();
+    const settings = this.#freeResetModeSettings?.get() ?? { ...DEFAULT_FREE_RESET_MODE_SETTINGS };
+    const problemCount = status.agents.filter(
+      (agent) =>
+        agent.status === "start-failed" || agent.status === "restore-failed" || agent.status === "person-changed",
+    ).length;
+    return {
+      settings,
+      active: status.active,
+      phase: status.phase,
+      family: status.family,
+      startedAt: status.startedAt,
+      until: status.until,
+      damaged: this.#freeResetMode.isDamaged(),
+      agentCount: status.agents.length,
+      problemCount,
+      note: status.note ? status.note.slice(0, FREE_RESET_MODE_NOTE_MAX) : null,
+    };
+  }
+
+  stopFreeResetMode(): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }> {
+    return this.#freeResetMode.stop().pipe(Effect.map(() => this.freeResetModeStatus()));
+  }
+
+  freeResetModeSettingsChanged(): void {
+    this.#reconcileMixedModelBoard();
   }
 
   #reconcileMixedModelBoard(channelId?: string): void {

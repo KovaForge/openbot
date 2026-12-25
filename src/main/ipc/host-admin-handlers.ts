@@ -10,6 +10,7 @@ import {
   decodeConfigSyncStatus,
   decodeContextCompactionSizes,
   decodeContextCompactionSizeUpdate,
+  decodeFreeResetModeStatus,
   decodeHostAgentLimit,
   decodeHostAgentMemoryLimit,
   decodeHostBrowsingMemory,
@@ -30,6 +31,8 @@ import {
   decodeServerAuditLog,
   decodeSetVoiceAudioInput,
   decodeVoiceAudioSetting,
+  type FreeResetModeSettings,
+  type FreeResetModeStatus,
   type HostAgentLimitInput,
   type HostPersonality,
   type HostSharedInstructions,
@@ -57,6 +60,7 @@ import {
   type ProviderModelVisibilityChange,
   parseAgentAccessChange,
   parseConfigSyncSettings,
+  parseFreeResetModeSettings,
   parseHostAgentLimitInput,
   parseHostTurnLimitsInput,
   parseHostVoiceModelChange,
@@ -108,6 +112,10 @@ import {
   CONTEXT_COMPACTION_SIZES_ROUTES,
 } from "@openbot/contracts/team-protocol/context-compaction-sizes-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
+import {
+  FREE_RESET_MODE_CAPABILITY,
+  FREE_RESET_MODE_ROUTES,
+} from "@openbot/contracts/team-protocol/free-reset-mode-v1";
 import {
   decodeGoogleAppsUsageResponse,
   GOOGLE_APPS_USAGE_CAPABILITY,
@@ -266,6 +274,11 @@ interface HostAdminIpcDependencies {
   signalHome: Pick<HostSignalHomeService, "snapshot" | "set">;
   hostTurnLimits: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
+  freeResetMode: {
+    status(): FreeResetModeStatus;
+    update(settings: FreeResetModeSettings): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
+    stop(): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
+  };
   hostAgentLimit: Pick<HostAgentLimitSetting, "get" | "set">;
   serverPersonality: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   serverSharedInstructions: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;
@@ -305,6 +318,7 @@ export function hostAdminIpcHandlers({
   signalHome,
   hostTurnLimits,
   configSync,
+  freeResetMode,
   hostAgentLimit,
   serverPersonality,
   serverSharedInstructions,
@@ -376,6 +390,11 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, CONFIG_SYNC_CAPABILITY))
       throw new Error(sourceText("error.team.configSyncUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, route, decodeConfigSyncStatus, { method: "POST", body }));
+  }
+  function remoteFreeResetMode(serverId: string, route: string, body: Record<string, never> | FreeResetModeSettings) {
+    if (!remoteServers.supportsCapability(serverId, FREE_RESET_MODE_CAPABILITY))
+      throw new Error(sourceText("error.team.freeResetModeUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, route, decodeFreeResetModeStatus, { method: "POST", body }));
   }
   function remoteAgentLimit(serverId: string, route: string, body: Record<string, never> | HostAgentLimitInput) {
     if (!remoteServers.supportsCapability(serverId, HOST_AGENT_LIMIT_CAPABILITY))
@@ -711,6 +730,18 @@ export function hostAdminIpcHandlers({
       syncConfigNow: scopedQueryHandler({
         local: () => runCauseEffect(configSync.syncNow()),
         remote: (serverId) => remoteConfigSync(serverId, CONFIG_SYNC_ROUTES.sync, {}),
+      }),
+      getFreeResetMode: scopedQueryHandler({
+        local: () => freeResetMode.status(),
+        remote: (serverId) => remoteFreeResetMode(serverId, FREE_RESET_MODE_ROUTES.status, {}),
+      }),
+      setFreeResetMode: scopedHandler(parseFreeResetModeSettings, {
+        local: (settings) => runCauseEffect(freeResetMode.update(settings)),
+        remote: (settings, serverId) => remoteFreeResetMode(serverId, FREE_RESET_MODE_ROUTES.update, settings),
+      }),
+      stopFreeResetMode: scopedQueryHandler({
+        local: () => runCauseEffect(freeResetMode.stop()),
+        remote: (serverId) => remoteFreeResetMode(serverId, FREE_RESET_MODE_ROUTES.stop, {}),
       }),
       getAgentLimit: scopedQueryHandler({
         local: () => hostAgentLimit.get(),

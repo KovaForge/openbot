@@ -489,6 +489,10 @@ export class FreeResetMode implements RoutineDueSource {
     return this.#state.phase === "active";
   }
 
+  phase(): "idle" | "active" | "restoring" {
+    return this.#state.phase;
+  }
+
   isDamaged(): boolean {
     return this.#damaged;
   }

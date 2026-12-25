@@ -3,6 +3,9 @@
 The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork.
 
 - Branch: `main`. Merge upstream release tags. Do not rebase. Do not force-push.
+- Standing rule (2026-12-26): pull/sync with the latest `upstream` release tag (`nightly-labs/openbot`)
+  via `scripts/hosting/openbot-fork-update` before building or shipping a fork release, keeping
+  upstream database migrations appended after the fork's own numbers.
 - `feat/linux-unified-daemon` is only the branch of the upstream pull request nightly-labs/openbot#20658
   (the daemon change). Do not merge fork work into it, and do not build from it.
 - Update with `scripts/hosting/openbot-fork-update [--now] [vX.Y.Z]`. It merges, checks, builds into the
@@ -158,6 +161,20 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Free-reset mode and persistent settings (`src/backend/free-reset-mode.ts`,
+  `src/main/free-reset-mode-preference-store.ts`, `src/main/team-api/route-free-reset-mode.ts`,
+  `packages/contracts/src/ipc-free-reset-mode.ts`,
+  `packages/contracts/src/team-protocol/free-reset-mode-v1.ts`,
+  `src/renderer/src/features/servers/ServerFreeResetModeSetting.tsx`): optional V10 capability
+  `free-reset-mode-v1` exposes live status, a Stop action (admin-gated), and two persistent server
+  settings stored in `openbot-free-reset-mode-settings-v1.json` (no database migration, both default
+  `true`): `overrideMixedModelFamilies` gates suspending `requireMixedModelFamilies` across
+  `channelModelFamilyAvailability`, `ChannelHistory`, and `ChannelBoardService` while free-reset
+  mode is active; `autoScheduleCrossModelReview` parks deduplicated `post-free-reset-review` Board
+  cards (tagged `awaiting-mixed-models` and `free-reset-family:<family>`) for completed root tasks
+  in channels with saved `requireMixedModelFamilies: true` and releases them once free-reset mode
+  is `idle` and a different model family is available. `src/backend/free-reset-mode.test.ts` and
+  `src/main/team-api/route-free-reset-mode.test.ts` check it.
 - Post GitHub activity as the connected account, on by default
   (`src/main/github-connector-service.ts`, `src/main/github-connector-store.ts`,
   `src/backend/workflows/github-matching.ts`): the setting `postAs` is `account` or `app`. In `account`

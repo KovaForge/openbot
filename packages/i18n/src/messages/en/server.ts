@@ -1094,4 +1094,22 @@ export const messages = defineMessages("server", {
     "A setting looks like it contains a secret, so the backup was stopped. Nothing was uploaded.",
   "server.configSync.error.unreachable": "GitHub could not be reached. It will try again later.",
   "server.configSync.error.failed": "The backup failed. It will try again later.",
+  "server.freeResetMode.title": "Free-reset mode",
+  "server.freeResetMode.status": "Status",
+  "server.freeResetMode.statusOff": "Free-reset mode is off.",
+  "server.freeResetMode.statusActive": "Active on {family} until {until}.",
+  "server.freeResetMode.statusRestoring": "Restoring agents after {family} free-reset mode.",
+  "server.freeResetMode.statusProblems": "{count} agent(s) need attention.",
+  "server.freeResetMode.statusDamaged": "The saved state file is damaged and was kept untouched.",
+  "server.freeResetMode.stop": "Stop free-reset mode",
+  "server.freeResetMode.overrideMixedModels": "Override mixed model families while active",
+  "server.freeResetMode.overrideMixedModelsDescription":
+    "Temporarily suspends the Require mixed model families guard while free-reset mode is active, then restores normal enforcement when it ends.",
+  "server.freeResetMode.autoCrossModelReview": "Schedule cross-model Board review after free-reset",
+  "server.freeResetMode.autoCrossModelReviewDescription":
+    "In channels with Require mixed model families enabled, parks a follow-up Board review card for finished work during free-reset mode and releases it once a different model family is back.",
+  "server.freeResetMode.loadFailed": "Could not load free-reset mode settings for this server.",
+  "server.freeResetMode.family.google": "Google",
+  "server.freeResetMode.family.anthropic": "Anthropic",
+  "server.freeResetMode.family.openai": "OpenAI",
 });

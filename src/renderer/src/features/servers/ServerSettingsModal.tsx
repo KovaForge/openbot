@@ -105,6 +105,7 @@ import type { ServerConfigSyncOptions } from "./ServerConfigSyncSetting";
 import { ServerCrmSetting } from "./ServerCrmSetting";
 import { ServerDesktopPanel } from "./ServerDesktopPanel";
 import { ServerEmailSetting } from "./ServerEmailSetting";
+import type { ServerFreeResetModeOptions } from "./ServerFreeResetModeSetting";
 import type { ServerGeminiLiveKeyOptions } from "./ServerGeminiLiveKeySetting";
 import { createServerGeneralSection } from "./ServerGeneralSection";
 import { type ServerGoogleAppsOptions, ServerGoogleAppsPanel } from "./ServerGoogleAppsPanel";
@@ -183,6 +184,7 @@ export interface ServerSettingsModalProps {
   geminiLiveKey?: ServerGeminiLiveKeyOptions | undefined;
   hostSignalHome?: ServerSignalHomeOptions | undefined;
   hostConfigSync?: ServerConfigSyncOptions | undefined;
+  hostFreeResetMode?: ServerFreeResetModeOptions | undefined;
   hostTurnLimits?: ServerTurnLimitsOptions | undefined;
   hostAgentLimit?: ServerAgentLimitOptions | undefined;
   mediaApprovalCredits?: ServerMediaApprovalOptions | undefined;

@@ -6,7 +6,20 @@ import {
 } from "@openbot/contracts/ipc";
 
 export const AWAITING_MIXED_MODELS_TAG = "awaiting-mixed-models";
+export const POST_FREE_RESET_REVIEW_TAG = "post-free-reset-review";
+export const FREE_RESET_FAMILY_TAG_PREFIX = "free-reset-family:";
 export const CORE_MODEL_FAMILIES: ReadonlySet<string> = new Set(["anthropic", "google", "openai"]);
+
+export function freeResetFamilyTag(family: string): string {
+  return `${FREE_RESET_FAMILY_TAG_PREFIX}${family.trim().toLowerCase()}`;
+}
+
+export function producedFreeResetFamily(tags: readonly string[]): string | null {
+  const match = tags.find((tag) => tag.startsWith(FREE_RESET_FAMILY_TAG_PREFIX));
+  if (!match) return null;
+  const family = match.slice(FREE_RESET_FAMILY_TAG_PREFIX.length).trim().toLowerCase();
+  return family.length > 0 ? family : null;
+}
 
 const ANTHROPIC_MODEL_PATTERN = /(?:^|[^a-z0-9])(?:claude|opus|sonnet|haiku)/u;
 const GOOGLE_MODEL_PATTERN = /(?:^|[^a-z0-9])(?:gemini|neon|helium|hydrogen|carbon)/u;

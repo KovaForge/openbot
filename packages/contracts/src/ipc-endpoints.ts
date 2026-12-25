@@ -502,6 +502,7 @@ import type {
   ExternalLinkFallback,
   ExternalLinkPreference,
 } from "./ipc-external-links";
+import type { FreeResetModeSettings, FreeResetModeStatus } from "./ipc-free-reset-mode";
 import type { GitHubConnectorRepositories, GitHubConnectorStatus, GitHubPostAs } from "./ipc-github-connector";
 import type { GithubSkillSource } from "./ipc-github-skills";
 import type { GlobalShortcutKey, GlobalShortcutStatus } from "./ipc-global-shortcut";
@@ -1568,6 +1569,11 @@ export const IPC_ENDPOINTS = {
     getConfigSync: scopedQuery<ConfigSyncStatus, "required">()("host-admin:get-config-sync"),
     setConfigSync: scopedRequest<ConfigSyncSettings, ConfigSyncStatus, "required">()("host-admin:set-config-sync"),
     syncConfigNow: scopedQuery<ConfigSyncStatus, "required">()("host-admin:sync-config-now"),
+    getFreeResetMode: scopedQuery<FreeResetModeStatus, "required">()("host-admin:get-free-reset-mode"),
+    setFreeResetMode: scopedRequest<FreeResetModeSettings, FreeResetModeStatus, "required">()(
+      "host-admin:set-free-reset-mode",
+    ),
+    stopFreeResetMode: scopedQuery<FreeResetModeStatus, "required">()("host-admin:stop-free-reset-mode"),
     getAgentLimit: scopedQuery<HostAgentLimit, "required">()("host-admin:get-agent-limit"),
     setAgentLimit: scopedRequest<HostAgentLimitInput, HostAgentLimit, "required">()("host-admin:set-agent-limit"),
     getPersonality: scopedQuery<HostPersonality, "required">()("host-admin:get-personality"),

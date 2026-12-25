@@ -307,6 +307,7 @@ import { createMockDashboard, MOCK_DASHBOARD } from "./mock-dashboard";
 import { createMockDashboardPages, mockDashboardPages } from "./mock-dashboard-pages";
 import { type MockEmailSeed, mockEmail, mockEmailDemo } from "./mock-email";
 import { createMockEvents } from "./mock-events";
+import { createMockFreeResetMode } from "./mock-free-reset-mode";
 import { createMockGitHubConnector } from "./mock-github-connector";
 import { createMockHostAgentLimit } from "./mock-host-agent-limit";
 import { createMockHostPersonality } from "./mock-host-personality";
@@ -4539,6 +4540,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       ...createMockHostVoiceModel(),
       ...hostTurnLimits,
       ...createMockConfigSync(),
+      ...createMockFreeResetMode(),
       ...createMockHostAgentLimit(() => agents.length),
       ...createMockHostPersonality(),
       ...createMockHostSharedInstructions(),

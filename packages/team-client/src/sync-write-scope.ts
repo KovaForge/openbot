@@ -77,6 +77,7 @@ import { DISCORD_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/discord-
 import { EMAIL_LINK_ROUTES, EMAIL_ROUTES } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_ROUTES } from "@openbot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
+import { FREE_RESET_MODE_ROUTES } from "@openbot/contracts/team-protocol/free-reset-mode-v1";
 import { GEMINI_LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { GOOGLE_APPS_USAGE_ROUTES } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HERMES_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/hermes-import-v1";
@@ -209,6 +210,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_SIGNAL_HOME_ROUTES.settings,
   HOST_TURN_LIMITS_ROUTES.settings,
   CONFIG_SYNC_ROUTES.status,
+  FREE_RESET_MODE_ROUTES.status,
   HOST_AGENT_LIMIT_ROUTES.settings,
   HOST_PERSONALITY_ROUTES.settings,
   HOST_SHARED_INSTRUCTIONS_ROUTES.settings,
@@ -473,6 +475,8 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   AGENT_REPORTING_ROUTES.save,
   CONFIG_SYNC_ROUTES.update,
   CONFIG_SYNC_ROUTES.sync,
+  FREE_RESET_MODE_ROUTES.update,
+  FREE_RESET_MODE_ROUTES.stop,
   ...Object.values(CHAT_COLORS_ROUTES),
   ...Object.values(AGENT_FAST_MODE_ROUTES),
   ...Object.values(AGENT_SPEED_ROUTES),

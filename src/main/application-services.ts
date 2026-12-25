@@ -343,6 +343,7 @@ import {
 } from "./external-link-opener";
 import { feedbackFacts, feedbackSender } from "./feedback";
 import { forkVersionSuffix } from "./fork-version";
+import { FreeResetModePreferenceStore } from "./free-reset-mode-preference-store";
 import { geminiLiveHost } from "./gemini-live-host";
 import { githubAppConfig } from "./github-connector-config";
 import { GitHubConnectorService } from "./github-connector-service";
@@ -713,6 +714,7 @@ const NOTIFICATION_RULES_FILE = "openbot-notification-rules-v1.json";
 const SIDEBAR_PINS_FILE = "openbot-sidebar-pins-v1.json";
 const HOST_TURN_LIMITS_PREFERENCE_FILE = "openbot-host-turn-limits-v1.json";
 const CONFIG_SYNC_PREFERENCE_FILE = "openbot-config-sync-v1.json";
+const FREE_RESET_MODE_PREFERENCE_FILE = "openbot-free-reset-mode-settings-v1.json";
 const HOST_AGENT_LIMIT_PREFERENCE_FILE = "openbot-host-agent-limit-v1.json";
 const SERVER_PERSONALITY_PREFERENCE_FILE = "openbot-server-personality-v1.json";
 const SERVER_SHARED_INSTRUCTIONS_PREFERENCE_FILE = "openbot-server-shared-instructions-v1.json";
@@ -960,6 +962,13 @@ export interface ApplicationServices extends RemoteSessionServices {
   hostSignalHome: HostSignalHomeService;
   hostTurnLimits: HostTurnLimitsPreferenceStore;
   configSync: ConfigSyncService;
+  freeResetMode: {
+    status(): ReturnType<AgentService["freeResetModeStatus"]>;
+    update(
+      settings: Parameters<FreeResetModePreferenceStore["set"]>[0],
+    ): Effect.Effect<ReturnType<AgentService["freeResetModeStatus"]>, { readonly cause: unknown }>;
+    stop(): ReturnType<AgentService["stopFreeResetMode"]>;
+  };
   hostAgentLimit: HostAgentLimitSetting;
   serverPersonality: ServerPersonalityPreferenceStore;
   serverSharedInstructions: ServerSharedInstructionsPreferenceStore;
@@ -2084,6 +2093,9 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
     () => hostMemory?.turnLimit() ?? null,
   );
+  const freeResetModeSettings = new FreeResetModePreferenceStore(
+    join(app.getPath("userData"), FREE_RESET_MODE_PREFERENCE_FILE),
+  );
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
   );
@@ -2171,6 +2183,7 @@ export async function createApplicationServices({
       serverTimezone.load(),
       hostSignalHome.load(),
       hostTurnLimits.load(),
+      freeResetModeSettings.load(),
       serverPersonality.load(),
       serverSharedInstructions.load(),
       promptCacheTtl.load(),
@@ -2927,6 +2940,7 @@ export async function createApplicationServices({
     screenCapture: hasSeparateAgentDisplay(process.platform) ? null : screenCapturer,
     hostMemory,
     hostTurnLimits,
+    freeResetModeSettings,
     hostedStorageGb: () => hostedStorageGb,
     agentCursorDrawn: computerUseCursorShows,
     computerUseOnWayland: agentsShareDisplay && cuaDriverDrivesWayland(process.platform),
@@ -3130,6 +3144,16 @@ export async function createApplicationServices({
   serverPersonality.onChange(() => service.responseStyleChanged());
   serverSharedInstructions.onChange(() => service.sharedInstructionsChanged());
   hostTurnLimits.onChange(() => service.turnLimitsChanged());
+  freeResetModeSettings.onChange(() => service.freeResetModeSettingsChanged());
+  const freeResetMode = {
+    status: () => service.freeResetModeStatus(),
+    update: (settings: Parameters<FreeResetModePreferenceStore["set"]>[0]) =>
+      freeResetModeSettings.set(settings).pipe(
+        Effect.map(() => service.freeResetModeStatus()),
+        Effect.mapError((error) => ({ cause: error.cause })),
+      ),
+    stop: () => service.stopFreeResetMode(),
+  };
   let skillRevision = skillLearning.get().mode === "automatic";
   skillLearning.onChange(({ mode }) => {
     if ((mode === "automatic") === skillRevision) return;
@@ -4728,6 +4752,7 @@ export async function createApplicationServices({
         : {}),
       turnLimits: hostTurnLimits,
       configSync,
+      freeResetMode,
       agentLimit: hostAgentLimit,
       ...(serverModeEnvironment || hostedServer
         ? {
@@ -6194,6 +6219,7 @@ export async function createApplicationServices({
     hostSignalHome,
     hostTurnLimits,
     configSync,
+    freeResetMode,
     hostAgentLimit,
     serverPersonality,
     serverSharedInstructions,

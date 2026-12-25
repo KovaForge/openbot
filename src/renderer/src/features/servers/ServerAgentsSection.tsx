@@ -45,6 +45,7 @@ import {
   showAgentModelsChanged,
 } from "./agent-model-writes";
 import { ServerAgentLimitSetting } from "./ServerAgentLimitSetting";
+import { ServerFreeResetModeSetting } from "./ServerFreeResetModeSetting";
 import { ServerGeminiLiveKeySetting } from "./ServerGeminiLiveKeySetting";
 import { ServerMediaApprovalSetting } from "./ServerMediaApprovalSetting";
 import { ServerTimezoneSetting } from "./ServerTimezoneSetting";
@@ -149,6 +150,8 @@ export function createServerAgentsSection(
     serverCanAdminister(props.server, "host-timezone-v1") && actionsAvailable() ? props.hostTimezone : undefined;
   const turnLimits = () =>
     serverCanAdminister(props.server, "host-turn-limits-v1") && actionsAvailable() ? props.hostTurnLimits : undefined;
+  const freeResetMode = () =>
+    serverCanAdminister(props.server, "free-reset-mode-v1") && actionsAvailable() ? props.hostFreeResetMode : undefined;
   const agentLimit = () =>
     serverCanAdminister(props.server, "host-agent-limit-v1") && actionsAvailable() ? props.hostAgentLimit : undefined;
   const voiceModel = () =>
@@ -170,7 +173,15 @@ export function createServerAgentsSection(
   const voicesAvailable = () => defaultsAvailable() && serverCanAdminister(props.server, "agent-voices-v1");
   const available = () =>
     defaultsAvailable() ||
-    Boolean(timezone() || turnLimits() || voiceModel() || meetModel() || geminiLiveKey() || mediaApprovalCredits());
+    Boolean(
+      timezone() ||
+        turnLimits() ||
+        freeResetMode() ||
+        voiceModel() ||
+        meetModel() ||
+        geminiLiveKey() ||
+        mediaApprovalCredits(),
+    );
 
   function load(serverId: string): void {
     const options = props.agentDefaults;
@@ -494,6 +505,16 @@ export function createServerAgentsSection(
               </Show>
             </ItemGroup>
           </SettingsSection>
+        </Show>
+        <Show when={onList() && freeResetMode()}>
+          {(options) => (
+            <ServerFreeResetModeSetting
+              {...options()}
+              serverId={props.server.id}
+              disabled={Boolean(busy())}
+              run={run}
+            />
+          )}
         </Show>
         <Show when={onList() && mediaApprovalCredits()}>
           {(options) => (

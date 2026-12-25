@@ -160,6 +160,7 @@ export interface ChannelHooks {
   localActor?(): { id: string; name: string };
   mixedModelSettingChanged?(channelId: string): void;
   freeResetActive?(): boolean;
+  rootTaskCompleted?(channelId: string, task: ChannelTask, assignment: ChannelAssignment): void;
   routines?: ChannelRoutineToolPort;
   board?: ChannelBoardToolPort;
   error(error: unknown): void;
@@ -3580,6 +3581,19 @@ export class ChannelService {
       );
       this.resolveAssignmentTerminal(assignment.id);
       this.publish(channelId);
+      if (
+        current &&
+        state === "completed" &&
+        newChildren.length === 0 &&
+        task.rootTaskId === task.id &&
+        !isReplyTask(task)
+      ) {
+        try {
+          this.hooks.rootTaskCompleted?.(channelId, task, { ...assignment, state });
+        } catch (error) {
+          this.hooks.error(error);
+        }
+      }
       yield* this.#releaseHeldAgents([assignment.agentId]);
     });
   }

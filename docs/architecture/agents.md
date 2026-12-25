@@ -2315,11 +2315,19 @@ model that is not listed fails the whole call before any write.
 one model family (`google`, `anthropic`, or `openai`) until a reset time, then restores each
 agent's exact saved settings automatically through the existing `RoutineTimer`. State is kept in
 `free-reset-mode.json` in OpenBot's data directory (mode `0600`, written atomically before the
-first agent change, with no database migration). Calling `start` for the same family only moves
-`until`; another family is refused until `stop`. While active, a channel's mixed-model deferral
-guard counts as off without changing the saved channel setting, and the Board reconciles when the
-mode starts and ends. On `stop` or expiry, agents changed by a person stay untouched, usage-limit
-moves still restore, deleted agents are skipped, and failed restores retry on the next timer check.
+first agent change, with no database migration). Persistent settings live in
+`openbot-free-reset-mode-settings-v1.json` (exposed in Server Settings > Agents and over Team API
+capability `free-reset-mode-v1`): `overrideMixedModelFamilies` (default `true`) controls whether
+active free-reset mode suspends a channel's mixed-model deferral guard across
+`channelModelFamilyAvailability`, `ChannelHistory`, and `ChannelBoardService` without changing the
+saved channel setting, and `autoScheduleCrossModelReview` (default `true`) parks a deduplicated
+`post-free-reset-review` Board card for completed root tasks in channels with saved
+`requireMixedModelFamilies` enabled, tagged with `free-reset-family:<family>`, and releases it once
+free-reset returns to `idle` and a different model family is available. Calling `start` for the same
+family only moves `until`; another family is refused until `stop`. The Board reconciles on mode
+start, end, and setting changes. On `stop` or expiry, agents changed by a person stay untouched,
+usage-limit moves still restore, deleted agents are skipped, and failed restores retry on the next
+timer check.
 Only a person's message can start or stop it; `status` is always allowed.
 `openbot.delete_agent` deletes up to 20 other local agents in one call, with their chats and files,
 through the same steps as the app's Delete agent: `AgentService.deleteAgent`, then the sidebar and

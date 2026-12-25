@@ -57,10 +57,24 @@ When one model family still has spare weekly allowance just before its reset, yo
 switch every local agent (except the workflow builder) onto that family until the reset time.
 OpenBot saves every agent's exact normal settings first in a private file (`free-reset-mode.json`,
 no database change), puts each agent's old main model first in its backup list, and queues the switch
-for busy agents without interrupting running turns. While free-reset mode is on, channels treat the
-"Require mixed model families" rule as off without changing the saved setting, so multi-agent work
-keeps moving. When the reset time arrives (or when you stop it), OpenBot restores everyone's normal
-settings, keeps any change made by a person, and retries any failed restore automatically.
+for busy agents without interrupting running turns.
+
+In Server Settings > Agents, a new **Free-reset mode** card shows live status (active family, end
+time, restoring state, or problems), offers a **Stop free-reset mode** button while active or
+restoring, and persists two server settings (both ON by default in
+`openbot-free-reset-mode-settings-v1.json`, wired over Team API capability `free-reset-mode-v1` for
+joined servers and the web client):
+
+1. **Override mixed model families while active** (default ON): suspends the channel "Require mixed
+   model families" guard while free-reset mode is active without changing saved channel settings,
+   and restores normal enforcement automatically when turned off or when free-reset ends.
+2. **Schedule cross-model Board review after free-reset** (default ON): in channels with saved
+   "Require mixed model families" enabled, parks a deduplicated follow-up Board review card for
+   each finished root task during free-reset mode (tagged with the producing family) and releases
+   it automatically once free-reset finishes and a member on a different model family is available.
+
+When the reset time arrives (or when you stop it), OpenBot restores everyone's normal settings,
+keeps any change made by a person, and retries any failed restore automatically.
 
 - Status: In review.
 - Upstream PR: Maybe (useful to anyone who shares quotas across several model families).

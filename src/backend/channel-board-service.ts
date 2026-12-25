@@ -27,13 +27,18 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { type BoardCardRow, ChannelBoardStore } from "./channel-board-store";
 import { requestPerson } from "./channel-management";
-import { AWAITING_MIXED_MODELS_TAG } from "./channel-model-families";
+import {
+  AWAITING_MIXED_MODELS_TAG,
+  freeResetFamilyTag,
+  POST_FREE_RESET_REVIEW_TAG,
+  producedFreeResetFamily,
+} from "./channel-model-families";
 import type { ChannelService } from "./channel-service";
 import { causeHelpers } from "./effect-boundary";
 import { recordRestartActivity } from "./restart-activity";
 import type { RoutineDueSource } from "./routine-timer";
 
-export { AWAITING_MIXED_MODELS_TAG };
+export { AWAITING_MIXED_MODELS_TAG, freeResetFamilyTag, POST_FREE_RESET_REVIEW_TAG, producedFreeResetFamily };
 
 export interface BoardActor {
   personId: string;
@@ -60,8 +65,19 @@ export interface ChannelBoardHooks {
   pendingAttention?(channelId: string, agentIds: readonly string[]): BoardPendingAttention | null;
   requireMixedModelFamilies?(channelId: string): boolean;
   mixedModelFamiliesAvailable?(channelId: string): boolean;
+  availableModelFamilies?(channelId: string): string[];
+  freeResetPhase?(): "idle" | "active" | "restoring";
   localActor?(): { id: string; name: string };
   now?: () => Date;
+}
+
+export interface QueuePostFreeResetReviewInput {
+  channelId: string;
+  rootTaskId: string;
+  requestMessageId: string;
+  producedByAgentName: string;
+  producedFamily: string;
+  summary: string;
 }
 
 export interface ImportBoardCardInput {
@@ -303,15 +319,28 @@ export class ChannelBoardService implements RoutineDueSource {
     if (!this.#hooks.requireMixedModelFamilies || !this.#hooks.mixedModelFamiliesAvailable) return false;
     const nowMs = Date.parse(nowIso);
     const rows = this.#store.listCards();
+    const freeResetPhase = this.#hooks.freeResetPhase?.() ?? "idle";
     let changed = false;
     for (const row of rows) {
       if (channelId && row.channelId !== channelId) continue;
       if (row.cancelledAt !== null || row.requestMessageId !== null || row.released) continue;
       if (!row.tags.includes(AWAITING_MIXED_MODELS_TAG)) continue;
       if (!this.#hooks.canAccessChannel(row.createdByPersonId, row.channelId)) continue;
-      const stillRequired = this.#hooks.requireMixedModelFamilies(row.channelId);
-      const mixedAvailable = this.#hooks.mixedModelFamiliesAvailable(row.channelId);
-      if (stillRequired && !mixedAvailable) continue;
+      if (row.tags.includes(POST_FREE_RESET_REVIEW_TAG)) {
+        if (freeResetPhase !== "idle") continue;
+        const producedFamily = producedFreeResetFamily(row.tags);
+        if (producedFamily && this.#hooks.availableModelFamilies) {
+          const available = this.#hooks.availableModelFamilies(row.channelId);
+          if (!available.some((family) => family !== producedFamily)) continue;
+        } else {
+          const mixedAvailable = this.#hooks.mixedModelFamiliesAvailable(row.channelId);
+          if (!mixedAvailable) continue;
+        }
+      } else {
+        const stillRequired = this.#hooks.requireMixedModelFamilies(row.channelId);
+        const mixedAvailable = this.#hooks.mixedModelFamiliesAvailable(row.channelId);
+        if (stillRequired && !mixedAvailable) continue;
+      }
       const nextTags = row.tags.filter((tag) => tag !== AWAITING_MIXED_MODELS_TAG);
       const startMs = row.startAt ? Date.parse(row.startAt) : Number.NaN;
       const nextStartAt = Number.isNaN(startMs) || startMs > nowMs ? nowIso : row.startAt;
@@ -327,6 +356,45 @@ export class ChannelBoardService implements RoutineDueSource {
     }
     if (changed) this.#bump();
     return changed;
+  }
+
+  queuePostFreeResetReview(input: QueuePostFreeResetReviewInput): { created: boolean; cardId: string | null } {
+    const dedupeKey = `post-free-reset-review:${input.channelId}:${input.rootTaskId}`;
+    const existingId = this.#store.cardIdByDedupeKey(dedupeKey);
+    if (existingId) return { created: false, cardId: existingId };
+    const fromReviewCard = this.#store
+      .listCards()
+      .some(
+        (card) => card.requestMessageId === input.requestMessageId && card.tags.includes(POST_FREE_RESET_REVIEW_TAG),
+      );
+    if (fromReviewCard) return { created: false, cardId: null };
+    const actor = this.#localActor();
+    const nowIso = this.#now().toISOString();
+    const family = input.producedFamily.trim().toLowerCase();
+    const cleanSummary = input.summary.replace(/\s+/gu, " ").trim().slice(0, 120) || "Channel work";
+    const created = this.#store.createCard({
+      parentId: null,
+      title: `Cross-model review: ${cleanSummary}`.slice(0, 160),
+      description: [
+        `Follow-up review for work completed while free-reset mode was active on family \`${family}\`.`,
+        `Produced by: ${input.producedByAgentName}`,
+        `Task reference: ${input.rootTaskId}`,
+        `Request message: ${input.requestMessageId}`,
+        `Produced model family: ${family}`,
+        `Assign this review to a channel member running a model family other than ${family}.`,
+      ].join("\n"),
+      channelId: input.channelId,
+      startAt: nowIso,
+      dueAt: null,
+      tags: [AWAITING_MIXED_MODELS_TAG, POST_FREE_RESET_REVIEW_TAG, freeResetFamilyTag(family)],
+      released: false,
+      createdByPersonId: actor.personId,
+      createdByName: actor.name,
+      nowIso,
+      origin: { dedupeKey, source: null },
+    });
+    this.#bump();
+    return { created: true, cardId: created.id };
   }
 
   snapshot(actor: BoardActor): BoardSnapshot {

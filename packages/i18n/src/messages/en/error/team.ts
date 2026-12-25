@@ -2,6 +2,9 @@ import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.team", {
   "error.team.configSyncUnsupported": "This connection cannot show or change the configuration backup of the server.",
+  "error.team.freeResetModeUnsupported":
+    "This connection cannot show or change free-reset mode settings of the server.",
+  "error.team.freeResetModeInvalid": "The free-reset mode settings are invalid.",
   "error.team.ownerNotLinked": "This host is not linked to an OpenBot owner account.",
   "error.team.ownerEmailRequired": "Sign in with the OpenBot email that created this host.",
   "error.team.hostNotConfigured": "The team host is not configured.",

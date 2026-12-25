@@ -32,6 +32,7 @@ import {
   decodeAgentPlanCardSettings,
   decodeAgentSpeedSettings,
   decodeConfigSyncStatus,
+  decodeFreeResetModeStatus,
   decodeHostAgentLimit,
   decodeHostSignalHomeSettings,
   decodeHostTurnLimits,
@@ -108,6 +109,7 @@ import {
   EMAIL_TEMPLATES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
+import { FREE_RESET_MODE_ROUTES } from "@openbot/contracts/team-protocol/free-reset-mode-v1";
 import { HOST_AGENT_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@openbot/contracts/team-protocol/host-personality-v1";
 import { HOST_RELEASE_CAPABILITY } from "@openbot/contracts/team-protocol/host-release-v1";
@@ -435,6 +437,7 @@ import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
 import type { HostConfigSyncCalls } from "../servers/ServerConfigSyncSetting";
+import type { HostFreeResetModeCalls } from "../servers/ServerFreeResetModeSetting";
 import type { GeminiLiveKeyCalls } from "../servers/ServerGeminiLiveKeySetting";
 import type { HostGoogleAppsUsageCalls, ServerGoogleAppsOptions } from "../servers/ServerGoogleAppsPanel";
 import type { HostMemoryLimitCalls } from "../servers/ServerMemoryLimitSetting";
@@ -2247,6 +2250,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
     syncConfigNow: async (serverId) =>
       hostRequest(serverId)("POST", CONFIG_SYNC_ROUTES.sync, decodeConfigSyncStatus, {}),
+  };
+  const hostFreeResetModeCalls: HostFreeResetModeCalls = {
+    getFreeResetMode: async (serverId) =>
+      hostRequest(serverId)("POST", FREE_RESET_MODE_ROUTES.status, decodeFreeResetModeStatus, {}),
+    setFreeResetMode: async (settings, serverId) =>
+      hostRequest(serverId)("POST", FREE_RESET_MODE_ROUTES.update, decodeFreeResetModeStatus, {
+        overrideMixedModelFamilies: settings.overrideMixedModelFamilies,
+        autoScheduleCrossModelReview: settings.autoScheduleCrossModelReview,
+      }),
+    stopFreeResetMode: async (serverId) =>
+      hostRequest(serverId)("POST", FREE_RESET_MODE_ROUTES.stop, decodeFreeResetModeStatus, {}),
   };
   const hostTurnLimitsCalls: HostTurnLimitsCalls = {
     getTurnLimits: async (serverId) =>
@@ -4751,6 +4765,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         geminiLiveKey={{ calls: geminiLiveKeyCalls }}
                         hostSignalHome={{ calls: hostSignalHomeCalls }}
                         hostConfigSync={{ calls: hostConfigSyncCalls }}
+                        hostFreeResetMode={{ calls: hostFreeResetModeCalls }}
                         hostTurnLimits={{
                           calls: hostTurnLimitsCalls,
                           onChanged: (listener) =>

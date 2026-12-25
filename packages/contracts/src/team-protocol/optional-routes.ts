@@ -99,6 +99,7 @@ import { EVENTS_CODECS } from "./events-v1";
 import { FEEDBACK_WITHDRAW_CODECS } from "./feedback-withdraw-v1";
 import { FOCUS_USE_CODECS } from "./focus-use-v1";
 import { FOLLOW_UP_CODECS } from "./follow-ups-v1";
+import { FREE_RESET_MODE_CODECS } from "./free-reset-mode-v1";
 import { GEMINI_LIVE_VOICE_CODECS } from "./gemini-live-voice-v1";
 import { GITHUB_SKILLS_CODECS } from "./github-skills-v1";
 import { GOOGLE_APPS_USAGE_CODECS } from "./google-apps-usage-v1";
@@ -426,6 +427,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_VOICES_CODECS,
   ...AGENT_REPORTING_CODECS,
   ...CONFIG_SYNC_CODECS,
+  ...FREE_RESET_MODE_CODECS,
   ...WHATSAPP_CONNECTOR_CODECS,
   ...WHATSAPP_WORKING_MESSAGE_CODECS,
   ...MESSAGING_STATUS_CODECS,
