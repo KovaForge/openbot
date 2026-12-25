@@ -2038,9 +2038,10 @@ export class OpenBotToolRouter {
     const threads = this.#tasks.idleThreads(agentId, parsed.data.taskIds);
     const ids = threads.map((thread) => thread.taskId);
     const notShown = parsed.data.taskIds.filter((taskId) => !ids.includes(taskId));
+    const reasons = this.#tasks.whyNotArchivable(agentId, notShown);
     if (threads.length === 0)
       return openBotToolFailure(
-        "None of these threads can be archived. Each one is unknown, already archived, still working, or waits for an answer.",
+        `None of these threads can be archived now. ${reasons} A thread can be archived when its open work ends.`,
       );
     const spec = archiveThreadsCardSpec(threads);
     if (!spec) return openBotToolFailure("OpenBot could not show this card. Send fewer taskIds and retry.");
@@ -2049,9 +2050,7 @@ export class OpenBotToolRouter {
       blockId: randomUUID(),
       spec,
       archiveThreads,
-      ...(notShown.length > 0
-        ? { note: `Not on the card, because they are unknown, archived or in use: ${notShown.join(", ")}` }
-        : {}),
+      ...(notShown.length > 0 ? { note: `Not on the card: ${reasons}` } : {}),
       confirmed: {
         actionId: ARCHIVE_THREADS_ACTION_ID,
         members: true,
