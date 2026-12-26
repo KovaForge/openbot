@@ -1079,6 +1079,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                       list
                       trace={message().kind === "thinking" ? undefined : props.traceAbove?.(message().id)}
                       facts={props.factsAbove?.(message().id)}
+                      time={message().time}
+                      createdAt={message().createdAt}
                     />
                   )}
                 </Show>
@@ -1102,6 +1104,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     });
                 },
               );
+              const rowShowTime = () => (props.stepsAbove?.(message().id) ? false : undefined);
               const nextOpensRun = () => {
                 const next = shownRows()[index() + 1];
                 return next ? runOpeners[next.id] : undefined;
@@ -1190,6 +1193,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                           author={author(message())}
                           showAuthor={message().meetSpeaker ? true : undefined}
+                          showTime={rowShowTime()}
                           showFull={props.showFullMessage?.(message())}
                           agents={props.agents}
                           skills={props.skills}
@@ -1214,7 +1218,6 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           }}
                           actions={messageActions(message())}
                           pinned={pinAction(message())?.pinned}
-                          actionTime={props.compactMessageActions === false}
                           actionsBeside={actionsBeside()}
                           menu={messageMenu(message())}
                           textAtOnce={plainActivity()}

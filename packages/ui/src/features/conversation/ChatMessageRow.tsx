@@ -71,7 +71,6 @@ export interface ChatMessageRowProps {
   steps?: JSX.Element;
   actionsBeside?: boolean | undefined;
   actionRow?: boolean | undefined;
-  actionTime?: boolean | undefined;
   class?: string | undefined;
   "data-chat-search-message"?: string | undefined;
   onSelectAgent: (agentId: string) => void;
@@ -301,15 +300,13 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       </span>
     </Show>
   );
+  const showsTime = () => props.showTime !== false && Boolean(props.message.time);
+  const showsHeaderTime = () => props.showAuthor === true && !own() && showsTime();
+  const showsAboveTime = () => !showsHeaderTime() && showsTime();
   const markBelowBubble = () => props.actionRow === false || (beside() && own());
   const actionRow = (): JSX.Element => (
     <div class="message-action-row">
       {props.actions}
-      <Show when={props.actionTime !== false && (!props.showAuthor || own())}>
-        <time class="message-time" datetime={props.message.createdAt}>
-          {props.message.time}
-        </time>
-      </Show>
       <Show when={!markBelowBubble()}>{pinnedMark()}</Show>
       <Show when={steps.toArray().length > 0}>
         <div class="message-steps">{steps()}</div>
@@ -349,6 +346,11 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
       <MessageContent>
         <Show when={props.showAuthor && !own()}>
           <MessageHeader class="message-author-name">
+            <Show when={showsHeaderTime()}>
+              <time class="message-time" datetime={props.message.createdAt}>
+                {props.message.time}
+              </time>
+            </Show>
             <Show when={props.author.agent} fallback={<span>{props.author.name}</span>}>
               {(agent) => (
                 <LabelTooltip
@@ -370,12 +372,12 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
                 </LabelTooltip>
               )}
             </Show>
-            <Show when={props.showTime}>
-              <time class="message-time" datetime={props.message.createdAt}>
-                {props.message.time}
-              </time>
-            </Show>
           </MessageHeader>
+        </Show>
+        <Show when={showsAboveTime()}>
+          <time class="message-time" datetime={props.message.createdAt}>
+            {props.message.time}
+          </time>
         </Show>
         <div class="message-shell">
           <Show when={person()} fallback={bubble(messageBody())}>
