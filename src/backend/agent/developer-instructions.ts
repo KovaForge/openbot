@@ -71,7 +71,7 @@ const CHART_GUIDANCE = [
 /** The MCP server of the KovaForge agent screen (KovaForge/computer-use, libs/hypr-computer). */
 export const AGENT_SCREEN_MCP_SERVER_NAME = "hypr-computer";
 
-const AGENT_SCREEN_RULE = `For UI checks (visual checks, UI review, and testing an app that you start), use ${AGENT_SCREEN_MCP_SERVER_NAME} by default: it gives you a private screen, so the user's desktop, mouse and focus stay untouched. Use its desktop_ tools only for an app that is already open on the user's desktop, with desktop_input only when the check needs a click or typing there. Its tools need no ${COMPUTER_USE_MCP_SERVER_NAME} guide.`;
+const AGENT_SCREEN_RULE = `For UI checks (visual checks, UI review, and testing an app that you start), use ${AGENT_SCREEN_MCP_SERVER_NAME} by default: it gives you a private screen, so the user's desktop, mouse and focus stay untouched. Use its desktop_ tools only for an app that is already open on the user's desktop, with desktop_input only when the check needs a click or typing there. Its tools need no ${COMPUTER_USE_MCP_SERVER_NAME} guide. On your first call, pass project with the short name of what you are testing.`;
 
 const BROWSER_APP_RULES =
   "One complete index.html at the workspace root, with all styles, scripts, pictures and sounds inside it, less than 8 MB, and no external requests. It must work in a sandboxed iframe with keyboard, mouse and touch.";
