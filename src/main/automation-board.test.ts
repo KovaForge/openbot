@@ -270,6 +270,10 @@ it("returns actionable validation hints for external agents", async () => {
   expect(unknownField.status).toBe(400);
   expect(unknownField.body.error).toContain("Allowed fields:");
 
+  const externalField = await call("/v1/board/cards", { ...newCard(), external: false });
+  expect(externalField.status).toBe(400);
+  expect(externalField.body.error).toContain("Allowed fields:");
+
   const closedChannel = await call("/v1/board/cards", { ...newCard(), channelId: closed });
   expect(closedChannel.status).toBe(400);
   expect(closedChannel.body.error).toContain("GET /v1/board/channels");

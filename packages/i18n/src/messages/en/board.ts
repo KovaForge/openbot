@@ -26,6 +26,7 @@ export const messages = defineMessages("board", {
   "board.column.cancelled": "Cancelled",
   "board.flag.overdue": "Overdue",
   "board.flag.atRisk": "At risk",
+  "board.flag.external": "From outside",
   "board.flag.waitingForQuota": "Waiting for quota",
   "board.flag.quotaResetsAt": "Quota resets at {time}",
   "board.flag.quotaResetUnknown": "Quota reset time unknown",

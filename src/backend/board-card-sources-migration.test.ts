@@ -13,7 +13,7 @@ describe("board card sources migration", () => {
     const cards = () => db.prepare("SELECT * FROM board_cards").all();
     const before = cards();
 
-    migrateOpenBotDatabase(db);
+    migrateOpenBotDatabase(db, { throughVersion: 90 });
     expect(cards()).toEqual(before);
 
     db.exec("INSERT INTO board_card_sources (card_id, dedupe_key) VALUES ('card-1', 'key-1')");

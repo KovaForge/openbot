@@ -22,6 +22,7 @@ export interface BoardCardRow {
   submissionId: string | null;
   dispatchError: string | null;
   dispatchErrorKind: BoardNeedsYouKind | null;
+  external: boolean;
   createdByPersonId: string;
   createdByName: string;
   createdAt: string;
@@ -43,6 +44,7 @@ export interface CreateBoardCardRowInput {
   nowIso: string;
   addToMyDay?: boolean;
   origin?: BoardCardOrigin;
+  external?: boolean;
 }
 
 export interface BoardCardOrigin {
@@ -155,6 +157,7 @@ function decodeBoardCardRow(row: unknown): BoardCardRow {
     submissionId: readNullableString(row.submission_id, "submission_id"),
     dispatchError: readNullableString(row.dispatch_error, "dispatch_error"),
     dispatchErrorKind: parseNeedsYouKind(readNullableString(row.dispatch_error_kind, "dispatch_error_kind")),
+    external: readNumber(row.external, "external") === 1,
     createdByPersonId: readString(row.created_by_person_id, "created_by_person_id"),
     createdByName: readString(row.created_by_name, "created_by_name"),
     createdAt: readString(row.created_at, "created_at"),
@@ -174,7 +177,7 @@ export class ChannelBoardStore {
       .prepare(
         `SELECT id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
                 released, cancelled_at, completed_at, request_message_id, submission_id,
-                dispatch_error, dispatch_error_kind, created_by_person_id, created_by_name,
+                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
                 created_at, updated_at
          FROM board_cards
          ORDER BY CASE WHEN parent_id IS NULL THEN 0 ELSE 1 END, rank ASC, created_at ASC`,
@@ -188,7 +191,7 @@ export class ChannelBoardStore {
       .prepare(
         `SELECT id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
                 released, cancelled_at, completed_at, request_message_id, submission_id,
-                dispatch_error, dispatch_error_kind, created_by_person_id, created_by_name,
+                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
                 created_at, updated_at
          FROM board_cards
          WHERE id = ?`,
@@ -202,7 +205,7 @@ export class ChannelBoardStore {
       .prepare(
         `SELECT id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
                 released, cancelled_at, completed_at, request_message_id, submission_id,
-                dispatch_error, dispatch_error_kind, created_by_person_id, created_by_name,
+                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
                 created_at, updated_at
          FROM board_cards
          WHERE parent_id = ?
@@ -217,7 +220,7 @@ export class ChannelBoardStore {
       .prepare(
         `SELECT id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
                 released, cancelled_at, completed_at, request_message_id, submission_id,
-                dispatch_error, dispatch_error_kind, created_by_person_id, created_by_name,
+                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
                 created_at, updated_at
          FROM board_cards
          WHERE request_message_id = ?`,
@@ -243,9 +246,9 @@ export class ChannelBoardStore {
           `INSERT INTO board_cards (
             id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
             released, cancelled_at, completed_at, request_message_id, submission_id,
-            dispatch_error, dispatch_error_kind, created_by_person_id, created_by_name,
+            dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, NULL, NULL, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -259,6 +262,7 @@ export class ChannelBoardStore {
           rank,
           input.released ? 1 : 0,
           input.requestMessageId ?? null,
+          input.external ? 1 : 0,
           input.createdByPersonId,
           input.createdByName,
           input.nowIso,

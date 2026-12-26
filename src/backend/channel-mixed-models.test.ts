@@ -715,6 +715,43 @@ describe("channel Board tools and automatic release of deferred cards", () => {
       ),
     ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
 
+    const nativeDeferred = await runCauseEffect(
+      h.board.create(
+        {
+          channelId: "ch-a",
+          title: "Native deferred card",
+          description: "Wait for mixed models",
+          tags: ["awaiting-mixed-models"],
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-agent-1", "call-agent-defer-add", "channel_board_update", {
+          cardId: routineCreatedId,
+          tags: ["awaiting-mixed-models"],
+        }),
+      ),
+    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-agent-1", "call-defer-edit", "channel_board_update", {
+          cardId: nativeDeferred.id,
+          title: "Rewritten by non-person turn",
+        }),
+      ),
+    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-agent-1", "call-plain-edit", "channel_board_update", {
+          cardId: routineCreatedId,
+          title: "Laundered text into native card",
+        }),
+      ),
+    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+
     // Reply tasks inside a person or routine turn must also be rejected when releasing a Backlog card.
     h.channels.store.update(h.channels.store.get("ch-a"), {
       tasks: [

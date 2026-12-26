@@ -513,6 +513,9 @@ export function BoardPage(props: BoardPageProps) {
           <Badge variant={card.channelAccessible ? "secondary" : "destructive-light"}>
             {card.channelTitle ?? t("board.card.channelDeleted")}
           </Badge>
+          <Show when={card.external}>
+            <Badge variant="warning-light">{t("board.flag.external")}</Badge>
+          </Show>
           <Show when={card.overdue}>
             <Badge variant="destructive-light">{t("board.flag.overdue")}</Badge>
           </Show>

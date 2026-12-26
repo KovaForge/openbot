@@ -3304,10 +3304,15 @@ export class OpenBotToolRouter {
             Effect.catch(() => Effect.succeed(false)),
           ))
         : !externalChat && this.#isStrictRoutineTurn(senderAgentId, params.turnId, executionThreadId);
+      const outsideBoard = channelId
+        ? yield* this.#channels
+            .requestedByOutsideBoard(channelId, senderAgentId, params.turnId)
+            .pipe(Effect.catch(() => Effect.succeed(false)))
+        : false;
       return yield* handleBoardAgentTool(params, senderAgentId, {
         board,
         channels: this.#channels,
-        access: { localPerson, routineRun, externalChat },
+        access: { localPerson, routineRun, externalChat, outsideBoard },
       });
     }
     if (params.tool === "send_to_channel") {

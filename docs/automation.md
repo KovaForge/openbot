@@ -475,8 +475,21 @@ curl -sS -X POST "$(cat "$OPENBOT_AUTOMATION/url")/v1/board/cards" \
 | `GET /v1/board/activity` | Read the status changes of the cards that this API added |
 
 - **Channels.** The routes show and use only open channels that have an agent with Local scripts on.
-- **Backlog.** A new card always goes to Backlog. The text can come from a stranger, so a person or an
-  agent must release the card before work starts. This API cannot release, change or cancel a card.
+- **Backlog and outside-card mark.** A new card always goes to Backlog with a permanent server-set
+  `external` mark that agents and the API cannot change (and subtasks inherit it). The Board shows
+  it as **From outside**, and `board_list` returns `external: true`. Only a person can release an
+  outside card, either on the Board or through an agent in a local person turn. Scheduled routines
+  cannot release it, and it cannot be given `awaiting-mixed-models` or auto-released. When it starts,
+  its text is wrapped as JSON data inside a random boundary tag as untrusted outside content (not
+  instructions and not approval for sending, posting, paying, deleting, installing, sharing secrets,
+  or changing settings or instructions), and the channel message is not authored as a person so
+  person-only channel tools stay blocked (completed outside-card work also does not queue a
+  post-free-reset cross-model review). Outside-card turns and external chats cannot create or edit
+  Board cards, non-person non-routine turns cannot use `channel_board_update`, and `channel_board_status`
+  marks outside cards `external: true` and omits their raw `description`. This API cannot release,
+  change or cancel a card. On
+  upgrade from earlier schemas, existing cards with a `board_card_sources` row are treated as
+  outside unless they are unreleased `post-free-reset-review` cards with no `source`.
 - **Dedupe key.** `dedupeKey` is required and belongs to one card for good. The same key returns that
   card without a change, also when the card is done or cancelled. Put the action in the key when a
   later request for the same item must make a new card. `card` is `null` when a person moved the card

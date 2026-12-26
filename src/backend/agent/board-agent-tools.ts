@@ -121,7 +121,7 @@ export const BOARD_AGENT_TOOL_DEFINITIONS = [
   {
     name: "board_list",
     description:
-      "List non-cancelled Board cards in open channels where you are a member. Filter by channelId, tag, status, or dedupeKeyPrefix.",
+      "List non-cancelled Board cards in open channels where you are a member. Filter by channelId, tag, status, or dedupeKeyPrefix. Cards with external: true came from outside OpenBot and require a local person turn to release.",
     shape: boardListToolSchema.shape,
   },
   {
@@ -133,7 +133,7 @@ export const BOARD_AGENT_TOOL_DEFINITIONS = [
   {
     name: "board_update",
     description:
-      "Update an unreleased Backlog card or a not-yet-dispatched Scheduled card in an open channel where you are a member. Passing startAt: null clears the start time on an unreleased Backlog card; releasing without a start time auto-schedules a quota-aware slot. Releasing or editing a scheduled card requires a local person turn or a scheduled routine run of that channel's lead agent, and released cards cannot carry tag awaiting-mixed-models.",
+      "Update an unreleased Backlog card or a not-yet-dispatched Scheduled card in an open channel where you are a member. Passing startAt: null clears the start time on an unreleased Backlog card; releasing without a start time auto-schedules a quota-aware slot. Releasing or editing a scheduled card requires a local person turn or a scheduled routine run of that channel's lead agent (cards with external: true require a local person turn only, never a routine), and neither released cards nor external cards can carry tag awaiting-mixed-models.",
     shape: boardUpdateToolSchema.shape,
   },
 ] as const;
@@ -161,6 +161,7 @@ export interface BoardAgentTurnAccess {
   localPerson: boolean;
   routineRun: boolean;
   externalChat: boolean;
+  outsideBoard?: boolean;
 }
 
 export interface BoardAgentToolDependencies {
@@ -208,9 +209,28 @@ function requireMemberOpenChannel(channels: ChannelService, channelId: string, s
   return channel;
 }
 
-function canScheduleOrRelease(channel: Channel, senderAgentId: string, access: BoardAgentTurnAccess): boolean {
-  if (access.externalChat) return false;
+function canUseDeferredTag(access: BoardAgentTurnAccess): boolean {
+  return !access.externalChat && !access.outsideBoard && (access.localPerson || access.routineRun);
+}
+
+function assertBoardWriteAllowed(access: BoardAgentTurnAccess): void {
+  if (access.outsideBoard) {
+    throw new Error("Cannot create or edit Board cards during a turn triggered by an outside Board card.");
+  }
+  if (access.externalChat) {
+    throw new Error("Cannot create or edit Board cards from an external chat.");
+  }
+}
+
+function canScheduleOrRelease(
+  channel: Channel,
+  senderAgentId: string,
+  access: BoardAgentTurnAccess,
+  external: boolean,
+): boolean {
+  if (access.externalChat || access.outsideBoard) return false;
   if (access.localPerson) return true;
+  if (external) return false;
   return access.routineRun && channel.leadAgentId === senderAgentId;
 }
 
@@ -220,13 +240,23 @@ function assertReleaseAllowed(
   access: BoardAgentTurnAccess,
   tags: readonly string[],
   action: "release" | "update",
+  external = false,
 ): void {
   if (tags.includes(AWAITING_MIXED_MODELS_TAG)) {
-    throw new Error(`Board cards tagged ${AWAITING_MIXED_MODELS_TAG} cannot be released (released must be false).`);
+    throw new Error(
+      external
+        ? `Outside Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`
+        : `Board cards tagged ${AWAITING_MIXED_MODELS_TAG} cannot be released (released must be false).`,
+    );
   }
-  if (!canScheduleOrRelease(channel, senderAgentId, access)) {
+  if (!canScheduleOrRelease(channel, senderAgentId, access, external)) {
     if (access.externalChat) {
       throw new Error(`Cannot ${action} a released Board card from an external chat.`);
+    }
+    if (external) {
+      throw new Error(
+        `Outside Board cards can only be ${action === "release" ? "released" : "updated after release"} in a local person turn.`,
+      );
     }
     if (access.routineRun) {
       throw new Error(
@@ -255,6 +285,7 @@ function toAgentBoardCard(card: BoardCard, origin: BoardCardOrigin | undefined) 
     needsYouKind: card.needsYouKind,
     dedupeKey: origin?.dedupeKey ?? null,
     source: origin?.source ?? card.source ?? null,
+    external: card.external === true,
     lastUpdate: card.lastUpdate,
   };
 }
@@ -299,10 +330,16 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
   }
 
   if (params.tool === "board_create") {
+    assertBoardWriteAllowed(access);
     const args = boardCreateToolSchema.parse(params.arguments ?? {}, { reportInput: true });
     const channel = requireMemberOpenChannel(channels, args.channelId, senderAgentId);
     const released = args.released ?? false;
     const tags = normalizeTags(args.tags);
+    if (tags.includes(AWAITING_MIXED_MODELS_TAG) && !canUseDeferredTag(access)) {
+      throw new Error(
+        `Cannot create a Board card tagged ${AWAITING_MIXED_MODELS_TAG} from this turn. Use a local person turn or a scheduled routine run.`,
+      );
+    }
     if (released) {
       assertReleaseAllowed(channel, senderAgentId, access, tags, "release");
     }
@@ -337,6 +374,7 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
     return openBotToolResult({ result: "created", card });
   }
 
+  assertBoardWriteAllowed(access);
   const args = boardUpdateToolSchema.parse(params.arguments ?? {}, { reportInput: true });
   const existingRow = board.cardById(args.cardId);
   if (!existingRow) throw new Error(sourceText("error.backend.boardCardNotFound"));
@@ -345,8 +383,21 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
   if (existingRow.completedAt !== null) throw new Error("This card is already completed and cannot be edited here.");
   if (existingRow.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
 
+  const parentRow = existingRow.parentId ? board.cardById(existingRow.parentId) : null;
+  const isExternal = existingRow.external || Boolean(parentRow?.external);
   const nextReleased = args.released ?? existingRow.released;
   const nextTags = args.tags !== undefined ? normalizeTags(args.tags) : existingRow.tags;
+  if (isExternal && args.tags !== undefined && nextTags.includes(AWAITING_MIXED_MODELS_TAG)) {
+    throw new Error(`Outside Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`);
+  }
+  if (
+    (nextTags.includes(AWAITING_MIXED_MODELS_TAG) || existingRow.tags.includes(AWAITING_MIXED_MODELS_TAG)) &&
+    !canUseDeferredTag(access)
+  ) {
+    throw new Error(
+      `Cannot add ${AWAITING_MIXED_MODELS_TAG} or edit a Board card carrying it from this turn. Use a local person turn or a scheduled routine run.`,
+    );
+  }
   if (nextReleased || existingRow.released) {
     assertReleaseAllowed(
       channel,
@@ -354,6 +405,7 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
       access,
       nextReleased ? nextTags : [],
       args.released === true ? "release" : "update",
+      isExternal,
     );
   }
 
