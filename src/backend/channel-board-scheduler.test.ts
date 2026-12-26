@@ -119,6 +119,15 @@ describe("computeAutoScheduleStartAt", () => {
       existing: [],
     });
     expect(clampedDue).toBe("2026-12-26T10:20:00.000Z");
+
+    const pastDue = computeAutoScheduleStartAt({
+      now: NOW,
+      channelId: "ch-a",
+      dueAt: "2026-12-26T09:00:00.000Z",
+      quotaHold: { waiting: false, resetsAt: null },
+      existing: [activeSame],
+    });
+    expect(pastDue).toBe("2026-12-26T09:00:00.000Z");
   });
 
   it("staggers a multi-card batch cleanly when feeding each scheduled slot back in", () => {

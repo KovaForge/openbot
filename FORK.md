@@ -163,7 +163,6 @@ whether it could go upstream as a pull request). Update its status when it merge
   `src/backend/channel-management.ts`, `src/backend/channel-tools.ts`,
   `src/backend/agent/board-agent-tools.ts`, `src/main/automation-board.ts`,
   `src/main/automation-board-openapi.ts`, `packages/contracts/src/ipc-channel-board.ts`,
-  `packages/contracts/src/team-protocol/channel-board-v1.ts`,
   `packages/ui/src/features/board/BoardPage.tsx`, `packages/i18n/src/messages/en/board.ts`,
   `packages/i18n/untranslated.json`, `src/renderer/src/preview/mock-openbot.ts`): zero-migration
   optional `startAt` (encoded as `""` in SQLite `start_at TEXT NOT NULL`, decoded to `null`). Never

@@ -386,6 +386,10 @@ export class ChannelBoardService implements RoutineDueSource {
     const nowMs = Date.parse(nowIso);
     const rows = this.#store.listCards();
     const byId = new Map(rows.map((row) => [row.id, row]));
+    const parentsWithSubtasks = new Set<string>();
+    for (const row of rows) {
+      if (row.parentId) parentsWithSubtasks.add(row.parentId);
+    }
     let candidates: BoardScheduleCandidate[] | null = null;
     let changed = false;
     for (const row of rows) {
@@ -396,10 +400,10 @@ export class ChannelBoardService implements RoutineDueSource {
       const stillRequired = this.#hooks.requireMixedModelFamilies(row.channelId);
       const mixedAvailable = this.#hooks.mixedModelFamiliesAvailable(row.channelId);
       if (stillRequired && !mixedAvailable) continue;
+      const parent = row.parentId ? (byId.get(row.parentId) ?? null) : null;
       const nextTags = row.tags.filter((tag) => tag !== AWAITING_MIXED_MODELS_TAG);
       let nextStartAt: string;
       if (row.startAt === null) {
-        const parent = row.parentId ? (byId.get(row.parentId) ?? null) : null;
         if (parent?.startAt) {
           nextStartAt = parent.startAt;
         } else {
@@ -411,21 +415,12 @@ export class ChannelBoardService implements RoutineDueSource {
             quotaHold: this.#hooks.quotaHold(row.channelId, []),
             existing: candidates.filter((item) => item.id !== row.id),
           });
-          candidates.push({
-            id: row.id,
-            channelId: row.channelId,
-            startAt: nextStartAt,
-            released: true,
-            active: Date.parse(nextStartAt) <= nowMs,
-            waitingForQuota: false,
-            quotaResetAt: null,
-          });
         }
       } else {
         const startMs = Date.parse(row.startAt);
         nextStartAt = Number.isNaN(startMs) || startMs > nowMs ? nowIso : row.startAt;
       }
-      this.#store.updateCard(row.id, {
+      const updated = this.#store.updateCard(row.id, {
         tags: nextTags,
         released: true,
         startAt: nextStartAt,
@@ -433,6 +428,20 @@ export class ChannelBoardService implements RoutineDueSource {
         dispatchErrorKind: null,
         nowIso,
       });
+      byId.set(row.id, updated);
+      const effectiveReleased = !parent || (parent.released && parent.cancelledAt === null);
+      if (candidates !== null && !parentsWithSubtasks.has(row.id) && effectiveReleased) {
+        const effectiveStartAt = resolveEffectiveStartAt(updated.startAt, parent?.startAt ?? null);
+        candidates.push({
+          id: row.id,
+          channelId: row.channelId,
+          startAt: effectiveStartAt,
+          released: true,
+          active: effectiveStartAt !== null && Date.parse(effectiveStartAt) <= nowMs,
+          waitingForQuota: false,
+          quotaResetAt: null,
+        });
+      }
       changed = true;
     }
     if (changed) this.#bump();
@@ -660,18 +669,16 @@ export class ChannelBoardService implements RoutineDueSource {
       let nextStartAt = input.startAt !== undefined ? input.startAt : existing.startAt;
       const nextDueAt = input.dueAt !== undefined ? input.dueAt : existing.dueAt;
       validateDateRange(nextStartAt, nextDueAt);
-      if (
-        !existing.released &&
-        nextReleased &&
-        resolveEffectiveStartAt(nextStartAt, parent?.startAt ?? null) === null
-      ) {
-        nextStartAt = computeAutoScheduleStartAt({
-          now,
-          channelId: nextChannelId,
-          dueAt: nextDueAt,
-          quotaHold: this.#quotaHoldForChannel(actor, nextChannelId),
-          existing: this.#buildScheduleCandidates(now.getTime(), existing.id),
-        });
+      if (!existing.released && nextReleased && nextStartAt === null) {
+        nextStartAt =
+          parent?.startAt ??
+          computeAutoScheduleStartAt({
+            now,
+            channelId: nextChannelId,
+            dueAt: nextDueAt,
+            quotaHold: this.#quotaHoldForChannel(actor, nextChannelId),
+            existing: this.#buildScheduleCandidates(now.getTime(), existing.id),
+          });
         validateDateRange(nextStartAt, nextDueAt);
       }
       return this.#store.updateCard(existing.id, {

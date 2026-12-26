@@ -1020,6 +1020,37 @@ describe("cards from external tools", () => {
       ),
     );
     expect(explicit.startAt).toBe("2026-12-13T10:15:00.000Z");
+
+    const scheduledParent = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Scheduled parent",
+          description: "",
+          channelId: chA.id,
+          startAt: "2026-12-13T14:00:00.000Z",
+          released: true,
+        },
+        h.actor,
+      ),
+    );
+    const unscheduledSubtask = await Effect.runPromise(
+      h.board.create(
+        {
+          parentId: scheduledParent.id,
+          title: "Unscheduled subtask",
+          description: "",
+          startAt: null,
+          released: false,
+        },
+        h.actor,
+      ),
+    );
+    expect(unscheduledSubtask.startAt).toBeNull();
+    const releasedSubtask = await Effect.runPromise(
+      h.board.update({ cardId: unscheduledSubtask.id, released: true }, h.actor),
+    );
+    expect(releasedSubtask.startAt).toBe("2026-12-13T14:00:00.000Z");
+    expect(releasedSubtask.effectiveStartAt).toBe("2026-12-13T14:00:00.000Z");
   });
 
   it("lists each status change of a fed card once", async () => {
