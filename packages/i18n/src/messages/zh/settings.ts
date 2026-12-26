@@ -339,6 +339,8 @@ export const messages = {
   "settings.desktopNotifications.description": "助手需要你关注时显示通知。",
   "settings.notificationPreview.title": "通知中显示消息预览",
   "settings.notificationPreview.description": "在通知中显示智能体回复或提问的开头部分。",
+  "settings.boardNotifications.title": "看板通知",
+  "settings.boardNotifications.description": "当看板卡片开始、完成或需要你处理时通知你。",
   "settings.testNotification.title": "通知测试",
   "settings.testNotification.description": "立即显示一条通知。如果没有出现，请在系统设置中允许 OpenBot 发送通知。",
   "settings.testNotification.action": "发一条测试",

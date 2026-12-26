@@ -391,6 +391,9 @@ export const messages = {
   "settings.notificationPreview.title": "Afficher l’aperçu du message",
   "settings.notificationPreview.description":
     "Afficher dans les notifications le début de la réponse ou de la question de l’agent.",
+  "settings.boardNotifications.title": "Notifications du tableau",
+  "settings.boardNotifications.description":
+    "Vous prévenir quand une carte du tableau démarre, se termine ou a besoin de vous.",
   "settings.testNotification.title": "Notification de test",
   "settings.testNotification.description":
     "En afficher une maintenant. Si elle n’apparaît pas, autorisez les notifications d’OpenBot dans les réglages du système.",

@@ -4,7 +4,11 @@ import { Effect, Result, Semaphore } from "effect";
 import { isMissingFileError } from "../backend/file-errors";
 import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
 
-const DEFAULT_PREFERENCE: NotificationPreference = { desktopNotifications: true, messagePreview: true };
+const DEFAULT_PREFERENCE: NotificationPreference = {
+  desktopNotifications: true,
+  messagePreview: true,
+  boardNotifications: true,
+};
 
 interface StoredNotificationPreference extends NotificationPreference {
   permissionRequested: boolean;
@@ -27,6 +31,7 @@ export class NotificationPreferenceStore {
             return {
               desktopNotifications: parsed.desktopNotifications,
               messagePreview: parsed.messagePreview !== false,
+              boardNotifications: parsed.boardNotifications !== false,
               permissionRequested: parsed.permissionRequested === true,
             };
           return null;
@@ -40,7 +45,8 @@ export class NotificationPreferenceStore {
   }
 
   get(): NotificationPreference {
-    return { desktopNotifications: this.#stored.desktopNotifications, messagePreview: this.#stored.messagePreview };
+    const { desktopNotifications, messagePreview, boardNotifications } = this.#stored;
+    return { desktopNotifications, messagePreview, boardNotifications };
   }
 
   permissionRequested(): boolean {
@@ -49,9 +55,9 @@ export class NotificationPreferenceStore {
 
   readonly set = Effect.fn("NotificationPreference.set")(function* (
     this: NotificationPreferenceStore,
-    { desktopNotifications, messagePreview }: NotificationPreference,
+    { desktopNotifications, messagePreview, boardNotifications }: NotificationPreference,
   ) {
-    yield* this.#write((stored) => ({ ...stored, desktopNotifications, messagePreview }));
+    yield* this.#write((stored) => ({ ...stored, desktopNotifications, messagePreview, boardNotifications }));
     return this.get();
   });
 

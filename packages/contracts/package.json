@@ -202,6 +202,7 @@
     "./validation": "./src/validation.ts",
     "./team-protocol/channels-v1": "./src/team-protocol/channels-v1.ts",
     "./team-protocol/channel-app-suggestions-v1": "./src/team-protocol/channel-app-suggestions-v1.ts",
+    "./team-protocol/board-notices-v1": "./src/team-protocol/board-notices-v1.ts",
     "./team-protocol/channel-board-v1": "./src/team-protocol/channel-board-v1.ts",
     "./team-protocol/channel-browser-v1": "./src/team-protocol/channel-browser-v1.ts",
     "./team-protocol/channel-folders-v1": "./src/team-protocol/channel-folders-v1.ts",

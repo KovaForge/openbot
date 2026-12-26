@@ -18,6 +18,18 @@ import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson } from "./request-helpers";
 
+export function memberSeesBoardChannel(
+  channels: TeamApiOptions["channels"],
+  channelId: string,
+  role: TeamApiRequestContext["member"]["role"],
+  hiddenAgentIds: ReadonlySet<string>,
+): boolean {
+  if (canAdministerServer(role)) return true;
+  if (!channels?.store.exists(channelId)) return false;
+  const channel = channels.store.get(channelId);
+  return channel.members.length === 0 || channel.members.some((member) => !hiddenAgentIds.has(member.agentId));
+}
+
 function filterSnapshotForMember(
   snapshot: BoardSnapshot,
   channels: TeamApiOptions["channels"],

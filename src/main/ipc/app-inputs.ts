@@ -345,10 +345,19 @@ function parseSwitches<Key extends string>(
 }
 
 export function parseNotificationPreference(input: unknown): NotificationPreference {
-  if (!isDynamicRecord(input) || !isBoolean(input.desktopNotifications) || !isBoolean(input.messagePreview)) {
+  if (
+    !isDynamicRecord(input) ||
+    !isBoolean(input.desktopNotifications) ||
+    !isBoolean(input.messagePreview) ||
+    !isBoolean(input.boardNotifications)
+  ) {
     throw new Error("Notification preference is required.");
   }
-  return { desktopNotifications: input.desktopNotifications, messagePreview: input.messagePreview };
+  return {
+    desktopNotifications: input.desktopNotifications,
+    messagePreview: input.messagePreview,
+    boardNotifications: input.boardNotifications,
+  };
 }
 
 export function parseDynamicIslandPreference(input: unknown): DynamicIslandPreference {

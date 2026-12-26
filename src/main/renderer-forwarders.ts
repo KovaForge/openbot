@@ -49,6 +49,7 @@ import {
   settledRequestKeys,
   teammateTurnCompleted,
 } from "@openbot/team-client/agent-notifications";
+import { boardNotification, boardNotificationAllowed } from "@openbot/team-client/board-notifications";
 import {
   channelForThread,
   channelReplyNotifications,
@@ -116,6 +117,7 @@ export interface RendererForwarderDependencies {
   getFormat: () => AppFormat;
   desktopNotificationsEnabled: () => boolean;
   notificationPreviewEnabled: () => boolean;
+  boardNotificationsEnabled: () => boolean;
 }
 
 const ANSWER_LOOKUP_LIMIT = 20;
@@ -147,6 +149,7 @@ export function createRendererForwarders({
   getFormat,
   desktopNotificationsEnabled,
   notificationPreviewEnabled,
+  boardNotificationsEnabled,
   ownAgentNotificationLevels,
   ownNotificationRules,
 }: RendererForwarderDependencies) {
@@ -454,7 +457,44 @@ export function createRendererForwarders({
       withdrawRequestNotification(key);
   }
 
+  async function showBoardNotification(
+    serverId: string,
+    event: Extract<AgentEvent, { type: "board-notice" }>,
+  ): Promise<void> {
+    if (!boardNotificationsEnabled() || !replyLevel(serverId)) return;
+    const rules = await savedNotificationRules(serverId);
+    const level = replyLevel(serverId);
+    const current = getMainWindow();
+    if (
+      !boardNotificationsEnabled() ||
+      !level ||
+      !current ||
+      current.isDestroyed() ||
+      !Notification.isSupported() ||
+      appFocused(current)
+    )
+      return;
+    if (!boardNotificationAllowed(event, rules, level, "computer", Date.now())) return;
+    const notification = new Notification(
+      boardNotification(event, getTranslate(), redactText, notificationPreviewEnabled()),
+    );
+    notification.on("click", () => {
+      const main = getMainWindow();
+      if (!main || main.isDestroyed()) return;
+      showMainWindow(main);
+      sendToRenderer(main, IPC_ENDPOINTS.notifications.opened, {
+        serverId,
+        agentId: "",
+        threadId: null,
+        channelId: event.channelId,
+      });
+    });
+    trackChatNotification(serverId, { channelId: event.channelId }, notification);
+    showRetainedNotification(notification);
+  }
+
   async function notifyAgentEvent(serverId: string, received: AgentEvent): Promise<void> {
+    if (received.type === "board-notice") return showBoardNotification(serverId, received);
     if (received.type === "follow-ups-changed") {
       if (!received.alert || !replyLevel(serverId)) return;
       const rules = await savedNotificationRules(serverId);

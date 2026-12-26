@@ -253,6 +253,7 @@ export class ChannelBoardService implements RoutineDueSource {
   readonly #hooks: ChannelBoardHooks;
   readonly #store: ChannelBoardStore;
   #revision = 0;
+  readonly #cancelling = new Map<string, number>();
 
   constructor(options: ChannelBoardServiceOptions) {
     this.#channels = options.channels;
@@ -448,20 +449,23 @@ export class ChannelBoardService implements RoutineDueSource {
     return changed;
   }
 
+  noticeCards(includeDetails = false): BoardCard[] {
+    return this.#snapshot(this.#localActor(), includeDetails).cards.filter(
+      (card) => card.parentId === null && !(card.needsYouKind === "stopped" && this.#cancelling.has(card.id)),
+    );
+  }
+
   snapshot(actor: BoardActor): BoardSnapshot {
+    return this.#snapshot(actor, true);
+  }
+
+  #snapshot(actor: BoardActor, includeDetails: boolean): BoardSnapshot {
     const now = this.#now();
     const nowMs = now.getTime();
     const rows = this.#store.listCards();
-    const myDay = this.#store.listMyDay(actor.personId);
-    const origins = this.#store.origins();
+    const myDay = includeDetails ? this.#store.listMyDay(actor.personId) : new Map<string, string>();
+    const origins = includeDetails ? this.#store.origins() : null;
     const byId = new Map(rows.map((row) => [row.id, row]));
-    const subtasksByParent = new Map<string, BoardCardRow[]>();
-    for (const row of rows) {
-      if (!row.parentId) continue;
-      const list = subtasksByParent.get(row.parentId) ?? [];
-      list.push(row);
-      subtasksByParent.set(row.parentId, list);
-    }
 
     const projectedSubtasks = new Map<string, BoardCard[]>();
     const cards: BoardCard[] = [];
@@ -469,7 +473,7 @@ export class ChannelBoardService implements RoutineDueSource {
     for (const row of rows) {
       if (!row.parentId) continue;
       const parent = byId.get(row.parentId) ?? null;
-      const card = this.#projectExecutableCard(row, parent, myDay, actor.personId, nowMs);
+      const card = this.#projectExecutableCard(row, parent, myDay, actor.personId, nowMs, includeDetails);
       const list = projectedSubtasks.get(row.parentId) ?? [];
       list.push(card);
       projectedSubtasks.set(row.parentId, list);
@@ -481,7 +485,7 @@ export class ChannelBoardService implements RoutineDueSource {
       const card =
         subs.length > 0
           ? this.#projectRollupCard(row, subs, myDay, actor.personId, nowMs)
-          : this.#projectExecutableCard(row, null, myDay, actor.personId, nowMs);
+          : this.#projectExecutableCard(row, null, myDay, actor.personId, nowMs, includeDetails);
       cards.push(card);
     }
 
@@ -497,7 +501,7 @@ export class ChannelBoardService implements RoutineDueSource {
     ).length;
 
     for (const card of cards) {
-      const source = origins.get(card.id)?.source;
+      const source = origins?.get(card.id)?.source;
       if (source) card.source = source;
     }
 
@@ -743,6 +747,37 @@ export class ChannelBoardService implements RoutineDueSource {
       if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
       return card;
     });
+    const cancel = this.#cancelCard(target, input, actor, nowIso);
+    const rootId = target.parentId ?? target.id;
+    const activeSubtasks = input.confirmStopRunning
+      ? yield* Effect.acquireUseRelease(
+          Effect.sync(() => this.#cancelling.set(rootId, (this.#cancelling.get(rootId) ?? 0) + 1)),
+          () => cancel,
+          (_, exit) =>
+            Effect.sync(() => {
+              const remaining = (this.#cancelling.get(rootId) ?? 1) - 1;
+              if (remaining > 0) {
+                this.#cancelling.set(rootId, remaining);
+              } else {
+                this.#cancelling.delete(rootId);
+                // A failed cancellation can leave a card stopped.
+                if (exit._tag === "Failure") this.#bump();
+              }
+            }),
+        )
+      : yield* cancel;
+    const cancelled = activeSubtasks.length === 0;
+    if (cancelled) this.#bump();
+    return { cancelled, requiresConfirmation: !cancelled, activeSubtasks, snapshot: this.snapshot(actor) };
+  });
+
+  readonly #cancelCard = Effect.fn("ChannelBoardService.cancelCard")(function* (
+    this: ChannelBoardService,
+    target: BoardCardRow,
+    input: CancelBoardCardInput,
+    actor: BoardActor,
+    nowIso: string,
+  ): Effect.fn.Return<BoardActiveSubtask[], ChannelBoardFailed> {
     const subtasks = yield* boardStep(() => this.#store.listSubtasks(target.id));
     if (subtasks.length > 0) {
       const activeSubtasks: BoardActiveSubtask[] = [];
@@ -752,14 +787,7 @@ export class ChannelBoardService implements RoutineDueSource {
           activeSubtasks.push({ cardId: sub.id, title: sub.title, channelId: sub.channelId });
         }
       }
-      if (activeSubtasks.length > 0 && !input.confirmStopRunning) {
-        return {
-          cancelled: false,
-          requiresConfirmation: true,
-          activeSubtasks,
-          snapshot: this.snapshot(actor),
-        };
-      }
+      if (activeSubtasks.length > 0 && !input.confirmStopRunning) return activeSubtasks;
       for (const sub of subtasks) {
         if (sub.cancelledAt !== null || sub.completedAt !== null) continue;
         if (this.#hasRunningWork(sub)) {
@@ -769,24 +797,11 @@ export class ChannelBoardService implements RoutineDueSource {
       }
       const toCancel = [target.id, ...subtasks.filter((sub) => sub.completedAt === null).map((sub) => sub.id)];
       yield* boardStep(() => this.#store.markCancelled(toCancel, nowIso));
-      this.#bump();
-      return {
-        cancelled: true,
-        requiresConfirmation: false,
-        activeSubtasks: [],
-        snapshot: this.snapshot(actor),
-      };
+      return [];
     }
 
     if (target.requestMessageId !== null && this.#hasRunningWork(target)) {
-      if (!input.confirmStopRunning) {
-        return {
-          cancelled: false,
-          requiresConfirmation: true,
-          activeSubtasks: [{ cardId: target.id, title: target.title, channelId: target.channelId }],
-          snapshot: this.snapshot(actor),
-        };
-      }
+      if (!input.confirmStopRunning) return [{ cardId: target.id, title: target.title, channelId: target.channelId }];
       yield* this.#stopCardTasks(target, actor);
     }
     if (target.requestMessageId !== null) {
@@ -794,13 +809,7 @@ export class ChannelBoardService implements RoutineDueSource {
     }
 
     yield* boardStep(() => this.#store.markCancelled([target.id], nowIso));
-    this.#bump();
-    return {
-      cancelled: true,
-      requiresConfirmation: false,
-      activeSubtasks: [],
-      snapshot: this.snapshot(actor),
-    };
+    return [];
   });
 
   readonly stop = Effect.fn("ChannelBoardService.stop")(function* (
@@ -1243,12 +1252,13 @@ export class ChannelBoardService implements RoutineDueSource {
     myDay: ReadonlyMap<string, string>,
     viewerPersonId: string,
     nowMs: number,
+    includeDetails: boolean,
   ): BoardCard {
     const channelInfo = this.#channelInfo(row.channelId, viewerPersonId);
     const effectiveStartAt = resolveEffectiveStartAt(row.startAt, parent?.startAt ?? null);
     const effectiveReleased = row.released && (!parent || (parent.released && parent.cancelledAt === null));
     const tasks = this.#linkedTasks(row);
-    const messages = this.#linkedMessages(row, tasks);
+    const messages = includeDetails ? this.#linkedMessages(row, tasks) : [];
     const assignedAgentIds = [
       ...new Set(tasks.map((task) => task.ownerAgentId).filter((id): id is string => Boolean(id))),
     ];
@@ -1319,7 +1329,7 @@ export class ChannelBoardService implements RoutineDueSource {
       status = "ready";
     }
 
-    if (status === "ready" && channelInfo.accessible) {
+    if (includeDetails && status === "ready" && channelInfo.accessible) {
       const hold = this.#hooks.quotaHold(row.channelId, assignedAgentIds);
       waitingForQuota = hold.waiting;
       quotaResetAt = hold.resetsAt;

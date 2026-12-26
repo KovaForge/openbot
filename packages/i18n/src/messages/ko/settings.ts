@@ -352,6 +352,8 @@ export const messages = {
   "settings.desktopNotifications.description": "에이전트가 확인이 필요할 때 알림을 표시해요.",
   "settings.notificationPreview.title": "메시지 미리보기 표시",
   "settings.notificationPreview.description": "알림에 에이전트의 답변이나 질문의 앞부분을 표시해요.",
+  "settings.boardNotifications.title": "보드 알림",
+  "settings.boardNotifications.description": "보드 카드가 시작되거나 완료되거나 확인이 필요할 때 알려 줍니다.",
   "settings.testNotification.title": "테스트 알림",
   "settings.testNotification.description":
     "지금 알림을 하나 표시해요. 나타나지 않으면 시스템 설정에서 OpenBot 알림을 허용해 주세요.",
