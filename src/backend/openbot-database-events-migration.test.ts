@@ -188,6 +188,7 @@ function removeWebhookSchema(database: DatabaseSync): void {
     DROP TRIGGER agent_memory_delete;
     DROP TABLE agent_memory_search;
     DROP TABLE agent_memory_selections;
+    ALTER TABLE board_cards DROP COLUMN external;
     DELETE FROM schema_migrations WHERE version >= 30;
   `);
 }

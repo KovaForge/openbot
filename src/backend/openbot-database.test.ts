@@ -1413,7 +1413,9 @@ describe("OpenBotDatabase", () => {
     for (const table of ["assignments", "tasks", "messages", "summaries", "reads", "contexts"])
       analyticsRelease.exec(`DROP TABLE projection_channel_${table}`);
     analyticsRelease.exec("DROP TABLE projection_channels");
-    analyticsRelease.exec("DELETE FROM schema_migrations WHERE version >= 17");
+    analyticsRelease.exec(
+      "ALTER TABLE board_cards DROP COLUMN external; DELETE FROM schema_migrations WHERE version >= 17",
+    );
     analyticsRelease.close();
 
     const migrated = new OpenBotDatabase(root);
@@ -1461,6 +1463,7 @@ describe("OpenBotDatabase", () => {
 
     const legacy = new DatabaseSync(database.path);
     removeProviderHistorySchema(legacy);
+    legacy.exec("ALTER TABLE board_cards DROP COLUMN external;");
     legacy.prepare("DELETE FROM schema_migrations WHERE version >= 29").run();
     if (failFirst) legacy.exec("CREATE TABLE provider_history_imports_thread (conflict TEXT)");
     legacy.close();
@@ -1560,6 +1563,7 @@ describe("OpenBotDatabase", () => {
       ALTER TABLE projection_provider_sessions_v18 RENAME TO projection_provider_sessions;
       CREATE INDEX provider_sessions_thread
         ON projection_provider_sessions(thread_id, provider, state);
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version >= 19;
       PRAGMA foreign_keys = ON;
     `);
@@ -1606,6 +1610,7 @@ describe("OpenBotDatabase", () => {
     removeProviderHistorySchema(legacy);
     legacy.exec(`
       DROP TABLE projection_mcp_servers;
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version >= 20;
     `);
     legacy.close();
@@ -1672,6 +1677,7 @@ describe("OpenBotDatabase", () => {
         DROP TABLE projection_messaging_memories;
         DROP TABLE projection_messaging_threads;
         DROP TABLE projection_messaging_connections;
+        ALTER TABLE board_cards DROP COLUMN external;
         DELETE FROM schema_migrations WHERE version >= 25;
       `);
       if (failFirst) legacy.exec("CREATE TABLE messaging_threads_agent (conflict TEXT)");
@@ -1749,6 +1755,7 @@ describe("OpenBotDatabase", () => {
          '2026-09-14T10:00:00.000Z', '2026-09-14T10:00:00.000Z'),
         ('mcp-2', 'computer_use_saved', 'stdio', 1, 'other', '[]', '[]', '[]', '', '', '[]', 1,
          '2026-09-14T10:00:00.000Z', '2026-09-14T10:00:00.000Z');
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version >= 21;
     `);
     legacy.close();
@@ -2641,6 +2648,7 @@ describe("OpenBotDatabase", () => {
 
       const legacy = new DatabaseSync(database.path);
       legacy.exec(`
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version >= 17;
       PRAGMA foreign_keys = OFF;
       CREATE TABLE projection_provider_sessions_v16 (
@@ -2763,6 +2771,7 @@ describe("OpenBotDatabase", () => {
 
       const legacy = new DatabaseSync(database.path);
       legacy.exec(`
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version >= 22;
       PRAGMA foreign_keys = OFF;
       CREATE TABLE projection_provider_sessions_v21 (
@@ -2901,6 +2910,7 @@ describe("OpenBotDatabase", () => {
       const legacy = new DatabaseSync(database.path);
       const list = providers.map((provider) => `'${provider}'`).join(", ");
       legacy.exec(`
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version > ${source};
       PRAGMA foreign_keys = OFF;
       CREATE TABLE projection_provider_sessions_shipped (
@@ -3057,6 +3067,7 @@ describe("OpenBotDatabase", () => {
       const legacy = new DatabaseSync(database.path);
       const list = providers.map((provider) => `'${provider}'`).join(", ");
       legacy.exec(`
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version > ${source};
       PRAGMA foreign_keys = OFF;
       CREATE TABLE projection_provider_sessions_shipped (
@@ -3226,6 +3237,7 @@ describe("OpenBotDatabase", () => {
       const legacy = new DatabaseSync(database.path);
       const list = providers.map((provider) => `'${provider}'`).join(", ");
       legacy.exec(`
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version > ${source};
       PRAGMA foreign_keys = OFF;
       CREATE TABLE projection_provider_sessions_shipped (
@@ -3415,6 +3427,7 @@ describe("OpenBotDatabase", () => {
       legacy.exec(`
         ALTER TABLE projection_agent_routines DROP COLUMN limit_policy;
         ALTER TABLE projection_channel_routines DROP COLUMN limit_policy;
+        ALTER TABLE board_cards DROP COLUMN external;
         DELETE FROM schema_migrations WHERE version > ${source};
       `);
       const routineRows = (db: DatabaseSync) => ({
@@ -3546,6 +3559,7 @@ describe("OpenBotDatabase", () => {
       const legacy = new DatabaseSync(database.path);
       const list = providers.map((provider) => `'${provider}'`).join(", ");
       legacy.exec(`
+      ALTER TABLE board_cards DROP COLUMN external;
       DELETE FROM schema_migrations WHERE version > ${source};
       PRAGMA foreign_keys = OFF;
       CREATE TABLE projection_provider_sessions_shipped (
@@ -3797,6 +3811,7 @@ describe("OpenBotDatabase", () => {
                ALTER TABLE projection_channel_routines DROP COLUMN limit_policy;`
             : ""
         }
+        ALTER TABLE board_cards DROP COLUMN external;
         DELETE FROM schema_migrations WHERE version > ${source};
       `);
       const routineRows = (db: DatabaseSync) => ({
@@ -3901,7 +3916,9 @@ describe("OpenBotDatabase", () => {
   it("checks the file after a migration at a start after a clean close", async () => {
     const database = await createDatabase();
     const userDataPath = database.userDataPath;
-    database.connection.exec("DROP TABLE projection_agent_threads; DELETE FROM schema_migrations WHERE version >= 38");
+    database.connection.exec(
+      "DROP TABLE projection_agent_threads; ALTER TABLE board_cards DROP COLUMN external; DELETE FROM schema_migrations WHERE version >= 38",
+    );
     damageProbeTable(database);
 
     for (const _start of [1, 2]) {
@@ -4256,7 +4273,7 @@ function removeSchemaAfterVersion14(db: DatabaseSync): void {
   db.exec("DROP TABLE projection_channels");
   db.exec("DROP TABLE agent_usage_records; DROP TABLE agent_usage_checkpoints; DROP TABLE agent_usage_activity");
   removeProviderHistorySchema(db);
-  db.exec("DELETE FROM schema_migrations WHERE version >= 15");
+  db.exec("ALTER TABLE board_cards DROP COLUMN external; DELETE FROM schema_migrations WHERE version >= 15");
 }
 
 const WEBHOOK_TABLES_DROP_SQL = `

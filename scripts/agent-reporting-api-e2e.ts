@@ -11,7 +11,7 @@ import {
   type AgentReportingChange,
   type AgentReportingLine,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import {
   AGENT_REPORTING_CAPABILITY,
@@ -492,11 +492,14 @@ async function legacyHostRead() {
       if (url.pathname !== TEAM_API_ROUTES.compatibility) return response;
       const support = await response.json();
       assert.ok(isDynamicRecord(support) && Array.isArray(support.capabilities));
-      if (!support.capabilities.includes(AGENT_REPORTING_CAPABILITY)) return Response.json(support);
+      const absent = Array.isArray(support.absent) ? support.absent : [];
+      const isForkSet = (cap: unknown) => isString(cap) && cap.startsWith("kovaforge-caps-");
+      if (![...support.capabilities, ...absent].some(isForkSet)) return Response.json(support);
       negotiations++;
       return Response.json({
         ...support,
-        capabilities: support.capabilities.filter((cap) => cap !== AGENT_REPORTING_CAPABILITY),
+        capabilities: support.capabilities.filter((cap) => !isForkSet(cap)),
+        ...(support.absent === undefined ? {} : { absent: absent.filter((cap) => !isForkSet(cap)) }),
       });
     },
   });

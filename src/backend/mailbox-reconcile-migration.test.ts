@@ -217,7 +217,7 @@ describe("mailbox reconcile cleanup migration", () => {
     database.close();
 
     const legacy = new DatabaseSync(path);
-    legacy.exec("DELETE FROM schema_migrations WHERE version >= 38");
+    legacy.exec("ALTER TABLE board_cards DROP COLUMN external; DELETE FROM schema_migrations WHERE version >= 38");
     legacy.close();
     const migrated = new OpenBotDatabase(root);
     await runCauseEffect(migrated.initialize());

@@ -201,10 +201,19 @@ whether it could go upstream as a pull request). Update its status when it merge
   daemon (`includeLocalServer: false`). Removing the daemon server clears `#localDaemonServerId`.
   `scripts/default-server-e2e.ts` checks it.
 - Fork capabilities travel in one protocol 10 list entry
-  (`packages/contracts/src/team-protocol/current.ts`). The list holds 256 entries, stock clients reject a
-  longer one, and upstream v0.96.5 already uses 252. `kovaforge-caps-<hex>` is a bit mask over
-  `TEAM_FORK_CAPABILITIES`, and stock peers ignore it. Append a new fork capability at the end of that list
-  and never reorder it.
+  (`packages/contracts/src/team-protocol/current.ts`). `kovaforge-caps-<hex>` is a bit mask over
+  `TEAM_FORK_CAPABILITIES`, and stock peers ignore it. The capability list holds 256 entries and stock
+  clients reject a longer one. Upstream v0.96.7 already uses all 256, so the entry then goes into the
+  `absent` list, where stock peers ignore an unknown name too. A fork build from before this merge does not
+  look there: it shows no fork features of a newer host until it is updated. Append a new fork capability at
+  the end of that list and never reorder it. `src/backend/team-fork-capabilities.test.ts` checks the limit.
+- Database migration numbers: the fork ships versions through 95. Version 94 is `board-outside-cards` and
+  version 95 is upstream's `0091-thread-context-usage`. Upstream file names keep their own number, so the
+  number in a file name and its `version` can differ. `scripts/check-frozen-migrations.ts` therefore always
+  reports the fork's numbers. A test that takes a migrated database back below version 94 must also drop
+  `board_cards.external`, because that migration cannot run twice.
+- The Team page texts of the fork are in `packages/i18n/src/messages/<language>/teamPage.ts` (keys
+  `teamPage.*`), because upstream removed its own `team.ts` files.
 - Optional Board `startAt` and quota-aware auto-scheduling (`src/backend/channel-board-scheduler.ts`,
   `src/backend/channel-board-store.ts`, `src/backend/channel-board-service.ts`,
   `src/backend/channel-management.ts`, `src/backend/channel-tools.ts`,

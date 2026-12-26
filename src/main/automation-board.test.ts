@@ -118,7 +118,7 @@ beforeEach(async () => {
     createTeammate: unused,
     runRoutine: unused,
     sendMessage: unused,
-    getLocalAttention: unused,
+    getLocalAttention: () => ({ prompts: [], approvals: [], browserTakeovers: [] }),
     respondToLocalAttention: unused,
     delivery: unused,
     turnAnswer: unused,

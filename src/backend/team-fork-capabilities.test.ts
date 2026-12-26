@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
 import {
   encodeTeamCapabilitiesV10,
   expandTeamCapabilitiesV10,
   TEAM_CURRENT_CAPABILITIES,
   TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
-} from "./current";
-import { readTeamCapabilitiesV10 } from "./v10";
+} from "@openbot/contracts/team-protocol/current";
+import { readTeamCapabilitiesV10 } from "@openbot/contracts/team-protocol/v10";
+import { describe, expect, it } from "vitest";
 
 const packed = (names: readonly string[]) => names.filter((name) => name.startsWith("kovaforge-caps-"));
 
