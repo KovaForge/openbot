@@ -336,9 +336,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   agents with automatic backups on that model skip it too. `AgentService` keeps the chosen backup for
   10 minutes (`#backupChains`): the move goes to it before any pool account move, and the agent does not
   go back to its own model while the chain runs. The next backup is always after the current one in the
-  order. Channel routing (`#routingCandidates`) tries the lead's ready automatic backups and other ready
-  channel members when the lead is limited or fails, and keeps the task queued instead of permanently
-  paused when every model is at its limit. Channel deliveries that fail start with
+  order. Since v0.96.5 channel routing uses upstream's failover: a limited or failed lead moves to its
+  automatic backup, and a ready member's model routes when the lead has none. The fork keeps the
+  `routingReady` hook, so the task stays queued instead of permanently paused when no model is ready. Channel deliveries that fail start with
   `ProviderModelNotOfferedError` or `ProviderModelLimitedError` fail over in place when a backup is
   ready. Stale-session `NOT_FOUND (code 404)` rotates the broken provider session once
   (`resetSession` -> `ThreadLifecycle.dropRefusedProviderSession`) before failing over to automatic
