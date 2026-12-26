@@ -1008,7 +1008,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   );
   const models = clone(options.models ?? STORY_MODELS);
   const snapshots = clone(options.snapshots ?? STORY_SNAPSHOTS);
-  let notificationPreference = { desktopNotifications: true, messagePreview: true };
+  let notificationPreference = { desktopNotifications: true, messagePreview: true, boardNotifications: true };
   let updateStatus = clone(options.updateStatus ?? STORY_UPDATE_STATUS);
   let updatePreference: UpdatePreference = {
     autoDownload: true,
@@ -4990,9 +4990,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         channelId: input.channelId ?? "general",
         channelTitle: "General",
         channelAccessible: true,
-        startAt: input.startAt ?? new Date().toISOString(),
+        startAt: input.startAt ?? null,
         dueAt: input.dueAt ?? null,
-        effectiveStartAt: input.startAt ?? new Date().toISOString(),
+        effectiveStartAt: input.startAt ?? null,
         tags: input.tags ?? [],
         rank: 0,
         released: input.released ?? false,

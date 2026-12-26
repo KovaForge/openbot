@@ -44,7 +44,15 @@ function ChartCard(props: {
         </span>
       </div>
       <Show when={props.node.managerName}>
-        {(name) => <span class="team-chart-reports-to">{t("team.chart.reportsTo", { name: name() })}</span>}
+        {(name) => {
+          const text = () =>
+            t(props.node.dotted ? "team.chart.dottedLineTo" : "team.chart.reportsTo", { name: name() });
+          return (
+            <span class="team-chart-reports-to" data-dotted={props.node.dotted ? "" : undefined} title={text()}>
+              {text()}
+            </span>
+          );
+        }}
       </Show>
       <div class="team-chart-models">
         <div class="team-chart-model-row">
@@ -102,6 +110,12 @@ function ChartNode(props: { node: TeamChartNode; folded: ReadonlySet<string>; to
   const branchId = createUniqueId();
   const id = () => props.node.row.agent.id;
   const isFolded = () => props.folded.has(id());
+  const branchStyle = () => {
+    const dottedCount = props.node.reports.filter((report) => report.dotted).length;
+    if (dottedCount === 0) return "solid";
+    if (dottedCount === props.node.reports.length) return "dotted";
+    return "mixed";
+  };
   let branch: HTMLUListElement | undefined;
   const fold = (button: HTMLButtonElement) => {
     const holdsFocus = branch?.contains(document.activeElement) ?? false;
@@ -114,10 +128,11 @@ function ChartNode(props: { node: TeamChartNode; folded: ReadonlySet<string>; to
       aria-label={props.node.row.agent.name}
       style={{ "--team-columns": String(props.node.columns) }}
       data-indent={Math.min(props.node.depth, INDENT_STEPS)}
+      data-dotted={props.node.dotted ? "" : undefined}
     >
       <ChartCard node={props.node} folded={isFolded()} branchId={branchId} onFold={fold} />
       <Show when={props.node.reports.length > 0 && !isFolded()}>
-        <ul class="team-chart-branch" id={branchId} ref={branch}>
+        <ul class="team-chart-branch" id={branchId} ref={branch} data-branch-style={branchStyle()}>
           <For each={props.node.reports} keyed={(report) => report.row.agent.id}>
             {(report) => <ChartNode node={report()} folded={props.folded} toggle={props.toggle} />}
           </For>

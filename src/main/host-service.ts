@@ -121,6 +121,7 @@ import type {
   TeamApiNotificationRules,
   TeamApiSidebarPins,
 } from "./team-api/dependencies";
+import { memberSeesBoardChannel } from "./team-api/route-channel-board";
 import { workflowGraphVisible } from "./team-api/workflow-visibility";
 import { TeamApiServer } from "./team-api-server";
 import type { NewHostIdentity, RemoteDirectoryMember, TeamIdentity, TeamStore } from "./team-store";
@@ -558,6 +559,18 @@ export class HostService extends EventEmitter<HostEvents> {
               this.#liveActivityPush?.showsEvent(sessionId, subject, alert, startedAt) ?? false,
             replyNotificationSettled: (sessionId) => this.#liveActivityPush?.replyNotificationSettled(sessionId),
             channelForThread: (threadId) => this.channelForThread(threadId),
+            boardChannelVisible: (viewer, channelId) => {
+              const member = options.store.getMember(viewer.memberId);
+              return (
+                member !== null &&
+                memberSeesBoardChannel(
+                  options.channels,
+                  channelId,
+                  member.role,
+                  this.#api.hiddenAgentIds(viewer.protocol, viewer.capabilities, viewer.memberId),
+                )
+              );
+            },
             logger,
           })
         : undefined;

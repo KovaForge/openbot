@@ -400,6 +400,9 @@ export const messages = {
   "settings.notificationPreview.title": "Mostra l’anteprima del messaggio",
   "settings.notificationPreview.description":
     "Mostra nelle notifiche l’inizio della risposta o della domanda dell’agente.",
+  "settings.boardNotifications.title": "Notifiche della bacheca",
+  "settings.boardNotifications.description":
+    "Avvisarti quando una scheda della bacheca inizia, termina o ha bisogno di te.",
   "settings.testNotification.title": "Notifica di test",
   "settings.testNotification.description":
     "Mostrane una adesso. Se non appare, consenti le notifiche di OpenBot nelle impostazioni di sistema.",

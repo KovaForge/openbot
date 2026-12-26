@@ -1,0 +1,363 @@
+// @vitest-environment node
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { AgentSummary } from "@openbot/contracts/ipc";
+import { Effect } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type BoardQuotaHold, ChannelBoardService } from "../channel-board-service";
+import { ChannelImages } from "../channel-images";
+import { ChannelService } from "../channel-service";
+import { MailboxStore } from "../mailbox-store";
+import { OpenBotDatabase } from "../openbot-database";
+import { isScheduledRoutineRun } from "../routine-store";
+import { OpenBotToolRouter, type OpenBotToolRouterOptions } from "./openbot-tool-router";
+
+const roots: string[] = [];
+const databases: OpenBotDatabase[] = [];
+const services: ChannelService[] = [];
+
+afterEach(async () => {
+  for (const service of services.splice(0)) await Effect.runPromise(service.stop());
+  for (const database of databases.splice(0)) database.close();
+  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+function makeAgent(id: string, name: string): AgentSummary {
+  return {
+    id,
+    name,
+    title: name,
+    description: "",
+    notifications: false,
+    provider: "claude",
+    model: "claude-sonnet-4-6",
+    reasoningEffort: "medium",
+    threadId: `thread-${id}`,
+    workspacePath: "/tmp",
+    preview: "",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    avatarSeed: id,
+    avatarHue: null,
+    avatarUrl: null,
+  };
+}
+
+interface FakeDelivery {
+  id: string;
+  sender: { kind: string; routineId?: string };
+}
+
+interface FakeRun {
+  routineId: string;
+  kind: "scheduled" | "manual";
+  source?: "test" | "webhook" | "script";
+}
+
+async function createRouterHarness() {
+  const root = await mkdtemp(join(tmpdir(), "openbot-router-board-"));
+  roots.push(root);
+  const database = new OpenBotDatabase(root);
+  await Effect.runPromise(database.initialize());
+  databases.push(database);
+  const mailboxStore = new MailboxStore(root, root, database);
+  const images = new ChannelImages(root);
+  const lead = makeAgent("lead-1", "Lead");
+  const member = makeAgent("member-2", "Member");
+  const agents = [lead, member];
+  let boardRef: ChannelBoardService | null = null;
+  const quotaHold: BoardQuotaHold = { waiting: false, resetsAt: null };
+  let routinePart: { part: "owner" | "member"; quiet: boolean; scheduled: boolean } | null = null;
+  let channelIdForThread: string | null = null;
+  let isExecutionThread = false;
+  let isRoutineThread = false;
+  let deliveries: Array<{ delivery: FakeDelivery }> = [];
+  const runsByDelivery = new Map<string, FakeRun>();
+  const triggerByRoutine = new Map<string, "schedule" | "webhook">();
+
+  const channels = new ChannelService(database, mailboxStore, images, {
+    agents: () => agents,
+    generate: () => Effect.succeed(JSON.stringify({ agentIds: ["lead-1"] })),
+    schedule: () => {},
+    interrupt: () => Effect.void,
+    busy: () => false,
+    usageLimited: () => false,
+    changed: (channelId) => {
+      boardRef?.reconcileCompletions(channelId);
+    },
+    boardTaskRank: (requestMessageId) => boardRef?.boardTaskRank(requestMessageId),
+    error: () => {},
+  });
+  services.push(channels);
+
+  const board = new ChannelBoardService({
+    channels,
+    hooks: {
+      changed: () => {},
+      emitError: () => {},
+      timeZone: () => "UTC",
+      canAccessChannel: (_personId, channelId) =>
+        channels.store.exists(channelId) && !channels.store.get(channelId).archived,
+      quotaHold: () => quotaHold,
+      localActor: () => ({ id: "local-owner", name: "Owner" }),
+      now: () => new Date("2026-12-26T01:00:00.000Z"),
+    },
+  });
+  boardRef = board;
+
+  const channelId = crypto.randomUUID();
+  await Effect.runPromise(
+    channels.command(
+      {
+        type: "save",
+        operationId: crypto.randomUUID(),
+        channelId,
+        draft: {
+          name: "ops",
+          title: "Ops",
+          instructions: "",
+          leadAgentId: "lead-1",
+          members: [
+            { agentId: "lead-1", role: "" },
+            { agentId: "member-2", role: "" },
+          ],
+        },
+      },
+      { id: "local-owner", name: "Owner" },
+    ),
+  );
+
+  vi.spyOn(channels.store, "channelForThread").mockImplementation(() => channelIdForThread);
+  vi.spyOn(channels, "requestedByLocalPerson").mockImplementation(() => Effect.succeed(false));
+  vi.spyOn(channels, "routineRunPart").mockImplementation(() => Effect.succeed(routinePart));
+
+  const routerOptions = {
+    store: {
+      get: (id: string) => agents.find((a) => a.id === id),
+      list: () => agents,
+    },
+    mailbox: {
+      findDeliveriesByTurn: () => deliveries,
+      turnServesExternalChat: () => false,
+      answersMessagingRequest: () => false,
+      resolveAttachment: () => Effect.succeed(null),
+    },
+    mailboxSync: {},
+    conversation: {
+      agentForThread: () => "lead-1",
+      isExecutionThread: () => isExecutionThread,
+      publicThreadId: (id: string) => id,
+    },
+    attention: {
+      takeOwnerCardHandOver: () => undefined,
+    },
+    browser: {},
+    browserUploads: {},
+    attachments: {},
+    channels,
+    board,
+    messaging: {
+      store: {
+        linkForThread: () => null,
+      },
+    },
+    hostedSites: {},
+    routines: {
+      runForDelivery: (deliveryId: string) => runsByDelivery.get(deliveryId) ?? null,
+      getRecord: (_agentId: string, routineId: string) => {
+        const kind = triggerByRoutine.get(routineId);
+        return kind ? { trigger: { kind } } : null;
+      },
+    },
+    memories: {},
+    waits: {},
+    tasks: {
+      recent: () => Effect.succeed([]),
+      isRoutineThreadId: () => isRoutineThread,
+    },
+    messagePins: {},
+    drain: {},
+    tables: {},
+    sidebarLayout: {},
+    libraryFolders: {},
+    localSkillTools: () => null,
+    routineFlowTools: {},
+    workflowTools: {},
+    hooks: {
+      emitError: () => {},
+      redactMcp: (v: unknown) => v,
+      redactMcpForAgent: (v: unknown) => v,
+    },
+  };
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: minimal harness stubbing only dependencies touched by board tool routing
+  const router = new OpenBotToolRouter(routerOptions as unknown as OpenBotToolRouterOptions);
+
+  async function callBoardCreate(title: string) {
+    let response: { success: boolean; contentItems: Array<{ text: string }> } | undefined;
+    let error: unknown;
+    const client = {
+      provider: "claude",
+      running: true,
+      respond: (_id: number, payload: { success: boolean; contentItems: Array<{ text: string }> }) => {
+        response = payload;
+      },
+      respondError: (_id: number, err: unknown) => {
+        error = err;
+      },
+    };
+    await Effect.runPromise(
+      router.handle(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: minimal fake AgentClient for tool dispatch test
+        client as never,
+        {
+          id: 1,
+          method: "item/tool/call",
+          params: {
+            namespace: "openbot",
+            tool: "board_create",
+            arguments: {
+              channelId,
+              title,
+              released: true,
+              startAt: "2026-12-26T04:00:00.000Z",
+            },
+            threadId: "thread-lead-1",
+            turnId: "turn-1",
+            callId: crypto.randomUUID(),
+          },
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: minimal fake AppServerRequest for tool dispatch test
+        } as never,
+      ),
+    );
+    return { response, error };
+  }
+
+  return {
+    channelId,
+    callBoardCreate,
+    setTurn(config: {
+      channel?: boolean;
+      routinePart?: { part: "owner" | "member"; quiet: boolean; scheduled: boolean } | null;
+      executionThread?: boolean;
+      routineThread?: boolean;
+      deliveries?: Array<{ delivery: FakeDelivery }>;
+      runs?: Record<string, FakeRun>;
+      triggers?: Record<string, "schedule" | "webhook">;
+    }) {
+      channelIdForThread = config.channel ? channelId : null;
+      routinePart = config.routinePart ?? null;
+      isExecutionThread = config.executionThread ?? false;
+      isRoutineThread = config.routineThread ?? false;
+      deliveries = config.deliveries ?? [];
+      runsByDelivery.clear();
+      for (const [k, v] of Object.entries(config.runs ?? {})) runsByDelivery.set(k, v);
+      triggerByRoutine.clear();
+      for (const [k, v] of Object.entries(config.triggers ?? {})) triggerByRoutine.set(k, v);
+    },
+  };
+}
+
+describe("OpenBotToolRouter board autopilot turn-origin guardrails", () => {
+  it("allows only genuine scheduled runs and schedule-triggered tests for DM routine turns", async () => {
+    const h = await createRouterHarness();
+
+    h.setTurn({
+      executionThread: true,
+      routineThread: true,
+      deliveries: [{ delivery: { id: "d-sched", sender: { kind: "routine", routineId: "r-sched" } } }],
+      runs: { "d-sched": { routineId: "r-sched", kind: "scheduled" } },
+      triggers: { "r-sched": "schedule" },
+    });
+    const okScheduled = await h.callBoardCreate("Genuine scheduled");
+    expect(okScheduled.error).toBeUndefined();
+    expect(okScheduled.response?.success).toBe(true);
+
+    h.setTurn({
+      executionThread: true,
+      routineThread: true,
+      deliveries: [{ delivery: { id: "d-test", sender: { kind: "routine", routineId: "r-sched" } } }],
+      runs: { "d-test": { routineId: "r-sched", kind: "manual", source: "test" } },
+      triggers: { "r-sched": "schedule" },
+    });
+    const okTest = await h.callBoardCreate("Schedule test run");
+    expect(okTest.error).toBeUndefined();
+    expect(okTest.response?.success).toBe(true);
+
+    h.setTurn({
+      executionThread: true,
+      routineThread: true,
+      deliveries: [{ delivery: { id: "d-hook", sender: { kind: "routine", routineId: "r-hook" } } }],
+      runs: { "d-hook": { routineId: "r-hook", kind: "manual", source: "webhook" } },
+      triggers: { "r-hook": "webhook" },
+    });
+    const deniedWebhook = await h.callBoardCreate("Webhook bypass");
+    expect(deniedWebhook.response?.success).toBe(false);
+
+    h.setTurn({
+      executionThread: true,
+      routineThread: true,
+      deliveries: [{ delivery: { id: "d-script", sender: { kind: "routine", routineId: "r-sched" } } }],
+      runs: { "d-script": { routineId: "r-sched", kind: "manual", source: "script" } },
+      triggers: { "r-sched": "schedule" },
+    });
+    const deniedScript = await h.callBoardCreate("Script bypass");
+    expect(deniedScript.response?.success).toBe(false);
+
+    h.setTurn({
+      executionThread: true,
+      routineThread: true,
+      deliveries: [{ delivery: { id: "d-hook-test", sender: { kind: "routine", routineId: "r-hook" } } }],
+      runs: { "d-hook-test": { routineId: "r-hook", kind: "manual", source: "test" } },
+      triggers: { "r-hook": "webhook" },
+    });
+    const deniedHookTest = await h.callBoardCreate("Webhook test bypass");
+    expect(deniedHookTest.response?.success).toBe(false);
+
+    h.setTurn({
+      executionThread: true,
+      routineThread: true,
+      deliveries: [{ delivery: { id: "d-null", sender: { kind: "routine", routineId: "r-sched" } } }],
+      runs: {},
+      triggers: { "r-sched": "schedule" },
+    });
+    const deniedNullRun = await h.callBoardCreate("Workflow/wait handoff bypass");
+    expect(deniedNullRun.response?.success).toBe(false);
+  });
+
+  it("allows only scheduled channel-routine owners, rejecting delegated subtasks and webhooks", async () => {
+    const h = await createRouterHarness();
+
+    h.setTurn({
+      channel: true,
+      routinePart: { part: "owner", quiet: false, scheduled: true },
+    });
+    const okOwner = await h.callBoardCreate("Channel owner scheduled");
+    expect(okOwner.error).toBeUndefined();
+    expect(okOwner.response?.success).toBe(true);
+
+    h.setTurn({
+      channel: true,
+      routinePart: { part: "member", quiet: false, scheduled: true },
+    });
+    const deniedSubtask = await h.callBoardCreate("Channel delegated subtask");
+    expect(deniedSubtask.response?.success).toBe(false);
+
+    h.setTurn({
+      channel: true,
+      routinePart: { part: "owner", quiet: false, scheduled: false },
+    });
+    const deniedWebhook = await h.callBoardCreate("Channel webhook routine");
+    expect(deniedWebhook.response?.success).toBe(false);
+  });
+
+  it("matches the shared isScheduledRoutineRun predicate", () => {
+    expect(isScheduledRoutineRun(null, "schedule")).toBe(false);
+    expect(isScheduledRoutineRun({ kind: "scheduled" }, "schedule")).toBe(true);
+    expect(isScheduledRoutineRun({ kind: "scheduled", source: "script" }, "schedule")).toBe(false);
+    expect(isScheduledRoutineRun({ kind: "manual", source: "test" }, "schedule")).toBe(true);
+    expect(isScheduledRoutineRun({ kind: "manual", source: "test" }, "webhook")).toBe(false);
+    expect(isScheduledRoutineRun({ kind: "manual", source: "webhook" }, "webhook")).toBe(false);
+    expect(isScheduledRoutineRun({ kind: "manual", source: "script" }, "schedule")).toBe(false);
+  });
+});

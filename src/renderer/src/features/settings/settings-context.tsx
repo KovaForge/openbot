@@ -333,17 +333,21 @@ const Settings = createSimpleContext({
       }
       if (
         previous.desktopNotifications !== value.desktopNotifications ||
-        previous.notificationPreview !== value.notificationPreview
+        previous.notificationPreview !== value.notificationPreview ||
+        previous.boardNotifications !== value.boardNotifications
       ) {
         notificationPreferenceChanged = true;
         const saved = settingsPort().notifications.setPreference({
           desktopNotifications: value.desktopNotifications,
           messagePreview: value.notificationPreview,
+          boardNotifications: value.boardNotifications,
         });
         if (previous.desktopNotifications !== value.desktopNotifications)
           persistField("desktopNotifications", saved, (preference) => preference.desktopNotifications);
         if (previous.notificationPreview !== value.notificationPreview)
           persistField("notificationPreview", saved, (preference) => preference.messagePreview);
+        if (previous.boardNotifications !== value.boardNotifications)
+          persistField("boardNotifications", saved, (preference) => preference.boardNotifications);
       }
       if (value.launchAtLogin !== null && previous.launchAtLogin !== value.launchAtLogin) {
         launchAtLoginChanged = true;
@@ -709,6 +713,7 @@ const Settings = createSimpleContext({
               ...current,
               desktopNotifications: preference.desktopNotifications,
               notificationPreview: preference.messagePreview,
+              boardNotifications: preference.boardNotifications,
             }));
           }),
         platform.secondaryWindow

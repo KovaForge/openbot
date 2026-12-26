@@ -109,6 +109,7 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-thumbhash-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
+import { BOARD_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/board-notices-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
@@ -742,7 +743,7 @@ import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
 import { routeCacheExpiryCompaction } from "./team-api/route-cache-expiry-compaction";
-import { routeChannelBoard } from "./team-api/route-channel-board";
+import { memberSeesBoardChannel, routeChannelBoard } from "./team-api/route-channel-board";
 import { routeChannelFolders } from "./team-api/route-channel-folders";
 import { routeChannelThreads } from "./team-api/route-channel-threads";
 import { routeChannels, visiblePeerChannels } from "./team-api/route-channels";
@@ -2831,6 +2832,16 @@ export class TeamApiServer {
       )
         continue;
       const protocol = eventProtocol(connection.capabilities);
+      if (
+        event.type === "board-notice" &&
+        !memberSeesBoardChannel(
+          this.#options.channels,
+          event.channelId,
+          member.role,
+          this.#hiddenAgentIdsOf(agents(), protocol, connection.capabilities, member),
+        )
+      )
+        continue;
       const encodeEvent = (event: AgentEvent, options: { preserveSemanticTags?: boolean } = {}, sharedAs?: string) => {
         const key =
           sharedAs === undefined
@@ -4375,7 +4386,8 @@ export class TeamApiServer {
         )
           return this.#options.dashboard !== undefined;
         if (capability === DASHBOARD_PAGES_CAPABILITY) return this.#options.dashboardPages !== undefined;
-        if (capability === CHANNEL_BOARD_CAPABILITY) return this.#options.board !== undefined;
+        if (capability === CHANNEL_BOARD_CAPABILITY || capability === BOARD_NOTICES_CAPABILITY)
+          return this.#options.board !== undefined;
         if (capability === CUSTOM_WIDGETS_CAPABILITY) return this.#options.customWidgets !== undefined;
         if (capability === STORAGE_CHANNEL_CAPABILITY)
           return this.#options.storage !== undefined && this.#options.channels !== undefined;
@@ -5064,6 +5076,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "mcp-servers-changed") return MCP_SERVERS_EVENTS_CAPABILITY;
   if (event.type === "dashboard-changed") return DASHBOARD_CAPABILITY;
   if (event.type === "board-changed") return CHANNEL_BOARD_CAPABILITY;
+  if (event.type === "board-notice") return BOARD_NOTICES_CAPABILITY;
   if (event.type === "dashboard-pages-changed") return DASHBOARD_PAGES_CAPABILITY;
   if (event.type === "custom-widgets-changed") return CUSTOM_WIDGETS_CAPABILITY;
   if (event.type === "waits-changed") return AGENT_WAITS_EVENTS_CAPABILITY;

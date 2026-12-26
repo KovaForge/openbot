@@ -728,6 +728,7 @@ export function decodeNotificationPreference(value: unknown): NotificationPrefer
   return {
     desktopNotifications: requiredBoolean(preference, "desktopNotifications"),
     messagePreview: requiredBoolean(preference, "messagePreview"),
+    boardNotifications: requiredBoolean(preference, "boardNotifications"),
   };
 }
 

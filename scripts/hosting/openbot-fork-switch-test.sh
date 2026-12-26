@@ -79,7 +79,13 @@ case " $* " in *" -KILL "*) [ -e "$FAKE/unkillable" ] || rm -f "$FAKE/stuck" ;; 
 case " $* " in *" -TERM "*) [ -f "$FAKE/client.pid" ] && [ ! -e "$FAKE/client-stays" ] && kill "$(cat "$FAKE/client.pid")" 2>/dev/null ;; esac
 exit 0
 EOF
-  printf '#!/bin/bash\necho "$*" >>"$FAKE/notifications"\n' >"$bin/omarchy"
+  cat >"$bin/omarchy" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$FAKE/notifications"
+case " $* " in
+  *" -p "*) echo "${FAKE_NOTIF_ID:-42}" ;;
+esac
+EOF
   printf '#!/bin/bash\necho "$*" >>"$FAKE/desktop"\n' >"$bin/systemd-run"
   cat >"$bin/installer" <<'EOF'
 #!/bin/bash
@@ -105,7 +111,7 @@ setup() {
   export OPENBOT_FORK_INSTALLER=$T/bin/installer
   export OPENBOT_FORK_IDLE_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=1 OPENBOT_FORK_HEALTH_START=5
   export OPENBOT_FORK_HEALTH_STABLE=1 OPENBOT_FORK_POLL=0.2 OPENBOT_FORK_STOP_WAIT=1 OPENBOT_FORK_KILL_WAIT=1
-  export OPENBOT_FORK_ONLINE_WAIT=1 OPENBOT_FORK_LOCK_WAIT=10
+  export OPENBOT_FORK_ONLINE_WAIT=1 OPENBOT_FORK_LOCK_WAIT=10 OPENBOT_FORK_COUNTDOWN=0
   fake_appimage "$HOME/Applications/OpenBot-kovaforge.AppImage" 0.84.0 good
   echo "$HOME/Applications/OpenBot-kovaforge.AppImage" >"$HOME/.config/openbot-user-daemon/binary"
   echo "launcher for 0.84.0" >"$HOME/.local/libexec/openbot-user-daemon"
@@ -499,6 +505,120 @@ OPENBOT_FORK_WINDOW=$(date -d '-1 hour' +%H:%M)-$(date -d '+1 hour' +%H:%M) "$SW
 check "switches inside the window" running 0.85.0
 OPENBOT_FORK_WINDOW=23-3 "$SWITCH" status >/dev/null 2>&1
 check "refuses a malformed window" eq "$?" 1
+
+wait_for_log() {
+  local file=$1 pattern=$2 tries=50
+  while [ "$tries" -gt 0 ]; do
+    if [ -f "$file" ] && grep -q -- "$pattern" "$file"; then return 0; fi
+    sleep 0.1
+    tries=$((tries - 1))
+  done
+  return 1
+}
+
+echo "32. Countdown sends in-place notifications with actions before stopping OpenBot"
+setup countdown
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+OPENBOT_FORK_COUNTDOWN=2 OPENBOT_FORK_COUNTDOWN_TICK=1 "$SWITCH" switch >"$T/out.log"
+check "switch exit 0" eq "$?" 0
+check "runs 0.85.0" running 0.85.0
+check "initial countdown toast prints id with sticky transient" grep -q -- "-u normal --sticky --transient -p OpenBot reloading in 2s" "$FAKE/notifications"
+check "includes delay action with absolute path" grep -q -- "--action Delay 5 min $SWITCH delay 300" "$FAKE/notifications"
+check "includes proceed action with absolute path" grep -q -- "--action Reload now $SWITCH proceed" "$FAKE/notifications"
+check "second tick replaces toast in place" grep -q -- "-u normal -r 42 --sticky --transient OpenBot reloading in 1s" "$FAKE/notifications"
+check "final toast replaces in place and expires" grep -q -- "-u normal -r 42 --transient -t 4000 Reloading OpenBot..." "$FAKE/notifications"
+check "logs countdown control hint" grep -q "Reloading OpenBot in 2s." "$T/out.log"
+
+echo "33. proceed ends the countdown immediately and completes the switch"
+setup countdown-proceed
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+start_ts=$(date +%s)
+OPENBOT_FORK_COUNTDOWN=30 OPENBOT_FORK_COUNTDOWN_TICK=1 "$SWITCH" switch >"$T/out.log" 2>&1 &
+sw_pid=$!
+check "countdown started" wait_for_log "$FAKE/notifications" "OpenBot reloading in 30s"
+"$SWITCH" proceed >/dev/null
+check "proceed exit 0" eq "$?" 0
+wait "$sw_pid"
+check "switch exit 0" eq "$?" 0
+elapsed=$(($(date +%s) - start_ts))
+check "finished well before 30s" [ "$elapsed" -lt 15 ]
+check "runs 0.85.0" running 0.85.0
+check "proceed flag consumed" absent "$STATE/proceed"
+check "toast updated to reloading" grep -q -- "-r 42 --transient -t 4000 Reloading OpenBot..." "$FAKE/notifications"
+
+echo "34. delay cancels the countdown and postpones the switch until the delay passes"
+setup countdown-delay
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+OPENBOT_FORK_COUNTDOWN=3 OPENBOT_FORK_COUNTDOWN_TICK=1 OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >"$T/out.log" 2>&1 &
+sw_pid=$!
+check "countdown started" wait_for_log "$FAKE/notifications" "OpenBot reloading in 3s"
+"$SWITCH" delay 2 >/dev/null
+check "delay exit 0" eq "$?" 0
+check "delay_until written" exists "$STATE/delay_until"
+check "delay notification sent" grep -q -- "--transient -t 4000 OpenBot reload delayed Delayed for 2s." "$FAKE/notifications"
+check "countdown toast replaced with delayed" wait_for_log "$FAKE/notifications" "-r 42 --transient -t 4000 OpenBot reload delayed"
+sleep 1
+check "still running 0.84.0 during delay" running 0.84.0
+wait "$sw_pid"
+check "switch exit 0 after delay" eq "$?" 0
+check "runs 0.85.0 after delay" running 0.85.0
+check "delay_until cleared" absent "$STATE/delay_until"
+
+echo "35. New activity during the countdown pauses the reload and waits for idle again"
+setup countdown-busy
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+OPENBOT_FORK_COUNTDOWN=3 OPENBOT_FORK_COUNTDOWN_TICK=1 OPENBOT_FORK_IDLE_MAX=15 "$SWITCH" switch >"$T/out.log" 2>&1 &
+sw_pid=$!
+check "countdown started" wait_for_log "$FAKE/notifications" "OpenBot reloading in 3s"
+echo 1 >"$FAKE/busy"
+check "pause notification sent" wait_for_log "$FAKE/notifications" "-r 42 --transient -t 4000 OpenBot reload paused"
+check "still running 0.84.0 while busy" running 0.84.0
+echo 0 >"$FAKE/busy"
+wait "$sw_pid"
+check "switch exit 0 once idle again" eq "$?" 0
+check "runs 0.85.0 once idle again" running 0.85.0
+
+echo "36. --now skips the countdown and pending delay completely"
+setup countdown-now
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" delay 300 >/dev/null
+OPENBOT_FORK_COUNTDOWN=30 OPENBOT_FORK_COUNTDOWN_TICK=1 "$SWITCH" switch --now >/dev/null
+check "switch exit 0" eq "$?" 0
+check "runs 0.85.0" running 0.85.0
+check "no countdown toast sent" bash -c "! grep -q 'OpenBot reloading in' '$FAKE/notifications'"
+
+echo "37. delay and proceed validate arguments and use defaults"
+setup countdown-args
+"$SWITCH" delay 0 >/dev/null 2>&1
+check "zero delay refused" eq "$?" 1
+"$SWITCH" delay abc >/dev/null 2>&1
+check "non-numeric delay refused" eq "$?" 1
+"$SWITCH" proceed extra >/dev/null 2>&1
+check "extra proceed arg refused" eq "$?" 1
+"$SWITCH" delay >/dev/null
+check "default delay exit 0" eq "$?" 0
+check "default delay notified 5 min" grep -q "Delayed for 5 min." "$FAKE/notifications"
+"$SWITCH" proceed >/dev/null
+check "proceed clears delay_until" absent "$STATE/delay_until"
+check "proceed writes flag" exists "$STATE/proceed"
+"$SWITCH" delay 90 >/dev/null
+check "non-minute delay formats in seconds" grep -q "Delayed for 90s." "$FAKE/notifications"
+
+echo "38. Stale proceed flag from before switch starts does not skip countdown"
+setup countdown-stale-proceed
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" proceed >/dev/null
+OPENBOT_FORK_COUNTDOWN=2 OPENBOT_FORK_COUNTDOWN_TICK=1 OPENBOT_FORK_DELAY_SECONDS=600 "$SWITCH" switch >"$T/out.log"
+check "switch exit 0" eq "$?" 0
+check "countdown still ran despite stale proceed" grep -q -- "OpenBot reloading in 2s" "$FAKE/notifications"
+check "custom delay default reflected in action button" grep -q -- "--action Delay 10 min $SWITCH delay 600" "$FAKE/notifications"
+check "runs 0.85.0" running 0.85.0
 
 echo
 echo "$passed passed, $failed failed"

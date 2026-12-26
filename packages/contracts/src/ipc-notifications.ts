@@ -1,6 +1,7 @@
 export interface NotificationPreference {
   desktopNotifications: boolean;
   messagePreview: boolean;
+  boardNotifications: boolean;
 }
 
 export interface NotificationOpenedEvent {

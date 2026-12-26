@@ -27,7 +27,11 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   with `--now`.
 - One run at a time: the scripts hold a lock on `~/.local/state/openbot-fork-update/lock`.
 - `openbot-fork-switch switch` exits 0 (switched), 2 (rolled back), 3 (agents busy, build stays staged)
-  or 1 (error).
+  or 1 (error). Before stopping OpenBot, it shows a 1-minute in-place Omarchy countdown toast
+  (`OPENBOT_FORK_COUNTDOWN=60`, `OPENBOT_FORK_COUNTDOWN_TICK=1`, `0` disables) with **Delay 5 min**
+  (`openbot-fork-switch delay [seconds]`, default `OPENBOT_FORK_DELAY_SECONDS=300`) and **Reload now**
+  (`openbot-fork-switch proceed`) actions. New agent activity during the countdown pauses the reload
+  and waits for idle again; `--now` skips both the idle wait and the countdown.
 - `openbot-fork-update-recover.service` (user unit, at login, before the update unit) runs
   `openbot-fork-switch recover`: it keeps or undoes a switch that a reboot cut off. It does not replace
   the data by itself when the cut-off switch is older than 15 minutes; it notifies a person.
@@ -175,6 +179,71 @@ whether it could go upstream as a pull request). Update its status when it merge
   in channels with saved `requireMixedModelFamilies: true` and releases them once free-reset mode
   is `idle` and a different model family is available. `src/backend/free-reset-mode.test.ts` and
   `src/main/team-api/route-free-reset-mode.test.ts` check it.
+- Board card notifications (`src/backend/channel-board-notices.ts`,
+  `packages/contracts/src/team-protocol/board-notices-v1.ts`, `packages/team-client/src/board-notifications.ts`,
+  `src/main/push-notifications.ts`, `src/main/renderer-forwarders.ts`, `src/main/team-api-server.ts`,
+  `src/main/team-api/route-channel-board.ts`, `src/backend/agent-service.ts`): with no model turn, the host
+  sends one `board-notice` event when a card starts, finishes, or moves to Needs you (failure, stopped,
+  channel unavailable). `BoardNotices` compares snapshot phases in memory, so there is no migration: the
+  first read after a start is a silent baseline, repeated reconcile passes add nothing, subtasks are not
+  reported, and backlog or cancelled cards reset. Board and channel changes are checked as they happen.
+  A confirmed cancellation does not send a notice for its temporary stopped state. Clients need the `board-notices-v1` capability, and each connection gets only cards of channels
+  its member can see. The desktop shows the notice and a click opens the channel. Phone push uses the
+  existing push path, so a tap only opens the app. The `boardNotifications` setting (default on) is in
+  Settings > Notifications > This computer. It controls that computer only. Phone notices use the
+  existing phone notification rules.
+- Mobile Connect pairing for the Linux local daemon client (`src/main/remote-server-manager.ts`,
+  `src/main/index.ts`, `scripts/default-server-e2e.ts`): `mobileConnectHost()` now accepts `server.id === this.#localDaemonServerId`
+  alongside `webrtc-v2` and `#registeredThisComputerServers`, while keeping the owner-role, binding, and
+  public-key fingerprint checks, and `selectedMobileHost` returns `null` rather than falling back to an
+  embedded local host when no pairing host is available in `localDaemonClient` mode. This enables Settings >
+  Mobile Connect > "+ Add phone" when the Linux desktop window connects over loopback HTTP to the background
+  daemon (`includeLocalServer: false`). Removing the daemon server clears `#localDaemonServerId`.
+  `scripts/default-server-e2e.ts` checks it.
+- Optional Board `startAt` and quota-aware auto-scheduling (`src/backend/channel-board-scheduler.ts`,
+  `src/backend/channel-board-store.ts`, `src/backend/channel-board-service.ts`,
+  `src/backend/channel-management.ts`, `src/backend/channel-tools.ts`,
+  `src/backend/agent/board-agent-tools.ts`, `src/main/automation-board.ts`,
+  `src/main/automation-board-openapi.ts`, `packages/contracts/src/ipc-channel-board.ts`,
+  `packages/ui/src/features/board/BoardPage.tsx`, `packages/i18n/src/messages/en/board.ts`,
+  `packages/i18n/untranslated.json`, `src/renderer/src/preview/mock-openbot.ts`): zero-migration
+  optional `startAt` (encoded as `""` in SQLite `start_at TEXT NOT NULL`, decoded to `null`). Never
+  defaults omitted `startAt` to `now` in the Board form, agent tools, or imports; Backlog cards stay
+  unscheduled (`startAt: null`, Start line hidden) until released. On release without an explicit
+  `startAt` (or parent `startAt`), `computeAutoScheduleStartAt` starts immediately when idle, pushes
+  past active channel quota holds (`quotaResetAt + 5m`), staggers 90 minutes same-channel and 30
+  minutes cross-channel snapped up to 5-minute boundaries, pulls back inside `dueAt - 30m` when set
+  (clamped `<= dueAt`), and staggers multi-card `awaiting-mixed-models` auto-release batches.
+- Always-visible local message timestamps (`packages/ui/src/features/conversation/AgentSteps.tsx`,
+  `packages/ui/src/features/conversation/styles/agent-steps.css`,
+  `packages/ui/src/features/conversation/ChatMessageRow.tsx`,
+  `packages/ui/src/features/conversation/styles/messages.css`,
+  `packages/ui/src/features/conversation/threads/AgentThreadView.tsx`,
+  `src/renderer/src/features/conversation/ConversationTimeline.tsx`,
+  `src/renderer/stories/TraceWaterfall.stories.tsx`): shows local `message.time` (`opacity: 1`, muted,
+  `font-variant-numeric: tabular-nums`, `datetime={message.createdAt}`) on every chat message regardless
+  of `compactMessageActions`. Places the timestamp to the left of `AgentStepsDisclosure` when steps appear
+  above the bubble (including standalone turn-steps rows and side threads), above the bubble for 1-on-1
+  replies without steps and right-aligned above your own messages (outside `.message-action-row`), to the
+  left of the author name for both agents and members in channels, and aligned in the message column on
+  channel continuations, with no duplicate timestamps on hover or in `.message-action-row`.
+- Idle cursor in the left panel (`src/renderer/src/styles/app-shell.css`,
+  `src/renderer/src/features/sidebar/sidebar-idle-cursor.test.ts`): removes idle `cursor: grab;` from
+  `.server-rail-server-item .server-rail-button` (falls back to `.server-rail-button`'s `cursor: pointer;`),
+  changes `.sidebar-section-drag-handle, .sidebar-agent-item .agent-row, .sidebar-person-item .person-row`
+  and `.agent-row.sidebar-pinned-row` from `cursor: grab;` to `cursor: default;` (keeping
+  `touch-action: pan-y;`), and leaves `cursor: grabbing;` on active drag selectors.
+- Dotted-line reporting links in the Team org chart (`packages/contracts/src/ipc-agent-reporting.ts`,
+  `packages/contracts/src/team-protocol/agent-reporting-v1.ts`,
+  `packages/team-client/src/team-admin-requests.ts`, `src/backend/agent/reporting-lines.ts`,
+  `src/backend/agent-store.ts`, `src/backend/agent-service.ts`,
+  `packages/ui/src/features/team/`): optional `style?: "dotted"` on `AgentPlacement` (`kind: "under"`
+  only), omitted for solid links so existing records and older clients stay compatible. Persisted as
+  optional `reportsToStyle: "dotted"` alongside `reportsToAgentId` with no SQLite migration; loop
+  detection covers mixed solid and dotted links. `TeamChartEditor` offers both `Under <Name>` and
+  `Dotted line to <Name>`; `TeamChart` orders solid reports before dotted reports under each manager,
+  styles dotted trunks/branches/cards dashed with `data-branch-style` (`solid` | `dotted` | `mixed`),
+  and shows `Dotted line to <Name>` on dotted cards.
 - Post GitHub activity as the connected account, on by default
   (`src/main/github-connector-service.ts`, `src/main/github-connector-store.ts`,
   `src/backend/workflows/github-matching.ts`): the setting `postAs` is `account` or `app`. In `account`
@@ -416,3 +485,11 @@ whether it could go upstream as a pull request). Update its status when it merge
   channel is deleted or archived, keeps main-window `localStorage` selection separate, skips unrelated
   channel prefetching, and opens clicked agents in their own chat window.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.
+- Agent Board autopilot tools (`board_list`, `board_create`, `board_update`, `src/backend/agent/board-agent-tools.ts`,
+  `src/backend/agent/openbot-tool-router.ts`, `src/backend/routine-store.ts`,
+  `src/backend/channel-routine-scheduler.ts`, `src/backend/channel-service.ts`, `src/backend/agent-service.ts`):
+  Zero-migration agent tools reusing `board_card_sources` (`dedupeKey` idempotency) so channel leads can list and
+  schedule Board cards during a local person turn or a genuine scheduled routine run (or a test run of a
+  schedule-triggered routine). Excludes webhook routines, script runs, workflow/routine-flow handoffs, woken waits,
+  and delegated channel-routine subtasks (`part="member"`). Rejects `released: true` with `awaiting-mixed-models`
+  and rejects `board_update` on cancelled, completed, or already-dispatched cards.

@@ -60,8 +60,15 @@
   display: flex;
   min-width: 0;
   max-width: 100%;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--openbot-space-1);
+  column-gap: var(--openbot-space-1);
+  row-gap: var(--openbot-space-0-5);
+}
+
+.agent-steps-time {
+  flex: 0 0 auto;
+  padding-inline: var(--openbot-space-1) 0;
 }
 
 .agent-steps .agent-steps-header {
@@ -79,6 +86,10 @@
   font-weight: var(--openbot-weight-regular);
   line-height: var(--openbot-leading-sm);
   text-align: start;
+}
+
+.agent-steps .agent-steps-time + .agent-steps-header {
+  margin-inline-start: 0;
 }
 
 .agent-steps .agent-steps-header:is(:hover, :focus-visible),

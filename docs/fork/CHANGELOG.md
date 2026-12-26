@@ -19,6 +19,14 @@ Based on upstream v0.85.0.
 | Change | Status | Upstream PR |
 | --- | --- | --- |
 | [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | In review | Maybe |
+| [Board card notifications](#board-card-notifications) | In review | Yes |
+| [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | Merged | Maybe |
+| [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | Merged | Yes |
+| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | Merged | No |
+| [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Merged | Maybe |
+| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | Merged | Yes |
+| [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
+| [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Merged | Yes |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
 | [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | Merged | No |
 | [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | Merged | Yes |
@@ -78,6 +86,97 @@ keeps any change made by a person, and retries any failed restore automatically.
 
 - Status: In review.
 - Upstream PR: Maybe (useful to anyone who shares quotas across several model families).
+
+### Board card notifications
+
+OpenBot now tells you when a Board card starts, finishes, or gets stuck and needs you. It does this itself,
+with no agent turn, on the desktop and on a paired phone. Each notice is one line with the card title and what
+happened. Old cards stay quiet after a restart. You can turn it off in Settings > Notifications > This computer >
+Board notifications.
+
+Limits: a tap on the phone opens the app, not the card. The switch on a desktop client does not stop the phone
+notices, which follow the phone mute and notification level. The web client does not show these notices.
+
+- **Status**: In review
+- **Upstream PR**: Yes
+
+### Enable Add phone for the Linux local daemon client
+
+When the Linux desktop app connects to the background OpenBot daemon over loopback HTTP,
+Settings > Mobile Connect now recognizes the active daemon server as this computer's pairing host and
+enables **+ Add phone**. The owner-role and public-key fingerprint checks stay unchanged, and removing
+the daemon server clears pairing availability.
+
+- Status: Merged.
+- Upstream PR: Maybe (builds on the Linux unified daemon PR `#20658`).
+
+### Optional Board start times and quota-aware auto-scheduling
+
+New Board cards, agent tools, and external imports no longer fill in a start time of "now" by default.
+Backlog cards stay unscheduled with no Start line shown until someone schedules or releases them. When a
+card is released without an explicit start time, OpenBot picks a slot automatically: immediately when the
+board and channel quota are clear, after a channel quota reset plus 5 minutes when limited, spaced 90
+minutes apart in the same channel and 30 minutes apart across other channels, and pulled earlier when a
+due date requires it. Explicit manual start times are always kept unchanged.
+
+- Status: Merged.
+- Upstream PR: Yes (zero-migration change across Board service, tools, contracts, and UI).
+
+### Pre-reload countdown with delay and reload-now actions
+
+Before `openbot-fork-switch` stops OpenBot to switch slots, it now shows a 1-minute in-place desktop
+notification countdown (`OPENBOT_FORK_COUNTDOWN`, default 60s) with **Delay 5 min** and **Reload now**
+buttons. You can also run `openbot-fork-switch delay [seconds]` (default 300s) or
+`openbot-fork-switch proceed` directly. If an agent starts a turn during the countdown, the reload
+pauses and goes back to waiting for idle. Passing `--now` skips both the idle wait and the countdown.
+
+- Status: Merged.
+- Upstream PR: No (fork update script specific to this Omarchy host).
+
+### Dotted-line connections in the Team org chart
+
+Owners and admins can now connect an agent to a manager with a dotted line instead of a solid reporting
+line (for example, Reserve agents connected to a lead instead of left in **Unplaced**). The editor
+offers both **Under <Name>** and **Dotted line to <Name>**, previews changes, and keeps conflict
+checks working. Solid reports appear before dotted reports under the same manager, dotted lines render
+with dashed connectors and dashed card borders, and dotted cards show **Dotted line to <Name>**. No
+database change is needed, and existing solid links stay unchanged.
+
+- Status: Merged.
+- Upstream PR: Maybe (small additive extension to the fork's Team org chart).
+
+### Always-visible local message timestamps
+
+Every chat message (yours, other people's, and agents') now shows its local timestamp at all times
+instead of only on hover or only when compact message actions are off. When an agent reply has a step
+summary above it (such as `7 steps 34s >`), the timestamp sits immediately to its left on the same row,
+including standalone step rows and side threads. Your own messages show the timestamp right-aligned above
+the bubble, channel messages show it to the left of the sender's name for both agents and members (and
+above continuation messages), and no message shows a duplicate timestamp on hover.
+
+- Status: Merged.
+- Upstream PR: Yes (small shared UI and CSS change with no schema or wire changes).
+
+### Agent Board autopilot tools
+
+Added `board_list`, `board_create`, and `board_update` so a channel lead can inspect open Board cards and
+schedule deduplicated work during a local person turn or a genuine scheduled routine run (or a manual test
+run of a scheduled routine). Webhook runs, script triggers, workflow or routine-flow handoffs, woken waits,
+and delegated channel subtasks cannot release or edit scheduled cards, and completed, cancelled, or
+already-dispatched cards cannot be modified.
+
+- Status: Merged.
+- Upstream PR: Yes (zero-migration agent Board tools with strict routine-origin guardrails).
+
+### Keep the normal arrow cursor when hovering over the sidebar
+
+Moving the mouse over channels, agents, people, pinned items, section headers, and servers in the left
+panel no longer shows a grab hand cursor while idle. Sidebar rows, pinned items, and section headers show
+the normal arrow cursor, and server rail icons use the same pointer cursor as the other rail buttons.
+Dragging still shows the grabbing cursor.
+
+- Status: Merged.
+- Upstream PR: Yes (small CSS fix with no schema or wire changes).
 
 ### Nightly updates and a one-year Claude sign-in
 

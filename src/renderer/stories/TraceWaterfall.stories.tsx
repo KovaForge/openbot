@@ -306,7 +306,6 @@ function ChannelAnswer(props: { id: string; agent: number; body: string; first: 
           author={{ kind: "agent", name: agent?.name ?? "", agent }}
           showAuthor={props.first}
           actionsBeside
-          showTime={props.first}
           agents={STORY_AGENTS}
           actions={
             <MessageActions

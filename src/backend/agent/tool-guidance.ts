@@ -255,6 +255,10 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "channel_update_routine":
     case "channel_delete_routine":
       return "Inside a channel task, channelId is optional (or must match the channel). From a direct chat on a person's request, pass channelId from openbot.list_channels. Call channel_list_routines first before changing or deleting one. Routine runs and agent messages cannot use these tools.";
+    case "board_list":
+    case "board_create":
+    case "board_update":
+      return "Use openbot.board_list to inspect non-cancelled Board cards in open channels where you are a member; filter with channelId, tag, status, or dedupeKeyPrefix before creating cards. Use a stable dedupeKey on openbot.board_create so repeated runs return the existing card instead of duplicating it. released: true is allowed only in a local person turn or a scheduled routine run of that channel's lead agent, and never with tag awaiting-mixed-models. openbot.board_update edits unreleased Backlog cards and not-yet-dispatched Scheduled cards.";
     default:
       return "";
   }

@@ -10,6 +10,12 @@ export const messages = {
   "notification.finished": "Travail terminé.",
   "notification.workflowApproval": "Une étape attend votre approbation.",
   "notification.workflowOutput": "Un workflow a un nouveau résultat.",
+  "notification.boardStarted": "Démarrée dans {channel}",
+  "notification.boardDone": "Terminée dans {channel}",
+  "notification.boardFailed": "Votre intervention est requise dans {channel} : le travail a échoué",
+  "notification.boardStopped": "Votre intervention est requise dans {channel} : le travail s’est arrêté",
+  "notification.boardChannelUnavailable":
+    "Votre intervention est requise dans {channel} : le canal n’est pas disponible",
   "notification.failed": "Arrêté à cause d’une erreur.",
   "notification.workStopped": "Le travail s’est arrêté avant la fin. Continuez-le ou réassignez-le.",
   "notification.subagentFailed": "Un sous-agent s’est arrêté à cause d’une erreur.",

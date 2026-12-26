@@ -41,6 +41,7 @@
     "./routines-once": "./src/routines-once.ts",
     "./runtime-attention": "./src/runtime-attention.ts",
     "./agent-notifications": "./src/agent-notifications.ts",
+    "./board-notifications": "./src/board-notifications.ts",
     "./notification-rules": "./src/notification-rules.ts",
     "./channel-notifications": "./src/channel-notifications.ts",
     "./channel-limit-waits": "./src/channel-limit-waits.ts",

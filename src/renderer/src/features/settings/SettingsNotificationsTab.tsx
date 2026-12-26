@@ -120,6 +120,13 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
             label={i18n.t("settings.notificationPreview.title")}
             description={i18n.t("settings.notificationPreview.description")}
           />
+          <SwitchField
+            data-settings-row="settings.boardNotifications.title"
+            checked={props.value.boardNotifications}
+            onChange={(checked) => props.onUpdateSetting("boardNotifications", checked)}
+            label={i18n.t("settings.boardNotifications.title")}
+            description={i18n.t("settings.boardNotifications.description")}
+          />
           <Show when={props.onTestNotification}>
             {(onTestNotification) => (
               <Item data-settings-row="settings.testNotification.title">

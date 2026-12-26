@@ -2848,8 +2848,11 @@ export function saveAgentReportingLines(
     }),
   );
 }
-function reportingPlacementBody(placement: AgentPlacement): { kind: string; managerId?: string } {
-  return placement.kind === "under" ? { kind: "under", managerId: placement.managerId } : { kind: placement.kind };
+function reportingPlacementBody(placement: AgentPlacement): { kind: string; managerId?: string; style?: "dotted" } {
+  if (placement.kind !== "under") return { kind: placement.kind };
+  return placement.style === "dotted"
+    ? { kind: "under", managerId: placement.managerId, style: "dotted" }
+    : { kind: "under", managerId: placement.managerId };
 }
 
 function decodeChatColors(value: unknown): ChatColors {

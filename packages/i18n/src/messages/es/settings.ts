@@ -398,6 +398,8 @@ export const messages = {
   "settings.notificationPreview.title": "Mostrar vista previa del mensaje",
   "settings.notificationPreview.description":
     "Mostrar en las notificaciones el inicio de la respuesta o la pregunta del agente.",
+  "settings.boardNotifications.title": "Notificaciones del tablero",
+  "settings.boardNotifications.description": "Avisarte cuando una tarjeta del tablero empiece, termine o te necesite.",
   "settings.testNotification.title": "Notificación de prueba",
   "settings.testNotification.description":
     "Mostrar una ahora. Si no aparece, permite las notificaciones de OpenBot en los ajustes del sistema.",

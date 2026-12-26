@@ -561,6 +561,7 @@ import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
+import { BoardNotices } from "./channel-board-notices";
 import { ChannelBoardService } from "./channel-board-service";
 import { requestPerson } from "./channel-management";
 import { channelModelFamilyAvailability, modelFamilyOf } from "./channel-model-families";
@@ -1030,6 +1031,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #routineReports: RoutineReportRetries;
   readonly #channelRoutines: ChannelRoutineScheduler;
   readonly board: ChannelBoardService;
+  readonly #boardNotices: BoardNotices;
   readonly #channelRequestReturns: ChannelRequestReturns;
   readonly routineRecords: RoutineRecords;
   readonly #mcp: McpGateway;
@@ -2820,6 +2822,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       quietRoutineRequest: (requestMessageId) => this.#channelRoutines.quietRun(requestMessageId),
       scheduledRoutineRequest: (requestMessageId) => this.#channelRoutines.scheduledRun(requestMessageId),
+      scheduledChannelRoutineRequest: (channelId, requestMessageId) =>
+        this.#channelRoutines.scheduledChannelRun(channelId, requestMessageId),
       usageLimitBackup: (agentId) => this.#mayFailOver(agentId),
       waitsAtLimit: (agentId, taskId) => this.#startPausedBackupsForNewWork(agentId, [taskId]),
       failedOver: (agentId) => {
@@ -2874,6 +2878,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!messagesOnly) {
           this.#channelRoutines.reconcile(channelId);
           this.board.reconcileCompletions(channelId);
+          this.#boardNotices.check();
           this.#returnChannelResults(channelId);
           for (const agentId of this.#channelRequestReturns.requesterIds(channelId))
             if (this.#store.has(agentId)) this.#mailboxSync.emitQueue(agentId);
@@ -2986,12 +2991,27 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         forkRun: this.#forkRoutineRun,
       },
     });
+    this.#boardNotices = new BoardNotices({
+      cards: (includeDetails) => this.board.noticeCards(includeDetails),
+      notify: (event) => {
+        queueMicrotask(() => {
+          if (this.#stopping) return;
+          try {
+            this.#emit(event);
+          } catch (error) {
+            logger.warn("Board notice could not be sent.", toLogValue(error));
+          }
+        });
+      },
+      emitError: (error) => logger.warn("Board notice could not be prepared.", toLogValue(error)),
+    });
     this.board = new ChannelBoardService({
       channels: this.channels,
       hooks: {
         changed: (revision) => {
           this.#emit({ type: "board-changed", revision });
           this.#routineTimer.arm();
+          this.#boardNotices.check();
         },
         emitError: (code, error) => this.#emitError(code, error),
         timeZone: () => (options.timezone ?? localTimezone)(),
@@ -3713,6 +3733,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       browserUploads: this.#browserUploads,
       attachments: this.#attachments,
       channels: this.channels,
+      board: this.board,
       messaging: this.messaging,
       hostedSites: this.#hostedSites,
       routines: this.#routines,
@@ -4162,16 +4183,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   readReportingLines(hidden?: ReadonlySet<string>): AgentReportingLines {
-    const placements = resolvePlacements(this.#reportingIds(hidden), this.#store.reportingLinks());
+    const placements = resolvePlacements(
+      this.#reportingIds(hidden),
+      this.#store.reportingLinks(),
+      this.#store.reportingStyles(),
+    );
     return { lines: reportingLinesOf(placements) };
   }
 
   saveReportingLines(input: AgentReportingChanges, hidden?: ReadonlySet<string>): AgentReportingResult {
     const ids = this.#reportingIds(hidden);
-    const plan = planReportingSave(ids, this.#store.reportingLinks(), input.changes);
+    const plan = planReportingSave(ids, this.#store.reportingLinks(), input.changes, this.#store.reportingStyles());
     if (plan.kind === "unknown" || plan.kind === "invalid") throw new ReportingSaveError(plan.kind);
-    if (plan.kind === "write") this.#store.setReportingLinks(plan.writes);
-    const lines = reportingLinesOf(resolvePlacements(ids, this.#store.reportingLinks()));
+    if (plan.kind === "write") this.#store.setReportingLinks(plan.writes, plan.styles);
+    const lines = reportingLinesOf(resolvePlacements(ids, this.#store.reportingLinks(), this.#store.reportingStyles()));
     return { status: plan.kind === "conflict" ? "conflict" : "saved", lines };
   }
 
@@ -9308,6 +9333,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     yield* lifecycleStep("arm routines", () => {
       this.#routineReports.restore();
+      this.#boardNotices.start();
       this.#channelRoutines.reconcileAll();
       this.followUps.resumeLimitedReviews();
       this.#routineTimer.arm();
@@ -10212,6 +10238,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     this.#stopping = true;
+    this.#boardNotices.dispose();
     this.#backupChains.clear();
     yield* this.stopMeet();
     yield* this.#memoryReview.dispose();

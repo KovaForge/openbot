@@ -348,6 +348,8 @@ export const messages = {
   "settings.desktopNotifications.description": "助手需要你關注時顯示通知。",
   "settings.notificationPreview.title": "通知中顯示訊息預覽",
   "settings.notificationPreview.description": "在通知中顯示智慧體回覆或提問的開頭部分。",
+  "settings.boardNotifications.title": "看板通知",
+  "settings.boardNotifications.description": "當看板卡片開始、完成或需要你處理時通知你。",
   "settings.testNotification.title": "通知測試",
   "settings.testNotification.description": "立即顯示一條通知。如果沒有出現，請在系統設定中允許 OpenBot 傳送通知。",
   "settings.testNotification.action": "發一條測試",

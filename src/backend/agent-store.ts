@@ -268,6 +268,7 @@ export class AgentStore {
   readonly #database: OpenBotDatabase;
   #state: StoredState = { version: 2, examplesInitialized: false, agents: [] };
   readonly #reportingLinks = new Map<string, string | null>();
+  readonly #reportingStyles = new Map<string, "dotted">();
   readonly #avatarUpdateQueue = Semaphore.makeUnsafe(1);
   readonly #creationQueue = Semaphore.makeUnsafe(1);
 
@@ -364,6 +365,7 @@ export class AgentStore {
         const agents: StoredAgent[] = [];
         const repairs: string[] = [];
         this.#reportingLinks.clear();
+        this.#reportingStyles.clear();
         for (const stored of persisted) {
           const read = readStoredAgent(stored);
           if ("unreadable" in read) throw new Error(unreadableProfileMessage(read));
@@ -1180,15 +1182,18 @@ export class AgentStore {
       yield* this.studioHistory.remove(id);
       const remaining = this.#state.agents.filter((candidate) => candidate.id !== id);
       const links = new Map(this.#reportingLinks);
+      const styles = new Map(this.#reportingStyles);
       links.delete(id);
+      styles.delete(id);
       this.#database.hardDeleteAgent(
         `agents:hard-delete:${randomUUID()}`,
         id,
         agent?.threadId ?? null,
-        withReportingLinks(remaining, links),
+        withReportingLinks(remaining, links, styles),
       );
       this.#state.agents = remaining;
       this.#reportingLinks.delete(id);
+      this.#reportingStyles.delete(id);
       return agent ? { ...agent } : null;
     } catch (cause) {
       return yield* new StoredStateFailure({ cause });
@@ -1452,11 +1457,12 @@ export class AgentStore {
         if (agent) {
           this.#state.agents = this.#state.agents.filter((candidate) => candidate.id !== agentId);
           this.#reportingLinks.delete(agentId);
+          this.#reportingStyles.delete(agentId);
           this.#database.hardDeleteAgent(
             `agents:duplicate-recovery:${randomUUID()}`,
             agentId,
             agent.threadId,
-            withReportingLinks(this.#state.agents, this.#reportingLinks),
+            withReportingLinks(this.#state.agents, this.#reportingLinks, this.#reportingStyles),
           );
         }
         const names = agentId === id ? [id] : [id, agentId];
@@ -1751,7 +1757,7 @@ export class AgentStore {
   #persist(eventType: string, modelChange?: AgentModelChange): void {
     this.#database.replaceAgents(
       `agents:${eventType}:${randomUUID()}`,
-      withReportingLinks(this.#state.agents, this.#reportingLinks),
+      withReportingLinks(this.#state.agents, this.#reportingLinks, this.#reportingStyles),
       eventType,
       modelChange,
     );
@@ -1759,26 +1765,77 @@ export class AgentStore {
 
   #readReportingLink(agentId: string, stored: unknown): void {
     const link = isRecord(stored) ? storedReportingLink(stored.reportsToAgentId) : undefined;
-    if (link === undefined) this.#reportingLinks.delete(agentId);
-    else this.#reportingLinks.set(agentId, link);
+    if (link === undefined) {
+      this.#reportingLinks.delete(agentId);
+      this.#reportingStyles.delete(agentId);
+      return;
+    }
+    this.#reportingLinks.set(agentId, link);
+    const style =
+      isRecord(stored) && typeof link === "string" ? storedReportingStyle(stored.reportsToStyle) : undefined;
+    if (style === "dotted") this.#reportingStyles.set(agentId, style);
+    else this.#reportingStyles.delete(agentId);
   }
 
   reportingLinks(): ReadonlyMap<string, string | null> {
     return new Map(this.#reportingLinks);
   }
 
-  setReportingLinks(writes: ReadonlyMap<string, string | null | undefined>): void {
+  reportingStyles(): ReadonlyMap<string, "dotted"> {
+    return new Map(this.#reportingStyles);
+  }
+
+  setReportingLinks(
+    writes: ReadonlyMap<string, string | null | undefined>,
+    styleWrites?: ReadonlyMap<string, "dotted" | undefined>,
+  ): void {
     const previous = new Map<string, string | null | undefined>();
-    for (const agentId of writes.keys()) previous.set(agentId, this.#reportingLinks.get(agentId));
+    const previousStyles = new Map<string, "dotted" | undefined>();
+    for (const agentId of writes.keys()) {
+      previous.set(agentId, this.#reportingLinks.get(agentId));
+      previousStyles.set(agentId, this.#reportingStyles.get(agentId));
+    }
+    if (styleWrites) {
+      for (const agentId of styleWrites.keys()) {
+        if (!previousStyles.has(agentId)) previousStyles.set(agentId, this.#reportingStyles.get(agentId));
+      }
+    }
     const restore = () => {
       for (const [agentId, link] of previous) {
         if (link === undefined) this.#reportingLinks.delete(agentId);
         else this.#reportingLinks.set(agentId, link);
       }
+      for (const [agentId, style] of previousStyles) {
+        if (style === undefined) this.#reportingStyles.delete(agentId);
+        else this.#reportingStyles.set(agentId, style);
+      }
     };
     for (const [agentId, link] of writes) {
-      if (link === undefined) this.#reportingLinks.delete(agentId);
-      else this.#reportingLinks.set(agentId, link);
+      if (link === undefined) {
+        this.#reportingLinks.delete(agentId);
+        this.#reportingStyles.delete(agentId);
+        continue;
+      }
+      this.#reportingLinks.set(agentId, link);
+      if (link === null) {
+        this.#reportingStyles.delete(agentId);
+      } else if (styleWrites?.has(agentId)) {
+        const style = styleWrites.get(agentId);
+        if (style === "dotted") this.#reportingStyles.set(agentId, style);
+        else this.#reportingStyles.delete(agentId);
+      } else if (previous.get(agentId) !== link) {
+        this.#reportingStyles.delete(agentId);
+      }
+    }
+    if (styleWrites) {
+      for (const [agentId, style] of styleWrites) {
+        if (writes.has(agentId)) continue;
+        if (style === "dotted" && typeof this.#reportingLinks.get(agentId) === "string") {
+          this.#reportingStyles.set(agentId, style);
+        } else {
+          this.#reportingStyles.delete(agentId);
+        }
+      }
     }
     try {
       this.#persist("agents.reporting-set");
@@ -2139,15 +2196,28 @@ function storedReportingLink(value: unknown): string | null | undefined {
   return isString(value) && value.length > 0 && value.length <= INPUT_LIMITS.identifier ? value : undefined;
 }
 
-interface LinkedStoredAgent extends StoredAgent {
-  reportsToAgentId?: string | null;
+function storedReportingStyle(value: unknown): "dotted" | undefined {
+  return value === "dotted" ? "dotted" : undefined;
 }
 
-function withReportingLinks(agents: readonly StoredAgent[], links: ReadonlyMap<string, string | null>): StoredAgent[] {
+interface LinkedStoredAgent extends StoredAgent {
+  reportsToAgentId?: string | null;
+  reportsToStyle?: "dotted";
+}
+
+function withReportingLinks(
+  agents: readonly StoredAgent[],
+  links: ReadonlyMap<string, string | null>,
+  styles: ReadonlyMap<string, "dotted">,
+): StoredAgent[] {
   return agents.map((agent) => {
-    const { reportsToAgentId: _stray, ...rest }: LinkedStoredAgent = agent;
+    const { reportsToAgentId: _stray, reportsToStyle: _strayStyle, ...rest }: LinkedStoredAgent = agent;
     const link = links.get(agent.id);
-    return link === undefined ? rest : { ...rest, reportsToAgentId: link };
+    if (link === undefined) return rest;
+    const style = typeof link === "string" ? styles.get(agent.id) : undefined;
+    return style === "dotted"
+      ? { ...rest, reportsToAgentId: link, reportsToStyle: style }
+      : { ...rest, reportsToAgentId: link };
   });
 }
 

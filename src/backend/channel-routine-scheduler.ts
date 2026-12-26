@@ -21,13 +21,14 @@ import type { ChannelService } from "./channel-service";
 import { BusyDatabasePeriods, isDatabaseBusy } from "./database/busy-database";
 import { causeHelpers } from "./effect-boundary";
 import { recordRestartActivity } from "./restart-activity";
-import type {
-  ClosedPeriod,
-  ImportedRoutineRun,
-  OwnedRoutineRecord,
-  ReceivedWebhookEvent,
-  RoutineHoldWindow,
-  RoutineRecordInput,
+import {
+  type ClosedPeriod,
+  type ImportedRoutineRun,
+  isScheduledRoutineRun,
+  type OwnedRoutineRecord,
+  type ReceivedWebhookEvent,
+  type RoutineHoldWindow,
+  type RoutineRecordInput,
 } from "./routine-store";
 import type { ForkRoutineRun, RoutineDueSource } from "./routine-timer";
 
@@ -205,6 +206,13 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   clockMovedBack(now: Date): void {
     for (const channelId of this.#routines.recheckAfterClockMovedBack(now, { excluded: this.#excluded() }))
       this.#changed(channelId);
+  }
+
+  scheduledChannelRun(channelId: string, requestMessageId: string): boolean {
+    const run = this.#routines.runForRequest(requestMessageId);
+    if (!run) return false;
+    const triggerKind = this.#routines.getRecord(channelId, run.routineId)?.trigger.kind;
+    return isScheduledRoutineRun(run, triggerKind);
   }
 
   nextDueAt(): string | null {

@@ -369,6 +369,9 @@ export const messages = {
   "settings.desktopNotifications.description": "Tampilkan notifikasi saat agen perlu perhatian.",
   "settings.notificationPreview.title": "Tampilkan pratinjau pesan",
   "settings.notificationPreview.description": "Tampilkan bagian awal balasan atau pertanyaan agen dalam notifikasi.",
+  "settings.boardNotifications.title": "Notifikasi Papan",
+  "settings.boardNotifications.description":
+    "Memberi tahu Anda saat kartu Papan dimulai, selesai, atau memerlukan Anda.",
   "settings.testNotification.title": "Uji notifikasi",
   "settings.testNotification.description":
     "Tampilkan satu notifikasi sekarang. Jika tidak muncul, izinkan notifikasi OpenBot di pengaturan sistem.",

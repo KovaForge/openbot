@@ -34,6 +34,7 @@ export interface GeneralSettingsValue {
   externalLinkTarget: ExternalLinkTarget;
   desktopNotifications: boolean;
   notificationPreview: boolean;
+  boardNotifications: boolean;
   macBookNotch: boolean;
   macBookNotchHaptics: boolean;
   macBookNotchIdle: boolean;
@@ -72,6 +73,7 @@ export const DEFAULT_GENERAL_SETTINGS: GeneralSettingsValue = {
   externalLinkTarget: DEFAULT_EXTERNAL_LINK_PREFERENCE.target,
   desktopNotifications: true,
   notificationPreview: true,
+  boardNotifications: true,
   macBookNotch: true,
   macBookNotchHaptics: true,
   macBookNotchIdle: true,

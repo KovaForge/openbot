@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { basename, join, resolve } from "node:path";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { Effect } from "effect";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -301,6 +304,156 @@ assert.equal(after.mobileConnectHost(), null);
 await runCauseEffect(after.detachLocalServer("child", true));
 assert.deepEqual(after.list(), []);
 await runCauseEffect(after.stop());
+const daemonKeys = generateKeyPairSync("ed25519");
+const daemonPublicKey = daemonKeys.publicKey.export({ type: "spki", format: "pem" }).toString();
+const daemonFingerprint = fingerprint(daemonPublicKey);
+const daemonServerId = "local-daemon";
+const daemonOtherKeys = generateKeyPairSync("ed25519");
+const daemonOtherPublicKey = daemonOtherKeys.publicKey.export({ type: "spki", format: "pem" }).toString();
+const daemonServer = createServer((req, res) => {
+  const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  if (req.method === "GET" && url.pathname === TEAM_API_ROUTES.identity) {
+    const challenge = url.searchParams.get("challenge") ?? "";
+    const signature = sign(null, Buffer.from(challenge), daemonKeys.privateKey).toString("base64url");
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(
+      JSON.stringify({
+        serverId: daemonServerId,
+        publicKey: daemonPublicKey,
+        serverName: "KovaForge",
+        fingerprint: daemonFingerprint,
+        enabledOnLaunch: true,
+        challenge,
+        signature,
+        logoVersion: null,
+      }),
+    );
+    return;
+  }
+  res.writeHead(404, { "Content-Type": "application/json" });
+  res.end(JSON.stringify({ error: "not_found" }));
+});
+await new Promise<void>((resolveListen, rejectListen) => {
+  daemonServer.once("error", rejectListen);
+  daemonServer.listen(0, "127.0.0.1", () => resolveListen());
+});
+try {
+  const daemonAddress = daemonServer.address();
+  assert.ok(daemonAddress && typeof daemonAddress === "object");
+  const daemonApiUrl = `http://127.0.0.1:${daemonAddress.port}`;
+  const daemonStorePath = join(userData, "daemon-client-servers.json");
+  const daemonClient = new RemoteServerManager(daemonStorePath, cipher, account, { includeLocalServer: false });
+  await runCauseEffect(daemonClient.initialize());
+  await assert.rejects(
+    runCauseEffect(
+      daemonClient.connectLocalDaemon({
+        serverId: daemonServerId,
+        serverName: "KovaForge",
+        apiUrl: daemonApiUrl,
+        fingerprint: daemonFingerprint,
+        publicKey: daemonOtherPublicKey,
+        username: "owner",
+        sessionToken: "tok-owner",
+        role: "owner",
+      }),
+    ),
+  );
+  await assert.rejects(
+    runCauseEffect(
+      daemonClient.connectLocalDaemon({
+        serverId: daemonServerId,
+        serverName: "KovaForge",
+        apiUrl: daemonApiUrl,
+        fingerprint: fingerprint(daemonOtherPublicKey),
+        publicKey: daemonPublicKey,
+        username: "owner",
+        sessionToken: "tok-owner",
+        role: "owner",
+      }),
+    ),
+  );
+  assert.equal(daemonClient.mobileConnectHost(), null);
+  await runCauseEffect(
+    daemonClient.connectLocalDaemon({
+      serverId: daemonServerId,
+      serverName: "KovaForge",
+      apiUrl: daemonApiUrl,
+      fingerprint: daemonFingerprint,
+      publicKey: daemonPublicKey,
+      username: "owner",
+      sessionToken: "tok-owner",
+      role: "owner",
+    }),
+  );
+  assert.deepEqual(daemonClient.mobileConnectHost(), { hostId: daemonServerId, fingerprint: daemonFingerprint });
+  const daemonOwnerSummary = daemonClient.list().find((server) => server.id === daemonServerId);
+  assert.equal(daemonOwnerSummary?.active, true);
+  assert.equal(daemonOwnerSummary?.mobileConnectAvailable, true);
+  await runCauseEffect(
+    daemonClient.connectLocalDaemon({
+      serverId: daemonServerId,
+      serverName: "KovaForge",
+      apiUrl: daemonApiUrl,
+      fingerprint: daemonFingerprint,
+      publicKey: daemonPublicKey,
+      username: "member",
+      sessionToken: "tok-member",
+      role: "member",
+    }),
+  );
+  assert.equal(daemonClient.mobileConnectHost(), null);
+  assert.equal(daemonClient.list().find((server) => server.id === daemonServerId)?.mobileConnectAvailable, undefined);
+  await runCauseEffect(
+    daemonClient.connectLocalDaemon({
+      serverId: daemonServerId,
+      serverName: "KovaForge",
+      apiUrl: daemonApiUrl,
+      fingerprint: daemonFingerprint,
+      publicKey: daemonPublicKey,
+      username: "owner",
+      sessionToken: "tok-owner",
+      role: "owner",
+    }),
+  );
+  assert.deepEqual(daemonClient.mobileConnectHost(), { hostId: daemonServerId, fingerprint: daemonFingerprint });
+  await runCauseEffect(daemonClient.remove(daemonServerId));
+  assert.equal(daemonClient.mobileConnectHost(), null);
+  assert.equal(
+    daemonClient.list().find((server) => server.id === daemonServerId),
+    undefined,
+  );
+  await runCauseEffect(daemonClient.stop());
+  const mismatchedDaemonStorePath = join(userData, "daemon-client-mismatched-servers.json");
+  const mismatchedLocalDaemonStore = new RemoteServerStore({ path: mismatchedDaemonStorePath, cipher });
+  await runCauseEffect(mismatchedLocalDaemonStore.load());
+  await runCauseEffect(
+    mismatchedLocalDaemonStore.attachLocal({
+      id: daemonServerId,
+      name: "KovaForge",
+      apiUrl: daemonApiUrl,
+      username: "owner",
+      encryptedToken: "",
+      publicKey: daemonOtherPublicKey,
+      fingerprint: daemonFingerprint,
+      remoteDesktopAvailable: false,
+      role: "owner",
+    }),
+  );
+  const mismatchedReloaded = new RemoteServerManager(mismatchedDaemonStorePath, cipher, account, {
+    includeLocalServer: false,
+  });
+  await runCauseEffect(mismatchedReloaded.initialize());
+  mismatchedReloaded.setRegisteredThisComputerServers([daemonServerId]);
+  assert.equal(mismatchedReloaded.mobileConnectHost(), null);
+  assert.equal(
+    mismatchedReloaded.list().find((server) => server.id === daemonServerId)?.mobileConnectAvailable,
+    undefined,
+  );
+  await runCauseEffect(mismatchedReloaded.stop());
+} finally {
+  daemonServer.closeAllConnections();
+  await new Promise<void>((resolveClose) => daemonServer.close(() => resolveClose()));
+}
 const recovered = localService(third);
 user = other;
 assert.equal(recovered.recoveryAvailable(), false);
@@ -474,6 +627,7 @@ await writeFile(
       moved: moved.size,
       retried: failures,
       remainingServers: after.list().length,
+      localDaemonMobileConnect: true,
     },
     null,
     2,

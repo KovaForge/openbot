@@ -4,7 +4,12 @@ import { type DynamicRecord, isDynamicRecord } from "./runtime-values";
 export const AGENT_REPORTING_CHANGES_LIMIT = 200;
 export const AGENT_REPORTING_LINES_LIMIT = 1000;
 
-export type AgentPlacement = { kind: "top" } | { kind: "under"; managerId: string } | { kind: "unplaced" };
+export type AgentReportingLineStyle = "dotted";
+
+export type AgentPlacement =
+  | { kind: "top" }
+  | { kind: "under"; managerId: string; style?: AgentReportingLineStyle }
+  | { kind: "unplaced" };
 
 export interface AgentReportingLine {
   agentId: string;
@@ -34,12 +39,22 @@ function hasOnlyKeys(value: DynamicRecord, keys: readonly string[]): boolean {
 export function isAgentPlacement(value: unknown): value is AgentPlacement {
   if (!isDynamicRecord(value)) return false;
   if (value.kind === "top" || value.kind === "unplaced") return hasOnlyKeys(value, ["kind"]);
-  return value.kind === "under" && hasOnlyKeys(value, ["kind", "managerId"]) && isIdentifier(value.managerId);
+  return (
+    value.kind === "under" &&
+    hasOnlyKeys(value, ["kind", "managerId", "style"]) &&
+    isIdentifier(value.managerId) &&
+    (!("style" in value) || value.style === "dotted")
+  );
 }
 
 export function samePlacement(left: AgentPlacement, right: AgentPlacement): boolean {
   if (left.kind !== right.kind) return false;
-  return left.kind !== "under" || (right.kind === "under" && left.managerId === right.managerId);
+  return (
+    left.kind !== "under" ||
+    (right.kind === "under" &&
+      left.managerId === right.managerId &&
+      (left.style ?? "solid") === (right.style ?? "solid"))
+  );
 }
 
 function isAgentReportingLine(value: unknown): value is AgentReportingLine {
@@ -84,7 +99,10 @@ function isAgentReportingChanges(value: unknown): value is AgentReportingChanges
 }
 
 function copyPlacement(placement: AgentPlacement): AgentPlacement {
-  return placement.kind === "under" ? { kind: "under", managerId: placement.managerId } : { kind: placement.kind };
+  if (placement.kind !== "under") return { kind: placement.kind };
+  return placement.style === "dotted"
+    ? { kind: "under", managerId: placement.managerId, style: "dotted" }
+    : { kind: "under", managerId: placement.managerId };
 }
 
 export function parseAgentReportingChanges(value: unknown): AgentReportingChanges {

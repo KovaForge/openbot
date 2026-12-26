@@ -256,9 +256,9 @@ async function startHost(): Promise<Host> {
   await runCauseEffect(agents.initialize());
   const started: Host = { mailbox, database, agents, sidebar, store, events, saves: 0 };
   const write = store.setReportingLinks.bind(store);
-  store.setReportingLinks = (writes) => {
+  store.setReportingLinks = (writes, styles) => {
     started.saves += 1;
-    write(writes);
+    write(writes, styles);
   };
   return started;
 }
@@ -734,6 +734,10 @@ try {
       { changes: [{ agentId: "a", expected: { kind: "top", managerId: "b" }, next: TOP }] },
       { changes: [{ agentId: "a", expected: { kind: "under" }, next: TOP }] },
       { changes: [{ agentId: "a", expected: { kind: "under", managerId: "" }, next: TOP }] },
+      { changes: [{ agentId: "a", expected: NONE, next: { kind: "under", managerId: "b", style: "solid" } }] },
+      { changes: [{ agentId: "a", expected: NONE, next: { kind: "under", managerId: "b", style: null } }] },
+      { changes: [{ agentId: "a", expected: NONE, next: { kind: "under", managerId: "b", style: undefined } }] },
+      { changes: [{ agentId: "a", expected: NONE, next: { kind: "top", style: "dotted" } }] },
       { changes: [{ agentId: "a", expected: NONE, next: { kind: "boss" } }] },
       { changes: [{ agentId: "a".repeat(129), expected: NONE, next: TOP }] },
       { changes: [good.changes[0], good.changes[0]] },
@@ -743,6 +747,55 @@ try {
     ];
     for (const value of refused) assert.throws(() => parseAgentReportingChanges(value));
     return { refused: refused.length };
+  });
+
+  await step("dotted lines: persist, switch to solid, clear on top/unplaced, and block mixed loops", async () => {
+    const dotted = (managerId: string): AgentPlacement => ({ kind: "under", managerId, style: "dotted" });
+    const manager = id("Vladislava");
+    const agentId = id("Declan");
+    const previous = placements().get(agentId) ?? NONE;
+    const savedDotted = save([{ agentId, expected: previous, next: dotted(manager) }]);
+    assert.equal(savedDotted.status, "saved");
+    assert.deepEqual(placements().get(agentId), dotted(manager));
+    const storedDotted = current()
+      .database.listAgents()
+      .find((row) => row.id === agentId);
+    assert.ok(storedDotted && "reportsToStyle" in storedDotted && storedDotted.reportsToStyle === "dotted");
+    const loopPlan = planReportingSave(
+      [manager, agentId],
+      new Map([
+        [manager, null],
+        [agentId, manager],
+      ]),
+      [{ agentId: manager, expected: TOP, next: dotted(agentId) }],
+      new Map([[agentId, "dotted"]]),
+    );
+    assert.equal(loopPlan.kind, "invalid");
+    const savedSolid = save([{ agentId, expected: dotted(manager), next: under(manager) }]);
+    assert.equal(savedSolid.status, "saved");
+    assert.deepEqual(placements().get(agentId), under(manager));
+    const storedSolid = current()
+      .database.listAgents()
+      .find((row) => row.id === agentId);
+    assert.ok(storedSolid && !("reportsToStyle" in storedSolid));
+    assert.equal(save([{ agentId, expected: under(manager), next: dotted(manager) }]).status, "saved");
+    assert.equal(save([{ agentId, expected: dotted(manager), next: TOP }]).status, "saved");
+    const storedTop = current()
+      .database.listAgents()
+      .find((row) => row.id === agentId);
+    assert.ok(storedTop && !("reportsToStyle" in storedTop));
+    assert.equal(save([{ agentId, expected: TOP, next: previous }]).status, "saved");
+    const mixedLoop = resolvePlacements(
+      ["a", "b"],
+      new Map([
+        ["a", "b"],
+        ["b", "a"],
+      ]),
+      new Map([["a", "dotted"]]),
+    );
+    assert.deepEqual(mixedLoop.get("a"), NONE);
+    assert.deepEqual(mixedLoop.get("b"), NONE);
+    return { status: "ok" };
   });
 
   await step("agent ids: a deleted id is not made again by a message to it", async () => {

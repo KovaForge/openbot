@@ -311,4 +311,50 @@ describe("Team chart layout", () => {
     expect(screen.queryByRole("listitem", { name: "Chen" })).toBeNull();
     expect(screen.getByRole("button", { name: "Show 2 reports of Aoife" })).toBeTruthy();
   });
+
+  it("orders solid reports before dotted reports and marks mixed and dotted branches", () => {
+    const mixedLines: AgentReportingLine[] = [
+      { agentId: "vladislava", placement: { kind: "top" } },
+      { agentId: "astra", placement: { kind: "under", managerId: "vladislava", style: "dotted" } },
+      { agentId: "nadia", placement: { kind: "under", managerId: "vladislava" } },
+      { agentId: "neon", placement: { kind: "under", managerId: "vladislava", style: "dotted" } },
+      { agentId: "aoife", placement: { kind: "under", managerId: "vladislava" } },
+      { agentId: "opus", placement: { kind: "under", managerId: "vladislava", style: "dotted" } },
+      { agentId: "solo", placement: { kind: "under", managerId: "aoife", style: "dotted" } },
+    ];
+    const names = ["Vladislava", "Aoife", "Nadia", "Astra", "Neon", "Opus", "Solo"];
+    const rows = teamMemberRows({
+      agents: names.map((name) => agent(name.toLowerCase(), { name })),
+      usage: null,
+      providers: [],
+      modelOptions: [],
+      activeTurns: {},
+      usageLimits: {},
+      text: currentText(),
+    });
+    const tree = buildTeamChart(rows, mixedLines);
+    const root = tree.tops[0];
+    expect(root?.reports.map((node) => node.row.agent.name)).toEqual(["Aoife", "Nadia", "Astra", "Neon", "Opus"]);
+    expect(root?.reports.map((node) => node.dotted)).toEqual([false, false, true, true, true]);
+    expect(root?.columns).toBe(5);
+
+    const chart: Extract<TeamChartSource, { kind: "ready" }> = {
+      kind: "ready",
+      lines: mixedLines,
+      canEdit: true,
+      view: "chart",
+      setView: vi.fn(),
+      save: vi.fn(async (): Promise<AgentReportingResult> => ({ status: "saved", lines: mixedLines })),
+    };
+    render(() => <TeamChart rows={rows} chart={chart} />);
+    const vladislava = screen.getByRole("listitem", { name: "Vladislava" });
+    expect(within(vladislava).getAllByRole("list")[0]?.getAttribute("data-branch-style")).toBe("mixed");
+    const aoife = screen.getByRole("listitem", { name: "Aoife" });
+    expect(within(aoife).getByRole("list").getAttribute("data-branch-style")).toBe("dotted");
+    const astra = screen.getByRole("listitem", { name: "Astra" });
+    expect(astra.hasAttribute("data-dotted")).toBe(true);
+    expect(within(astra).getByText("Dotted line to Vladislava")).toBeTruthy();
+    expect(aoife.hasAttribute("data-dotted")).toBe(false);
+    expect(within(aoife).getByText("Reports to Vladislava")).toBeTruthy();
+  });
 });

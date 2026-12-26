@@ -365,6 +365,8 @@ export const messages = {
   "settings.desktopNotifications.description": "エージェントに対応が必要なときに通知を表示します。",
   "settings.notificationPreview.title": "メッセージのプレビューを表示",
   "settings.notificationPreview.description": "通知にエージェントの返信や質問の冒頭を表示します。",
+  "settings.boardNotifications.title": "ボードの通知",
+  "settings.boardNotifications.description": "ボードのカードが開始、完了、または対応待ちになったときに通知します。",
   "settings.testNotification.title": "テスト通知",
   "settings.testNotification.description":
     "今すぐ通知を表示します。表示されない場合は、システム設定で OpenBot の通知を許可してください。",

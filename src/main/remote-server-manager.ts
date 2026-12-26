@@ -970,7 +970,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   mobileConnectHost(): MobileConnectHostBinding | null {
     const server = this.#store.find(this.activeServerId);
     if (server?.role !== "owner") return null;
-    if (server.transport !== "webrtc-v2" && !this.#registeredThisComputerServers.has(server.id)) return null;
+    if (
+      server.transport !== "webrtc-v2" &&
+      !this.#registeredThisComputerServers.has(server.id) &&
+      server.id !== this.#localDaemonServerId
+    )
+      return null;
     const binding = { hostId: server.id, fingerprint: server.fingerprint };
     if (
       !isMobileConnectHostBinding(binding) ||

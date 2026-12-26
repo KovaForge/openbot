@@ -84,7 +84,7 @@ export interface ChannelBoardToolCard {
   status: BoardCardStatus;
   released: boolean;
   tags: string[];
-  startAt: string;
+  startAt: string | null;
   dueAt: string | null;
 }
 
@@ -363,7 +363,7 @@ export function channelBoardTool(
         const released = args.released ?? false;
         if (!isBoolean(released)) throw new Error("released must be a boolean.");
         const startAt =
-          args.startAt === undefined ? new Date().toISOString() : parseBoardTimestamp(args.startAt, "startAt");
+          args.startAt === undefined || args.startAt === null ? null : parseBoardTimestamp(args.startAt, "startAt");
         const dueAt = args.dueAt === undefined || args.dueAt === null ? null : parseBoardTimestamp(args.dueAt, "dueAt");
         const tags = args.tags === undefined ? undefined : parseBoardTags(args.tags);
         return { title, description, channelId, released, startAt, dueAt, ...(tags === undefined ? {} : { tags }) };
@@ -397,7 +397,8 @@ export function channelBoardTool(
         if (!isBoolean(args.released)) throw new Error("released must be a boolean.");
         input.released = args.released;
       }
-      if (args.startAt !== undefined) input.startAt = parseBoardTimestamp(args.startAt, "startAt");
+      if (args.startAt !== undefined)
+        input.startAt = args.startAt === null ? null : parseBoardTimestamp(args.startAt, "startAt");
       if (args.dueAt !== undefined) input.dueAt = args.dueAt === null ? null : parseBoardTimestamp(args.dueAt, "dueAt");
       if (Object.keys(input).length === 1) throw new Error("At least one Board card update is required.");
       return input;

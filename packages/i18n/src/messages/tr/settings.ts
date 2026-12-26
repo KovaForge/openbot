@@ -369,6 +369,9 @@ export const messages = {
   "settings.desktopNotifications.description": "Bir ajan sizden işlem beklediğinde bildirim gösterin.",
   "settings.notificationPreview.title": "Mesaj önizlemesini göster",
   "settings.notificationPreview.description": "Bildirimlerde ajanın yanıtının veya sorusunun başını gösterin.",
+  "settings.boardNotifications.title": "Pano bildirimleri",
+  "settings.boardNotifications.description":
+    "Bir pano kartı başladığında, bittiğinde veya size ihtiyaç duyduğunda haber ver.",
   "settings.testNotification.title": "Deneme bildirimi",
   "settings.testNotification.description":
     "Şimdi bir tane gösterin. Görünmezse sistem ayarlarında OpenBot bildirimlerine izin verin.",

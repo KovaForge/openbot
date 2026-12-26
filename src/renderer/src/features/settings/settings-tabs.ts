@@ -173,6 +173,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.notifications.whatYouHear" },
       { titleKey: "settings.desktopNotifications.title", descriptionKey: "settings.desktopNotifications.description" },
       { titleKey: "settings.notificationPreview.title", descriptionKey: "settings.notificationPreview.description" },
+      { titleKey: "settings.boardNotifications.title", descriptionKey: "settings.boardNotifications.description" },
       { titleKey: "settings.testNotification.title", descriptionKey: "settings.testNotification.description" },
       { titleKey: "settings.taskSound.title", descriptionKey: "settings.taskSound.description" },
       { titleKey: "settings.soundFeedback.title", descriptionKey: "settings.soundFeedback.description" },

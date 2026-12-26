@@ -396,6 +396,8 @@ export const messages = {
   "settings.desktopNotifications.description": "Mostrar uma notificação quando um agente precisar de atenção.",
   "settings.notificationPreview.title": "Mostrar prévia da mensagem",
   "settings.notificationPreview.description": "Mostre nas notificações o início da resposta ou da pergunta do agente.",
+  "settings.boardNotifications.title": "Notificações do quadro",
+  "settings.boardNotifications.description": "Avisar quando um cartão do quadro começar, terminar ou precisar de você.",
   "settings.testNotification.title": "Testar notificação",
   "settings.testNotification.description":
     "Exiba uma agora. Se ela não aparecer, permita as notificações do OpenBot nas configurações do sistema.",

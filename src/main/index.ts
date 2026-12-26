@@ -715,6 +715,7 @@ const {
     !hostedServer &&
     (services?.notificationPreference.get().desktopNotifications ?? true),
   notificationPreviewEnabled: () => services?.notificationPreference.get().messagePreview ?? true,
+  boardNotificationsEnabled: () => services?.notificationPreference.get().boardNotifications ?? true,
   ownAgentNotificationLevels: () => services?.agentNotificationLevels.levels(OWNER_NOTIFICATION_KEY) ?? new Map(),
   ownNotificationRules: () => services?.notificationRules.savedRules(OWNER_NOTIFICATION_KEY) ?? null,
 });
@@ -1197,7 +1198,8 @@ function registerIpcHandlers({
       humanCheck,
       host,
       selectedMobileHost: () =>
-        remoteServers.mobileConnectHost() ?? (localServers?.defaultServerDeleted ? null : undefined),
+        remoteServers.mobileConnectHost() ??
+        (localServers?.defaultServerDeleted || localDaemonClient ? null : undefined),
       refreshServers: () => remoteServers.requestDirectoryRefresh(),
     }),
     ...skillIpcHandlers({ skills, pluginCatalog }),

@@ -372,6 +372,8 @@ export const messages = defineMessages("settings", {
   "settings.desktopNotifications.description": "Show a notification when an agent needs attention.",
   "settings.notificationPreview.title": "Show message preview",
   "settings.notificationPreview.description": "Show the start of the agent's reply or question in notifications.",
+  "settings.boardNotifications.title": "Board notifications",
+  "settings.boardNotifications.description": "Tell you when a Board card starts, finishes or needs you.",
   "settings.testNotification.title": "Test notification",
   "settings.testNotification.description":
     "Show one now. If it does not appear, allow OpenBot notifications in your system settings.",

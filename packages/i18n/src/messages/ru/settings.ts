@@ -405,6 +405,9 @@ export const messages = {
   "settings.desktopNotifications.description": "Уведомлять, когда агенту требуется внимание.",
   "settings.notificationPreview.title": "Показывать текст сообщения",
   "settings.notificationPreview.description": "Показывать в уведомлениях начало ответа или вопроса агента.",
+  "settings.boardNotifications.title": "Уведомления доски",
+  "settings.boardNotifications.description":
+    "Сообщать, когда карточка доски запускается, завершается или требует вашего внимания.",
   "settings.testNotification.title": "Проверочное уведомление",
   "settings.testNotification.description":
     "Показать уведомление сейчас. Если оно не появилось, разрешите уведомления OpenBot в системных настройках.",

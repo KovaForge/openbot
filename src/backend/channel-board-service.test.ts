@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type AgentSummary, CHANNEL_ASSIGNMENT_LIMIT_ERROR } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BoardNotices } from "./channel-board-notices";
 import { type BoardPendingAttention, type BoardQuotaHold, ChannelBoardService } from "./channel-board-service";
 import { ChannelImages } from "./channel-images";
 import { ChannelService } from "./channel-service";
@@ -46,6 +47,8 @@ async function createHarness(options?: {
   initialNow?: string;
   agents?: AgentSummary[];
   routeDecision?: (prompt: string) => string;
+  onChange?: () => void;
+  requireMixedModels?: boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "openbot-board-test-"));
   roots.push(root);
@@ -61,6 +64,7 @@ async function createHarness(options?: {
   let attention: BoardPendingAttention | null = null;
   let usageLimitedAgents = new Set<string>();
   let boardRef: ChannelBoardService | null = null;
+  let mixedModelsAvailable = false;
 
   const channels = new ChannelService(database, mailbox, images, {
     agents: () => agents,
@@ -74,6 +78,7 @@ async function createHarness(options?: {
     usageLimited: (agentId) => usageLimitedAgents.has(agentId),
     changed: (channelId) => {
       boardRef?.reconcileCompletions(channelId);
+      options?.onChange?.();
     },
     boardTaskRank: (requestMessageId) => boardRef?.boardTaskRank(requestMessageId),
     error: () => {},
@@ -93,6 +98,8 @@ async function createHarness(options?: {
       },
       quotaHold: () => quotaHold,
       pendingAttention: () => attention,
+      requireMixedModelFamilies: () => options?.requireMixedModels ?? false,
+      mixedModelFamiliesAvailable: () => mixedModelsAvailable,
       localActor: () => ({ id: "local-owner", name: "Owner" }),
       now: () => now,
     },
@@ -135,6 +142,9 @@ async function createHarness(options?: {
     },
     setQuotaHold: (next: BoardQuotaHold) => {
       quotaHold = next;
+    },
+    setMixedModelsAvailable: () => {
+      mixedModelsAvailable = true;
     },
     setAttention: (next: BoardPendingAttention | null) => {
       attention = next;
@@ -217,7 +227,8 @@ describe("ChannelBoardService (OBIP006)", () => {
   });
 
   it("enforces subtask inheritance, Backlog gating, roll-up completion, and cancel confirmation", async () => {
-    const h = await createHarness();
+    let afterChange: (() => void) | undefined;
+    const h = await createHarness({ onChange: () => afterChange?.() });
     const ch = await h.createChannel("Launch");
 
     const parent = await Effect.runPromise(
@@ -279,10 +290,119 @@ describe("ChannelBoardService (OBIP006)", () => {
     expect(confirmNeeded.requiresConfirmation).toBe(true);
     expect(confirmNeeded.activeSubtasks.map((item) => item.cardId)).toEqual([sub1.id]);
 
+    const notify = vi.fn();
+    const notices = new BoardNotices({
+      cards: (includeDetails) => h.board.noticeCards(includeDetails),
+      notify,
+      emitError: () => {},
+    });
+    notices.start();
+    const projectedStates: (string | null | undefined)[] = [];
+    afterChange = () => {
+      projectedStates.push(h.board.snapshot(h.actor).cards.find((item) => item.id === parent.id)?.needsYouKind);
+      notices.check();
+    };
     const confirmed = await Effect.runPromise(h.board.cancel({ cardId: parent.id, confirmStopRunning: true }, h.actor));
     expect(confirmed.cancelled).toBe(true);
     const sub2After = confirmed.snapshot.cards.find((item) => item.id === sub2.id);
     expect(sub2After?.status).toBe("cancelled");
+    expect(projectedStates).toContain("stopped");
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("tells the start, failure and finish of a real dispatched card once across reconcile passes", async () => {
+    let notices: BoardNotices | undefined;
+    const h = await createHarness({ onChange: () => notices?.check() });
+    const ch = await h.createChannel("Leech");
+    const events: string[] = [];
+    notices = new BoardNotices({
+      cards: () => h.board.noticeCards(),
+      notify: (event) => events.push(`${event.outcome}:${event.reason}`),
+      emitError: (error) => {
+        throw error;
+      },
+    });
+    notices.start();
+
+    const card = await Effect.runPromise(
+      h.board.create(
+        { title: "Parked", description: "Go", channelId: ch.id, startAt: "2026-12-13T14:00:00.000Z", released: true },
+        h.actor,
+      ),
+    );
+    notices.check();
+    expect(events).toEqual([]);
+
+    h.setNow("2026-12-13T14:00:00.000Z");
+    await Effect.runPromise(h.board.processDue(new Date("2026-12-13T14:00:00.000Z"), () => true));
+    const task = h.channels.store.tasks(ch.id)[0];
+    if (!task) throw new Error("Expected a task.");
+    const move = async (state: "running" | "failed" | "completed") => {
+      h.channels.store.update(h.channels.store.get(ch.id), {
+        tasks: [{ ...task, state, error: state === "failed" ? "provider error" : null }],
+      });
+      await Effect.runPromise(h.board.reconcileAll());
+      h.board.reconcileCompletions(ch.id);
+      notices?.check();
+      notices?.check();
+    };
+
+    await move("running");
+    await move("failed");
+    await move("running");
+    await move("completed");
+    expect(h.board.snapshot(h.actor).cards.find((item) => item.id === card.id)?.status).toBe("done");
+    expect(events).toEqual(["started:null", "stuck:failure", "started:null", "done:null"]);
+
+    const restarted: string[] = [];
+    const after = new BoardNotices({
+      cards: () => h.board.noticeCards(),
+      notify: (event) => restarted.push(event.outcome),
+      emitError: () => {},
+    });
+    after.start();
+    after.check();
+    expect(restarted).toEqual([]);
+    notices.dispose();
+    after.dispose();
+  });
+
+  it("announces a card held for mixed models only once its work starts", async () => {
+    let notices: BoardNotices | undefined;
+    const h = await createHarness({ requireMixedModels: true, onChange: () => notices?.check() });
+    const ch = await h.createChannel("Deferred");
+    const notify = vi.fn();
+    notices = new BoardNotices({
+      cards: (includeDetails) => h.board.noticeCards(includeDetails),
+      notify,
+      emitError: () => {},
+      now: () => h.board.now(),
+    });
+    notices.start();
+    const card = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Held for models",
+          description: "Go",
+          channelId: ch.id,
+          startAt: "2026-12-13T14:00:00.000Z",
+          released: false,
+          tags: ["awaiting-mixed-models"],
+        },
+        h.actor,
+      ),
+    );
+    expect(card.status).toBe("backlog");
+    h.setMixedModelsAvailable();
+    await Effect.runPromise(h.board.reconcileMixedModelDeferrals(ch.id));
+    const task = h.channels.store.tasks(ch.id)[0];
+    if (!task) throw new Error("Expected a dispatched task.");
+    expect(notify).not.toHaveBeenCalled();
+
+    h.channels.store.update(h.channels.store.get(ch.id), { tasks: [{ ...task, state: "running" }] });
+    notices.check();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ cardId: card.id, outcome: "started" }));
   });
 
   it("requires all multi-agent parts to complete, retries only failed parts, and preserves My Day across midnight", async () => {
@@ -934,7 +1054,10 @@ describe("cards from external tools", () => {
     const input = { dedupeKey: "github:pr:12", source, title: "Review 12", description: "", channelId: channel.id };
 
     const [first, twin] = h.board.importCards([input, { ...input, title: "Changed" }]);
-    expect(first).toMatchObject({ result: "created", card: { status: "backlog", source, dedupeKey: "github:pr:12" } });
+    expect(first).toMatchObject({
+      result: "created",
+      card: { status: "backlog", startAt: null, effectiveStartAt: null, source, dedupeKey: "github:pr:12" },
+    });
     expect(twin).toMatchObject({ result: "existing", card: { title: "Review 12" } });
 
     await Effect.runPromise(h.board.processDue(new Date("2026-12-20T10:00:00.000Z"), () => true));
@@ -958,12 +1081,96 @@ describe("cards from external tools", () => {
     const card = { source: null, title: "One", description: "", channelId: channel.id };
     const results = h.board.importCards([
       { ...card, dedupeKey: "a", tags: ["awaiting-mixed-models"] },
-      { ...card, dedupeKey: "b", dueAt: "2020-01-01T00:00:00.000Z" },
+      { ...card, dedupeKey: "b", startAt: "2026-12-13T10:00:00.000Z", dueAt: "2020-01-01T00:00:00.000Z" },
       { ...card, dedupeKey: "c", channelId: "missing" },
-      { ...card, dedupeKey: "d" },
+      { ...card, dedupeKey: "d", dueAt: "2020-01-01T00:00:00.000Z" },
     ]);
     expect(results.map(({ result }) => result)).toEqual(["failed", "failed", "failed", "created"]);
     expect(h.board.importedCards()).toHaveLength(1);
+    expect(h.board.importedCards()[0]?.startAt).toBeNull();
+  });
+
+  it("keeps Backlog startAt null until release and auto-schedules with staggering", async () => {
+    const h = await createHarness();
+    const chA = await h.createChannel("Alpha");
+    const chB = await h.createChannel("Beta");
+
+    const backlog = await Effect.runPromise(
+      h.board.create({ title: "Unscheduled idea", description: "", channelId: chA.id, released: false }, h.actor),
+    );
+    expect(backlog.startAt).toBeNull();
+    expect(backlog.effectiveStartAt).toBeNull();
+    expect(backlog.status).toBe("backlog");
+    expect(h.board.nextDueAt()).toBeNull();
+
+    const first = await Effect.runPromise(
+      h.board.create({ title: "Immediate release", description: "", channelId: chA.id, released: true }, h.actor),
+    );
+    expect(first.startAt).toBe("2026-12-13T10:00:00.000Z");
+
+    const staggeredSame = await Effect.runPromise(h.board.update({ cardId: backlog.id, released: true }, h.actor));
+    expect(staggeredSame.startAt).toBe("2026-12-13T11:30:00.000Z");
+    expect(staggeredSame.status).toBe("scheduled");
+
+    const staggeredOther = await Effect.runPromise(
+      h.board.create({ title: "Other channel", description: "", channelId: chB.id, released: true }, h.actor),
+    );
+    expect(staggeredOther.startAt).toBe("2026-12-13T10:30:00.000Z");
+
+    await expect(
+      Effect.runPromise(h.board.update({ cardId: staggeredOther.id, startAt: null }, h.actor)),
+    ).rejects.toThrow();
+
+    const cleared = await Effect.runPromise(
+      h.board.update({ cardId: backlog.id, released: false, startAt: null }, h.actor),
+    );
+    expect(cleared.startAt).toBeNull();
+    expect(cleared.status).toBe("backlog");
+
+    const explicit = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Manual slot",
+          description: "",
+          channelId: chA.id,
+          startAt: "2026-12-13T10:15:00.000Z",
+          released: true,
+        },
+        h.actor,
+      ),
+    );
+    expect(explicit.startAt).toBe("2026-12-13T10:15:00.000Z");
+
+    const scheduledParent = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Scheduled parent",
+          description: "",
+          channelId: chA.id,
+          startAt: "2026-12-13T14:00:00.000Z",
+          released: true,
+        },
+        h.actor,
+      ),
+    );
+    const unscheduledSubtask = await Effect.runPromise(
+      h.board.create(
+        {
+          parentId: scheduledParent.id,
+          title: "Unscheduled subtask",
+          description: "",
+          startAt: null,
+          released: false,
+        },
+        h.actor,
+      ),
+    );
+    expect(unscheduledSubtask.startAt).toBeNull();
+    const releasedSubtask = await Effect.runPromise(
+      h.board.update({ cardId: unscheduledSubtask.id, released: true }, h.actor),
+    );
+    expect(releasedSubtask.startAt).toBe("2026-12-13T14:00:00.000Z");
+    expect(releasedSubtask.effectiveStartAt).toBe("2026-12-13T14:00:00.000Z");
   });
 
   it("lists each status change of a fed card once", async () => {

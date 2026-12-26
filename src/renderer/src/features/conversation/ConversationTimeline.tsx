@@ -1816,6 +1816,8 @@ export function ConversationTimeline() {
                           <AgentStepsDisclosure
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
                             defaultOpen={showAgentSteps()}
+                            time={(message() ?? initialMessage).time}
+                            createdAt={(message() ?? initialMessage).createdAt}
                           />
                         </article>
                       </ChatRowBoundary>
@@ -1931,6 +1933,8 @@ export function ConversationTimeline() {
                     facts,
                   };
                 };
+                const hasStepsAbove = () => !channel && !stepsInMenu() && Boolean(turnSteps.stepsAbove(message()?.id));
+                const rowShowTime = () => (hasStepsAbove() ? false : undefined);
                 const messageReadAloud = () =>
                   spokenReplyIds().has((message() ?? initialMessage).id) && speechModelReady()
                     ? undefined
@@ -1962,7 +1966,6 @@ export function ConversationTimeline() {
                 const rowCopied = () => !compactActions() && copiedMessageId() === message()?.id;
                 const rowReadAloud = () => (compactActions() ? undefined : messageReadAloud());
                 const rowBranch = () => (compactActions() ? undefined : branchAction(message() ?? initialMessage));
-                const rowActionTime = () => Boolean(channel) || !compactActions();
                 return (
                   <div
                     data-index={virtualRow.index}
@@ -2004,6 +2007,8 @@ export function ConversationTimeline() {
                             onReveal={revealSteps}
                             trace={stepsTrace()}
                             facts={turnSteps.factsAbove(message()?.id)}
+                            time={hasStepsAbove() ? (message() ?? initialMessage).time : undefined}
+                            createdAt={(message() ?? initialMessage).createdAt}
                           />
                         </ChatRowBoundary>
                       )}
@@ -2025,9 +2030,8 @@ export function ConversationTimeline() {
                                 ? !continuesRun()
                                 : undefined
                             }
-                            showTime={!continuesRun()}
+                            showTime={rowShowTime()}
                             actionRow={!turnStep()}
-                            actionTime={rowActionTime()}
                             pinned={pinAction(message() ?? initialMessage)?.pinned}
                             stillWorking={continuedAnswerIds().has(message()?.id ?? "")}
                             failedSteps={<MessageFailedSteps steps={stepsMenu()} />}

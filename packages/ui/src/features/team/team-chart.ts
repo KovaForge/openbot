@@ -28,6 +28,7 @@ export type TeamChartSource =
 export interface TeamChartNode {
   row: TeamMemberRow;
   managerName: string | null;
+  dotted: boolean;
   depth: number;
   columns: number;
   reports: TeamChartNode[];
@@ -54,7 +55,7 @@ export function buildTeamChart(
 ): TeamChartTree {
   const placements = placementMap(lines);
   const present = new Map(rows.map((row) => [row.agent.id, row]));
-  const reportsOf = new Map<string, TeamMemberRow[]>();
+  const reportsOf = new Map<string, Array<{ row: TeamMemberRow; dotted: boolean }>>();
   const topRows: TeamMemberRow[] = [];
   const unplacedRows: TeamMemberRow[] = [];
   let linked = 0;
@@ -64,26 +65,29 @@ export function buildTeamChart(
       topRows.push(row);
       linked++;
     } else if (placement.kind === "under" && placement.managerId !== row.agent.id && present.has(placement.managerId)) {
-      reportsOf.set(placement.managerId, [...(reportsOf.get(placement.managerId) ?? []), row]);
+      reportsOf.set(placement.managerId, [
+        ...(reportsOf.get(placement.managerId) ?? []),
+        { row, dotted: placement.style === "dotted" },
+      ]);
       linked++;
     } else {
       unplacedRows.push(row);
     }
   }
   const seen = new Set<string>();
-  const node = (row: TeamMemberRow, depth: number, manager: TeamMemberRow | null): TeamChartNode => {
+  const node = (row: TeamMemberRow, depth: number, manager: TeamMemberRow | null, dotted = false): TeamChartNode => {
     seen.add(row.agent.id);
     const reports = (reportsOf.get(row.agent.id) ?? [])
-      .toSorted(compareRows)
-      .filter((report) => !seen.has(report.agent.id))
-      .map((report) => node(report, depth + 1, row));
+      .toSorted((left, right) => Number(left.dotted) - Number(right.dotted) || compareRows(left.row, right.row))
+      .filter((report) => !seen.has(report.row.agent.id))
+      .map((report) => node(report.row, depth + 1, row, report.dotted));
     const columns = folded?.has(row.agent.id)
       ? 1
       : Math.max(
           1,
           reports.reduce((sum, child) => sum + child.columns, 0),
         );
-    return { row, managerName: manager?.agent.name ?? null, depth, columns, reports };
+    return { row, managerName: manager?.agent.name ?? null, dotted, depth, columns, reports };
   };
   const tops = topRows.toSorted(compareRows).map((row) => node(row, 0, null));
   const unplaced = unplacedRows.toSorted(compareRows).map((row) => node(row, 0, null));

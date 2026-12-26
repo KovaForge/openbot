@@ -348,6 +348,8 @@ export const messages = {
   "settings.desktopNotifications.description": "แสดงการแจ้งเตือนเมื่อเอเจนต์ต้องการความสนใจ",
   "settings.notificationPreview.title": "แสดงตัวอย่างข้อความ",
   "settings.notificationPreview.description": "แสดงส่วนต้นของคำตอบหรือคำถามของเอเจนต์ในการแจ้งเตือน",
+  "settings.boardNotifications.title": "การแจ้งเตือนบอร์ด",
+  "settings.boardNotifications.description": "แจ้งคุณเมื่อการ์ดบนบอร์ดเริ่ม เสร็จ หรือต้องการคุณ",
   "settings.testNotification.title": "ทดสอบการแจ้งเตือน",
   "settings.testNotification.description": "แสดงการแจ้งเตือนตอนนี้ หากไม่ปรากฏ ให้อนุญาตการแจ้งเตือนของ OpenBot ในการตั้งค่าระบบ",
   "settings.testNotification.action": "ส่งทดสอบ",
