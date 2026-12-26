@@ -14,12 +14,12 @@ export const V94_BOARD_OUTSIDE_CARDS_SQL = `
       c.parent_id IS NULL
       AND c.released = 0
       AND s.source_json IS NULL
-      AND s.dedupe_key LIKE 'post-free-reset-review:%'
+      AND s.dedupe_key GLOB 'post-free-reset-review:*'
       AND json_valid(c.tags_json)
       AND json_type(c.tags_json) = 'array'
       AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value = 'awaiting-mixed-models')
       AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value = 'post-free-reset-review')
-      AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value LIKE 'free-reset-family:%')
+      AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value GLOB 'free-reset-family:*')
     )
   )
   OR parent_id IN (
@@ -30,12 +30,12 @@ export const V94_BOARD_OUTSIDE_CARDS_SQL = `
       c.parent_id IS NULL
       AND c.released = 0
       AND s.source_json IS NULL
-      AND s.dedupe_key LIKE 'post-free-reset-review:%'
+      AND s.dedupe_key GLOB 'post-free-reset-review:*'
       AND json_valid(c.tags_json)
       AND json_type(c.tags_json) = 'array'
       AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value = 'awaiting-mixed-models')
       AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value = 'post-free-reset-review')
-      AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value LIKE 'free-reset-family:%')
+      AND EXISTS (SELECT 1 FROM json_each(c.tags_json) WHERE value GLOB 'free-reset-family:*')
     )
   );
 `;

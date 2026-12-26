@@ -577,5 +577,107 @@ describe("board agent tools", () => {
     await expect(
       h.invoke("board_update", { cardId: imported.card.id, title: "Routine edit" }, "lead-1", LEAD_ROUTINE_ACCESS),
     ).rejects.toThrow(/local person turn/i);
+
+    await expect(
+      h.invoke(
+        "board_create",
+        { channelId: chA, title: "Smuggled card", tags: ["awaiting-mixed-models"], released: false },
+        "lead-1",
+        AGENT_ACCESS,
+      ),
+    ).rejects.toThrow(/awaiting-mixed-models/i);
+
+    await expect(
+      h.invoke(
+        "board_create",
+        { channelId: chA, title: "External chat deferred", tags: ["awaiting-mixed-models"], released: false },
+        "lead-1",
+        EXTERNAL_ACCESS,
+      ),
+    ).rejects.toThrow(/external chat/i);
+
+    await expect(
+      h.invoke("board_create", { channelId: chA, title: "Outside board launder", released: false }, "lead-1", {
+        localPerson: false,
+        routineRun: false,
+        externalChat: false,
+        outsideBoard: true,
+      }),
+    ).rejects.toThrow(/outside Board card/i);
+
+    const routineDeferred = parseOutput(
+      await h.invoke(
+        "board_create",
+        { channelId: chA, title: "Routine deferred", tags: ["awaiting-mixed-models"], released: false },
+        "lead-1",
+        LEAD_ROUTINE_ACCESS,
+      ),
+    );
+    expect(routineDeferred.card.tags).toEqual(["awaiting-mixed-models"]);
+
+    const nativeBacklog = parseOutput(
+      await h.invoke(
+        "board_create",
+        { channelId: chA, title: "Native backlog", released: false },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    );
+
+    await expect(
+      h.invoke(
+        "board_update",
+        { cardId: nativeBacklog.card.id, tags: ["awaiting-mixed-models"] },
+        "lead-1",
+        AGENT_ACCESS,
+      ),
+    ).rejects.toThrow(/awaiting-mixed-models/i);
+
+    await expect(
+      h.invoke(
+        "board_update",
+        { cardId: routineDeferred.card.id, title: "Rewritten by outside card" },
+        "lead-1",
+        AGENT_ACCESS,
+      ),
+    ).rejects.toThrow(/awaiting-mixed-models/i);
+
+    await expect(
+      h.invoke(
+        "board_update",
+        { cardId: routineDeferred.card.id, title: "Rewritten by external chat" },
+        "lead-1",
+        EXTERNAL_ACCESS,
+      ),
+    ).rejects.toThrow(/external chat/i);
+
+    await expect(
+      h.invoke("board_update", { cardId: nativeBacklog.card.id, title: "Rewritten by outside board" }, "lead-1", {
+        localPerson: false,
+        routineRun: false,
+        externalChat: false,
+        outsideBoard: true,
+      }),
+    ).rejects.toThrow(/outside Board card/i);
+
+    const updatedByPerson = parseOutput(
+      await h.invoke(
+        "board_update",
+        { cardId: routineDeferred.card.id, title: "Updated by person" },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    );
+    expect(updatedByPerson.card.title).toBe("Updated by person");
+
+    const updatedByRoutine = parseOutput(
+      await h.invoke(
+        "board_update",
+        { cardId: nativeBacklog.card.id, tags: ["awaiting-mixed-models"] },
+        "lead-1",
+        LEAD_ROUTINE_ACCESS,
+      ),
+    );
+    expect(updatedByRoutine.card.tags).toEqual(["awaiting-mixed-models"]);
   });
 });

@@ -61,6 +61,15 @@ describe("board outside cards migration", () => {
     );
     insertCard.run("bad-tags", null, "Bad tags", "{not json", 7, 0);
     insertSource.run("bad-tags", "post-free-reset-review:channel-1:task-5", null);
+    insertCard.run(
+      "review-wrong-case",
+      null,
+      "Wrong case",
+      '["awaiting-mixed-models","post-free-reset-review","FREE-RESET-FAMILY:google"]',
+      8,
+      0,
+    );
+    insertSource.run("review-wrong-case", "POST-FREE-RESET-REVIEW:channel-1:task-6", null);
 
     migrateOpenBotDatabase(db);
 
@@ -74,6 +83,7 @@ describe("board outside cards migration", () => {
       { id: "review-released", title: "Released review", external: 1 },
       { id: "review-safe", title: "Cross-model review", external: 0 },
       { id: "review-with-source", title: "Review with source", external: 1 },
+      { id: "review-wrong-case", title: "Wrong case", external: 1 },
       { id: "sourced-no-url", title: "Sourced", external: 1 },
     ]);
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);

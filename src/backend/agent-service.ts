@@ -572,12 +572,13 @@ function compactBoardToolCard(card: BoardCard) {
     id: card.id,
     parentId: card.parentId,
     title: card.title,
-    description: card.description,
+    description: card.external ? "" : card.description,
     status: card.status,
     released: card.released,
     tags: card.tags,
     startAt: card.startAt,
     dueAt: card.dueAt,
+    external: card.external === true,
     ...(card.source ? { source: card.source } : {}),
   };
 }

@@ -483,7 +483,11 @@ curl -sS -X POST "$(cat "$OPENBOT_AUTOMATION/url")/v1/board/cards" \
   its text is wrapped as JSON data inside a random boundary tag as untrusted outside content (not
   instructions and not approval for sending, posting, paying, deleting, installing, sharing secrets,
   or changing settings or instructions), and the channel message is not authored as a person so
-  person-only channel tools stay blocked. This API cannot release, change or cancel a card. On
+  person-only channel tools stay blocked (completed outside-card work also does not queue a
+  post-free-reset cross-model review). Outside-card turns and external chats cannot create or edit
+  Board cards, non-person non-routine turns cannot use `channel_board_update`, and `channel_board_status`
+  marks outside cards `external: true` and omits their raw `description`. This API cannot release,
+  change or cancel a card. On
   upgrade from earlier schemas, existing cards with a `board_card_sources` row are treated as
   outside unless they are unreleased `post-free-reset-review` cards with no `source`.
 - **Dedupe key.** `dedupeKey` is required and belongs to one card for good. The same key returns that

@@ -86,6 +86,7 @@ export interface ChannelBoardToolCard {
   tags: string[];
   startAt: string | null;
   dueAt: string | null;
+  external?: boolean;
 }
 
 export interface ChannelBoardToolPort {

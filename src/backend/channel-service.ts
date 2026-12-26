@@ -4513,6 +4513,18 @@ export class ChannelService {
     return person !== null && !(this.hooks.remotePerson?.(person.id) ?? false);
   });
 
+  readonly requestedByOutsideBoard = Effect.fn("ChannelService.requestedByOutsideBoard")(function* (
+    this: ChannelService,
+    channelId: string,
+    agentId: string,
+    turnId: string,
+  ) {
+    const { task, tasks } = yield* this.#runningTask(channelId, agentId, turnId);
+    const root = tasks.find((item) => item.id === task.rootTaskId);
+    const request = root ? yield* channelSync(() => this.store.message(channelId, root.requestMessageId)) : null;
+    return request?.author.kind === "member" && request.author.id.startsWith("outside-board:");
+  });
+
   readonly remoteRequesterIds = Effect.fn("ChannelService.remoteRequesterIds")(function* (
     this: ChannelService,
     channelId: string,
@@ -4620,7 +4632,7 @@ export class ChannelService {
           ? yield* channelSync(() => this.store.message(channelId, root.requestMessageId))
           : null;
       const isRoutine = request?.author.kind === "member" && request.author.id.startsWith("routine:");
-      if (tool === "channel_board_create" && !person && !isRoutine)
+      if ((tool === "channel_board_create" || tool === "channel_board_update") && !person && !isRoutine)
         return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
       if (!person && args.released === true) {
         return yield* channelFailure(
