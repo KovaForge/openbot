@@ -34,9 +34,9 @@ export interface BoardCard {
   channelId: string;
   channelTitle: string | null;
   channelAccessible: boolean;
-  startAt: string;
+  startAt: string | null;
   dueAt: string | null;
-  effectiveStartAt: string;
+  effectiveStartAt: string | null;
   tags: string[];
   rank: number;
   released: boolean;
@@ -82,7 +82,7 @@ export interface CreateBoardCardInput {
   title: string;
   description: string;
   channelId?: string;
-  startAt?: string;
+  startAt?: string | null;
   dueAt?: string | null;
   tags?: string[];
   released?: boolean;
@@ -95,7 +95,7 @@ export interface UpdateBoardCardInput {
   title?: string;
   description?: string;
   channelId?: string;
-  startAt?: string;
+  startAt?: string | null;
   dueAt?: string | null;
   tags?: string[];
   released?: boolean;
@@ -236,9 +236,9 @@ export function isBoardCard(value: unknown): value is BoardCard {
     value.channelId.length > 0 &&
     isNullableBoundedString(value.channelTitle, 256) &&
     typeof value.channelAccessible === "boolean" &&
-    isIsoTimestamp(value.startAt) &&
+    (value.startAt === null || isIsoTimestamp(value.startAt)) &&
     (value.dueAt === null || isIsoTimestamp(value.dueAt)) &&
-    isIsoTimestamp(value.effectiveStartAt) &&
+    (value.effectiveStartAt === null || isIsoTimestamp(value.effectiveStartAt)) &&
     isBoundedStringArray(value.tags, MAX_BOARD_TAGS, MAX_BOARD_TAG) &&
     isFiniteNumber(value.rank) &&
     typeof value.released === "boolean" &&
@@ -335,7 +335,7 @@ export function isCreateBoardCardInput(value: unknown): value is CreateBoardCard
   if (!isBoundedString(value.description, MAX_BOARD_DESCRIPTION)) return false;
   if (value.channelId !== undefined && (!isBoundedString(value.channelId, INPUT_LIMITS.identifier) || !value.channelId))
     return false;
-  if (value.startAt !== undefined && !isIsoTimestamp(value.startAt)) return false;
+  if (value.startAt !== undefined && value.startAt !== null && !isIsoTimestamp(value.startAt)) return false;
   if (value.dueAt !== undefined && value.dueAt !== null && !isIsoTimestamp(value.dueAt)) return false;
   if (value.tags !== undefined && !isBoundedStringArray(value.tags, MAX_BOARD_TAGS, MAX_BOARD_TAG)) return false;
   if (value.released !== undefined && typeof value.released !== "boolean") return false;
@@ -357,7 +357,7 @@ export function isUpdateBoardCardInput(value: unknown): value is UpdateBoardCard
   if (value.description !== undefined && !isBoundedString(value.description, MAX_BOARD_DESCRIPTION)) return false;
   if (value.channelId !== undefined && (!isBoundedString(value.channelId, INPUT_LIMITS.identifier) || !value.channelId))
     return false;
-  if (value.startAt !== undefined && !isIsoTimestamp(value.startAt)) return false;
+  if (value.startAt !== undefined && value.startAt !== null && !isIsoTimestamp(value.startAt)) return false;
   if (value.dueAt !== undefined && value.dueAt !== null && !isIsoTimestamp(value.dueAt)) return false;
   if (value.tags !== undefined && !isBoundedStringArray(value.tags, MAX_BOARD_TAGS, MAX_BOARD_TAG)) return false;
   if (value.released !== undefined && typeof value.released !== "boolean") return false;

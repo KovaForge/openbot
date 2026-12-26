@@ -79,7 +79,12 @@ export const boardCreateToolSchema = z
         "false (default) parks in Backlog; true schedules for dispatch (person turn or channel lead routine only).",
       )
       .optional(),
-    startAt: isoTimestampSchema.describe("ISO timestamp when dispatch may begin. Defaults to now.").optional(),
+    startAt: isoTimestampSchema
+      .nullable()
+      .describe(
+        "Optional ISO timestamp when dispatch may begin. Omit or pass null to leave Backlog cards unscheduled and auto-schedule on release.",
+      )
+      .optional(),
     dueAt: isoTimestampSchema.nullable().describe("Optional ISO due timestamp.").optional(),
     dedupeKey: dedupeKeySchema
       .describe("Unique key (1-256 printable ASCII characters, no spaces) for idempotent creates.")
@@ -101,7 +106,10 @@ export const boardUpdateToolSchema = z
       .boolean()
       .describe("true releases/schedules for dispatch (person turn or channel lead routine only).")
       .optional(),
-    startAt: isoTimestampSchema.describe("Updated ISO start timestamp.").optional(),
+    startAt: isoTimestampSchema
+      .nullable()
+      .describe("Updated ISO start timestamp, or null to clear on an unreleased Backlog card.")
+      .optional(),
     dueAt: isoTimestampSchema.nullable().describe("Updated ISO due timestamp, or null to clear.").optional(),
   })
   .refine(
@@ -119,13 +127,13 @@ export const BOARD_AGENT_TOOL_DEFINITIONS = [
   {
     name: "board_create",
     description:
-      "Create a Board card in an open channel where you are a member. Defaults to Backlog (released: false). released: true is allowed only in a local person turn or a scheduled routine run of that channel's lead agent, and never with tag awaiting-mixed-models. Passing an existing dedupeKey returns the existing card without duplicating it.",
+      "Create a Board card in an open channel where you are a member. Defaults to Backlog (released: false) with no start time until released; omitting or passing null startAt leaves Backlog unscheduled and auto-schedules on release. released: true is allowed only in a local person turn or a scheduled routine run of that channel's lead agent, and never with tag awaiting-mixed-models. Passing an existing dedupeKey returns the existing card without duplicating it.",
     shape: boardCreateToolSchema.shape,
   },
   {
     name: "board_update",
     description:
-      "Update an unreleased Backlog card or a not-yet-dispatched Scheduled card in an open channel where you are a member. Releasing or editing a scheduled card requires a local person turn or a scheduled routine run of that channel's lead agent, and released cards cannot carry tag awaiting-mixed-models.",
+      "Update an unreleased Backlog card or a not-yet-dispatched Scheduled card in an open channel where you are a member. Passing startAt: null clears the start time on an unreleased Backlog card; releasing without a start time auto-schedules a quota-aware slot. Releasing or editing a scheduled card requires a local person turn or a scheduled routine run of that channel's lead agent, and released cards cannot carry tag awaiting-mixed-models.",
     shape: boardUpdateToolSchema.shape,
   },
 ] as const;
@@ -319,7 +327,7 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
         description: args.description ?? "",
         tags,
         released,
-        startAt: args.startAt ?? board.now().toISOString(),
+        startAt: args.startAt ?? null,
         dueAt: args.dueAt ?? null,
       },
       actor,

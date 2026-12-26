@@ -18,7 +18,8 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
-| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | In review | No |
+| [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | Merged | Yes |
+| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | Merged | No |
 | [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Merged | Maybe |
 | [Always-visible local message timestamps](#always-visible-local-message-timestamps) | Merged | Yes |
 | [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
@@ -55,6 +56,18 @@ Based on upstream v0.85.0.
 
 ## 26 December 2026
 
+### Optional Board start times and quota-aware auto-scheduling
+
+New Board cards, agent tools, and external imports no longer fill in a start time of "now" by default.
+Backlog cards stay unscheduled with no Start line shown until someone schedules or releases them. When a
+card is released without an explicit start time, OpenBot picks a slot automatically: immediately when the
+board and channel quota are clear, after a channel quota reset plus 5 minutes when limited, spaced 90
+minutes apart in the same channel and 30 minutes apart across other channels, and pulled earlier when a
+due date requires it. Explicit manual start times are always kept unchanged.
+
+- Status: Merged.
+- Upstream PR: Yes (zero-migration change across Board service, tools, contracts, and UI).
+
 ### Pre-reload countdown with delay and reload-now actions
 
 Before `openbot-fork-switch` stops OpenBot to switch slots, it now shows a 1-minute in-place desktop
@@ -63,7 +76,7 @@ buttons. You can also run `openbot-fork-switch delay [seconds]` (default 300s) o
 `openbot-fork-switch proceed` directly. If an agent starts a turn during the countdown, the reload
 pauses and goes back to waiting for idle. Passing `--now` skips both the idle wait and the countdown.
 
-- Status: In review.
+- Status: Merged.
 - Upstream PR: No (fork update script specific to this Omarchy host).
 
 ### Dotted-line connections in the Team org chart

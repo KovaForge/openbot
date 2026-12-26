@@ -170,7 +170,10 @@ it("opens only the Board with the Board token", async () => {
 
 it("creates a card once and returns it for the same key", async () => {
   const first = await call("/v1/board/cards", newCard());
-  expect(first).toMatchObject({ status: 201, body: { result: "created", card: { ...newCard(), status: "backlog" } } });
+  expect(first).toMatchObject({
+    status: 201,
+    body: { result: "created", card: { ...newCard(), status: "backlog", startAt: null } },
+  });
   expect(await call("/v1/board/cards", newCard())).toMatchObject({ status: 200, body: { result: "existing" } });
   expect((await call(`/v1/board/cards/${first.body.cardId}`)).body).toEqual(first.body.card);
 });

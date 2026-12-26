@@ -281,15 +281,19 @@ export function BoardPage(props: BoardPageProps) {
 
   function openCreateDialog(parent: BoardCard | null = null) {
     const tz = timeZone();
-    const nowParts = datePartsInTimeZone(new Date(), tz);
     setEditingCard(null);
     setSubtaskParent(parent);
     setFormTitle("");
     setFormDescription("");
     setFormChannelId(parent?.channelId ?? props.channels[0]?.id ?? "");
-    const startBase = parent ? datePartsInTimeZone(new Date(parent.startAt), tz) : nowParts;
-    setFormStartDate(startBase.date);
-    setFormStartTime(parent ? startBase.time : "");
+    if (parent?.startAt) {
+      const startParts = datePartsInTimeZone(new Date(parent.startAt), tz);
+      setFormStartDate(startParts.date);
+      setFormStartTime(startParts.time);
+    } else {
+      setFormStartDate("");
+      setFormStartTime("");
+    }
     if (parent?.dueAt) {
       const dueParts = datePartsInTimeZone(new Date(parent.dueAt), tz);
       setFormDueDate(dueParts.date);
@@ -305,14 +309,19 @@ export function BoardPage(props: BoardPageProps) {
 
   function openEditDialog(card: BoardCard) {
     const tz = timeZone();
-    const startParts = datePartsInTimeZone(new Date(card.startAt), tz);
     setEditingCard(card);
     setSubtaskParent(null);
     setFormTitle(card.title);
     setFormDescription(card.description);
     setFormChannelId(card.channelId);
-    setFormStartDate(startParts.date);
-    setFormStartTime(startParts.time);
+    if (card.startAt) {
+      const startParts = datePartsInTimeZone(new Date(card.startAt), tz);
+      setFormStartDate(startParts.date);
+      setFormStartTime(startParts.time);
+    } else {
+      setFormStartDate("");
+      setFormStartTime("");
+    }
     if (card.dueAt) {
       const dueParts = datePartsInTimeZone(new Date(card.dueAt), tz);
       setFormDueDate(dueParts.date);
@@ -330,12 +339,18 @@ export function BoardPage(props: BoardPageProps) {
     const title = formTitle().trim();
     const channelId = formChannelId();
     const startDate = formStartDate().trim();
-    if (!title || !channelId || !startDate) return;
+    const startTime = formStartTime().trim();
+    const existing = editingCard();
+    if (!title || !channelId) return;
+    if ((startTime && !startDate) || (existing?.released && !startDate)) {
+      setFormError(t("board.dialog.startDateRequiredError"));
+      return;
+    }
     const tz = timeZone();
-    const startAt = zonedDateTimeToIso(startDate, formStartTime(), false, tz);
+    const startAt = startDate ? zonedDateTimeToIso(startDate, startTime, false, tz) : null;
     const dueDate = formDueDate().trim();
     const dueAt = dueDate ? zonedDateTimeToIso(dueDate, formDueTime(), true, tz) : null;
-    if (dueAt !== null && Date.parse(dueAt) < Date.parse(startAt)) {
+    if (dueAt !== null && startAt !== null && Date.parse(dueAt) < Date.parse(startAt)) {
       setFormError(t("board.dialog.dueBeforeStartError"));
       return;
     }
@@ -346,7 +361,6 @@ export function BoardPage(props: BoardPageProps) {
     setSubmitting(true);
     setFormError(null);
     try {
-      const existing = editingCard();
       if (existing) {
         await props.onUpdate({
           cardId: existing.id,
@@ -525,7 +539,9 @@ export function BoardPage(props: BoardPageProps) {
         </Show>
 
         <div class="mt-2 space-y-1 text-[11px] text-muted-foreground">
-          <div>{t("board.card.startLabel", { time: formatBoardTimestamp(card.effectiveStartAt, tz) })}</div>
+          <Show when={card.effectiveStartAt}>
+            {(startAt) => <div>{t("board.card.startLabel", { time: formatBoardTimestamp(startAt(), tz) })}</div>}
+          </Show>
           <Show when={card.dueAt}>
             {(dueAt) => <div>{t("board.card.dueLabel", { time: formatBoardTimestamp(dueAt(), tz) })}</div>}
           </Show>
@@ -966,6 +982,7 @@ export function BoardPage(props: BoardPageProps) {
                       />
                     </div>
                   </div>
+                  <p class="-mt-1.5 text-[11px] text-muted-foreground">{t("board.dialog.startHint")}</p>
                   <div class="grid grid-cols-2 gap-3">
                     <div>
                       <label for="board-card-due-date" class="mb-1 block text-xs font-medium text-foreground">
@@ -1014,14 +1031,14 @@ export function BoardPage(props: BoardPageProps) {
                         <Button
                           variant="secondary"
                           size="sm"
-                          disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
+                          disabled={submitting() || !formTitle().trim() || !formChannelId()}
                           onClick={() => void submitEditor(false)}
                         >
                           {t("board.dialog.saveBacklog")}
                         </Button>
                         <Button
                           size="sm"
-                          disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
+                          disabled={submitting() || !formTitle().trim() || !formChannelId()}
                           onClick={() => void submitEditor(true)}
                         >
                           {t("board.dialog.saveSchedule")}
@@ -1031,7 +1048,12 @@ export function BoardPage(props: BoardPageProps) {
                   >
                     <Button
                       size="sm"
-                      disabled={submitting() || !formTitle().trim() || !formChannelId() || !formStartDate()}
+                      disabled={
+                        submitting() ||
+                        !formTitle().trim() ||
+                        !formChannelId() ||
+                        (editingCard()?.released === true && !formStartDate().trim())
+                      }
                       onClick={() => void submitEditor(false)}
                     >
                       {t("board.dialog.saveChanges")}

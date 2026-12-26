@@ -162,6 +162,20 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Optional Board `startAt` and quota-aware auto-scheduling (`src/backend/channel-board-scheduler.ts`,
+  `src/backend/channel-board-store.ts`, `src/backend/channel-board-service.ts`,
+  `src/backend/channel-management.ts`, `src/backend/channel-tools.ts`,
+  `src/backend/agent/board-agent-tools.ts`, `src/main/automation-board.ts`,
+  `src/main/automation-board-openapi.ts`, `packages/contracts/src/ipc-channel-board.ts`,
+  `packages/ui/src/features/board/BoardPage.tsx`, `packages/i18n/src/messages/en/board.ts`,
+  `packages/i18n/untranslated.json`, `src/renderer/src/preview/mock-openbot.ts`): zero-migration
+  optional `startAt` (encoded as `""` in SQLite `start_at TEXT NOT NULL`, decoded to `null`). Never
+  defaults omitted `startAt` to `now` in the Board form, agent tools, or imports; Backlog cards stay
+  unscheduled (`startAt: null`, Start line hidden) until released. On release without an explicit
+  `startAt` (or parent `startAt`), `computeAutoScheduleStartAt` starts immediately when idle, pushes
+  past active channel quota holds (`quotaResetAt + 5m`), staggers 90 minutes same-channel and 30
+  minutes cross-channel snapped up to 5-minute boundaries, pulls back inside `dueAt - 30m` when set
+  (clamped `<= dueAt`), and staggers multi-card `awaiting-mixed-models` auto-release batches.
 - Always-visible local message timestamps (`packages/ui/src/features/conversation/AgentSteps.tsx`,
   `packages/ui/src/features/conversation/styles/agent-steps.css`,
   `packages/ui/src/features/conversation/ChatMessageRow.tsx`,

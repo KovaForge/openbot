@@ -11,7 +11,7 @@ export interface BoardCardRow {
   title: string;
   description: string;
   channelId: string;
-  startAt: string;
+  startAt: string | null;
   dueAt: string | null;
   tags: string[];
   rank: number;
@@ -33,7 +33,7 @@ export interface CreateBoardCardRowInput {
   title: string;
   description: string;
   channelId: string;
-  startAt: string;
+  startAt: string | null;
   dueAt: string | null;
   tags: string[];
   released: boolean;
@@ -62,7 +62,7 @@ export interface UpdateBoardCardRowPatch {
   title?: string;
   description?: string;
   channelId?: string;
-  startAt?: string;
+  startAt?: string | null;
   dueAt?: string | null;
   tags?: string[];
   released?: boolean;
@@ -105,6 +105,11 @@ function readNullableString(value: unknown, field: string): string | null {
   throw new Error(`Invalid board row nullable string field: ${field}`);
 }
 
+function readNullableTimestamp(value: unknown, field: string): string | null {
+  const raw = readString(value, field).trim();
+  return raw.length > 0 ? raw : null;
+}
+
 function readNumber(value: unknown, field: string): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   throw new Error(`Invalid board row number field: ${field}`);
@@ -139,7 +144,7 @@ function decodeBoardCardRow(row: unknown): BoardCardRow {
     title: readString(row.title, "title"),
     description: readString(row.description, "description"),
     channelId: readString(row.channel_id, "channel_id"),
-    startAt: readString(row.start_at, "start_at"),
+    startAt: readNullableTimestamp(row.start_at, "start_at"),
     dueAt: readNullableString(row.due_at, "due_at"),
     tags: parseTags(readString(row.tags_json, "tags_json")),
     rank: readNumber(row.rank, "rank"),
@@ -248,7 +253,7 @@ export class ChannelBoardStore {
           input.title,
           input.description,
           input.channelId,
-          input.startAt,
+          input.startAt ?? "",
           input.dueAt,
           tagsJson,
           rank,
@@ -340,7 +345,7 @@ export class ChannelBoardStore {
       const nextTitle = patch.title ?? existing.title;
       const nextDescription = patch.description ?? existing.description;
       const nextChannelId = patch.channelId ?? existing.channelId;
-      const nextStartAt = patch.startAt ?? existing.startAt;
+      const nextStartAt = patch.startAt !== undefined ? patch.startAt : existing.startAt;
       const nextDueAt = patch.dueAt !== undefined ? patch.dueAt : existing.dueAt;
       const nextTags = patch.tags ?? existing.tags;
       const nextReleased = patch.released ?? existing.released;
@@ -358,7 +363,7 @@ export class ChannelBoardStore {
           nextTitle,
           nextDescription,
           nextChannelId,
-          nextStartAt,
+          nextStartAt ?? "",
           nextDueAt,
           JSON.stringify(nextTags),
           nextReleased ? 1 : 0,

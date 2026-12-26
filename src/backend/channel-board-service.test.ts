@@ -934,7 +934,10 @@ describe("cards from external tools", () => {
     const input = { dedupeKey: "github:pr:12", source, title: "Review 12", description: "", channelId: channel.id };
 
     const [first, twin] = h.board.importCards([input, { ...input, title: "Changed" }]);
-    expect(first).toMatchObject({ result: "created", card: { status: "backlog", source, dedupeKey: "github:pr:12" } });
+    expect(first).toMatchObject({
+      result: "created",
+      card: { status: "backlog", startAt: null, effectiveStartAt: null, source, dedupeKey: "github:pr:12" },
+    });
     expect(twin).toMatchObject({ result: "existing", card: { title: "Review 12" } });
 
     await Effect.runPromise(h.board.processDue(new Date("2026-12-20T10:00:00.000Z"), () => true));
@@ -958,12 +961,96 @@ describe("cards from external tools", () => {
     const card = { source: null, title: "One", description: "", channelId: channel.id };
     const results = h.board.importCards([
       { ...card, dedupeKey: "a", tags: ["awaiting-mixed-models"] },
-      { ...card, dedupeKey: "b", dueAt: "2020-01-01T00:00:00.000Z" },
+      { ...card, dedupeKey: "b", startAt: "2026-12-13T10:00:00.000Z", dueAt: "2020-01-01T00:00:00.000Z" },
       { ...card, dedupeKey: "c", channelId: "missing" },
-      { ...card, dedupeKey: "d" },
+      { ...card, dedupeKey: "d", dueAt: "2020-01-01T00:00:00.000Z" },
     ]);
     expect(results.map(({ result }) => result)).toEqual(["failed", "failed", "failed", "created"]);
     expect(h.board.importedCards()).toHaveLength(1);
+    expect(h.board.importedCards()[0]?.startAt).toBeNull();
+  });
+
+  it("keeps Backlog startAt null until release and auto-schedules with staggering", async () => {
+    const h = await createHarness();
+    const chA = await h.createChannel("Alpha");
+    const chB = await h.createChannel("Beta");
+
+    const backlog = await Effect.runPromise(
+      h.board.create({ title: "Unscheduled idea", description: "", channelId: chA.id, released: false }, h.actor),
+    );
+    expect(backlog.startAt).toBeNull();
+    expect(backlog.effectiveStartAt).toBeNull();
+    expect(backlog.status).toBe("backlog");
+    expect(h.board.nextDueAt()).toBeNull();
+
+    const first = await Effect.runPromise(
+      h.board.create({ title: "Immediate release", description: "", channelId: chA.id, released: true }, h.actor),
+    );
+    expect(first.startAt).toBe("2026-12-13T10:00:00.000Z");
+
+    const staggeredSame = await Effect.runPromise(h.board.update({ cardId: backlog.id, released: true }, h.actor));
+    expect(staggeredSame.startAt).toBe("2026-12-13T11:30:00.000Z");
+    expect(staggeredSame.status).toBe("scheduled");
+
+    const staggeredOther = await Effect.runPromise(
+      h.board.create({ title: "Other channel", description: "", channelId: chB.id, released: true }, h.actor),
+    );
+    expect(staggeredOther.startAt).toBe("2026-12-13T10:30:00.000Z");
+
+    await expect(
+      Effect.runPromise(h.board.update({ cardId: staggeredOther.id, startAt: null }, h.actor)),
+    ).rejects.toThrow();
+
+    const cleared = await Effect.runPromise(
+      h.board.update({ cardId: backlog.id, released: false, startAt: null }, h.actor),
+    );
+    expect(cleared.startAt).toBeNull();
+    expect(cleared.status).toBe("backlog");
+
+    const explicit = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Manual slot",
+          description: "",
+          channelId: chA.id,
+          startAt: "2026-12-13T10:15:00.000Z",
+          released: true,
+        },
+        h.actor,
+      ),
+    );
+    expect(explicit.startAt).toBe("2026-12-13T10:15:00.000Z");
+
+    const scheduledParent = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Scheduled parent",
+          description: "",
+          channelId: chA.id,
+          startAt: "2026-12-13T14:00:00.000Z",
+          released: true,
+        },
+        h.actor,
+      ),
+    );
+    const unscheduledSubtask = await Effect.runPromise(
+      h.board.create(
+        {
+          parentId: scheduledParent.id,
+          title: "Unscheduled subtask",
+          description: "",
+          startAt: null,
+          released: false,
+        },
+        h.actor,
+      ),
+    );
+    expect(unscheduledSubtask.startAt).toBeNull();
+    const releasedSubtask = await Effect.runPromise(
+      h.board.update({ cardId: unscheduledSubtask.id, released: true }, h.actor),
+    );
+    expect(releasedSubtask.startAt).toBe("2026-12-13T14:00:00.000Z");
+    expect(releasedSubtask.effectiveStartAt).toBe("2026-12-13T14:00:00.000Z");
   });
 
   it("lists each status change of a fed card once", async () => {

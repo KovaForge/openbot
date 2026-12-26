@@ -779,7 +779,9 @@ describe("channel Board tools and automatic release of deferred cards", () => {
           description: "Should fail once released",
         }),
       ),
-    ).rejects.toThrow(/Board card has already been dispatched|Only unreleased Backlog cards/);
+    ).rejects.toThrow(
+      /Board card has already been dispatched|This card was already posted to its channel|Only unreleased Backlog cards/,
+    );
   });
 
   it("auto-releases awaiting-mixed-models cards when mixed quota returns or guard turns off, never touching manual Backlog", async () => {
@@ -1348,5 +1350,141 @@ describe("model families of idle agents when a quota ends", () => {
     await vi.advanceTimersByTimeAsync(16 * minute);
     await Promise.all(reconciles);
     expect(isReleased()).toBe(true);
+  });
+
+  it("auto-staggers multiple null-startAt deferred cards when releasing them together", async () => {
+    const h = await createHarness();
+    const actor = h.localActor;
+    h.limited.set("a-helium", null);
+    await Effect.runPromise(
+      h.channels.command(
+        {
+          type: "save",
+          operationId: "create-batch-defer",
+          channelId: "batch-ch",
+          draft: {
+            name: "Batch",
+            title: "",
+            instructions: "",
+            members: [{ agentId: "a-opus" }, { agentId: "a-helium" }],
+            leadAgentId: "a-opus",
+          },
+        },
+        actor,
+      ),
+    );
+    const first = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Deferred one",
+          description: "",
+          channelId: "batch-ch",
+          tags: [AWAITING_MIXED_MODELS_TAG],
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    const second = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Deferred two",
+          description: "",
+          channelId: "batch-ch",
+          tags: [AWAITING_MIXED_MODELS_TAG],
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    expect(first.startAt).toBeNull();
+    expect(second.startAt).toBeNull();
+
+    h.limited.delete("a-helium");
+    await Effect.runPromise(h.board.reconcileMixedModelDeferrals("batch-ch"));
+
+    const cards = h.board.snapshot({ personId: actor.id, name: actor.name }).cards;
+    const releasedOne = cards.find((card) => card.id === first.id);
+    const releasedTwo = cards.find((card) => card.id === second.id);
+    expect(releasedOne?.released).toBe(true);
+    expect(releasedTwo?.released).toBe(true);
+    expect(releasedOne?.startAt).toBe(h.now.toISOString());
+    expect(releasedTwo?.startAt).toBe(new Date(h.now.getTime() + 90 * minute).toISOString());
+  });
+
+  it("staggers null-startAt deferred cards past earlier explicit-startAt cards released in the same pass", async () => {
+    const h = await createHarness();
+    const actor = h.localActor;
+    h.limited.set("a-helium", null);
+    for (const [channelId, name] of [
+      ["mixed-batch-other", "MixedBatchOther"],
+      ["mixed-batch-main", "MixedBatchMain"],
+    ] as const) {
+      await Effect.runPromise(
+        h.channels.command(
+          {
+            type: "save",
+            operationId: `create-${channelId}`,
+            channelId,
+            draft: {
+              name,
+              title: "",
+              instructions: "",
+              members: [{ agentId: "a-opus" }, { agentId: "a-helium" }],
+              leadAgentId: "a-opus",
+            },
+          },
+          actor,
+        ),
+      );
+    }
+    const firstNullOther = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "First null other channel",
+          description: "",
+          channelId: "mixed-batch-other",
+          tags: [AWAITING_MIXED_MODELS_TAG],
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    const middleExplicitMain = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Middle explicit main channel",
+          description: "",
+          channelId: "mixed-batch-main",
+          startAt: new Date(h.now.getTime() - 10 * minute).toISOString(),
+          tags: [AWAITING_MIXED_MODELS_TAG],
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    const thirdNullMain = await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Third null main channel",
+          description: "",
+          channelId: "mixed-batch-main",
+          tags: [AWAITING_MIXED_MODELS_TAG],
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+
+    h.limited.delete("a-helium");
+    await Effect.runPromise(h.board.reconcileMixedModelDeferrals());
+
+    const cards = h.board.snapshot({ personId: actor.id, name: actor.name }).cards;
+    const c1 = cards.find((card) => card.id === firstNullOther.id);
+    const c2 = cards.find((card) => card.id === middleExplicitMain.id);
+    const c3 = cards.find((card) => card.id === thirdNullMain.id);
+    expect(c1?.startAt).toBe(h.now.toISOString());
+    expect(c2?.startAt).toBe(new Date(h.now.getTime() - 10 * minute).toISOString());
+    expect(c3?.startAt).toBe(new Date(h.now.getTime() + 90 * minute).toISOString());
   });
 });
