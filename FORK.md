@@ -24,7 +24,11 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   with `--now`.
 - One run at a time: the scripts hold a lock on `~/.local/state/openbot-fork-update/lock`.
 - `openbot-fork-switch switch` exits 0 (switched), 2 (rolled back), 3 (agents busy, build stays staged)
-  or 1 (error).
+  or 1 (error). Before stopping OpenBot, it shows a 1-minute in-place Omarchy countdown toast
+  (`OPENBOT_FORK_COUNTDOWN=60`, `OPENBOT_FORK_COUNTDOWN_TICK=1`, `0` disables) with **Delay 5 min**
+  (`openbot-fork-switch delay [seconds]`, default `OPENBOT_FORK_DELAY_SECONDS=300`) and **Reload now**
+  (`openbot-fork-switch proceed`) actions. New agent activity during the countdown pauses the reload
+  and waits for idle again; `--now` skips both the idle wait and the countdown.
 - `openbot-fork-update-recover.service` (user unit, at login, before the update unit) runs
   `openbot-fork-switch recover`: it keeps or undoes a switch that a reboot cut off. It does not replace
   the data by itself when the cut-off switch is older than 15 minutes; it notifies a person.

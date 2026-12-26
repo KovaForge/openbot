@@ -14,6 +14,9 @@ LAUNCHERS=("$HOME/.local/libexec/openbot-user-daemon" "$HOME/.local/bin/openbot-
 IDLE_CHECKS=${OPENBOT_FORK_IDLE_CHECKS:-3}
 IDLE_INTERVAL=${OPENBOT_FORK_IDLE_INTERVAL:-60}
 IDLE_MAX=${OPENBOT_FORK_IDLE_MAX:-21600}
+COUNTDOWN=${OPENBOT_FORK_COUNTDOWN:-60}
+COUNTDOWN_TICK=${OPENBOT_FORK_COUNTDOWN_TICK:-1}
+DELAY_DEFAULT=${OPENBOT_FORK_DELAY_SECONDS:-300}
 WINDOW=${OPENBOT_FORK_WINDOW:-}
 STALE_HOURS=${OPENBOT_FORK_STALE_HOURS:-12}
 HEALTH_START=${OPENBOT_FORK_HEALTH_START:-180}
@@ -28,6 +31,7 @@ FAILED_KEEP=2
 VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.]+)?$'
 REV_PATTERN='^[0-9a-f]{7,40}$'
 RUNNING_PATTERN='/tmp/\.mount_OpenBo.*/openbot'
+SELF=$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")
 UID_NOW=$(id -u)
 LOCKED=0
 IDLE_DEADLINE=0
@@ -40,10 +44,54 @@ fail() {
 notify() {
   if command -v omarchy >/dev/null 2>&1; then omarchy notification send -u "$1" "$2" "$3" || true; fi
 }
+notify_transient() {
+  local urgency=$1 headline=$2 body=$3 timeout_ms=${4:-4000} replace_id=${5:-}
+  command -v omarchy >/dev/null 2>&1 || return 0
+  if [[ $replace_id =~ ^[1-9][0-9]*$ ]]; then
+    omarchy notification send -u "$urgency" -r "$replace_id" --transient -t "$timeout_ms" "$headline" "$body" >/dev/null 2>&1 || true
+  else
+    omarchy notification send -u "$urgency" --transient -t "$timeout_ms" "$headline" "$body" >/dev/null 2>&1 || true
+  fi
+}
+format_duration() {
+  local secs=$1
+  if [ "$secs" -ge 60 ] && [ $((secs % 60)) -eq 0 ]; then
+    echo "$((secs / 60)) min"
+  else
+    echo "${secs}s"
+  fi
+}
+notify_countdown() {
+  local rem=$1 replace_id=${2:-} out=""
+  local headline="OpenBot reloading in ${rem}s"
+  local body="Finish what you are typing, or choose an action below."
+  local delay_label="Delay $(format_duration "$DELAY_DEFAULT")"
+  command -v omarchy >/dev/null 2>&1 || return 0
+  if [[ $replace_id =~ ^[1-9][0-9]*$ ]]; then
+    omarchy notification send -u normal -r "$replace_id" --sticky --transient \
+      "$headline" "$body" \
+      --action "$delay_label" "$SELF" delay "$DELAY_DEFAULT" \
+      --action "Reload now" "$SELF" proceed >/dev/null 2>&1 || true
+  else
+    out=$(omarchy notification send -u normal --sticky --transient -p \
+      "$headline" "$body" \
+      --action "$delay_label" "$SELF" delay "$DELAY_DEFAULT" \
+      --action "Reload now" "$SELF" proceed 2>/dev/null || true)
+    out=$(printf '%s\n' "$out" | tail -n 1)
+    out=${out##* }
+    out=${out//$'\r'/}
+    if [[ $out =~ ^[1-9][0-9]*$ ]]; then
+      echo "$out"
+    fi
+  fi
+}
 
-for number in "$IDLE_CHECKS" "$IDLE_MAX" "$STALE_HOURS" "$HEALTH_START" "$HEALTH_STABLE" "$ONLINE_WAIT" \
+for number in "$IDLE_CHECKS" "$IDLE_MAX" "$COUNTDOWN" "$STALE_HOURS" "$HEALTH_START" "$HEALTH_STABLE" "$ONLINE_WAIT" \
   "$STOP_WAIT" "$KILL_WAIT" "$LOCK_WAIT" "$RECOVER_MAX_AGE"; do
   [[ $number =~ ^[0-9]+$ ]] || fail "Invalid number setting: $number"
+done
+for number in "$COUNTDOWN_TICK" "$DELAY_DEFAULT"; do
+  [[ $number =~ ^[1-9][0-9]*$ ]] || fail "Invalid positive number setting: $number"
 done
 
 [[ -z $WINDOW || $WINDOW =~ ^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$ ]] ||
@@ -68,8 +116,9 @@ read_kv() {
 }
 current_slot() { if [ -f "$STATE/current" ]; then cat "$STATE/current"; fi; }
 write_file() {
-  printf '%s\n' "$2" >"$1.new"
-  mv -f "$1.new" "$1"
+  local tmp="$1.new.$$"
+  printf '%s\n' "$2" >"$tmp"
+  mv -f "$tmp" "$1"
 }
 binary_target() { if [ -f "$BINARY_FILE" ]; then cat "$BINARY_FILE"; fi; }
 
@@ -124,6 +173,124 @@ running_turns() {
   sqlite3 -batch -noheader -init /dev/null -cmd ".timeout 5000" "file:$DATA/openbot.db?mode=ro" \
     "SELECT count(*) FROM projection_turns WHERE status = 'running'
        AND started_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-$STALE_HOURS hours');"
+}
+
+read_delay_until() {
+  local val=""
+  [ -f "$STATE/delay_until" ] || return 1
+  { read -r val <"$STATE/delay_until"; } 2>/dev/null || return 1
+  [[ $val =~ ^[1-9][0-9]*$ ]] || return 1
+  echo "$val"
+}
+
+delay_active() {
+  local until now
+  until=$(read_delay_until) || return 1
+  now=$(date +%s)
+  [ "$until" -gt "$now" ]
+}
+
+delay() {
+  local secs=${1:-$DELAY_DEFAULT} until label
+  [[ $secs =~ ^[1-9][0-9]*$ ]] || fail "Invalid delay seconds: $secs"
+  prepare_state
+  until=$(($(date +%s) + secs))
+  write_file "$STATE/delay_until" "$until"
+  rm -f "$STATE/proceed"
+  label=$(format_duration "$secs")
+  log "OpenBot reload delayed for $label."
+  notify_transient normal "OpenBot reload delayed" "Delayed for $label." 4000
+}
+
+proceed() {
+  prepare_state
+  rm -f "$STATE/delay_until"
+  write_file "$STATE/proceed" 1
+  log "OpenBot reload requested now."
+}
+
+wait_delay() {
+  local until now rem step
+  until=$(read_delay_until) || {
+    rm -f "$STATE/delay_until"
+    return 0
+  }
+  now=$(date +%s)
+  if [ "$until" -le "$now" ]; then
+    rm -f "$STATE/delay_until"
+    return 0
+  fi
+  log "OpenBot reload is delayed until $(date -d "@$until" +%H:%M:%S 2>/dev/null || echo "$until")."
+  while :; do
+    if [ -f "$STATE/proceed" ]; then
+      log "Reload requested now; ending delay."
+      rm -f "$STATE/delay_until"
+      return 0
+    fi
+    in_window || return 1
+    [ "$SECONDS" -lt "$IDLE_DEADLINE" ] || return 1
+    until=$(read_delay_until) || {
+      rm -f "$STATE/delay_until"
+      return 0
+    }
+    now=$(date +%s)
+    rem=$((until - now))
+    if [ "$rem" -le 0 ]; then
+      rm -f "$STATE/delay_until"
+      return 0
+    fi
+    step=$COUNTDOWN_TICK
+    if [ "$rem" -lt "$step" ]; then step=$rem; fi
+    sleep "$step"
+  done
+}
+
+countdown_before_switch() {
+  local rem=$COUNTDOWN notif_id="" until now n step logged=0
+  while :; do
+    if [ -f "$STATE/proceed" ]; then
+      rm -f "$STATE/proceed"
+      log "Reload requested now; skipping remaining countdown."
+      notify_transient normal "Reloading OpenBot..." "Reload requested now." 4000 "$notif_id"
+      return 0
+    fi
+    if until=$(read_delay_until); then
+      now=$(date +%s)
+      if [ "$until" -gt "$now" ]; then
+        log "OpenBot reload delayed; pausing countdown."
+        notify_transient normal "OpenBot reload delayed" "Reload postponed until later." 4000 "$notif_id"
+        return 10
+      fi
+      rm -f "$STATE/delay_until"
+    fi
+    if ! in_window; then
+      notify_transient normal "OpenBot reload cancelled" "Outside the switch window $WINDOW." 4000 "$notif_id"
+      return 1
+    fi
+    n=$(running_turns 2>/dev/null) || n=unknown
+    if [ "$n" != 0 ]; then
+      log "Activity detected ($n turns running) during countdown; waiting until agents are idle again."
+      notify_transient normal "OpenBot reload paused" "Activity detected; waiting until agents are idle again." 4000 "$notif_id"
+      return 11
+    fi
+    if [ "$rem" -le 0 ]; then
+      notify_transient normal "Reloading OpenBot..." "Switching to the new version now." 4000 "$notif_id"
+      return 0
+    fi
+    if [ "$logged" = 0 ]; then
+      log "Reloading OpenBot in ${COUNTDOWN}s. Run '$SELF delay $DELAY_DEFAULT' to delay or '$SELF proceed' to reload now."
+      logged=1
+    fi
+    if [ -n "$notif_id" ]; then
+      notify_countdown "$rem" "$notif_id"
+    else
+      notif_id=$(notify_countdown "$rem")
+    fi
+    step=$COUNTDOWN_TICK
+    if [ "$rem" -lt "$step" ]; then step=$rem; fi
+    sleep "$step"
+    rem=$((rem - step))
+  done
 }
 
 wait_idle() {
@@ -271,7 +438,7 @@ set_trial() {
 commit() {
   write_file "$STATE/current" "$T_SLOT"
   write_file "$STATE/deployed" "$T_REV"
-  rm -f "$STATE/staged" "$STATE/trial" "$STATE/rejected"
+  rm -f "$STATE/staged" "$STATE/trial" "$STATE/rejected" "$STATE/delay_until" "$STATE/proceed"
   log "Switched to OpenBot $T_VERSION in slot $T_SLOT. Slot $T_PREV keeps ${T_PREV_VERSION:-the old version}."
   reopen_desktop
 }
@@ -304,7 +471,7 @@ rollback() {
   point_to "$T_PREV"
   svc daemon-reload
   if [ -n "$T_REV" ]; then write_file "$STATE/rejected" "$T_REV"; fi
-  rm -f "$STATE/staged"
+  rm -f "$STATE/staged" "$STATE/proceed"
   set_trial phase rolled_back
   svc start openbot.service || true
   finish_rollback
@@ -343,7 +510,7 @@ stage() {
 }
 
 switch() {
-  local now=0 slot version rev cur status was_online=0 was_signed_in=0 was_desktop=0
+  local now=0 cd_rc=0 slot version rev cur status was_online=0 was_signed_in=0 was_desktop=0
   case "${1:-}" in
     "") ;;
     --now) now=1 ;;
@@ -354,16 +521,42 @@ switch() {
     log "Nothing is staged."
     return 0
   }
+  rm -f "$STATE/proceed"
   IDLE_DEADLINE=$((SECONDS + IDLE_MAX))
   while :; do
-    if [ "$now" = 0 ] && ! wait_idle; then
-      if ! in_window; then
-        log "It is outside the switch window $WINDOW. The staged build waits for the next update run."
+    if [ "$now" = 0 ]; then
+      if ! wait_delay; then
+        if ! in_window; then
+          log "It is outside the switch window $WINDOW. The staged build waits for the next update run."
+          return 3
+        fi
+        log "Reload delay lasted past the wait limit ($((IDLE_MAX / 60)) min). The staged build waits for the next update run."
+        notify normal "OpenBot update waits" "Reload was delayed. The new version is ready and goes in at the next update run."
         return 3
       fi
-      log "Agents kept working for $((IDLE_MAX / 60)) min. The staged build waits for the next update run."
-      notify normal "OpenBot update waits" "Agents were busy. The new version is ready and goes in at the next update run."
-      return 3
+      if ! wait_idle; then
+        if ! in_window; then
+          log "It is outside the switch window $WINDOW. The staged build waits for the next update run."
+          return 3
+        fi
+        log "Agents kept working for $((IDLE_MAX / 60)) min. The staged build waits for the next update run."
+        notify normal "OpenBot update waits" "Agents were busy. The new version is ready and goes in at the next update run."
+        return 3
+      fi
+      if [ "$COUNTDOWN" -gt 0 ]; then
+        cd_rc=0
+        countdown_before_switch || cd_rc=$?
+        case "$cd_rc" in
+          0) ;;
+          10 | 11) continue ;;
+          *)
+            if ! in_window; then
+              log "It is outside the switch window $WINDOW. The staged build waits for the next update run."
+            fi
+            return 3
+            ;;
+        esac
+      fi
     fi
     take_lock
     [ -f "$STATE/staged" ] || {
@@ -373,8 +566,8 @@ switch() {
     [ ! -f "$STATE/trial" ] || fail "A switch is still open. Run: $0 recover"
     save_launchers
     status=$(status_text)
-    if [ "$now" = 1 ] || { in_window && [ "$(running_turns 2>/dev/null || echo unknown)" = 0 ]; }; then break; fi
-    log "An agent started work just now, or the switch window closed. Checking again."
+    if [ "$now" = 1 ] || { in_window && ! delay_active && [ "$(running_turns 2>/dev/null || echo unknown)" = 0 ]; }; then break; fi
+    log "An agent started work, a delay was requested, or the switch window closed. Checking again."
     drop_lock
   done
 
@@ -495,7 +688,15 @@ case "${1:-}" in
     [ "$#" -le 2 ] || fail "Usage: $0 switch [--now]"
     switch "${2:-}"
     ;;
+  delay)
+    [ "$#" -le 2 ] || fail "Usage: $0 delay [seconds]"
+    delay "${2:-}"
+    ;;
+  proceed)
+    [ "$#" -eq 1 ] || fail "Usage: $0 proceed"
+    proceed
+    ;;
   recover) recover ;;
   status) status ;;
-  *) fail "Usage: $0 stage <AppImage> <version> <git-rev> | switch [--now] | recover | status" ;;
+  *) fail "Usage: $0 stage <AppImage> <version> <git-rev> | switch [--now] | delay [seconds] | proceed | recover | status" ;;
 esac
