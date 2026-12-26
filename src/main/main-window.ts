@@ -523,6 +523,7 @@ export function createMainWindowController({
   }
 
   function announceGameWindows(): void {
+    sendToRenderer(holder.current, IPC_ENDPOINTS.gameStudio.windowTargets, gameWindowTargets());
     followWindowServers();
   }
 

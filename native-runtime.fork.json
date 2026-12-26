@@ -1,13 +1,13 @@
 {
   "cuaDriver": {
     "repository": "https://github.com/KovaForge/computer-use",
-    "tag": "kf-cua-driver-0.78.0-1",
-    "version": "0.78.0",
+    "tag": "kf-cua-driver-0.84.1-1",
+    "version": "0.84.1",
     "artifacts": {
       "linux-x64": {
-        "assetSha256": "450b62beeb515e4cafb0863e3791846910fc07f3138bafb2e49508cb90bb7499",
-        "downloadBytes": 16912809,
-        "executableSha256": "547f871dbc122df5166bd64b1a5d12fcf3ba9e261a6bb85a4e70a11d65c7c787"
+        "assetSha256": "e528043260b216562425e7ab94f59ea08e16d14aeaf760163bf7dc9b6d45eca3",
+        "downloadBytes": 16691769,
+        "executableSha256": "9162ec3b5bd5fa6cfe9f0b1c4732c6f6703797cf0e6502279f410d1862c9b16e"
       }
     }
   }

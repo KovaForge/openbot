@@ -1489,12 +1489,40 @@ export function supportsTeamCapability(
   return "has" in capabilities ? capabilities.has(capability) : capabilities.includes(capability);
 }
 
+const TEAM_FORK_CAPABILITIES: readonly string[] = [
+  AGENT_REPORTING_CAPABILITY,
+  CONFIG_SYNC_CAPABILITY,
+  CHANNEL_BOARD_CAPABILITY,
+  GITHUB_POST_AS_CAPABILITY,
+  CHANNEL_MIXED_MODELS_CAPABILITY,
+  FREE_RESET_MODE_CAPABILITY,
+  BOARD_NOTICES_CAPABILITY,
+];
+const TEAM_FORK_CAPABILITY_SET = /^kovaforge-caps-([0-9a-f]{1,8})$/u;
+
+function packForkCapabilities(capabilities: readonly string[]): string[] {
+  let mask = 0;
+  const other = capabilities.filter((capability) => {
+    const bit = TEAM_FORK_CAPABILITIES.indexOf(capability);
+    if (bit >= 0) mask |= 1 << bit;
+    return bit < 0;
+  });
+  return mask ? [...other, `kovaforge-caps-${mask.toString(16)}`] : other;
+}
+
+function unpackForkCapabilities(capability: string): string[] {
+  const packed = TEAM_FORK_CAPABILITY_SET.exec(capability)?.[1];
+  if (!packed) return [capability];
+  const mask = Number.parseInt(packed, 16);
+  return TEAM_FORK_CAPABILITIES.filter((_, bit) => mask & (1 << bit));
+}
+
 export function expandTeamCapabilitiesV10(lists: TeamCapabilitiesV10): string[] {
   const absent = new Set(lists.absent);
   return [
     ...new Set([
       ...TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES.filter((capability) => !absent.has(capability)),
-      ...lists.capabilities,
+      ...lists.capabilities.flatMap(unpackForkCapabilities),
     ]),
   ];
 }
@@ -1502,9 +1530,11 @@ export function expandTeamCapabilitiesV10(lists: TeamCapabilitiesV10): string[] 
 export function encodeTeamCapabilitiesV10(capabilities: readonly string[]): TeamCapabilitiesV10 {
   const served = new Set(capabilities);
   return {
-    capabilities: [...served].filter(
-      (capability) =>
-        !TEAM_PROTOCOL_V10_BASELINE_SET.has(capability) || capability === TEAM_LONG_CAPABILITY_LISTS_CAPABILITY,
+    capabilities: packForkCapabilities(
+      [...served].filter(
+        (capability) =>
+          !TEAM_PROTOCOL_V10_BASELINE_SET.has(capability) || capability === TEAM_LONG_CAPABILITY_LISTS_CAPABILITY,
+      ),
     ),
     absent: TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES.filter((capability) => !served.has(capability)),
   };

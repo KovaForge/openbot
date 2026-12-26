@@ -186,6 +186,7 @@ async function createRouterHarness() {
     workflowTools: {},
     hooks: {
       emitError: () => {},
+      toolSucceeded: () => {},
       redactMcp: (v: unknown) => v,
       redactMcpForAgent: (v: unknown) => v,
     },

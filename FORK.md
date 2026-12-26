@@ -200,6 +200,11 @@ whether it could go upstream as a pull request). Update its status when it merge
   Mobile Connect > "+ Add phone" when the Linux desktop window connects over loopback HTTP to the background
   daemon (`includeLocalServer: false`). Removing the daemon server clears `#localDaemonServerId`.
   `scripts/default-server-e2e.ts` checks it.
+- Fork capabilities travel in one protocol 10 list entry
+  (`packages/contracts/src/team-protocol/current.ts`). The list holds 256 entries, stock clients reject a
+  longer one, and upstream v0.96.5 already uses 252. `kovaforge-caps-<hex>` is a bit mask over
+  `TEAM_FORK_CAPABILITIES`, and stock peers ignore it. Append a new fork capability at the end of that list
+  and never reorder it.
 - Optional Board `startAt` and quota-aware auto-scheduling (`src/backend/channel-board-scheduler.ts`,
   `src/backend/channel-board-store.ts`, `src/backend/channel-board-service.ts`,
   `src/backend/channel-management.ts`, `src/backend/channel-tools.ts`,

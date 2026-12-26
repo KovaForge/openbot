@@ -238,7 +238,7 @@ Adds a per-channel setting **Require mixed model families** (on by default, togg
 
 ### Computer Use survives a Hyprland restart
 
-On Linux x64, OpenBot now ships the KovaForge build of the Computer Use driver: the same 0.78.0 that upstream OpenBot uses, plus one fix. When Hyprland restarts, or OpenBot starts without Hyprland's session name, the stock driver keeps calling a socket that is gone and cannot list windows. The fixed driver finds the running Hyprland session itself. macOS, Windows and Linux on ARM keep the stock driver.
+On Linux x64, OpenBot now ships the KovaForge build of the Computer Use driver: the same 0.84.1 that upstream OpenBot uses, plus one fix. When Hyprland restarts, or OpenBot starts without Hyprland's session name, the stock driver keeps calling a socket that is gone and cannot list windows. The fixed driver finds the running Hyprland session itself. macOS, Windows and Linux on ARM keep the stock driver.
 
 - Status: Merged.
 - Upstream PR: No for OpenBot. The driver project has its own fix, so this goes away when OpenBot pins a driver release that has it.

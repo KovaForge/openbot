@@ -579,12 +579,12 @@ export class ConversationQueries {
     const rows = databaseRows(
       this.#core
         .statement(
-          `SELECT message_json, status FROM projection_thread_messages INDEXED BY thread_messages_recovery
+          `SELECT message_json, status, created_at, ordinal, message_id
+           FROM projection_thread_messages INDEXED BY thread_messages_recovery
            WHERE thread_id = ?
              AND EXISTS (SELECT 1 FROM projection_threads AS owner WHERE owner.thread_id = projection_thread_messages.thread_id AND owner.agent_id = ?)
              AND (
                status = 'streaming'
-               OR (? IS NOT NULL AND turn_id = ? AND json_extract(message_json, '$.nearPayment.state') = 'uncertain')
                OR message_json GLOB '*"questionPrompt"*'
                OR message_json GLOB '*"nearPayment"*'
                OR message_json GLOB '*"subagents"*'
@@ -594,9 +594,11 @@ export class ConversationQueries {
                OR message_json GLOB '*"questionPrompt"*'
                   AND json_type(message_json, '$.questionPrompt.resolution') = 'null'
                   AND json_type(message_json, '$.questionPrompt') = 'object'
-               OR json_extract(message_json, '$.uiBlock.state.status') = 'pending'
                OR message_json GLOB '*"nearPayment"*'
-                  AND json_extract(message_json, '$.nearPayment.state') = 'sending'
+                  AND (
+                    json_extract(message_json, '$.nearPayment.state') = 'sending'
+                    OR turn_id = ? AND json_extract(message_json, '$.nearPayment.state') = 'uncertain'
+                  )
                OR message_json GLOB '*"subagents"*'
                   AND json_extract(message_json, '$.itemType') = 'subagents'
                   AND EXISTS (
@@ -604,9 +606,16 @@ export class ConversationQueries {
                     WHERE json_extract(value, '$.status') = 'running'
                   )
              )
+           UNION
+           SELECT message_json, status, created_at, ordinal, message_id
+           FROM projection_thread_messages
+           WHERE thread_id = ?
+             AND EXISTS (SELECT 1 FROM projection_threads AS owner WHERE owner.thread_id = projection_thread_messages.thread_id AND owner.agent_id = ?)
+             AND message_json GLOB '*"uiBlock"*'
+             AND json_extract(message_json, '$.uiBlock.state.status') = 'pending'
            ORDER BY created_at, ordinal, message_id`,
         )
-        .all(threadId, agentId, turnId, turnId),
+        .all(threadId, agentId, turnId, threadId, agentId),
     );
     return rows.flatMap((row) => decodeConversationMessageJson(requiredStringColumn(row, "message_json"), row.status));
   }

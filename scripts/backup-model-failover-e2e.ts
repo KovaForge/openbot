@@ -4104,6 +4104,7 @@ try {
     assert.equal(agentOf(chainer.id).model, PRIMARY, "A manual model change ends the backup chain.");
     await runCauseEffect(accounts.setPool("claude", null));
     await restart();
+    for (const { id } of [chainer, helper]) await runCauseEffect(service.deleteAgent(id));
     return { models, notes };
   });
 

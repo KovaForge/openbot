@@ -54,7 +54,7 @@ export async function readJson(request: IncomingMessage, limit = BODY_LIMIT_BYTE
     throw new HttpError(415, "Content-Type must be application/json.");
   }
   const body = await readBody(request, limit);
-  if (body === null) throw new HttpError(413, "The request body is too large.");
+  if (body === null) throw new HttpError(413, `The request body is too large. The limit is ${limit / 1024} KiB.`);
   let value: unknown;
   try {
     value = body.length === 0 ? {} : JSON.parse(body);
