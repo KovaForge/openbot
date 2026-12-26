@@ -2475,11 +2475,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
     });
     this.#boardNotices = new BoardNotices({
-      cards: () => this.board.noticeCards(),
+      cards: (includeDetails) => this.board.noticeCards(includeDetails),
       notify: (event) => {
-        if (!this.#stopping) this.#emit(event);
+        queueMicrotask(() => {
+          if (this.#stopping) return;
+          try {
+            this.#emit(event);
+          } catch (error) {
+            logger.warn("Board notice could not be sent.", toLogValue(error));
+          }
+        });
       },
-      emitError: (error) => this.#emitError("board_notice_failed", error),
+      emitError: (error) => logger.warn("Board notice could not be prepared.", toLogValue(error)),
     });
     this.board = new ChannelBoardService({
       channels: this.channels,
@@ -8271,6 +8278,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   readonly stop = Effect.fn("AgentService.stop")(function* (this: AgentService) {
     this.#stopping = true;
+    this.#boardNotices.dispose();
     this.#backupChains.clear();
     yield* this.stopMeet();
     yield* this.#memoryReview.dispose();

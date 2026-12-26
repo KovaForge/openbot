@@ -2,14 +2,12 @@
 
 import type { BoardCard } from "@openbot/contracts/ipc";
 import { type BoardNoticeEvent, boardNoticeEvent } from "@openbot/contracts/team-protocol/board-notices-v1";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BoardNotices } from "./channel-board-notices";
 
 const START = new Date("2026-12-26T12:00:00.000Z");
 const OLD = "2026-12-25T00:00:00.000Z";
 const NEW = "2026-12-26T12:05:00.000Z";
-
-afterEach(() => vi.useRealTimers());
 
 function card(id: string, patch: Partial<BoardCard> = {}): BoardCard {
   return {
@@ -71,7 +69,7 @@ function harness(initial: BoardCard[] = []) {
   });
   const set = (next: BoardCard[]) => {
     cards = next;
-    notices.flush();
+    notices.check();
   };
   return { notices, events, set, outcomes: () => events.map((event) => event.outcome) };
 }
@@ -142,20 +140,30 @@ describe("BoardNotices", () => {
     expect(h.events).toMatchObject([{ cardId: "fresh", outcome: "stuck" }]);
   });
 
-  it("says nothing before the start, and settles many changes into one check", () => {
-    vi.useFakeTimers();
-    let cards = [card("a")];
-    const notify = vi.fn();
-    const notices = new BoardNotices({ cards: () => cards, notify, emitError: () => {}, now: () => START });
-    notices.check();
-    vi.runAllTimers();
+  it("reports a quick start and finish as separate changes", () => {
+    const h = harness([card("a")]);
+    h.set([card("a", { status: "in_progress" })]);
+    expect(h.outcomes()).toEqual([]);
+
+    h.set([card("a")]);
+    h.notices.start();
+    h.set([card("a", { status: "in_progress" })]);
+    h.set([card("a", { status: "done" })]);
+    expect(h.outcomes()).toEqual(["started", "done"]);
+  });
+
+  it("continues checking other cards when one notice fails", () => {
+    let cards = [card("a"), card("b")];
+    const emitError = vi.fn();
+    const notify = vi.fn((event: BoardNoticeEvent) => {
+      if (event.cardId === "a") throw new Error("Notification failed");
+    });
+    const notices = new BoardNotices({ cards: () => cards, notify, emitError, now: () => START });
     notices.start();
-    cards = [card("a", { status: "needs_you", needsYouKind: "stopped" })];
+    cards = [card("a", { status: "in_progress" }), card("b", { status: "in_progress" })];
     notices.check();
-    cards = [card("a", { status: "in_progress" })];
     notices.check();
-    vi.runAllTimers();
-    expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0]?.[0]).toMatchObject({ outcome: "started" });
+    expect(emitError).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls.map(([event]) => event.cardId)).toEqual(["a", "b"]);
   });
 });

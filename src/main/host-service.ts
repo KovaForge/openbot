@@ -296,7 +296,6 @@ interface HostServiceOptions {
   ) => Effect.Effect<"sent" | "gone", RemoteWorkflowError>;
   pushNotificationStore?: PushNotificationStore;
   hostComputerInUse?: (event: AgentEvent | null, awayAfterMs: number) => boolean;
-  hostBoardNotifications?: () => boolean;
   signInWaits?: ConstructorParameters<typeof PushNotificationService>[0]["signInWaits"];
   workflowNotices?: WorkflowNoticeSource;
   taskReports?: TaskReportSource;
@@ -545,8 +544,6 @@ export class HostService extends EventEmitter<HostEvents> {
                 )
               );
             },
-            boardNotificationsEnabled: (memberId) =>
-              memberId !== options.store.getOwnerMemberId() || (options.hostBoardNotifications?.() ?? true),
             logger,
           })
         : undefined;

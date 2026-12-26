@@ -260,7 +260,6 @@ const phone = new PushNotificationService({
     memberId === OWNER_ID ? { server: ownServerLevel, agents: ownLevels } : { server: null, agents: new Map() },
   liveActivityShows: () => false,
   boardChannelVisible: () => boardChannelVisible,
-  boardNotificationsEnabled: () => boardEnabled,
   randomBytes: (size) => crypto.getRandomValues(new Uint8Array(size)),
 });
 
@@ -839,7 +838,7 @@ try {
     boardEnabled = false;
     desktop(notice);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    assert.equal(await phoneCount(), 0, "The phone got a card with the setting off.");
+    assert.equal(await phoneCount(), 1, "The computer setting suppressed the phone notice.");
     boardEnabled = true;
 
     await setLevel("all", true);

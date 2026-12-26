@@ -148,7 +148,6 @@ interface PushNotificationOptions {
   ): boolean;
   channelForThread?(threadId: string): AgentNotificationChannel | null;
   boardChannelVisible?(viewer: PushNotificationViewer, channelId: string): boolean;
-  boardNotificationsEnabled?(memberId: string): boolean;
   randomBytes(size: number): Uint8Array;
   now?: () => number;
   logger?: { warn(message: string, ...values: unknown[]): void };
@@ -559,7 +558,6 @@ export class PushNotificationService {
       const { stored, capabilities } = registration;
       const { value, memberId, protocol } = stored;
       if (stored.platform !== "android" && value.token === null) continue;
-      if (this.#options.boardNotificationsEnabled?.(memberId) === false) continue;
       const delivery = { desktopNotifies: true, hostEvent: event, now, only, sendWhileOpen: true };
       if (!this.#reaches(registration, event, null, delivery)) continue;
       if (!this.#options.boardChannelVisible?.({ memberId, protocol, capabilities }, event.channelId)) continue;

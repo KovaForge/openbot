@@ -465,7 +465,15 @@ export function createRendererForwarders({
     const rules = await savedNotificationRules(serverId);
     const level = replyLevel(serverId);
     const current = getMainWindow();
-    if (!level || !current || current.isDestroyed() || !Notification.isSupported() || appFocused(current)) return;
+    if (
+      !boardNotificationsEnabled() ||
+      !level ||
+      !current ||
+      current.isDestroyed() ||
+      !Notification.isSupported() ||
+      appFocused(current)
+    )
+      return;
     if (!boardNotificationAllowed(event, rules, level, "computer", Date.now())) return;
     const notification = new Notification(
       boardNotification(event, getTranslate(), redactText, notificationPreviewEnabled()),

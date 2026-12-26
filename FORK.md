@@ -169,12 +169,12 @@ whether it could go upstream as a pull request). Update its status when it merge
   sends one `board-notice` event when a card starts, finishes, or moves to Needs you (failure, stopped,
   channel unavailable). `BoardNotices` compares snapshot phases in memory, so there is no migration: the
   first read after a start is a silent baseline, repeated reconcile passes add nothing, subtasks are not
-  snapshot cards, and backlog or cancelled cards reset. A check runs 1 second after a Board or channel
-  change. Clients need the `board-notices-v1` capability, and each connection gets only cards of channels
+  reported, and backlog or cancelled cards reset. Board and channel changes are checked as they happen.
+  A confirmed cancellation does not send a notice for its temporary stopped state. Clients need the `board-notices-v1` capability, and each connection gets only cards of channels
   its member can see. The desktop shows the notice and a click opens the channel. Phone push uses the
   existing push path, so a tap only opens the app. The `boardNotifications` setting (default on) is in
-  Settings > Notifications > This computer. On a desktop client it stops the notices of that computer
-  only; the host setting controls the phone push of the host owner.
+  Settings > Notifications > This computer. It controls that computer only. Phone notices use the
+  existing phone notification rules.
 - Mobile Connect pairing for the Linux local daemon client (`src/main/remote-server-manager.ts`,
   `src/main/index.ts`, `scripts/default-server-e2e.ts`): `mobileConnectHost()` now accepts `server.id === this.#localDaemonServerId`
   alongside `webrtc-v2` and `#registeredThisComputerServers`, while keeping the owner-role, binding, and

@@ -5,12 +5,10 @@ import type {
   BoardNoticeReason,
 } from "@openbot/contracts/team-protocol/board-notices-v1";
 
-const SETTLE_MS = 1_000;
-
 type Phase = BoardNoticeOutcome | null;
 
 interface BoardNoticesOptions {
-  cards(): readonly BoardCard[];
+  cards(includeDetails: boolean): readonly BoardCard[];
   notify(event: BoardNoticeEvent): void;
   emitError(error: unknown): void;
   now?: () => Date;
@@ -20,7 +18,6 @@ export class BoardNotices {
   readonly #options: BoardNoticesOptions;
   readonly #phases = new Map<string, Phase>();
   #since: string | null = null;
-  #timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: BoardNoticesOptions) {
     this.#options = options;
@@ -28,8 +25,9 @@ export class BoardNotices {
 
   start(): void {
     this.#attempt(() => {
+      this.#phases.clear();
       const since = (this.#options.now?.() ?? new Date()).toISOString();
-      for (const card of this.#options.cards()) {
+      for (const card of this.#options.cards(true)) {
         if (card.parentId === null) this.#phases.set(card.id, baselinePhase(card));
       }
       this.#since = since;
@@ -37,25 +35,18 @@ export class BoardNotices {
   }
 
   check(): void {
-    if (this.#since === null || this.#timer !== null) return;
-    this.#timer = setTimeout(() => this.flush(), SETTLE_MS);
-    this.#timer.unref?.();
-  }
-
-  flush(): void {
-    this.#clearTimer();
     const since = this.#since;
     if (since === null) return;
     this.#attempt(() => {
-      for (const card of this.#options.cards()) {
+      for (const card of this.#options.cards(false)) {
         if (card.parentId === null) this.#compare(card, since);
       }
     });
   }
 
   dispose(): void {
-    this.#clearTimer();
     this.#since = null;
+    this.#phases.clear();
   }
 
   #compare(card: BoardCard, since: string): void {
@@ -68,15 +59,17 @@ export class BoardNotices {
     const next = cardPhase(card);
     this.#phases.set(card.id, next === undefined ? previous : next);
     if (!next || next === previous) return;
-    this.#options.notify({
-      type: "board-notice",
-      cardId: card.id,
-      title: card.title,
-      channelId: card.channelId,
-      channelTitle: card.channelTitle ?? "",
-      outcome: next,
-      reason: next === "stuck" ? stuckReason(card) : null,
-    });
+    this.#attempt(() =>
+      this.#options.notify({
+        type: "board-notice",
+        cardId: card.id,
+        title: card.title,
+        channelId: card.channelId,
+        channelTitle: card.channelTitle ?? "",
+        outcome: next,
+        reason: next === "stuck" ? stuckReason(card) : null,
+      }),
+    );
   }
 
   #attempt(run: () => void): void {
@@ -85,11 +78,6 @@ export class BoardNotices {
     } catch (error) {
       this.#options.emitError(error);
     }
-  }
-
-  #clearTimer(): void {
-    if (this.#timer !== null) clearTimeout(this.#timer);
-    this.#timer = null;
   }
 }
 
