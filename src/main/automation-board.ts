@@ -154,8 +154,8 @@ function invalidCardFieldMessage(card: DynamicRecord): string {
     return `title must be a non-empty string of at most ${MAX_BOARD_TITLE} characters.`;
   if (!isString(card.description) || card.description.length > MAX_BOARD_DESCRIPTION)
     return `description must be a string of at most ${MAX_BOARD_DESCRIPTION} characters.`;
-  if (card.startAt !== undefined && !isTimestamp(card.startAt))
-    return "startAt must be a valid ISO-8601 date-time string.";
+  if (card.startAt !== undefined && card.startAt !== null && !isTimestamp(card.startAt))
+    return "startAt must be null or a valid ISO-8601 date-time string.";
   if (card.dueAt !== undefined && card.dueAt !== null && !isTimestamp(card.dueAt))
     return "dueAt must be null or a valid ISO-8601 date-time string.";
   if (

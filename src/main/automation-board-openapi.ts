@@ -227,8 +227,11 @@ export const BOARD_OPENAPI = {
           title: { type: "string", minLength: 1, maxLength: MAX_BOARD_TITLE },
           description: { type: "string", maxLength: MAX_BOARD_DESCRIPTION, default: "" },
           channelId: text,
-          startAt: { ...time, description: "The default is now." },
-          dueAt: { ...nullableTime, description: "Not before startAt." },
+          startAt: {
+            ...nullableTime,
+            description: "Optional. Leave omitted or null to keep Backlog unscheduled; auto-schedules on release.",
+          },
+          dueAt: { ...nullableTime, description: "Not before startAt when startAt is set." },
           tags: {
             type: "array",
             maxItems: MAX_BOARD_TAGS,
@@ -251,7 +254,7 @@ export const BOARD_OPENAPI = {
           tags: { type: "array", items: text },
           channelId: text,
           parentId: nullableText,
-          startAt: time,
+          startAt: nullableTime,
           dueAt: nullableTime,
           completedAt: nullableTime,
           cancelledAt: nullableTime,

@@ -150,27 +150,27 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   {
     name: "channel_board_create",
     description:
-      "Create a Board card in this channel. Defaults to unreleased Backlog (released: false) starting now. Tag deferred single-family tasks with awaiting-mixed-models. Person tasks may pass released: true; scheduled routine runs may only create unreleased Backlog cards (released must be false or omitted). Agent-initiated tasks cannot create cards.",
+      "Create a Board card in this channel. Defaults to unreleased Backlog (released: false) with no start time until released. Omit or pass null for startAt to leave Backlog cards unscheduled and auto-schedule on release. Tag deferred single-family tasks with awaiting-mixed-models. Person tasks may pass released: true; scheduled routine runs may only create unreleased Backlog cards (released must be false or omitted). Agent-initiated tasks cannot create cards.",
     shape: {
       title: z.string().min(1).max(MAX_BOARD_TITLE),
       description: z.string().max(MAX_BOARD_DESCRIPTION).optional(),
       tags: z.array(z.string().min(1).max(MAX_BOARD_TAG)).max(MAX_BOARD_TAGS).optional(),
       released: z.boolean().optional(),
-      startAt: z.string().min(1).max(64).optional(),
+      startAt: z.string().min(1).max(64).nullable().optional(),
       dueAt: z.string().min(1).max(64).nullable().optional(),
     },
   },
   {
     name: "channel_board_update",
     description:
-      "Update an existing unreleased Board card belonging to this channel (for example to edit details or, in person tasks, release it). Rejects cards from other channels, already-dispatched cards, and released: true during scheduled routine runs. Works in person tasks and routine runs.",
+      "Update an existing unreleased Board card belonging to this channel (for example to edit details, clear startAt with null, or in person tasks release it with automatic scheduling if startAt is unset). Rejects cards from other channels, already-dispatched cards, and released: true during scheduled routine runs. Works in person tasks and routine runs.",
     shape: {
       cardId: z.string().min(1).max(INPUT_LIMITS.identifier),
       title: z.string().min(1).max(MAX_BOARD_TITLE).optional(),
       description: z.string().max(MAX_BOARD_DESCRIPTION).optional(),
       tags: z.array(z.string().min(1).max(MAX_BOARD_TAG)).max(MAX_BOARD_TAGS).optional(),
       released: z.boolean().optional(),
-      startAt: z.string().min(1).max(64).optional(),
+      startAt: z.string().min(1).max(64).nullable().optional(),
       dueAt: z.string().min(1).max(64).nullable().optional(),
     },
   },

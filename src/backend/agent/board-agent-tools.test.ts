@@ -205,6 +205,7 @@ describe("board agent tools", () => {
       ),
     );
     expect(createdA.result).toBe("created");
+    expect(createdA.card.startAt).toBeNull();
 
     const scheduledA = parseOutput(
       await h.invoke(
@@ -430,6 +431,16 @@ describe("board agent tools", () => {
     expect(rescheduled.card.startAt).toBe("2026-12-26T06:00:00.000Z");
     expect(rescheduled.card.dueAt).toBeNull();
     expect(rescheduled.card.tags).toEqual(["staggered"]);
+
+    const clearedBacklog = parseOutput(
+      await h.invoke("board_update", { cardId: backlog.card.id, startAt: null }, "lead-1", PERSON_ACCESS),
+    );
+    expect(clearedBacklog.card.startAt).toBeNull();
+
+    const releasedAuto = parseOutput(
+      await h.invoke("board_update", { cardId: backlog.card.id, released: true }, "lead-1", PERSON_ACCESS),
+    );
+    expect(releasedAuto.card.startAt).toBe("2026-12-26T01:00:00.000Z");
 
     await expect(
       h.invoke(
