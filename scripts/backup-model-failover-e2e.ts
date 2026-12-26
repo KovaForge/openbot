@@ -1218,6 +1218,14 @@ async function callTool(tool: string, args: unknown) {
   return { success: answer.success === true, text: item.text };
 }
 
+// Finished checks leave their agents behind, and a host holds at most 100.
+async function deleteIdleAgents(count: number) {
+  const idle = service
+    .listAgents()
+    .filter(({ id }) => service.listQueue(id).deliveries.every(({ status }) => status === "completed"));
+  for (const { id } of idle.slice(0, count)) await runCauseEffect(service.deleteAgent(id));
+}
+
 async function check(name: string, run: () => Promise<unknown>) {
   const detail = await run();
   report.checks.push({ name, passed: true, detail });
@@ -4503,6 +4511,7 @@ try {
     }
   });
 
+  await deleteIdleAgents(20);
   await check("a channel lead whose Codex does not start routes the message on its backup model", async () => {
     await restart();
     failing([]);
@@ -5975,10 +5984,7 @@ try {
   });
 
   failing([]);
-  const idleAgents = service
-    .listAgents()
-    .filter(({ id }) => service.listQueue(id).deliveries.every(({ status }) => status === "completed"));
-  for (const { id } of idleAgents.slice(0, 10)) await runCauseEffect(service.deleteAgent(id));
+  await deleteIdleAgents(10);
   const farSchedule = () => ({
     kind: "daily" as const,
     time: new Date(Date.now() + 12 * 60 * 60_000).toISOString().slice(11, 16),
