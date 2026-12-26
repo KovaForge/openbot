@@ -7,6 +7,7 @@ import type { AgentSummary } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type BoardQuotaHold, ChannelBoardService } from "../channel-board-service";
+import { type ChannelOperationError, channelFailure } from "../channel-effects";
 import { ChannelImages } from "../channel-images";
 import { ChannelService } from "../channel-service";
 import { MailboxStore } from "../mailbox-store";
@@ -68,6 +69,8 @@ async function createRouterHarness() {
   const agents = [lead, member];
   let boardRef: ChannelBoardService | null = null;
   const quotaHold: BoardQuotaHold = { waiting: false, resetsAt: null };
+  let localPerson = false;
+  let outsideBoardResult: Effect.Effect<boolean, ChannelOperationError> = Effect.succeed(false);
   let routinePart: { part: "owner" | "member"; quiet: boolean; scheduled: boolean } | null = null;
   let channelIdForThread: string | null = null;
   let isExecutionThread = false;
@@ -129,7 +132,8 @@ async function createRouterHarness() {
   );
 
   vi.spyOn(channels.store, "channelForThread").mockImplementation(() => channelIdForThread);
-  vi.spyOn(channels, "requestedByLocalPerson").mockImplementation(() => Effect.succeed(false));
+  vi.spyOn(channels, "requestedByLocalPerson").mockImplementation(() => Effect.succeed(localPerson));
+  vi.spyOn(channels, "requestedByOutsideBoard").mockImplementation(() => outsideBoardResult);
   vi.spyOn(channels, "routineRunPart").mockImplementation(() => Effect.succeed(routinePart));
 
   const routerOptions = {
@@ -194,7 +198,7 @@ async function createRouterHarness() {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: minimal harness stubbing only dependencies touched by board tool routing
   const router = new OpenBotToolRouter(routerOptions as unknown as OpenBotToolRouterOptions);
 
-  async function callBoardCreate(title: string) {
+  async function callBoardCreate(title: string, released = true) {
     let response: { success: boolean; contentItems: Array<{ text: string }> } | undefined;
     let error: unknown;
     const client = {
@@ -220,8 +224,8 @@ async function createRouterHarness() {
             arguments: {
               channelId,
               title,
-              released: true,
-              startAt: "2026-12-26T04:00:00.000Z",
+              released,
+              ...(released ? { startAt: "2026-12-26T04:00:00.000Z" } : {}),
             },
             threadId: "thread-lead-1",
             turnId: "turn-1",
@@ -239,6 +243,8 @@ async function createRouterHarness() {
     callBoardCreate,
     setTurn(config: {
       channel?: boolean;
+      localPerson?: boolean;
+      outsideBoard?: Effect.Effect<boolean, ChannelOperationError>;
       routinePart?: { part: "owner" | "member"; quiet: boolean; scheduled: boolean } | null;
       executionThread?: boolean;
       routineThread?: boolean;
@@ -247,6 +253,8 @@ async function createRouterHarness() {
       triggers?: Record<string, "schedule" | "webhook">;
     }) {
       channelIdForThread = config.channel ? channelId : null;
+      localPerson = config.localPerson ?? false;
+      outsideBoardResult = config.outsideBoard ?? Effect.succeed(false);
       routinePart = config.routinePart ?? null;
       isExecutionThread = config.executionThread ?? false;
       isRoutineThread = config.routineThread ?? false;
@@ -350,6 +358,39 @@ describe("OpenBotToolRouter board autopilot turn-origin guardrails", () => {
     });
     const deniedWebhook = await h.callBoardCreate("Channel webhook routine");
     expect(deniedWebhook.response?.success).toBe(false);
+  });
+
+  it("fails closed when requestedByOutsideBoard is true or fails, while allowing normal local person channel turns", async () => {
+    const h = await createRouterHarness();
+
+    h.setTurn({
+      channel: true,
+      localPerson: false,
+      outsideBoard: Effect.succeed(true),
+    });
+    const deniedOutside = await h.callBoardCreate("Outside card attempt", false);
+    expect(deniedOutside.error).toBeUndefined();
+    expect(deniedOutside.response?.success).toBe(false);
+    expect(deniedOutside.response?.contentItems[0]?.text).toContain("outside Board card");
+
+    h.setTurn({
+      channel: true,
+      localPerson: true,
+      outsideBoard: Effect.fail(channelFailure(new Error("lookup failed"))),
+    });
+    const deniedLookupError = await h.callBoardCreate("Lookup error attempt", false);
+    expect(deniedLookupError.error).toBeUndefined();
+    expect(deniedLookupError.response?.success).toBe(false);
+    expect(deniedLookupError.response?.contentItems[0]?.text).toContain("outside Board card");
+
+    h.setTurn({
+      channel: true,
+      localPerson: true,
+      outsideBoard: Effect.succeed(false),
+    });
+    const okPerson = await h.callBoardCreate("Normal local person card", true);
+    expect(okPerson.error).toBeUndefined();
+    expect(okPerson.response?.success).toBe(true);
   });
 
   it("matches the shared isScheduledRoutineRun predicate", () => {

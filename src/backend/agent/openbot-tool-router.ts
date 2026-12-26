@@ -3307,7 +3307,7 @@ export class OpenBotToolRouter {
       const outsideBoard = channelId
         ? yield* this.#channels
             .requestedByOutsideBoard(channelId, senderAgentId, params.turnId)
-            .pipe(Effect.catch(() => Effect.succeed(false)))
+            .pipe(Effect.catch(() => Effect.succeed(true)))
         : false;
       return yield* handleBoardAgentTool(params, senderAgentId, {
         board,
