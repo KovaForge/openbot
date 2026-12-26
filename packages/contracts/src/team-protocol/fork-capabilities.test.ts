@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import {
+  encodeTeamCapabilitiesV10,
+  expandTeamCapabilitiesV10,
+  TEAM_CURRENT_CAPABILITIES,
+  TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
+} from "./current";
+import { readTeamCapabilitiesV10 } from "./v10";
+
+const packed = (names: readonly string[]) => names.filter((name) => name.startsWith("kovaforge-caps-"));
+
+describe("fork capabilities in protocol 10 lists", () => {
+  it("keeps the full list within the limit that stock peers accept", () => {
+    const lists = encodeTeamCapabilitiesV10(TEAM_CURRENT_CAPABILITIES);
+    const read = readTeamCapabilitiesV10(lists.capabilities, lists.absent);
+    if (!read) throw new Error("A stock peer refuses these capability lists.");
+    expect(new Set(expandTeamCapabilitiesV10(read))).toEqual(new Set(TEAM_CURRENT_CAPABILITIES));
+    expect([...packed(read.capabilities), ...packed(read.absent)]).toHaveLength(1);
+  });
+
+  it("packs the fork capabilities in the capability list when it has space", () => {
+    const served = [...TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES, "agent-reporting", "board-notices-v1"];
+    const lists = encodeTeamCapabilitiesV10(served);
+    expect(packed(lists.capabilities)).toHaveLength(1);
+    expect(lists.absent).toEqual([]);
+    expect(new Set(expandTeamCapabilitiesV10(lists))).toEqual(new Set(served));
+  });
+});

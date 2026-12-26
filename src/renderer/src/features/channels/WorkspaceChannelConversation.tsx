@@ -253,7 +253,6 @@ function DesktopChannelConversation(props: {
       server={activeServer()}
       responseStyle={responseStyle()}
       presence={teamPresence()}
-      currentUserEmail={props.account().email}
       currentUserChatColor={props.account().chatColor}
       isOwnSender={environment.isOwnSender}
       browserEnabled={
@@ -272,7 +271,6 @@ function DesktopChannelConversation(props: {
       browserTakeover={view.browserTakeover()}
       activeTurnId={view.activeTurnId()}
       skillsMarketplaceOpen={skillsMarketplaceOpen()}
-      mcpSettingsOpen={skillsMarketplaceOpen()}
       globalOverlayOpen={
         globalSearchOpen() ||
         joinServerOpen() ||

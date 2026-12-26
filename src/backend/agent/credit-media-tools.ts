@@ -13,6 +13,7 @@ import {
   creditMediaRequestProblem,
   creditMediaSpendable,
 } from "@openbot/contracts/credit-media";
+import type { ImageSize } from "@openbot/contracts/image-size";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type ImageGenerationAspectRatio,
@@ -46,6 +47,8 @@ export const CREDIT_MEDIA_TOOL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 export const DEFAULT_MEDIA_APPROVAL_CREDITS = 50;
+
+const FIRST_FRAME_SETS_ASPECT: ReadonlySet<string> = new Set(["seedance-2.6", "seedance-2.5", "seedance-2.5-flash"]);
 
 const UNFINISHED_JOB_MS = 60 * 60_000;
 
@@ -234,8 +237,6 @@ interface PlannedJob {
   note: string | null;
 }
 
-const failure = (message: string) => openBotToolFailure(message);
-
 const STILL_MAKING_NOTE =
   "It is still being made. It shows in the chat when it is ready, and its result arrives as the user's next message. Do not call the tool again for it. End your turn unless other work does not need it. When another agent asked you for it, send that agent the file with send_message after it is ready.";
 
@@ -306,6 +307,7 @@ function listedModel(model: CreditMediaModel) {
           firstFrame: model.frames >= 1,
           lastFrame: model.frames >= 2,
           audio: model.audio,
+          ...(FIRST_FRAME_SETS_ASPECT.has(model.id) ? { firstFrameSetsAspect: true } : {}),
         }
       : {}),
     referencePictures: model.references,
@@ -357,11 +359,41 @@ function requestProblemText(model: CreditMediaModel, problem: CreditMediaRequest
   }
 }
 
-function aspectRatioOf(aspect: string | null, fallback: ImageGenerationAspectRatio): ImageGenerationAspectRatio {
+function aspectSize(aspect: string | null): ImageSize | null {
   const match = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(aspect ?? "");
   const width = Number(match?.[1] ?? 0);
   const height = Number(match?.[2] ?? 0);
-  return width > 0 && height > 0 ? imageAspectRatioOf({ width, height }) : fallback;
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+
+function aspectRatioOf(aspect: string | null, fallback: ImageGenerationAspectRatio): ImageGenerationAspectRatio {
+  const size = aspectSize(aspect);
+  return size ? imageAspectRatioOf(size) : fallback;
+}
+
+const SAME_SHAPE_TOLERANCE = 1.05;
+
+function isSameShape(one: ImageSize, other: ImageSize): boolean {
+  const change = (one.width * other.height) / (one.height * other.width);
+  return Math.max(change, 1 / change) <= SAME_SHAPE_TOLERANCE;
+}
+
+function firstFrameShapeProblem(
+  { model, job }: PlannedJob,
+  roles: readonly InputRole[],
+  files: readonly Uint8Array[],
+): string | null {
+  if (!FIRST_FRAME_SETS_ASPECT.has(model.id)) return null;
+  const frame = files[roles.findIndex(({ role }) => role === "first")];
+  const picture = frame ? imageSizeOfBytes(frame) : null;
+  const asked = aspectSize(job.aspect);
+  if (!picture || !asked || isSameShape(picture, asked)) return null;
+  return `Nothing was spent. ${model.id} takes the shape of the video from firstFrame, which is ${imagePixelSizeText(picture)}, not ${job.aspect}. Crop or extend that picture to ${job.aspect} and call ${GENERATE_VIDEO_TOOL} again, omit aspect to keep the shape of the picture, or use a model without firstFrameSetsAspect in ${LIST_MEDIA_MODELS_TOOL}.`;
+}
+
+function choseAspect(args: JobArguments, offered: PlannedJob, chosen: PlannedJob): boolean {
+  if (chosen.job.aspect === offered.job.aspect) return args.aspect !== undefined;
+  return chosen.model.id === offered.model.id || chosen.job.aspect !== chosen.model.defaultAspect;
 }
 
 function extensionOf(mimeType: string): string {
@@ -699,7 +731,7 @@ export class CreditMediaTools {
   readonly handle = Effect.fn("CreditMediaTools.handle")(function* (this: CreditMediaTools, call: CreditMediaToolCall) {
     const media = this.#options.media();
     if (call.tool === LIST_MEDIA_MODELS_TOOL) {
-      if (!media?.available()) return failure(sourceText("error.billing.mediaSignInRequired"));
+      if (!media?.available()) return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
       return yield* this.#list(media, call);
     }
     const run = startRun(call, call.tool === GENERATE_IMAGE_TOOL ? "image" : "video");
@@ -716,13 +748,13 @@ export class CreditMediaTools {
   ) {
     if (!media?.available()) {
       run.facts.outcome = "unavailable";
-      return failure(sourceText("error.billing.mediaSignInRequired"));
+      return openBotToolFailure(sourceText("error.billing.mediaSignInRequired"));
     }
     if (run.facts.kind === "image") {
       const parsed = generateImageToolSchema.safeParse(call.arguments, { reportInput: true });
       if (!parsed.success) {
         run.facts.outcome = "invalid";
-        return failure(z.prettifyError(parsed.error));
+        return openBotToolFailure(z.prettifyError(parsed.error));
       }
       const { images, ...args } = parsed.data;
       return yield* this.#generate(media, call, run, args, { first: null, last: null, references: images ?? [] });
@@ -730,7 +762,7 @@ export class CreditMediaTools {
     const parsed = generateVideoToolSchema.safeParse(call.arguments, { reportInput: true });
     if (!parsed.success) {
       run.facts.outcome = "invalid";
-      return failure(z.prettifyError(parsed.error));
+      return openBotToolFailure(z.prettifyError(parsed.error));
     }
     const { firstFrame, lastFrame, images, ...args } = parsed.data;
     return yield* this.#generate(media, call, run, args, {
@@ -760,7 +792,7 @@ export class CreditMediaTools {
     call: CreditMediaToolCall,
   ) {
     const parsed = listMediaModelsToolSchema.safeParse(call.arguments ?? {}, { reportInput: true });
-    if (!parsed.success) return failure(z.prettifyError(parsed.error));
+    if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const kind = parsed.data.kind;
     const [models, balance] = yield* Effect.all([media.models(), media.balance()], { concurrency: "unbounded" });
     return openBotToolResult({
@@ -797,26 +829,31 @@ export class CreditMediaTools {
     if (typeof asked === "string") {
       run.facts.outcome = "invalid";
       run.facts.agentModel = args.model ?? null;
-      return failure(asked);
+      return openBotToolFailure(asked);
     }
     run.facts.agentModel = asked.model.id;
     notePlan(run, asked);
     const free = yield* this.#freeInstead(media, models, kind, args, asked);
     if (free && args.model !== undefined) {
       run.facts.outcome = "short";
-      return failure(freeOfferText(call.tool, asked, free.spendable, free.planned));
+      return openBotToolFailure(freeOfferText(call.tool, asked, free.spendable, free.planned));
     }
     const first = free ? { ...free.planned, note: freeNoteText(asked, free.planned) } : asked;
     if (free) notePlan(run, first);
     const held = yield* this.#holdUntilFunded(media, call, run, first.model, first.cost);
-    if (typeof held === "string") return failure(held);
+    if (typeof held === "string") return openBotToolFailure(held);
     const paying = held ?? media;
     const read = yield* Effect.result(call.readInputs(roles.map(({ path }) => path)));
     if (read._tag === "Failure") {
       run.facts.outcome = "input_failed";
-      return failure(read.failure.message);
+      return openBotToolFailure(read.failure.message);
     }
     const files = read.success;
+    const shapeProblem = args.aspect === undefined ? null : firstFrameShapeProblem(first, roles, files);
+    if (shapeProblem) {
+      run.facts.outcome = "invalid";
+      return openBotToolFailure(shapeProblem);
+    }
     let planned = first;
     if (first.cost > this.#options.approvalCredits()) {
       const name = listedModel(first.model).name;
@@ -833,19 +870,27 @@ export class CreditMediaTools {
       };
       if (!approval.accepted) {
         run.facts.outcome = approval.via === null ? "stopped" : "declined";
-        return failure(sourceText("error.agent.creditMediaDeclined"));
+        return openBotToolFailure(sourceText("error.agent.creditMediaDeclined"));
       }
       if (approval.choice) {
         const chosen = plannedJob(models, kind, argumentsOf(args.prompt, approval.choice), inputs, defaultModels);
         if (typeof chosen === "string") {
           run.facts.outcome = "invalid";
-          return failure(chosen);
+          return openBotToolFailure(chosen);
         }
         notePlan(run, chosen);
+        const chosenShapeProblem = choseAspect(args, first, chosen)
+          ? firstFrameShapeProblem(chosen, roles, files)
+          : null;
+        if (chosenShapeProblem) {
+          run.facts.outcome = "invalid";
+          const change = cardChangeText(first, chosen);
+          return openBotToolFailure(change ? `${chosenShapeProblem} ${change}` : chosenShapeProblem);
+        }
         const chosenFunded = yield* this.#funded(paying, chosen);
         if (chosenFunded) {
           run.facts.outcome = "short";
-          return failure(chosenFunded);
+          return openBotToolFailure(chosenFunded);
         }
         planned = { ...chosen, note: cardChangeText(first, chosen) ?? first.note };
       }
@@ -866,7 +911,7 @@ export class CreditMediaTools {
       Date.now() - earlier.at <= UNFINISHED_JOB_MS ? yield* Effect.result(paidBy.unfinished(earlier.jobId)) : null;
     if (live?._tag === "Failure") {
       run.facts.outcome = "failed";
-      return failure(live.failure.message);
+      return openBotToolFailure(live.failure.message);
     }
     this.#unfinished.delete(key);
     if (!live?.success) return null;
@@ -995,7 +1040,7 @@ export class CreditMediaTools {
     if (made._tag === "Failure") {
       run.facts.outcome = "failed";
       this.#remember(media, delivery);
-      return failure(made.failure.message);
+      return openBotToolFailure(made.failure.message);
     }
     const { bytes, mimeType, credits } = made.success;
     run.facts.charged = credits;
@@ -1032,7 +1077,7 @@ export class CreditMediaTools {
     if (shown._tag === "Failure") {
       run.facts.outcome = "not_saved";
       this.#remember(media, delivery);
-      return failure(sourceText("error.agent.creditMediaNotSaved"));
+      return openBotToolFailure(sourceText("error.agent.creditMediaNotSaved"));
     }
     run.facts.outcome = "generated";
     const file = shown.success === null ? {} : { file: shown.success };

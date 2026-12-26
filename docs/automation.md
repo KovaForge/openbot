@@ -54,9 +54,11 @@ run_openbot_cli routine delete "Ada" "$routine_id"
 
 The `instructions` command prints `AGENTS.md`. The `--set` option replaces it with a file or reads
 from standard input if the file name is `-`. For `routine update`, use `--resume` to start a paused
-routine again. Use `--name`, `--instruction` or `--schedule` to change it.
+routine again. Use `--name`, `--instruction` or `--schedule` to change it. `routine list` hides email
+addresses and secrets. OpenBot refuses an update that saves such a mask over the real value.
 
-`list` shows the agents that allow local scripts. For `<agent>`, enter the exact ID or a unique
+`list` shows the agents that allow local scripts. With `--json`, it also shows the
+[status](#get-v1agents) of each agent. For `<agent>`, enter the exact ID or a unique
 name. The command ignores case in names. Use `default` for `<accountId>` to use the provider's
 own sign-in.
 
@@ -138,11 +140,33 @@ Responses remove secrets from text. These ID fields always have their real value
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their routines:
+The agents that allow local scripts, with their status and routines:
 
 ```json
-[{ "id": "agent-1", "name": "Ada", "routines": [{ "id": "routine-1", "name": "Wake", "active": false }] }]
+[
+  {
+    "id": "agent-1",
+    "name": "Ada",
+    "status": "working",
+    "turnStartedAt": "2026-12-26T09:00:00.000Z",
+    "queuedMessages": 1,
+    "routines": [{ "id": "routine-1", "name": "Wake", "active": false }]
+  }
+]
 ```
+
+`status` is the first of these values that applies:
+
+| Status | Meaning |
+| --- | --- |
+| `needs-person` | The agent waits for a person: a question, an approval or a browser takeover. Read it with [`pending`](#get-v1agentsagentidpending). A question with `detached: true` does not cause this status. |
+| `working` | The agent runs a turn, in any of its chats, starts one, or compacts its context. |
+| `queued` | Messages wait in the main chat and no turn runs, for example at a usage limit or before the next turn of a plan. |
+| `ready` | No turn runs and no message waits in the main chat. An agent that waits for a teammate's result is also `ready`. |
+
+`turnStartedAt` is the start of the oldest turn that runs now, in UTC. It is `null` when no turn runs,
+while a turn starts, and while the agent compacts its context. `queuedMessages` counts the messages
+that wait in the main chat, also a message whose plan waits for its next turn. This read does not count against the request limit, so a script can repeat it.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/run`
 
@@ -169,8 +193,12 @@ A run can start or end while an earlier wake of the wait is in progress. When th
 after that wake, the run wakes it too, after the run ends.
 
 A side thread can open a wait too, also one that the agent started with `start_task`. The wait continues in the side thread where it
-opened. A run with the `waitId` of a side-thread wait runs in that side thread. Any other run that
-wakes a side-thread wait stays in its usual place, and the side thread gets its own message with
+opened. A run with a `waitId` runs in the chat of that wait, the main chat or the side thread, also
+when the routine has its own thread or its own model. That one turn does the routine task and
+continues the wait, with the agent's model. When the chat is busy, the run waits for its current turn.
+When the agent closes the wait in that turn, the chat shows its answer, also when the routine task says to
+report nothing. While an earlier wake of the wait is in progress, the run goes to its usual place.
+Any other run that wakes a wait stays in its usual place, and the chat of the wait gets its own message with
 the run's instruction and the wait. That message continues the wait; it does not do the routine task again. An archived side thread opens again. When the side thread is
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.
@@ -306,7 +334,10 @@ file, as for `GET`.
 ### `GET /v1/agents/:agentId/routines`
 
 The agent's routines, with all fields: `id`, `name`, `instruction`, `active`, `timezone`,
-`trigger.schedule`, the policies and the times.
+`trigger.schedule`, the policies and the times. The name and the instruction are secret-redacted: a
+mask such as `[redacted]` or `[redacted-email]` stands in place of a secret or an email address. Only
+a routine with such a mask has `hiddenFields`, the list of its masked fields: `name`, `instruction` or
+both. `openbot-cli routine list` shows `has hidden text` at the end of its line.
 
 ### `POST /v1/agents/:agentId/routines`
 
@@ -326,7 +357,11 @@ Send the fields to change: `name`, `instruction`, `active`, `schedule`, `limitPo
 `missedPolicy` or `runIn`. Fields that you leave out keep their values. `{ "active": false }` pauses
 the routine and `{ "active": true }` resumes it. A pause also cancels the runs of the routine that
 did not start. A routine of another agent, or one that is gone,
-gives `400`. A successful response is `200` with the routine.
+gives `400`. A `name` or `instruction` that contains a mask in place of a hidden value gives `409`, and
+the routine does not change. Send the text with the real values, or change the routine in OpenBot. When
+the stored text has the word `[redacted]` itself and also a hidden secret, OpenBot cannot know which one
+a script kept: to remove only the secret, change the routine in OpenBot. The instructions route has the
+same limit. A successful response is `200` with the routine.
 
 ### `POST /v1/agents/:agentId/routines/:routineId/delete`
 

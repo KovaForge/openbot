@@ -63,7 +63,12 @@ import { agentConversationKey } from "../conversation/conversation-keys";
 import { latestVisibleAgentMessageId } from "../conversation/conversation-read-state";
 import { droppedFiles } from "../conversation/dropped-files";
 import { classicThreadRows, naturalThreadRows } from "../conversation/narration-rows";
-import { importPastedFiles, type PastePreview, pastePreviewTracker } from "../conversation/stores/composer-actions";
+import {
+  importPastedFiles,
+  type PastePreview,
+  pastePreviewTracker,
+  withoutUploadingFiles,
+} from "../conversation/stores/composer-actions";
 import { createThreadQuestionCard } from "../conversation/ThreadQuestionCard";
 import { linesUntilTrace, type TurnStepLines } from "../conversation/turn-step-lines";
 import { createTurnSteps } from "../conversation/turn-steps";
@@ -87,6 +92,7 @@ export interface TasksVoiceControls {
   replaceError: (shown: string | null, next: string | null) => void;
   focus: () => void;
   openTaskId: () => string | null;
+  taskDraft: (taskId: string) => string;
   appendTaskTranscript: (taskId: string, text: string) => void;
   sendTask: (taskId: string) => Promise<void>;
 }
@@ -97,7 +103,8 @@ export interface TaskFiles {
   discard: (id: string, serverId: string) => Promise<void>;
 }
 
-export type TasksVoiceAdapter = TasksVoice & {
+export type TasksVoiceAdapter = Omit<TasksVoice, "stopNotice"> & {
+  stopNoticeFor: (taskId: string | undefined) => string | null;
   submit: () => void;
   taskId: string | undefined;
   startTask: (taskId: string) => void;
@@ -253,12 +260,17 @@ export function TasksView(props: TasksViewProps) {
     };
     const port = props.files;
     if (!port || !filesAccepted()) return fallback();
+    const added = withoutUploadingFiles(
+      files,
+      untrack(() => pendingImagesOf(key)),
+    );
+    if (!added.length) return;
     const current = generation;
     const serverId = untrack(() => props.serverId);
     const previews = pastePreviewTracker(key, setPastePreviews);
     try {
       const imported = await importPastedFiles(
-        files,
+        added,
         () => filesOf(key).length,
         (data) => port.import(data, serverId),
         previews.onAccepted,
@@ -478,11 +490,9 @@ export function TasksView(props: TasksViewProps) {
         if (draft.pending?.id === start.task.id) draft.pending = null;
         if (draft.took?.taskId === start.task.id) draft.took = null;
         if (draft.selectedId === start.task.id) draft.selectedId = null;
-        if (!draft.draft.trim()) {
-          draft.draft = start.text;
-          draft.agentId = start.task.agentId;
-          draft.focusRequest += 1;
-        }
+        draft.draft = draft.draft.trim() ? `${start.text}\n\n${draft.draft}` : start.text;
+        draft.agentId = start.task.agentId;
+        draft.focusRequest += 1;
         draft.startError = errorMessage(error, t("conversation.tasks.error.start"));
       });
       returnStartFiles(start.attachments);
@@ -649,6 +659,7 @@ export function TasksView(props: TasksViewProps) {
       const taskId = state.selectedId;
       return taskId && !taskId.startsWith("pending:") ? taskId : null;
     },
+    taskDraft: textOf,
     appendTaskTranscript: (taskId, text) => {
       setText(taskId, appendVoiceTranscript(textOf(taskId), text));
       setState((draft) => {
@@ -688,6 +699,10 @@ export function TasksView(props: TasksViewProps) {
       get modelProgress() {
         return adapter.modelProgress;
       },
+      get stopNotice() {
+        return adapter.stopNoticeFor(undefined);
+      },
+      onDismissStopNotice: adapter.onDismissStopNotice,
       onStart: adapter.onStart,
       onCancel: adapter.onCancel,
       onFinish: adapter.onFinish,
@@ -714,6 +729,10 @@ export function TasksView(props: TasksViewProps) {
       get modelProgress() {
         return adapter.modelProgress;
       },
+      get stopNotice() {
+        return adapter.stopNoticeFor(taskId);
+      },
+      onDismissStopNotice: adapter.onDismissStopNotice,
       onStart: () => adapter.startTask(taskId),
       onCancel: adapter.onCancel,
       onFinish: adapter.onFinish,
@@ -734,6 +753,7 @@ export function TasksView(props: TasksViewProps) {
         draft.took = null;
         draft.agentId = "";
       });
+      setPastePreviews([]);
       listRequests.clear();
       readRequests.clear();
       untrack(() => loadLists(props.agents.map((agent) => agent.id)));

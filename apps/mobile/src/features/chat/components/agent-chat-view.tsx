@@ -129,6 +129,7 @@ export function MobileChatView({
   useAgentBackdrops({
     serverId: agent.serverId,
     agentId: agent.id,
+    online: server?.state === "online" && foreground,
     messages: conversation?.messages,
     memberId,
     accountUserId,
@@ -490,6 +491,7 @@ export function MobileChatView({
   const mentionReferences = useAgentMentionReferences(agent.serverId, agent.id);
   const returnUnsentPreview = useCallback((text: string) => appendComposerDraft(target, text), [target]);
   const questionForm = useQuestionPrompt(
+    agent.serverId,
     agent.id,
     activePrompt?.kind === "question" ? activePrompt : undefined,
     showsOnline(server) && !viewOnly,

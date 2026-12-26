@@ -95,12 +95,12 @@ const saved = phase === "after-restart" ? loadSyncState() : null;
 function makeHelpers(page: Page, nameOf: (key: Key) => string) {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const teamPage = page.locator(".team-page");
-  const chartList = teamPage.getByRole("list", { name: english("team.chart.label") });
+  const chartList = teamPage.getByRole("list", { name: english("teamPage.chart.label") });
   const node = (key: Key) => chartList.getByRole("listitem", { name: nameOf(key), exact: true });
-  const editor = () => teamPage.getByRole("group", { name: english("team.chart.editor.label") });
+  const editor = () => teamPage.getByRole("group", { name: english("teamPage.chart.editor.label") });
   const picker = (key: Key) =>
     editor().getByRole("combobox", {
-      name: english("team.chart.editor.picker", { name: nameOf(key) }),
+      name: english("teamPage.chart.editor.picker", { name: nameOf(key) }),
       exact: true,
     });
   const readLines = (serverId?: string): Promise<AgentReportingLine[]> =>
@@ -117,7 +117,7 @@ function makeHelpers(page: Page, nameOf: (key: Key) => string) {
   const openTeamPage = async (): Promise<void> => {
     const whatsNew = page.getByRole("dialog", { name: english("update.whatsNew.title") });
     if (await whatsNew.isVisible().catch(() => false)) await page.keyboard.press("Escape");
-    await clickButton(english("team.rail"));
+    await clickButton(english("teamPage.rail"));
     await teamPage.waitFor({ state: "visible", timeout: UI_WAIT_MS });
   };
   const assertEightLineTree = async (): Promise<void> => {
@@ -327,7 +327,7 @@ try {
       );
       await client.openTeamPage();
       await client.assertEightLineTree();
-      assert.equal(await client.button(english("team.chart.edit")).count(), 0);
+      assert.equal(await client.button(english("teamPage.chart.edit")).count(), 0);
       await screenshot(clientPage, "02-joined-member-no-edit");
     });
 
@@ -350,12 +350,12 @@ try {
         20_000,
       );
 
-      await client.clickButton(english("team.chart.edit"));
+      await client.clickButton(english("teamPage.chart.edit"));
       await client.editor().waitFor({ timeout: UI_WAIT_MS });
       await client
         .picker("viktor")
-        .selectOption({ label: english("team.chart.place.under", { name: nameOf("nadia") }) }, { force: true });
-      await client.clickButton(english("team.chart.save"));
+        .selectOption({ label: english("teamPage.chart.place.under", { name: nameOf("nadia") }) }, { force: true });
+      await client.clickButton(english("teamPage.chart.save"));
       await client.editor().waitFor({ state: "detached", timeout: UI_WAIT_MS });
       assert.deepEqual(await client.directReports("nadia"), [nameOf("declan"), nameOf("viktor")]);
       await screenshot(clientPage, "03-joined-admin-moved");
@@ -374,12 +374,12 @@ try {
 
     await step("host edit: moves Viktor back under Aoife and joined desktop sees it after focus refetch", async () => {
       await hostPage.bringToFront();
-      await host.clickButton(english("team.chart.edit"));
+      await host.clickButton(english("teamPage.chart.edit"));
       await host.editor().waitFor({ timeout: UI_WAIT_MS });
       await host
         .picker("viktor")
-        .selectOption({ label: english("team.chart.place.under", { name: nameOf("aoife") }) }, { force: true });
-      await host.clickButton(english("team.chart.save"));
+        .selectOption({ label: english("teamPage.chart.place.under", { name: nameOf("aoife") }) }, { force: true });
+      await host.clickButton(english("teamPage.chart.save"));
       await host.editor().waitFor({ state: "detached", timeout: UI_WAIT_MS });
       await host.assertEightLineTree();
 
@@ -425,7 +425,7 @@ document.addEventListener("fixture-hold-chart", () => {
         await clientPage.reload();
         await client.openTeamPage();
         await client.assertEightLineTree();
-        await client.clickButton(english("team.chart.edit"));
+        await client.clickButton(english("teamPage.chart.edit"));
         await client.editor().waitFor({ timeout: UI_WAIT_MS });
         await clientPage.evaluate(() => {
           document.dispatchEvent(new Event("fixture-hold-chart"));
@@ -436,7 +436,7 @@ document.addEventListener("fixture-hold-chart", () => {
 
         await clientPage.evaluate((id) => window.openbot.servers.select(id), local.id);
         if (!(await client.teamPage.isVisible())) await client.openTeamPage();
-        await client.teamPage.getByText(english("team.page.empty")).waitFor({ timeout: UI_WAIT_MS });
+        await client.teamPage.getByText(english("teamPage.page.empty")).waitFor({ timeout: UI_WAIT_MS });
         assert.equal(await client.editor().count(), 0);
         assert.equal(await client.chartList.count(), 0);
 
@@ -460,7 +460,7 @@ document.addEventListener("fixture-hold-chart", () => {
     await step("demotion in live UI: re-login closes the editor and hides Edit", async () => {
       const adminMember = await memberForUsername(hostPage, accountUsername, "admin");
       await clientPage.bringToFront();
-      await client.clickButton(english("team.chart.edit"));
+      await client.clickButton(english("teamPage.chart.edit"));
       await client.editor().waitFor({ timeout: UI_WAIT_MS });
       await hostPage.evaluate((input) => window.openbot.host.updateMember(input), {
         memberId: adminMember.id,
@@ -470,7 +470,7 @@ document.addEventListener("fixture-hold-chart", () => {
       assert.equal(demoted.username, accountUsername);
       assert.equal(demoted.role, "member");
       await client.editor().waitFor({ state: "detached", timeout: UI_WAIT_MS });
-      assert.equal(await client.button(english("team.chart.edit")).count(), 0);
+      assert.equal(await client.button(english("teamPage.chart.edit")).count(), 0);
     });
 
     nextState = {
@@ -495,7 +495,7 @@ document.addEventListener("fixture-hold-chart", () => {
       await clientPage.evaluate((id) => window.openbot.servers.select(id), remote.id);
       await client.openTeamPage();
       await client.assertEightLineTree();
-      assert.equal(await client.button(english("team.chart.edit")).count(), 0);
+      assert.equal(await client.button(english("teamPage.chart.edit")).count(), 0);
       await screenshot(clientPage, "05-joined-after-restart");
     });
 

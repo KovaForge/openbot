@@ -1,6 +1,6 @@
 import { type AgentSummary, DEFAULT_AGENT_DEFAULTS } from "@openbot/contracts/ipc";
 import { describe, expect, it } from "vitest";
-import { type DeveloperInstructionOptions, developerInstructions } from "./developer-instructions";
+import { type DeveloperInstructionOptions, developerInstructionParts } from "./developer-instructions";
 
 const TEST_AGENT: AgentSummary = {
   id: "agent-claude",
@@ -21,14 +21,14 @@ const TEST_AGENT: AgentSummary = {
 };
 
 function instructions(computerUse: boolean, options: DeveloperInstructionOptions): string {
-  return developerInstructions(
+  return developerInstructionParts(
     { ...TEST_AGENT, computerUse },
     "/shared",
     [],
     "/automation",
     DEFAULT_AGENT_DEFAULTS,
     options,
-  );
+  ).instructions;
 }
 
 const UI_CHECK_RULE = "For UI checks (visual checks, UI review, and testing an app that you start), use hypr-computer";

@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type {
   CreditMediaGenerationKind,
   CreditMediaJobRequest,
@@ -29,6 +28,9 @@ import {
   type CreditMediaUpload,
   CreditMediaWorkflows,
 } from "../src/backend/workflows/credit-media";
+import { creditMediaModel } from "./credit-media-e2e-support";
+import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
+import { writeProviderReport } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/credit-media-agent-tools-e2e");
 const PNG = new Uint8Array([
@@ -37,34 +39,11 @@ const PNG = new Uint8Array([
 ]);
 const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
 
-const checks: { name: string; passed: boolean; detail?: unknown }[] = [];
-function check(name: string, passed: boolean, detail?: unknown) {
-  checks.push({ name, passed, ...(detail === undefined ? {} : { detail }) });
-}
-
-function model(fields: Partial<CreditMediaModel> & Pick<CreditMediaModel, "id" | "kind">): CreditMediaModel {
-  return {
-    name: fields.id,
-    maker: "Maker",
-    variant: null,
-    aspects: ["1:1"],
-    defaultAspect: "1:1",
-    resolutions: [],
-    defaultResolution: null,
-    durations: [],
-    defaultDuration: null,
-    frames: 0,
-    references: 0,
-    audio: false,
-    maxCount: 1,
-    promptRequired: true,
-    prices: [{ resolution: null, unit: fields.kind === "video" ? "second" : "item", credits: 1, silentCredits: null }],
-    ...fields,
-  };
-}
+const checks: E2eCheck[] = [];
+const check = makeRecord(checks);
 
 const MODELS: CreditMediaModel[] = [
-  model({
+  creditMediaModel({
     id: "image-text",
     kind: "image",
     aspects: ["16:9", "1:1", "3:4"],
@@ -76,8 +55,8 @@ const MODELS: CreditMediaModel[] = [
       { resolution: "2K", unit: "item", credits: 3, silentCredits: null },
     ],
   }),
-  model({ id: "image-edit", kind: "image", variant: "Edit", references: 4 }),
-  model({
+  creditMediaModel({ id: "image-edit", kind: "image", variant: "Edit", references: 4 }),
+  creditMediaModel({
     id: "video-both",
     kind: "video",
     aspects: ["9:16", "16:9"],
@@ -93,17 +72,17 @@ const MODELS: CreditMediaModel[] = [
       { resolution: "1080p", unit: "second", credits: 15.5, silentCredits: 8 },
     ],
   }),
-  model({ id: "video-refs", kind: "video", durations: [5], defaultDuration: 5, references: 3 }),
+  creditMediaModel({ id: "video-refs", kind: "video", durations: [5], defaultDuration: 5, references: 3 }),
 ];
 
 const FREE_MODELS: CreditMediaModel[] = [
-  model({
+  creditMediaModel({
     id: "image-free",
     kind: "image",
     welcome: true,
     prices: [{ resolution: null, unit: "item", credits: 2, silentCredits: null }],
   }),
-  model({
+  creditMediaModel({
     id: "video-free",
     kind: "video",
     welcome: true,
@@ -256,7 +235,15 @@ const ToolData = z.looseObject({
   balance: z.number().nullable().optional(),
   askAboveCredits: z.number().optional(),
   defaultModels: z.object({ image: z.string().nullable(), video: z.string().nullable() }).optional(),
-  models: z.array(z.looseObject({ name: z.string(), firstFrame: z.boolean().optional() })).optional(),
+  models: z
+    .array(
+      z.looseObject({
+        name: z.string(),
+        firstFrame: z.boolean().optional(),
+        firstFrameSetsAspect: z.boolean().optional(),
+      }),
+    )
+    .optional(),
 });
 
 function toolData(text: string) {
@@ -294,6 +281,7 @@ async function call(
     approve?: boolean;
     choice?: MediaApprovalChoice;
     unreadable?: string;
+    picture?: Uint8Array;
     unsaved?: boolean;
     hold?: (wallet: CreditsHoldWallet) => CreditsHoldAnswer;
     requesters?: readonly string[];
@@ -319,7 +307,7 @@ async function call(
           reads.push([...paths]);
           if (options.unreadable && paths.includes(options.unreadable))
             return Effect.fail(new CreditMediaToolInputFailed(`${options.unreadable} was not found.`));
-          return Effect.succeed(paths.map(() => PNG));
+          return Effect.succeed(paths.map(() => options.picture ?? PNG));
         }),
       approve: (reason, offer) =>
         Effect.sync(() => {
@@ -1362,10 +1350,126 @@ async function freeFlow() {
     !noFree.result.success && noFree.holds.length === 1 && noFree.submitted === undefined,
     { text: noFree.text, holds: noFree.holds },
   );
+}
 
-  catalogModels = MODELS;
-  activeWorkflows = workflows;
-  walletBalance = 100;
+function pngOf(width: number, height: number) {
+  const bytes = new Uint8Array(PNG);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  return bytes;
+}
+
+function turnedJpegOf(storedWidth: number, storedHeight: number) {
+  const exif = [...Buffer.from("Exif\0\0MM\0*", "latin1"), 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0];
+  const frame = [8, storedHeight >> 8, storedHeight & 0xff, storedWidth >> 8, storedWidth & 0xff, 3];
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, exif.length + 2, ...exif, 0xff, 0xc0, 0, 8, ...frame, 0, 0]);
+}
+
+async function firstFrameShapeFlow() {
+  const follows = creditMediaModel({
+    id: "seedance-2.6",
+    kind: "video",
+    aspects: ["16:9", "9:16", "adaptive"],
+    defaultAspect: "16:9",
+    resolutions: ["720p"],
+    defaultResolution: "720p",
+    durations: [7, 8],
+    defaultDuration: 7,
+    frames: 2,
+    audio: true,
+    prices: [{ resolution: "720p", unit: "second", credits: 7, silentCredits: null }],
+  });
+  const open = (models: CreditMediaModel[]) => {
+    catalogModels = models;
+    activeWorkflows = new CreditMediaWorkflows({ gateway, warn: () => undefined, creditsChanged: () => undefined });
+  };
+  open([...MODELS, follows]);
+  walletBalance = 1_000;
+  walletWelcome = undefined;
+  approvalCredits = DEFAULT_MEDIA_APPROVAL_CREDITS;
+  const picture = pngOf(1024, 1536);
+  const args = { prompt: "A walk", model: "seedance-2.6", aspect: "9:16", duration: 7, firstFrame: "/tmp/first.png" };
+
+  const listed = await call("list_media_models", { kind: "video" });
+  check(
+    "list_media_models marks the model whose first frame sets the shape",
+    JSON.stringify(listed.data?.models?.map((model) => model.firstFrameSetsAspect ?? null)) ===
+      JSON.stringify([null, null, true]),
+    listed.data?.models,
+  );
+
+  const refused = await call("generate_video", args, { picture });
+  check(
+    "a 9:16 video from a 1024 × 1536 first frame is refused before the card and the charge, with the reason",
+    !refused.result.success &&
+      refused.submitted === undefined &&
+      refused.approvals.length === 0 &&
+      refused.creditsChanges === 0 &&
+      refused.error?.startsWith("Nothing was spent. seedance-2.6 takes the shape") === true &&
+      refused.error.includes("1024 × 1536, not 9:16") &&
+      refused.reports[0]?.outcome === "invalid",
+    { text: refused.text, submitted: refused.submitted, reports: refused.reports },
+  );
+
+  const allowed = {
+    cropped: await call("generate_video", args, { picture: pngOf(864, 1536) }),
+    nearlySame: await call("generate_video", args, { picture: pngOf(768, 1344) }),
+    turnedPhoto: await call("generate_video", args, { picture: turnedJpegOf(1920, 1080) }),
+    unknownSize: await call("generate_video", args, { picture: new Uint8Array(MP4) }),
+    noAspect: await call("generate_video", { ...args, aspect: undefined }, { picture }),
+    adaptive: await call("generate_video", { ...args, aspect: "adaptive" }, { picture }),
+    noFrame: await call("generate_video", { ...args, firstFrame: undefined }),
+    otherModel: await call("generate_video", { ...args, model: "video-both", duration: 4 }, { picture }),
+  };
+  const stopped = Object.entries(allowed).filter(
+    ([name, run]) => run.submitted === undefined && name !== "unknownSize",
+  );
+  check(
+    "a matching or turned picture, no aspect, adaptive, no first frame and another model still make the video",
+    stopped.length === 0,
+    stopped.map(([name, run]) => [name, run.text]),
+  );
+  check(
+    "a picture with an unknown size is not refused for its shape",
+    allowed.unknownSize.error?.includes("takes the shape") !== true,
+    allowed.unknownSize.text,
+  );
+
+  const card = { model: "seedance-2.6", aspect: "16:9", resolution: "720p", duration: 8, audio: true };
+  const noAspectArgs = { ...args, aspect: undefined, duration: 8 };
+  const cardKept = await call("generate_video", noAspectArgs, { picture, choice: card });
+  const cardChanged = await call("generate_video", noAspectArgs, { picture, choice: { ...card, aspect: "9:16" } });
+  const cardModel = await call(
+    "generate_video",
+    { ...args, model: "video-both", duration: 8 },
+    { picture, choice: { ...card, aspect: "9:16" } },
+  );
+  check(
+    "a shape or model that the user picks on the card gets the same check, and a kept default shape does not",
+    cardKept.submitted !== undefined &&
+      [cardChanged, cardModel].every(
+        (run) =>
+          run.approvals.length === 1 &&
+          run.submitted === undefined &&
+          run.error?.includes("1024 × 1536, not 9:16") === true &&
+          run.error.includes("The user changed this on the approval card:"),
+      ) &&
+      cardModel.error?.includes("model from video-both to seedance-2.6") === true,
+    { kept: cardKept.text, changed: cardChanged.text, model: cardModel.text },
+  );
+
+  open([...MODELS, follows, { ...follows, id: "video-two-three", aspects: ["2:3", "16:9"], defaultAspect: "2:3" }]);
+  const cardFallback = await call(
+    "generate_video",
+    { ...args, model: "video-two-three", aspect: "2:3", duration: 8 },
+    { picture, choice: card },
+  );
+  check(
+    "a default shape that replaces the agent's shape after a model change on the card is not refused",
+    cardFallback.approvals.length === 1 && cardFallback.submitted?.request.model === "seedance-2.6",
+    { text: cardFallback.text, request: cardFallback.submitted?.request },
+  );
 }
 
 let passed = false;
@@ -1380,12 +1484,10 @@ try {
   await unknownLimit();
   claudeMediaLimit();
   await freeFlow();
+  await firstFrameShapeFlow();
   passed = checks.every((item) => item.passed);
 } finally {
   await Effect.runPromise(Scope.close(toolScope, Exit.void));
-  await mkdir(OUT, { recursive: true });
-  await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed, checks }, null, 2)}\n`);
+  await writeProviderReport(OUT, { passed, checks });
 }
-for (const item of checks) process.stdout.write(`${item.passed ? "ok  " : "FAIL"} ${item.name}\n`);
-process.stdout.write(`Report: ${join(OUT, "report.json")}\n`);
-if (!passed) process.exit(1);
+finishChecks(OUT, checks, passed);

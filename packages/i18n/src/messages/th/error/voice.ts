@@ -50,6 +50,9 @@ export const messages = {
   "error.voice.live.chooseAccount": "บัญชี ChatGPT นี้ใช้เสียงสดไม่ได้ ใน การตั้งค่า → เสียง ให้เลือกบัญชีที่แพ็กเกจมีเสียงรวมอยู่",
   "error.voice.live.unavailable": "OpenAI เริ่มเสียงสดไม่สำเร็จ ปัญหาอยู่ที่ฝั่ง OpenAI ลองอีกครั้งในภายหลัง",
   "error.voice.live.refused": "OpenAI ปฏิเสธการเริ่มเสียงสด ลองอีกครั้งในภายหลัง หรือปิดเสียงสดในการตั้งค่าเพื่อพูดด้วยเสียง",
+  "error.voice.live.signInRefused":
+    "เสียงสดไม่ยอมรับการลงชื่อเข้าใช้ Codex ลงชื่อเข้าใช้ Codex อีกครั้งและตรวจสอบว่าแพ็กเกจ ChatGPT มีเสียงรวมอยู่ หรือปิดเสียงสดในการตั้งค่าเพื่อพูดด้วยเสียง",
+  "error.voice.live.limited": "เสียงสดถึงขีดจำกัดแล้ว ลองอีกครั้งในภายหลัง หรือปิดเสียงสดในการตั้งค่าเพื่อพูดด้วยเสียง",
   "error.voice.live.off": "เสียงสดของ Codex ปิดอยู่ เปิดได้ใน การตั้งค่า → เสียง",
   "error.voice.geminiLive.off": "เสียงสดของ Gemini ปิดอยู่ เปิดได้ใน การตั้งค่า → เสียง",
   "error.voice.geminiLive.serverKeyRequired":
@@ -70,6 +73,7 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} อ่านคำตอบออกเสียงด้วย {model} ไม่ได้ ใน การตั้งค่า → เสียง ให้เลือกโมเดลคำตอบด้วยเสียงอื่นสำหรับเซิร์ฟเวอร์เสียง",
   "error.voice.server.noModels": "{host} ไม่มีโมเดลสำหรับพิมพ์ด้วยเสียงหรือคำตอบด้วยเสียง ตรวจสอบที่อยู่",
+  "error.voice.server.httpsRequired": "iOS ไม่อนุญาตให้เชื่อมต่อ {host} ด้วย http:// ใช้ที่อยู่ https://",
   "error.voice.host.preparing": "เซิร์ฟเวอร์กำลังดาวน์โหลดโมเดลรู้จำเสียงพูด ลองอีกครั้งในอีกไม่กี่นาที",
   "error.voice.host.notSetUp": "ยังไม่ได้ตั้งค่าการรู้จำเสียงพูดบนเซิร์ฟเวอร์นี้ ขอให้เจ้าของตั้งค่าใน การตั้งค่า → เสียง",
   "error.voice.host.invalidRecording": "การบันทึกไม่ถูกต้อง บันทึกอีกครั้ง",

@@ -58,6 +58,10 @@ export const messages = {
     "OpenAI n'a pas pu démarrer la voix en direct. Le problème vient d'OpenAI. Réessayez plus tard.",
   "error.voice.live.refused":
     "OpenAI a refusé de démarrer la voix en direct. Réessayez plus tard, ou désactivez la voix en direct dans Réglages pour parler à la voix.",
+  "error.voice.live.signInRefused":
+    "La voix en direct n'a pas accepté la connexion à Codex. Reconnectez-vous à Codex et vérifiez que l'abonnement ChatGPT inclut la voix, ou désactivez la voix en direct dans Réglages pour parler à la voix.",
+  "error.voice.live.limited":
+    "La voix en direct a atteint une limite. Réessayez plus tard, ou désactivez la voix en direct dans Réglages pour parler à la voix.",
   "error.voice.live.off": "La voix en direct Codex est désactivée. Activez-la dans Réglages → Voix.",
   "error.voice.geminiLive.off": "La voix en direct Gemini est désactivée. Activez-la dans Réglages → Voix.",
   "error.voice.geminiLive.serverKeyRequired":
@@ -74,4 +78,6 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} ne peut pas lire les réponses à voix haute avec {model}. Dans Réglages → Voix, choisissez un autre modèle de réponses vocales pour le serveur vocal.",
   "error.voice.server.noModels": "{host} ne propose aucun modèle de dictée ou de réponses vocales. Vérifiez l’adresse.",
+  "error.voice.server.httpsRequired":
+    "iOS n’autorise pas les connexions http:// vers {host}. Utilisez une adresse https://.",
 } as const satisfies PartialTranslation<typeof source>;

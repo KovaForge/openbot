@@ -52,6 +52,10 @@ export const messages = {
   "error.voice.live.unavailable": "OpenAI לא הצליחה להפעיל קול חי. הבעיה היא בצד של OpenAI. יש לנסות שוב מאוחר יותר.",
   "error.voice.live.refused":
     "OpenAI סירבה להפעיל קול חי. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
+  "error.voice.live.signInRefused":
+    "הקול החי לא קיבל את ההתחברות ל-Codex. יש להתחבר שוב ל-Codex ולוודא שהמינוי של ChatGPT כולל קול, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
+  "error.voice.live.limited":
+    "הקול החי הגיע למגבלה. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.off": "הקול החי של Codex כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
   "error.voice.geminiLive.off": "הקול החי של Gemini כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
   "error.voice.geminiLive.serverKeyRequired":
@@ -73,4 +77,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} לא יכול להקריא תשובות עם {model}. יש לבחור מודל אחר לתשובות מוקראות לשרת הקול בהגדרות ← קול.",
   "error.voice.server.noModels": "{host} לא מציג מודלים להכתבה או לתשובות מוקראות. יש לבדוק את הכתובת.",
+  "error.voice.server.httpsRequired": "iOS לא מאפשר חיבורי http:// אל {host}. יש להשתמש בכתובת https://.",
 } as const satisfies PartialTranslation<typeof source>;

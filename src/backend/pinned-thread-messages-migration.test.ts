@@ -1,11 +1,10 @@
-// @vitest-environment node
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { AgentSummary, ConversationMessage } from "@openbot/contracts/ipc";
 import { afterEach, describe, expect, it } from "vitest";
-import { CRM_TABLES_AFTER_MIGRATION } from "./crm/crm-schema";
+import { CRM_TABLES_AFTER_MIGRATION } from "./crm-migration-tables";
 import { runCauseEffect } from "./effect-boundary";
 import { schemaVersionsThatChange } from "./migration-harness";
 import { EMPTY_CHANNEL_BOARD_TABLES } from "./migration-test-tables";
@@ -91,6 +90,7 @@ const PIN_TABLES = {
   proactive_assistance: [],
   agent_routine_models: [],
   agent_thread_models: [],
+  thread_context_usage: [],
   proactive_assistance_accounts: [],
 };
 

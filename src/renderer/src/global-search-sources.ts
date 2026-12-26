@@ -164,7 +164,7 @@ export function useGlobalSearchSources(open: () => boolean, proactivity: () => b
         });
         list.push({
           id: "team",
-          label: t("team.page.title"),
+          label: t("teamPage.page.title"),
           group: "actions",
           icon: UsersRound,
           run: () => openTeam(server.id, globalSearchOpener()),

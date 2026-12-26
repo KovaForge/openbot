@@ -280,7 +280,10 @@ answers one GET with that exact path and `state` with a 303 to `openbot://mcp-si
 the auth session takes as it does for the hosted return. It refuses all other requests and logs
 nothing. The app starts it again when it comes back to the foreground, because iOS can close the
 socket of a suspended app. The phone uses the external browser and the paste field when the binary has
-no such module, the port is in use, or the user closes the session. Meta Ads returns through
+no such module, the port is in use, or the user closes the session. When the operating system refuses
+the auth session, the app clears it and opens the page in the external browser: the hosted return then
+arrives as the `openbot://mcp-sign-in` link, and a loopback return uses the paste field. The support
+log gets only the error code, because the error text can hold the page address. Meta Ads returns through
 `openbot.run/oauth/mcp-callback`, so it keeps the paste field. `bun run test:mobile-sign-in-return`
 drives the Swift file on macOS, and the Kotlin file with `--kotlinc=<path>`.
 
@@ -347,7 +350,7 @@ other places.
 
 1. **Descriptor.** Add the id to `AGENT_PROVIDERS` and a row to `AGENT_PROVIDER_DESCRIPTOR_TABLE` in
    [`packages/contracts/src/agent-providers.ts`](../../packages/contracts/src/agent-providers.ts):
-   `displayName`, `cliName`, `authKind`, `signInMessage`, `localCodeSignIn`, `skillFolders` and the
+   `displayName`, `cliName`, `signInMessage`, `localCodeSignIn`, `skillFolders` and the
    other fields. The table uses `satisfies Record<AgentProviderId, ...>`, so a missing row does not
    compile. Do not add to `AGENT_IDS_RESERVED_AT_RELEASE`: it is frozen.
 2. **Driver.** Add a row to `BUILT_IN_PROVIDER_DRIVERS` in
@@ -362,8 +365,7 @@ other places.
    [`codex-login.ts`](../../src/backend/agent/codex-login.ts) and
    [`provider-terminal-login.ts`](../../src/backend/provider-terminal-login.ts).
 3. **Backend.** `resolve<X>Cli` in `src/backend/cli.ts`, the state paths in
-   `src/backend/process-confinement.ts`, `providerLabel` in `src/backend/agent/thread-items.ts` and
-   `src/backend/agent/provider-diagnostics.ts`.
+   `src/backend/process-confinement.ts`, and `src/backend/agent/provider-diagnostics.ts`.
 4. **Managed runtime** (when OpenBot installs the CLI): `native-runtime.lock.json`,
    `scripts/agent-runtime-lock.ts`, and `src/main/provider-runtime-descriptors.ts`,
    `provider-runtime-releases.ts` and `provider-runtime-manager.ts`.
@@ -486,6 +488,12 @@ registers. If the document cannot be read or does not list the hosted address, t
 Do not use the document first for all servers: Canva and others list support for it and refuse the
 hosted address. `scripts/mcp-sign-in-client-refused-e2e.ts` checks these cases.
 
+Canva (#37979) answers a registration with 201 for the hosted address and for `openbot://mcp-auth`,
+but its sign-in page then answers `Invalid redirect URI.` OpenBot does not see that refusal, so the
+fallback of a refused registration does not start. The servers in `LOOPBACK_ONLY_MCP_SERVERS`,
+matched by resource and issuer, get only the loopback addresses, which Canva accepts. The phone app
+takes that return with its own listener or the paste field, and the web client shows the paste field.
+
 GoDaddy (#22921) lists its tools with no sign-in, but lets only the apps that it knows sign in. It
 answers OpenBot's registration with 401 and refuses the client document with `client_id`. For the
 servers in `KNOWN_APPS_ONLY_MCP_SERVERS`, OpenBot offers no Sign in card, a sign-in ends with
@@ -565,7 +573,7 @@ do not ask for a sign-in. An account with its own sign-in app keeps the usual ne
 
 All accounts that use the OpenBot app share the daily quota of that project, and Google bills each
 call of the Scaled Tier. So [`google-mcp-usage.ts`](../../src/backend/google-mcp-usage.ts) gives each
-account with the OpenBot app a number of units a day for each Google server, counted on the host and
+sign-in with the OpenBot app a number of units a day for each Google server, counted on the host and
 reset at midnight Pacific time, as Google does. Gmail `search_threads` and `list_drafts` count 10,
 as at Google; other tools count 1. The sign-in proxy and `McpGateway.callTool` answer a call over
 the limit with a plain tool error, and do not send it to Google. They also replace Google's HTTP 429
@@ -578,12 +586,16 @@ host ticket, the account service reads the server plan and puts `googleMcpDailyU
 when that plan has a limit other than `GOOGLE_MCP_FREE_DAILY_UNITS` (500). The units of each plan
 are in `GOOGLE_MCP_PLAN_DAILY_UNITS` (`packages/contracts/src/billing.ts`); all plans have 500 now,
 so the account service does not read the plan, and no screen shows the limit. Each token request
-of the host sends `usage`: a 32-character SHA-256 prefix of the account key (never the address), the
-Pacific day and the units used. Signal keeps the highest count of each host and account for the
-day, in memory, and answers with the `OpenBot-Google-Daily-Units` and `OpenBot-Google-Units-Today`
-headers. The host takes the limit from the first header and keeps the higher of the two counts, so a
-restart of the host gets the count back at its next token request (at the latest when the access
-token ends, within an hour). Signal refuses a token request with `429 daily_limit` only when a count
+of the host sends `usage`: a 32-character SHA-256 prefix of the usage key (never the address), the
+Pacific day and the units used. The usage key is the connection address and `googleSignInId`, a random
+ID that each completed browser sign-in saves in the encrypted sign-in record. So a sign-in with another
+Google account on the same connection starts a new count, and a token renewal keeps the count. A new
+sign-in with the same account also starts a new count. A record without the ID, from an older version,
+keeps the connection address as its key until the next sign-in. Signal keeps the highest count of each
+host and usage key for the day, in memory, and answers with the `OpenBot-Google-Daily-Units` and
+`OpenBot-Google-Units-Today` headers. The host takes the limit from the first header and keeps the
+higher of the two counts, so a restart of the host gets the count back at its next token request (at
+the latest when the access token ends, within an hour). Signal refuses a token request with `429 daily_limit` only when a count
 that is already at or over the limit grows, which an unchanged host never sends. So a user at the
 limit keeps the sign-in, also when a lower plan limit comes after more use on that day. A Signal that does not know `usage` refuses it as `invalid_request`; the host then sends the
 request again without it. A plan change takes effect with the next host ticket (3 minutes) and the
@@ -592,7 +604,7 @@ next token request. `bun run test:mcp-google-broker` checks this with a real Sig
 Gmail, Calendar and Drive are the Google servers that Google bills. For them, a host that has
 [`google-apps-allowance.ts`](../../src/main/google-apps-allowance.ts) uses a monthly meter in place of
 the daily one: `GoogleMcpUsage.useAppsMeter`. The counts use the same rule (a Gmail search counts 10).
-Each server gets `GOOGLE_APPS_FREE_CALLS` (5,000) calls each UTC month, then 1 credit for each
+Each server gets `GOOGLE_APPS_FREE_CALLS` (50,000) calls each UTC month, then 1 credit for each
 `GOOGLE_APPS_CALLS_PER_CREDIT` (50) calls (`packages/contracts/src/google-apps-usage.ts`). The host
 keeps the count of each app, the paid credits and the monthly credit limit
 (`GOOGLE_APPS_DEFAULT_LIMIT`, 5,000 credits at the start) in
@@ -626,7 +638,7 @@ tool error and does not go to Google. An owner or admin reads the counts and set
 `google-apps-usage-v1` (`/v1/admin/host/google-apps-usage`). With each Google token request for
 Gmail, Calendar or Drive, the host also sends `apps`: the month, its call count and its last receipt.
 Signal verifies the receipt with the account service JWKS, the ticket host ID and the month; a
-receipt that is not valid counts as 0 paid credits. When the count is more than 5,000 + 50 × paid
+receipt that is not valid counts as 0 paid credits. When the count is more than 50,000 + 50 × paid
 credits, Signal answers 429 `monthly_limit`, and the host shows
 `error.backend.googleAppsMonthlyLimit`. This stops a changed usage file or transfer file, but not a
 changed host that sends a false count. A Signal that does not know `apps` refuses it as
@@ -647,9 +659,13 @@ The item type does not count as unread and search skips it. The desktop and the 
 the newest one as a card (`GoogleAppsStopChatCard.tsx`) until the user sends a message, the month
 ends, or the user closes it (a per-viewer list in `localStorage`). An owner or admin gets Buy for
 `credits` and Raise limit (Server Settings > Google apps) for `limit`; a member gets the text only.
+For `credits`, the card also says how many calls a search counts and when new free calls start. It
+shows the number of free calls that the host sends (`freeCalls`); without it, as for a member, the
+text has no number, because an older host can give fewer free calls.
 When the balance or the usage store shows that the stop no longer applies, the card says thank you
-and Try again sends a message to the agent. The mobile app hides the system message; the agent's
-reply carries the refusal there.
+and Try again sends a message to the agent. When the usage that the card read after the stop has free
+or paid calls left, a `credits` card becomes the small marker instead. The mobile app hides the system
+message; the agent's reply carries the refusal there.
 
 Two OpenBot tools use the Gmail REST API (`gmail.googleapis.com`) with the token of the Gmail MCP
 sign-in, on the host, so they also work on a joined server: `send_gmail_draft`
@@ -786,8 +802,8 @@ To add a connector:
    (`openbot://...`) reaches only the computer that opened the page. Add its kind to
    [`deep-link-router.ts`](../../src/main/deep-link-router.ts), and keep a grant out of the renderer.
 4. Add the id to `CONNECTOR_IDS` and its entry to `CONNECTORS` in
-   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts). `server` is the capability that
-   lets a joined server run it, or `null` when only the user's own computer can, as for a vault app.
+   [`connectors.ts`](../../packages/ui/src/features/connectors/connectors.ts). Its value is the
+   `TeamCurrentCapability` that a joined server needs to run it.
    [`connector-access.ts`](../../src/renderer/src/features/connectors/connector-access.ts) reads it;
    no surface has its own gate.
 5. Add its name, tagline, Marketplace category and mark to `CONNECTOR_LISTINGS` in
@@ -806,7 +822,7 @@ To add a connector:
 [`connectors-context.tsx`](../../src/renderer/src/features/connectors/connectors-context.tsx) makes
 two registries on the desktop: one for the server on screen (Marketplace and chat cards) and one
 for the server whose settings are open. The browser client makes one in `WebWorkspace.tsx`. A
-registry gives each connector its access: `available` with its controller, `local-only`,
+registry gives each connector its access: `available` with its controller,
 `hidden`, `unsupported` (such as GitHub with no GitHub App), or `loading` before the first read.
 
 On a joined server, the optional capability `connectors-v1`
@@ -1166,8 +1182,8 @@ The extension (`apps/browser-extension`) sends a post from X to the user's X age
 (`X_AGENT_LISTING_ID` in `packages/contracts/src/browser-extension-x.ts`, a Marketplace Agent in
 `marketplace/production-catalog`). On desktop and web, the user adds this agent with the X app of
 the Marketplace (`MarketplaceXAppPage` in `packages/ui/src/features/marketplace`), not from the Agents
-tab. Its setup has two steps, as a chat app has: get the extension (`X_EXTENSION_URL`), then add the
-agent through the usual Marketplace install. `X_EXTENSION_URL` is the Chrome Web Store page of the
+tab. Its setup has two steps, as a chat app has: get the extension (`CHROME_EXTENSION_URL`), then add the
+agent through the usual Marketplace install. `CHROME_EXTENSION_URL` is the Chrome Web Store page of the
 extension (ID `eggdpikcggoicfcfdpdihfkinajchpfj`, also in `BROWSER_EXTENSION_IDS` of
 `apps/auth-api/wrangler.jsonc`). The X app shows on this computer, and on a joined server only for an
 admin that can install agents (`agent-install-v1`), as Discord and the other chat apps do.
@@ -1509,10 +1525,23 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   text with the names. `list_machines` answers on the host and sends nothing to a computer.
   `rename_machine` sends the `rename` command, which needs the same approval as the other actions. A
   rename to the current name answers on the host, and a name that another shared computer has fails
-  there. A turn of many people, a routine run or a message from another agent reaches no
+  there. A Codex helper agent that still works after the reply of its parent ended uses the computer of the
+  person who sent the messages of that parent turn. When no person is known (a turn with no message, a
+  reminder or a chat app message), the text asks for a new message and does not blame sharing. When no
+  computer is available, the text says which computers of that member the server lost and how long ago, or
+  that it has seen none since it started. The hub keeps this in memory for the newest 200 computers. It
+  does not say that sharing is off, because a desktop sends the same message when sharing goes off and when
+  OpenBot closes. A turn of many people, a routine run or a message from another agent reaches no
   computer. A channel turn reaches no computer either, because all members read the channel: the
   tool tells the agent to ask the person to send the request in its direct chat, as `request_location`
   and `read_health` do. A failure text that the computer sends is redacted before the model sees it.
+- **Wait line.** The question opens only on the shared computer. When an action on a computer in "Ask each
+  time" mode has no answer after 3 s, the host sends a `turn-progress` event, so the activity line of the
+  chat says which computer to look at. The host sends it again when another tool of the turn ends while
+  the action still waits. The host cannot know if a question is open ("Always allow this agent" is kept on
+  the desktop), so the line says "if". There is no line for `computer_tools`, in "Full access" mode, or
+  for a turn that ended. In the "classic" response style, the newest comment of the agent shows in place
+  of the line. The timeout text names the computer and its screen.
 - **Approval.** In "Ask each time" mode, the desktop shows one question at a time (Deny / Allow /
   "Always allow this agent") in its own window (`src/main/client-computer-approval-window.ts`) with the agent, the server and
   the full command, target or written text. The text wraps and the window grows to show it, up to 85% of the

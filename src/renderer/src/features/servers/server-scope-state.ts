@@ -39,14 +39,14 @@ export function createWorkspaceLoadCoordinator(maxAutoRefreshes = MAX_WORKSPACE_
   }
 
   return {
-    nextGeneration(): number {
+    nextGeneration() {
       generation += 1;
       return generation;
     },
     invalidate(): void {
       generation += 1;
     },
-    currentGeneration(): number {
+    currentGeneration() {
       return generation;
     },
     beginLoading(loadGeneration: number): void {

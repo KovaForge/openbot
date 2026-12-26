@@ -39,6 +39,7 @@ const EXIT = { done: 0, failed: 1, usage: 2, needsPerson: 3, timedOut: 4, unreac
 const CREATE_TIMEOUT_MS = 120_000;
 
 /** @typedef {{id:string, name:string}} Agent */
+/** @typedef {Agent & {status?:string, turnStartedAt?:string|null, queuedMessages?:number}} ListedAgent */
 /** @typedef {{token:string,url:string}} Connection */
 /** @typedef {Map<string, true|string>} Options */
 /** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,state?:string}} Delivery */
@@ -112,7 +113,7 @@ async function request(target, method, path, body, timeout = 30000) {
   }
 }
 
-/** @param {Connection} target @returns {Promise<Agent[]>} */
+/** @param {Connection} target @returns {Promise<ListedAgent[]>} */
 function listAgents(target) {
   return request(target, "GET", "/v1/agents");
 }
@@ -122,7 +123,7 @@ async function findAgent(target, reference) {
   const key = reference.trim().toLocaleLowerCase();
   let selected;
   let count = 0;
-  for (const agent of await listAgents(target)) {
+  for (const { status, turnStartedAt, queuedMessages, ...agent } of await listAgents(target)) {
     if (reference === agent.id) return agent;
     if (key !== agent.name.trim().toLocaleLowerCase()) continue;
     selected = agent;
@@ -410,6 +411,14 @@ async function agentSetupCommand(rest, flags) {
 }
 
 /**
+ * @param {{ id: string, name: string, active: boolean, hiddenFields?: string[] }} routine
+ */
+function routineLine({ id, name, active, hiddenFields }) {
+  const line = `${id}\t${active ? "on" : "paused"}\t${name}`;
+  return hiddenFields ? `${line}\thas hidden text` : line;
+}
+
+/**
  * @param {string[]} rest
  * @param {Map<string, string | true>} flags
  * @returns {Promise<{ result: any, exitCode: number, text: string }>}
@@ -421,12 +430,12 @@ async function routineCommand(rest, flags) {
     if (rest.length > 2) throw new CliError(USAGE, EXIT.usage);
     const target = await connection();
     const agent = await findAgent(target, reference);
-    /** @type {Array<{ id: string, name: string, active: boolean }>} */
+    /** @type {Array<{ id: string, name: string, active: boolean, hiddenFields?: string[] }>} */
     const routines = await request(target, "GET", `${agentPath(agent)}/routines`);
     return {
       result: { agent, routines },
       exitCode: EXIT.done,
-      text: routines.map((routine) => `${routine.id}\t${routine.active ? "on" : "paused"}\t${routine.name}`).join("\n"),
+      text: routines.map(routineLine).join("\n"),
     };
   }
   if (!second || rest.length > 3) throw new CliError(USAGE, EXIT.usage);
@@ -445,7 +454,8 @@ async function routineCommand(rest, flags) {
   if (action !== "create" && action !== "update") throw new CliError(USAGE, EXIT.usage);
   if (action === "create" && (instruction === undefined || scheduleText === undefined))
     throw new CliError(USAGE, EXIT.usage);
-  if (flags.has("--pause") && flags.has("--resume")) throw new CliError(USAGE, EXIT.usage);
+  const paused = flags.has("--pause") || flags.has("--paused");
+  if (paused && flags.has("--resume")) throw new CliError(USAGE, EXIT.usage);
   /** @type {Record<string, unknown>} */
   const body = {
     ...(instruction === undefined ? {} : { instruction: await textOrStdin(instruction) }),
@@ -456,7 +466,7 @@ async function routineCommand(rest, flags) {
     const timezone = flagText(flags, "--timezone");
     Object.assign(body, {
       name: second,
-      active: !flags.has("--paused"),
+      active: !paused,
       ...(timezone === undefined ? {} : { timezone }),
     });
     path = "routines";
@@ -464,7 +474,7 @@ async function routineCommand(rest, flags) {
     const name = flagText(flags, "--name");
     Object.assign(body, {
       ...(name === undefined ? {} : { name }),
-      ...(flags.has("--pause") ? { active: false } : flags.has("--resume") ? { active: true } : {}),
+      ...(paused ? { active: false } : flags.has("--resume") ? { active: true } : {}),
     });
     if (Object.keys(body).length === 0) throw new CliError(USAGE, EXIT.usage);
     path = `routines/${encodeURIComponent(second)}`;

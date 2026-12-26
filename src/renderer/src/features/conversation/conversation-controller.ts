@@ -7,12 +7,14 @@ import type {
   MarketplaceSkillDetail,
   TurnRetryOffer,
 } from "@openbot/contracts/ipc";
+import { toast } from "@openbot/ui";
 import type { AgentActivityLabel } from "@openbot/ui/features/conversation/AgentActivity";
 import { currentText } from "@openbot/ui/text";
 import type { UserErrorDetails } from "@openbot/user-errors";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { readSidePanelWidth } from "../../components/side-panel-width";
+import { saveLocalStorageToDisk } from "../../local-storage-save";
 import {
   BROWSER_PIP_STORAGE_KEY,
   BROWSER_WINDOW_STORAGE_KEY,
@@ -57,7 +59,7 @@ import type { SideQuestionState } from "./stores/side-question-store";
 import type { ThreadImport } from "./stores/thread-composer-actions";
 import { createVoiceSessions } from "./stores/voice-session-store";
 import type { KeptVoiceRecordings, VoiceCloudStream } from "./stores/voice-store";
-import type { VoiceStopNotice } from "./voice-status";
+import { type VoiceStop, voiceStopText } from "./voice-status";
 
 export interface FeedbackFix {
   number: number;
@@ -132,6 +134,7 @@ interface ConversationResources {
 }
 
 const TYPED_PROMPT_ANSWERS_LIMIT = 50;
+const LEFT_RECORDING_TOAST_ID = "dictation-left-chat";
 
 export function createStableConversationState(
   props: Pick<ConversationProps, "onTypingChange">,
@@ -238,6 +241,7 @@ export function createStableConversationState(
         };
         try {
           window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(current));
+          saveLocalStorageToDisk();
         } catch {
           setConversationErrors((currentErrors) => ({
             ...currentErrors,
@@ -294,8 +298,35 @@ export function createStableConversationState(
   const [voiceLiveTranscript, setVoiceLiveTranscript] = createSignal<VoiceLiveTranscript | null>(null);
   const [voiceThreadKey, setVoiceThreadKey] = createSignal<string | undefined>(undefined);
   const [voiceLevels, setVoiceLevels] = createSignal<number[]>([]);
-  const [voiceStopNotice, setVoiceStopNotice] = createSignal<(ConversationTarget & { notice: VoiceStopNotice }) | null>(
-    null,
+  const [voiceStopNotice, setVoiceStopNotice] = createSignal<VoiceStop | null>(null);
+  const [shownConversations, setShownConversations] = createSignal(0);
+  const trackShownConversation = () => {
+    setShownConversations((count) => count + 1);
+    return () => {
+      setShownConversations((count) => count - 1);
+    };
+  };
+  createEffect(
+    () => {
+      const stop = voiceStopNotice();
+      return stop?.reason === "left" && shownConversations() === 0 ? voiceStopText(stop) : null;
+    },
+    (text) => {
+      if (!text) {
+        toast.dismiss(LEFT_RECORDING_TOAST_ID);
+        return;
+      }
+      const timer = setTimeout(() =>
+        toast.warning(text, {
+          id: LEFT_RECORDING_TOAST_ID,
+          duration: Number.POSITIVE_INFINITY,
+          onDismiss: () => {
+            if (untrack(shownConversations) === 0) setVoiceStopNotice(null);
+          },
+        }),
+      );
+      return () => clearTimeout(timer);
+    },
   );
   const [voiceLanguageChoice, setVoiceLanguageChoice] = createSignal<ConversationTarget | null>(null);
   const [browserPipBounds, setBrowserPipBounds] = createSignal<BrowserBounds | null>(
@@ -500,6 +531,7 @@ export function createStableConversationState(
     setVoiceThreadKey,
     voiceLevels,
     setVoiceLevels,
+    trackShownConversation,
     voiceStopNotice,
     setVoiceStopNotice,
     voiceLanguageChoice,

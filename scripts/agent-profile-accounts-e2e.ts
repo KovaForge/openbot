@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentSummary, usageReadingEvent } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { Effect } from "effect";
 import type { z } from "zod";
 import type {
   createAgentToolSchema,
@@ -13,8 +12,13 @@ import type {
   updateAgentsToolSchema,
   updateProfileToolSchema,
 } from "../src/backend/agent/profile-tools";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
+import { readJsonLines } from "./complete-lines";
 import { isProcessAlive } from "./dev-automation/registry-files";
+import { makePass } from "./e2e-report";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser, installFakeAgent } from "./provider-fakes/host";
+import type { ToolLog } from "./provider-fakes/tool-calls";
+import { isIdle, waitFor } from "./wait-for";
 
 type ProfileToolArgs = z.input<typeof updateProfileToolSchema> &
   Pick<z.input<typeof createAgentToolSchema>, "initialMessage"> &
@@ -26,13 +30,16 @@ const root = await mkdtemp(join(tmpdir(), "openbot-profile-accounts-"));
 const userData = join(root, "user-data");
 const home = join(root, "home");
 const accountsRoot = join(root, "provider-accounts");
+const sharedLoginFile = join(root, "own-login-is-team-b");
 const fakeCodex = join(root, "codex");
+const fakeGrok = join(root, "bin", "grok");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
+process.env.OPENBOT_GROK_PATH = fakeGrok;
 mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
@@ -49,6 +56,7 @@ const KEY_HOME_MARK = "e2e-api-key-account";
 const MODEL = "gpt-6-luna";
 const OTHER_MODEL = "gpt-6-sol";
 const ACCOUNT_MODEL = "gpt-6.1-sol";
+const GROK_MODEL = "grok-4.6";
 const MEMBER = { id: "member-remote", name: "Sam" };
 const RESETS_AT = Math.floor(Date.now() / 1_000) + 7_200;
 const OWN_LIMITS = {
@@ -74,121 +82,48 @@ const ENDPOINT = {
   harness: "opencode",
 } as const;
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.160.1\\n");
-  process.exit(0);
-}
+const FAKE_CODEX = fakeCodexProgram({
+  logPath: fakeLog,
+  setup: `
+const fs = require("node:fs");
+const keyMark = process.env.CODEX_HOME + "/${KEY_HOME_MARK}";
 if (process.argv.includes("--with-api-key")) {
-  writeFileSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}", "");
+  fs.writeFileSync(keyMark, "");
   process.exit(0);
 }
-const LOG = ${JSON.stringify(fakeLog)};
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
-let buffer = "";
-let threads = 0;
-let turns = 0;
-const waiting = new Map();
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const log = (entry) => appendFileSync(LOG, JSON.stringify(entry) + "\\n");
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const finish = (threadId, turnId) => {
-  const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-  write({ method: "item/completed", params: { threadId, turnId, item } });
-  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
-};
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: existsSync(process.env.CODEX_HOME + "/${KEY_HOME_MARK}") ? { type: "apiKey" } : { type: "chatgpt", email: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? "team-b@example.com" : "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)}) ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
-    case "thread/start": return write({ id: message.id, result: { thread: { id: "thread-" + process.pid + "-" + (++threads), turns: [] } } });
-    case "thread/resume": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
-    case "thread/unsubscribe": return write({ id: message.id, result: { status: "Unsubscribed" } });
-    case "thread/turns/list":
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
-    case "thread/read": return write({ id: message.id, result: { thread: { id: params.threadId, turns: [] } } });
+threads = process.pid * 1000;
+const second = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)});`,
+  cases: `
+    case "account/read": return reply(message, { account: fs.existsSync(keyMark) ? { type: "apiKey" } : { type: "chatgpt", email: second || fs.existsSync(${JSON.stringify(sharedLoginFile)}) ? "team-b@example.com" : "codex@example.com" } });
+    case "account/rateLimits/read": return reply(message, { rateLimits: second ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null });
+    case "model/list": return reply(message, { data: second ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} });
     case "turn/start": {
-      const turnId = "turn-" + process.pid + "-" + (++turns);
-      const text = (params.input || []).map((item) => item.text || "").join("\\n");
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
-      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
+      const text = inputText(message);
+      const turnId = startTurn(message, "turn-" + process.pid + "-" + ++turns);
       if (text.includes(${JSON.stringify(HOLD_MARK)})) {
         const held = setInterval(() => {
-          if (!existsSync(${JSON.stringify(releaseFile)})) return;
+          if (!require("node:fs").existsSync(${JSON.stringify(releaseFile)})) return;
           clearInterval(held);
           finish(params.threadId, turnId);
         }, 20);
         return;
       }
+      const match = text.includes(${JSON.stringify(CALL_MARK)}) ? /<<ARGS([\\s\\S]*?)ARGS>>/.exec(text) : null;
       if (!match) return setTimeout(() => finish(params.threadId, turnId), 20);
-      const id = "tool-" + turnId;
       const { __tool, __calls = 1, ...args } = JSON.parse(match[1]);
       const call = (left) => {
-        waiting.set(id + "-" + left, { threadId: params.threadId, turnId, next: left > 1 ? () => call(left - 1) : null });
-        write({
-        id: id + "-" + left,
-        method: "item/tool/call",
-        params: {
-          threadId: params.threadId,
-          turnId,
-          callId: "call-" + turnId,
-          namespace: "openbot",
-          tool: "tool_call",
-          arguments: { name: "openbot." + __tool, arguments: args },
-        },
-        });
+        callTool(params.threadId, turnId, __tool, args);
+        if (left > 1) waiting.get("tool-" + turnId).next = () => call(left - 1);
       };
       return call(__calls);
-    }
-    case "turn/interrupt": {
-      write({ id: message.id, result: {} });
-      return write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: params.turnId, status: "interrupted" } } });
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      if (message.method && message.id !== undefined) answer(message);
-      else if (!message.method && waiting.has(message.id)) {
-        const turn = waiting.get(message.id);
-        waiting.delete(message.id);
-        if (turn.next) turn.next();
-        else {
-          log({ turnId: turn.turnId, result: message.result ?? null, error: message.error ?? null });
-          finish(turn.threadId, turn.turnId);
-        }
-      }
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `
+    const next = message.method ? undefined : waiting.get(message.id)?.next;
+    if (next) {
+      next();
+      continue;
+    }`,
 });
-`;
-
-interface ToolLog {
-  turnId: string;
-  result: { success: boolean; contentItems: { type: string; text: string }[] } | null;
-  error: unknown;
-}
 
 interface ChoiceBody {
   provider: string;
@@ -201,6 +136,7 @@ interface UsageToolAccount {
   providerAccountId: string;
   label?: string;
   yours?: boolean;
+  sharesQuotaWith?: string;
   windows?: { window: string; percentLeft: number; resetsAt: string | null }[];
 }
 
@@ -250,58 +186,12 @@ const report: {
   error?: string;
 } = { calls: [], checks: [], passed: false };
 
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
+const toolLogs = () => readJsonLines<ToolLog>(fakeLog);
 
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
-}
-
-function toolLogs(): ToolLog[] {
-  let text = "";
-  try {
-    text = readFileSync(fakeLog, "utf8");
-  } catch {
-    return [];
-  }
-  return text
-    .slice(0, text.lastIndexOf("\n") + 1)
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-}
-
-function pass(name: string, condition: boolean, detail?: string) {
-  report.checks.push({ name, passed: condition });
-  assert.ok(condition, detail ? `${name}: ${detail}` : name);
-}
+const pass = makePass(report.checks);
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
+await installFakeAgent(fakeGrok, "grok-settings-hang", {});
 const accounts = new ProviderAccountStore(join(userData, "openbot-provider-accounts-v1.json"), accountsRoot);
 await runCauseEffect(accounts.load());
 const second = await runCauseEffect(accounts.create("codex"));
@@ -315,10 +205,10 @@ const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const agents = new AgentService({
   store,
   mailbox,
-  browser,
+  browser: idleAgentBrowser,
   providerAccounts: accounts,
   preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "grok"),
   credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [ENDPOINT] },
   hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
   personCanAdminister: (personId) => personId !== MEMBER.id,
@@ -326,10 +216,7 @@ const agents = new AgentService({
   crmAgentVisibleToMembers: () => visibleToMembers,
 });
 
-const idle = (agentId: string) =>
-  agents
-    .listQueue(agentId)
-    .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+const idle = (agentId: string) => isIdle(agents, agentId);
 
 async function callTool(
   name: string,
@@ -534,6 +421,49 @@ try {
       privateUsage.text.includes("on a card") &&
       !usage.text.includes("on a card"),
     JSON.stringify(privateCard),
+  );
+
+  const ownRow = () =>
+    agents
+      .getStatus()
+      .providers?.find((provider) => provider.id === "codex")
+      ?.accounts?.find((account) => account.id === "default");
+  await writeFile(sharedLoginFile, "");
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to share the login", () => ownRow()?.message);
+  const sharedUsage = await callTool("read usage of one login in two accounts", coordinator.id, "read_usage");
+  pass(
+    "read_usage says that the second account shares the quota of the first one, and shows no email",
+    sharedUsage.body?.accounts?.length === 2 &&
+      sharedUsage.body.accounts[0]?.sharesQuotaWith === undefined &&
+      sharedUsage.body.accounts[1]?.providerAccountId === second.id &&
+      sharedUsage.body.accounts[1]?.sharesQuotaWith === "default" &&
+      !sharedUsage.text.includes("@"),
+    sharedUsage.text,
+  );
+  const sharedMemberUsage = await callTool(
+    "read usage of one login for a member",
+    coordinator.id,
+    "read_usage",
+    {},
+    MEMBER,
+  );
+  pass(
+    "read_usage for a member does not name an account that the member does not see",
+    sharedMemberUsage.body?.accounts?.length === 1 && !sharedMemberUsage.text.includes("sharesQuotaWith"),
+    sharedMemberUsage.text,
+  );
+  await rm(sharedLoginFile);
+  await runCauseEffect(agents.restartProvider("codex"));
+  await waitFor("the first account to have its own login", () => ownRow()?.email === "codex@example.com");
+  const separateUsage = await callTool("read usage of two logins", coordinator.id, "read_usage");
+  pass(
+    "read_usage has no shared quota after the first account has a different login",
+    usage.text.includes(second.id) &&
+      !usage.text.includes("sharesQuotaWith") &&
+      separateUsage.body?.accounts?.length === 2 &&
+      !separateUsage.text.includes("sharesQuotaWith"),
+    separateUsage.text,
   );
 
   const turnedOffReason =
@@ -820,6 +750,61 @@ try {
       reset.body.backupModels === null &&
       reset.body.note === undefined,
     reset.text,
+  );
+
+  const confined = await create("Confined");
+  await waitFor("the first turn of the Workspace only agent", () => idle(confined.id));
+  await waitFor("the Grok models", () => agents.agentModels(confined).some((model) => model.id === GROK_MODEL));
+  const grokBackup = { provider: "grok", model: GROK_MODEL } as const;
+  const codexBackup = { provider: "codex", model: OTHER_MODEL } as const;
+  const saveBackups = (name: string, order: { provider: "codex" | "grok"; model: string }[]) =>
+    callTool(name, coordinator.id, "update_profile", {
+      agentId: confined.id,
+      backupModels: { automatic: true, order },
+    });
+  const skippedNote =
+    process.platform === "darwin"
+      ? undefined
+      : `This agent has Workspace only. On this computer, these backup models do not work with Workspace only, so OpenBot skips them: grok ${GROK_MODEL} (account default). Tell the user. To use them, the user must change Permissions to Full access in the agent settings; an agent cannot do that.`;
+  const noneWorksNote =
+    skippedNote && `${skippedNote} To keep Workspace only, add a backup model from Claude or ChatGPT.`;
+  const ownNote = `codex ${MODEL} (account default) is not saved in backupModels: it is this agent's own model. A model cannot be its own backup.`;
+  const fullAccess = await saveBackups("Grok backup with Full access", [grokBackup, codexBackup]);
+  pass(
+    "update_profile gives no note for a Grok backup of an agent with Full access",
+    fullAccess.success && fullAccess.body?.note === undefined,
+    fullAccess.text,
+  );
+  const narrowed = await callTool("set Workspace only", coordinator.id, "update_profile", {
+    agentId: confined.id,
+    access: "workspace",
+  });
+  pass(
+    "update_profile names the saved backups that OpenBot skips when it sets Workspace only",
+    narrowed.success && narrowed.body?.note === skippedNote,
+    narrowed.text,
+  );
+  const skippedSave = await saveBackups("Grok backup with Workspace only", [grokBackup, codexBackup]);
+  pass(
+    "update_profile saves a Grok backup of a Workspace only agent and says that OpenBot skips it",
+    skippedSave.success &&
+      skippedSave.body?.note === skippedNote &&
+      storedAgent(confined.id)
+        .backupModels?.order.map((choice) => choice.provider)
+        .join(",") === "grok,codex",
+    skippedSave.text,
+  );
+  const bothNotes = await saveBackups("own model and Grok backup", [{ provider: "codex", model: MODEL }, grokBackup]);
+  pass(
+    "update_profile keeps the note about the agent's own model beside the note about skipped backups",
+    bothNotes.success && bothNotes.body?.note === [ownNote, noneWorksNote].filter(Boolean).join(" "),
+    bothNotes.text,
+  );
+  const usable = await saveBackups("usable backup with Workspace only", [codexBackup]);
+  pass(
+    "update_profile gives no note when each backup works with Workspace only",
+    usable.success && usable.body?.note === undefined,
+    usable.text,
   );
 
   const byEmail = await callTool("account by email", coordinator.id, "update_profile", {
@@ -1253,7 +1238,6 @@ try {
         .join(",") === `${MODEL}@default,${OTHER_MODEL}@${second.id}`,
     keptOutgoing.text,
   );
-  const queuedEffort = storedAgent(busy.id).pendingRuntime?.reasoningEffort;
   const modelWhileQueued = await callTool(
     "change the model while an account change waits",
     coordinator.id,
@@ -1265,19 +1249,12 @@ try {
     },
   );
   const mergedQueue = storedAgent(busy.id).pendingRuntime;
-  const mergedModel = agents
-    .listModels()
-    .find((option) => option.provider === "codex" && option.id === EXTRA_MODELS[0]);
-  const expectedEffort =
-    queuedEffort && mergedModel?.supportedReasoningEfforts.includes(queuedEffort)
-      ? queuedEffort
-      : mergedModel?.defaultReasoningEffort;
   pass(
     "A model change while an account change waits joins the waiting change and keeps its account",
     modelWhileQueued.success &&
       mergedQueue?.providerAccountId === second.id &&
       mergedQueue.model === EXTRA_MODELS[0] &&
-      mergedQueue.reasoningEffort === expectedEffort &&
+      mergedQueue.reasoningEffort === "medium" &&
       storedAgent(busy.id).model === MODEL &&
       storedAgent(busy.id).providerAccountId === undefined,
     `${modelWhileQueued.text} ${JSON.stringify(mergedQueue)}`,

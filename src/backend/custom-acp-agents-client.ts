@@ -6,7 +6,13 @@ import {
   CUSTOM_AGENT_DEFAULT_MODEL,
   customAgentIdOfModel,
 } from "@openbot/contracts/agent-providers";
-import { type AgentSessionSettingsSnapshot, type AgentSessionSettingValue, isAgentModel } from "@openbot/contracts/ipc";
+import {
+  type AgentSessionSettingsSnapshot,
+  type AgentSessionSettingValue,
+  decodedModelId,
+  encodedModelId,
+  isAgentModel,
+} from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -30,7 +36,6 @@ import {
 } from "./agent-client";
 import { agentLaunchPath } from "./cli";
 import { causeHelpers } from "./effect-boundary";
-import { encodedModelId, providerModelValue } from "./encoded-model-id";
 import { isDeniedWriteLine, WORKSPACE_ONLY_HINT, withWorkspaceOnlyHint } from "./process-confinement";
 import {
   type AppServerNotification,
@@ -192,6 +197,12 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
 
   runsBackgroundWork(): boolean {
     return [...this.#sessionChildren()].some((child) => child.runsBackgroundWork?.() === true);
+  }
+
+  backgroundWorkThreads(): string[] {
+    return [...this.#sessions].flatMap(([threadId, { child, sessionId }]) =>
+      child.backgroundWorkThreads?.().includes(sessionId) ? [threadId] : [],
+    );
   }
 
   readonly readHistory = Effect.fn("CustomAcp.readHistory")(function* (
@@ -406,10 +417,11 @@ export class CustomAcpAgentsClient extends EventEmitter<ClientEvents> implements
   readonly releaseThread = Effect.fn("CustomAcp.releaseThread")(function* (
     this: CustomAcpAgentsClient,
     externalThreadId: string,
+    resumes = false,
   ) {
     const held = this.#sessions.get(externalThreadId);
     const release = held?.child.releaseThread?.bind(held.child);
-    if (held && release) yield* release(held.sessionId).pipe(toProviderClientOperationError);
+    if (held && release) yield* release(held.sessionId, resumes).pipe(toProviderClientOperationError);
   });
 
   readonly deleteThread = Effect.fn("CustomAcp.deleteThread")(function* (
@@ -1054,7 +1066,7 @@ function routedModels(
 function forChild(params: unknown, sessionId: string | null): DynamicRecord {
   const record: DynamicRecord = isRecord(params) ? params : {};
   const { model, ...rest } = record;
-  const agentModel = typeof model === "string" ? providerModelValue(model.slice(model.indexOf("/") + 1)) : "";
+  const agentModel = typeof model === "string" ? decodedModelId(model.slice(model.indexOf("/") + 1)) : "";
   return {
     ...rest,
     ...(sessionId === null ? {} : { threadId: sessionId }),

@@ -147,9 +147,25 @@ export function collectProviderUsage(
       counterId: `${session.id}:${session.provider}:${getString(params, "promptId") ?? turnId}`,
       costCounterId: `${session.id}:grok`,
       baseline: false,
-      tokens: acpTokens(value),
+      tokens: customAgentTokens(value),
       reportedCost: isDynamicRecord(params) ? cost(params.cost) : null,
       zeroCostUnpriced: true,
+    });
+    return;
+  }
+  if (session.provider === "hermes") {
+    const previous = getRecord(params, "previousUsage");
+    usage.record({
+      agentId: agent.id,
+      sessionId: session.id,
+      turnId,
+      provider: session.provider,
+      model,
+      counterId: `${session.id}:grok`,
+      baseline: !previous && session.createdAt < usage.collectionStartedAt(),
+      restartedTotals: previous !== null,
+      previousTokens: previous && hermesTokens(previous),
+      tokens: hermesTokens(value),
     });
     return;
   }
@@ -317,6 +333,27 @@ function acpTokens(value: DynamicRecord): UsageTokens {
     cacheCreation: creation,
     output: count(value.outputTokens),
   };
+}
+
+function hermesTokens(value: DynamicRecord): UsageTokens {
+  const tokens = acpTokens(value);
+  const total = count(value.totalTokens);
+  const apart = (count(value.inputTokens) ?? 0) + (tokens.cachedInput ?? 0) + (tokens.output ?? 0);
+  return total !== null && total >= apart ? { ...tokens, uncachedInput: count(value.inputTokens) } : tokens;
+}
+
+function customAgentTokens(value: DynamicRecord): UsageTokens {
+  const tokens = acpTokens(value);
+  return totalCountsCacheApartFromInput(value) ? { ...tokens, uncachedInput: count(value.inputTokens) } : tokens;
+}
+
+function totalCountsCacheApartFromInput(value: DynamicRecord): boolean {
+  const total = count(value.totalTokens);
+  const { cachedInput, cacheCreation } = acpCacheUsage(value);
+  const parts = [count(value.inputTokens), cachedInput, cacheCreation, count(value.outputTokens)];
+  if (total === null || parts.includes(null)) return false;
+  const known = parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
+  return total === known || total === known + (count(value.thoughtTokens) ?? 0);
 }
 
 function claudeTurnModel(turnModels: DynamicRecord, models: DynamicRecord, model: string): DynamicRecord | null {

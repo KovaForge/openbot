@@ -346,7 +346,7 @@ try {
       edges: [],
       strokes: [],
     };
-    const workflow = new WorkflowStore({ database: service.database }).create(
+    const workflow = new WorkflowStore({ database: service.database, nextDueAt: () => null }).create(
       { title: marker, graph },
       new Date(),
       "saved",

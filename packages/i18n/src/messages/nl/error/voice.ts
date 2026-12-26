@@ -58,6 +58,10 @@ export const messages = {
     "OpenAI kon live spraak niet starten. Het probleem ligt bij OpenAI. Probeer het later opnieuw.",
   "error.voice.live.refused":
     "OpenAI weigerde live spraak te starten. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
+  "error.voice.live.signInRefused":
+    "Live spraak accepteerde de Codex-aanmelding niet. Meld je opnieuw aan bij Codex en controleer of het ChatGPT-abonnement spraak bevat, of zet live spraak uit in Instellingen om met je stem te praten.",
+  "error.voice.live.limited":
+    "Live spraak heeft een limiet bereikt. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.off": "Codex live spraak staat uit. Zet het aan in Instellingen → Spraak.",
   "error.voice.geminiLive.off": "Gemini live spraak staat uit. Zet het aan in Instellingen → Spraak.",
   "error.voice.geminiLive.serverKeyRequired":
@@ -75,4 +79,5 @@ export const messages = {
     "{host} kan geen antwoorden voorlezen met {model}. Kies in Instellingen een ander model voor gesproken antwoorden voor de spraakserver.",
   "error.voice.server.noModels":
     "{host} heeft geen modellen voor dicteren of gesproken antwoorden. Controleer het adres.",
+  "error.voice.server.httpsRequired": "iOS staat geen http://-verbindingen met {host} toe. Gebruik een https://-adres.",
 } as const satisfies PartialTranslation<typeof source>;

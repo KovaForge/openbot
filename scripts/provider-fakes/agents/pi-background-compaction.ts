@@ -1,8 +1,8 @@
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { isDynamicRecord, type DynamicRecord as RpcRecord } from "@openbot/contracts/runtime-values";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { answer, log as logPi, type RpcRecord, readPiCommands, refuse, runPiCommand, write } from "../pi-agent";
 
 if (process.argv.includes("--version")) {
   process.stdout.write("1.1.0\n");
@@ -45,20 +45,7 @@ if (fork)
     .filter((entry) => entry.type !== "session");
 
 function log(entry: RpcRecord): void {
-  const path = process.env.FAKE_LOG;
-  if (path) appendFileSync(path, `${JSON.stringify({ ...entry, role, pid: process.pid })}\n`);
-}
-
-function write(record: RpcRecord): void {
-  process.stdout.write(`${JSON.stringify(record)}\n`);
-}
-
-function answer(command: RpcRecord, data: RpcRecord = {}): void {
-  write({ type: "response", id: command.id, command: command.type, success: true, data });
-}
-
-function refuse(command: RpcRecord, error: string): void {
-  write({ type: "response", id: command.id, command: command.type, success: false, error });
+  logPi({ ...entry, role });
 }
 
 function addEntry(entry: RpcRecord): void {
@@ -100,6 +87,13 @@ async function compact(command: RpcRecord): Promise<void> {
   const tokensBefore = contextTokens || TURN_TOKENS;
   if (role === "copy") {
     const kept = entries.at(-2);
+    const failed = join(process.env.FAKE_DIR ?? process.cwd(), "copy-failed");
+    if (process.env.FAKE_FAIL_FIRST_COPY === "1" && !existsSync(failed)) {
+      writeFileSync(failed, "");
+      log({ event: "compact-failed" });
+      refuse(command, "The model did not answer.");
+      return;
+    }
     log({ event: "compact", tokensBefore, args: process.argv.slice(2) });
     answer(command, {
       summary: "Summary prepared on the copy.",
@@ -200,15 +194,9 @@ function exit(): void {
 const ready = loadExtensions();
 let queue: Promise<void> = Promise.resolve();
 process.on("SIGTERM", exit);
-createInterface({ input: process.stdin })
-  .on("line", (line) => {
-    const command = line.trim() ? JSON.parse(line) : null;
-    if (!isDynamicRecord(command)) return;
-    queue = queue.then(async () => {
-      await ready;
-      const handler = rpc[String(command.type)];
-      if (handler) await handler(command);
-      else refuse(command, `The fake Pi does not implement ${String(command.type)}.`);
-    });
-  })
-  .on("close", () => void queue.then(exit));
+readPiCommands((command) => {
+  queue = queue.then(async () => {
+    await ready;
+    await runPiCommand(rpc, command);
+  });
+}).on("close", () => void queue.then(exit));

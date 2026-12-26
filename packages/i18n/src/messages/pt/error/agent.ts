@@ -12,7 +12,7 @@ export const messages = {
   "error.agent.toolRequestInvalid":
     "Argumentos de descoberta de ferramentas inválidos. Use o esquema declarado e um nome de ferramenta qualificado original.",
   "error.agent.mcpTaskToolsOff":
-    "A ferramenta não foi executada. As ferramentas do OpenBot estão desativadas em uma tarefa que outro servidor ou um app enviou. Só a delegação funciona, quando o acesso do remetente permite. Não tente outras ferramentas do OpenBot nesta tarefa. Dê sua resposta como texto. Se uma ferramenta do servidor que enviou a tarefa aceitar arquivos, você pode enviar arquivos com ela.",
+    "A ferramenta não foi executada. As ferramentas do OpenBot estão desativadas em uma tarefa que outro servidor ou um app enviou. Só a delegação funciona, quando o acesso do remetente permite. Não tente outras ferramentas do OpenBot nesta tarefa. Dê sua resposta como texto.",
   "error.agent.toolCallArgumentsNotObject":
     "A ferramenta não foi executada. Em tool_call, arguments deve ser um objeto JSON, não texto. Envie a chamada de novo com arguments como objeto.",
   "error.agent.toolCallDiscoveryTool":
@@ -55,6 +55,8 @@ export const messages = {
   "error.agent.instructionsReadFailed": "Não foi possível ler o arquivo de instruções.",
   "error.agent.instructionsSaveFailed": "Não foi possível salvar o arquivo de instruções.",
   "error.agent.profileGenerationBusy": "A geração de perfil já está em andamento. Tente novamente em instantes.",
+  "error.agent.routineHiddenText":
+    "Esta rotina tem partes que os scripts não conseguem ver, como endereços de e-mail ou chaves, e a alteração as apagaria. Envie o texto com os valores reais ou altere a rotina no OpenBot.",
   "error.agent.instructionsChanged":
     "O agente alterou o arquivo de instruções. Sua última alteração não foi salva. Faça-a novamente.",
   "error.agent.initialMessageRequired": "A mensagem inicial é obrigatória.",
@@ -226,6 +228,19 @@ export const messages = {
     "Nenhum modelo reserva pode assumir: no Windows e no Linux, os modelos reserva deste agente não funcionam com Espaço de trabalho. Mude Permissões para Acesso completo nas configurações do agente, adicione um modelo reserva do Claude ou do ChatGPT, ou espere o limite ser renovado.",
   "error.agent.backupModelsProviderPaused":
     "Nenhum modelo reserva pode assumir agora: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente. Quando ele iniciar, envie sua mensagem de novo. Se não iniciar, atualize os provedores ou aguarde a redefinição.",
+  "error.agent.backupNoteAtLimit":
+    "{detail}\n\nNenhum modelo reserva assumiu: cada um está no limite ou falhou há pouco. Adicione um de outro provedor nas configurações do agente.",
+  "error.agent.backupNoteWorkspaceOnly":
+    "{detail}\n\nNenhum modelo reserva assumiu: um modelo reserva não funciona aqui com Espaço de trabalho. Adicione um modelo reserva do Claude ou do ChatGPT nas configurações do agente.",
+  "error.agent.backupNoteProviderPaused":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva não iniciou várias vezes seguidas. O OpenBot tenta iniciá-lo novamente.",
+  "error.agent.backupNoteStarting":
+    "{detail}\n\nNenhum modelo reserva assumiu: o provedor de um modelo reserva ainda estava iniciando. Tente novamente em instantes.",
+  "error.agent.backupNoteSignIn":
+    "{detail}\n\nNenhum modelo reserva assumiu: você precisa entrar no provedor de um modelo reserva. Entre e tente novamente.",
+  "error.agent.backupNoteShort": "{detail}\n\nNenhum modelo reserva estava pronto.",
+  "error.agent.backupNoteUnavailable":
+    "{detail}\n\nNenhum modelo reserva assumiu: nenhum está disponível agora. Confira Modelos de reserva nas configurações do agente.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",
   "error.agent.localScriptsOff": "Este agente não permite scripts locais.",
   "error.agent.localScriptsRateLimited":

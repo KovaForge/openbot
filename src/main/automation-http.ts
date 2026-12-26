@@ -14,11 +14,6 @@ export function decodePathPart(value: string): string | null {
   }
 }
 
-async function readBody(request: IncomingMessage, limit: number): Promise<string | null> {
-  const body = await readBodyWithin(request, limit);
-  return body === null ? null : body.toString("utf8");
-}
-
 const ROUTING_ID_KEYS: ReadonlySet<string> = new Set([
   "id",
   "agentId",
@@ -53,11 +48,11 @@ export async function readJson(request: IncomingMessage, limit = BODY_LIMIT_BYTE
   if (request.headers["content-type"]?.split(";", 1)[0]?.trim() !== "application/json") {
     throw new HttpError(415, "Content-Type must be application/json.");
   }
-  const body = await readBody(request, limit);
+  const body = await readBodyWithin(request, limit);
   if (body === null) throw new HttpError(413, `The request body is too large. The limit is ${limit / 1024} KiB.`);
   let value: unknown;
   try {
-    value = body.length === 0 ? {} : JSON.parse(body);
+    value = body.length === 0 ? {} : JSON.parse(body.toString("utf8"));
   } catch {
     throw new HttpError(400, "The request body is not JSON.");
   }

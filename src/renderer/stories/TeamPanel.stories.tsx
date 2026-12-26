@@ -139,8 +139,13 @@ function TeamStory(props: { empty?: boolean; narrow?: boolean; chart?: "view" | 
         background: "var(--openbot-bg-canvas)",
       }}
     >
-      <section class="agent-usage team-page" aria-label={text.t("team.page.label")}>
-        <PageHeader class="agent-usage-header" title={text.t("team.page.title")} hostName="Local host" onBack={fn()} />
+      <section class="agent-usage team-page" aria-label={text.t("teamPage.page.label")}>
+        <PageHeader
+          class="agent-usage-header"
+          title={text.t("teamPage.page.title")}
+          hostName="Local host"
+          onBack={fn()}
+        />
         <div class="agent-usage-body team-body">
           <TeamPanel rows={rows()} now={NOW} chart={props.chart ? chartSource(props.chart === "edit") : undefined} />
         </div>

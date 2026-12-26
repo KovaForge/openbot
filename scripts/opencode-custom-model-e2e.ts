@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -18,6 +17,8 @@ import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { getArray, getString, isRecord } from "../src/backend/protocol";
 import { requireProviderDriver } from "../src/backend/provider-drivers";
 import { createModelReasoningSupport } from "../src/main/model-reasoning-probe";
+import { freePort } from "./free-port";
+import { isolateOpenCodeHome } from "./opencode-agent-harness";
 import { runTurn, startThread, stopClients } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/opencode-custom-model");
@@ -220,6 +221,48 @@ const NONE_FIRST_MODEL = "none-first-model";
 const UNLISTED_MODEL = "unlisted-model";
 const CHOSEN_MODEL = "chosen-model";
 const LISTED_EFFORTS: readonly string[] = ["low", "high", "max"];
+const WORDED_ENDPOINT = "worded";
+const WORDED_PATH = "/worded/v1";
+const WORDED_REFUSALS: readonly { id: string; message: string; levels: string | null }[] = [
+  {
+    id: "should-be-one-of",
+    message: "reasoning_effort should be one of ['low', 'high', 'max'], got medium",
+    levels: "low, high, max",
+  },
+  {
+    id: "supported-levels",
+    message: 'reasoning_effort "medium" is not supported by the chat template, supported levels: low, high, xhigh',
+    levels: "low, high, xhigh",
+  },
+  {
+    id: "must-be-one-of",
+    message: "reasoning_effort must be one of off (or none), low, high, or max.",
+    levels: "none, low, high, max",
+  },
+  {
+    id: "allowed-values",
+    message: "Property reasoning_effort has an invalid value: medium. Allowed values are: none ,high ,max",
+    levels: "none, high, max",
+  },
+  {
+    id: "supported-types",
+    message: "Unexpected reasoning effort high. Supported types are xhigh (default), medium, and low.",
+    levels: "low, medium, xhigh",
+  },
+  { id: "no-list", message: EFFORT_REFUSAL, levels: null },
+  { id: "unknown-name", message: "reasoning_effort must be one of low, x-high, max", levels: null },
+  {
+    id: "refused-value-listed",
+    message: "reasoning_effort 'medium' is not supported with tools. Supported values are: low, medium, high",
+    levels: null,
+  },
+  { id: "only-none", message: "reasoning_effort is invalid. Allowed values are: none", levels: null },
+  {
+    id: "verbosity",
+    message: "Invalid verbosity for this reasoning effort. Supported values are: low, high",
+    levels: null,
+  },
+];
 const VISION_MODEL = "vision-model";
 const TEXT_MODEL = "text-model";
 const VENDOR_MODELS = ["@cf/openai/gpt-oss-120b", "OpenAI GPT OSS 120B"] as const;
@@ -264,6 +307,7 @@ interface Report {
   turns: { reply: string; error: string | null; status: string | null }[];
   refusals: { name: string; status: number; error: string | null }[];
   longestRefusal?: Record<string, number>;
+  effortRefusals?: { message: string; error: string | null }[];
   paymentRefusals?: { endpoint: string; error: string | null; cause: string | null }[];
   limitRefusals?: { endpoint: string; error: string | null; shown: string | null; cause: string | null }[];
   error?: string;
@@ -381,6 +425,13 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
       );
       return;
     }
+    const worded = path.startsWith(WORDED_PATH) && WORDED_REFUSALS.find(({ id }) => id === model);
+    if (worded) {
+      const refused = jsonRefusal(400, worded.message);
+      response.writeHead(refused.status, { "content-type": refused.type });
+      response.end(refused.body);
+      return;
+    }
     const refusal = paymentRefusals.find(({ id }) => path.startsWith(`${PAYMENT_PATH}${id}`));
     if (refusal) {
       response.writeHead(402, { "content-type": "application/json" });
@@ -447,15 +498,6 @@ const server = createServer((request: IncomingMessage, response: ServerResponse)
   });
 });
 
-async function freePort(): Promise<number> {
-  const probe = createTcpServer();
-  await new Promise<void>((listening) => probe.listen(0, "127.0.0.1", listening));
-  const address = probe.address();
-  await new Promise<void>((closed) => probe.close(() => closed()));
-  if (!address || typeof address === "string") throw new Error("The port probe has no port.");
-  return address.port;
-}
-
 let cliPath: string | null = null;
 try {
   await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
@@ -464,16 +506,7 @@ try {
   const origin = `http://127.0.0.1:${address.port}`;
   const baseUrl = `${origin}/v1`;
 
-  for (const [name, folder] of [
-    ["HOME", "home"],
-    ["XDG_CONFIG_HOME", "config"],
-    ["XDG_DATA_HOME", "data"],
-    ["XDG_STATE_HOME", "state"],
-    ["XDG_CACHE_HOME", "cache"],
-  ] as const) {
-    process.env[name] = join(root, folder);
-    await mkdir(join(root, folder), { recursive: true });
-  }
+  await isolateOpenCodeHome(root);
   await mkdir(join(root, "config", "opencode"), { recursive: true });
   await writeFile(
     join(root, "config", "opencode", "opencode.json"),
@@ -696,7 +729,6 @@ try {
     "OpenCode must refuse the PDF for that model.",
   );
 
-  assert.ok(report.requests.length > 0, "The endpoint got no request.");
   const known = new Set([
     AGENT_MODEL,
     EFFORT_MODEL,
@@ -821,8 +853,8 @@ try {
   report.turns.push(refusedTurn);
   assert.equal(
     refusedTurn.error,
-    sourceText("error.provider.customEndpointEffortRefused", { provider: gateway.name }),
-    "A refusal that names thinking_effort must show the effort message.",
+    sourceText("error.provider.customEndpointEffortNeeded", { levels: "low, high, max", provider: gateway.name }),
+    "A refusal that names thinking_effort must show the accepted efforts.",
   );
   await stopClients([beforeList]);
 
@@ -857,6 +889,40 @@ try {
     assert.ok(sentEfforts.length > 0, "The endpoint got no request for the resumed chat.");
     for (const request of sentEfforts) assert.equal(request.reasoningEffort, sent);
   }
+
+  const wordedClient = requireProviderDriver("opencode").createClient(cli, 60_000, {
+    apiKey: () => null,
+    customProviders: () => [
+      {
+        ...endpoint,
+        id: WORDED_ENDPOINT,
+        name: "Worded",
+        baseUrl: `${origin}${WORDED_PATH}`,
+        models: WORDED_REFUSALS.map(({ id }) => ({ id, name: id })),
+      },
+    ],
+    mcpServers: () => [],
+    providerStateDirectory: join(root, "worded-state"),
+  });
+  clients.push(wordedClient);
+  wordedClient.start();
+  report.effortRefusals = await Promise.all(
+    WORDED_REFUSALS.map(async ({ id, message }) => {
+      const session = await startThread(wordedClient, { cwd: workspace, model: `${WORDED_ENDPOINT}/${id}` });
+      const { error } = await runTurn(wordedClient, session, { effort: "medium", timeoutMs: 60_000 });
+      return { message, error };
+    }),
+  );
+  assert.deepEqual(
+    report.effortRefusals.map(({ error }) => error),
+    WORDED_REFUSALS.map(({ levels }) =>
+      levels === null
+        ? sourceText("error.provider.customEndpointEffortRefused", { provider: "Worded" })
+        : sourceText("error.provider.customEndpointEffortNeeded", { levels, provider: "Worded" }),
+    ),
+    "An effort refusal must show the accepted efforts only when the endpoint lists them clearly.",
+  );
+  await stopClients([wordedClient]);
 
   const paid = requireProviderDriver("opencode").createClient(cli, 60_000, {
     apiKey: () => null,

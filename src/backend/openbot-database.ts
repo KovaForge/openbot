@@ -52,7 +52,6 @@ import {
   type ProviderHistoryItemCursor,
   type ProviderHistorySessionInput,
   type ProviderHistoryStagedItem,
-  type ProviderHistoryStagedTurn,
   type ProviderHistoryStagedTurnPage,
   type ProviderHistoryStageResult,
   ProviderHistoryStore,
@@ -60,14 +59,17 @@ import {
 } from "./database/provider-history-store";
 import { type ProviderSession, ProviderSessions } from "./database/provider-sessions";
 import {
-  pruneDatabaseRetention,
   pruneDatabaseRetentionBatch,
   type RetentionPruneBatch,
   type RetentionPruneCursor,
-  type RetentionPruneResult,
 } from "./database/retention-pruner";
 import { withTransaction } from "./database/sqlite-transaction";
 import { storedMessageId, withStoredIds } from "./database/stored-message-ids";
+import {
+  activeThreadContextUsage,
+  type StoredContextUsage,
+  saveThreadContextUsage,
+} from "./database/thread-context-usage";
 import { ThreadEventCompaction, type ThreadEventCompactionBatch } from "./database/thread-event-compaction";
 import {
   agentThreadFileHistory,
@@ -79,21 +81,8 @@ import {
 import { ThreadReplay } from "./database/thread-replay";
 import { type StoredThreadSummary, ThreadSummaries } from "./database/thread-summaries";
 
-export type { OrchestrationEventInput } from "./database/database-core";
-export type {
-  ActiveHostedSiteConversationEvent,
-  PendingHostedSiteTerminalEvent,
-} from "./database/hosted-site-event-log";
-export type {
-  ProviderHistoryCompactionBatch,
-  ProviderHistoryImportState,
-  ProviderHistorySessionInput,
-  ProviderHistoryStagedItem,
-  ProviderHistoryStagedTurn,
-  ProviderHistoryStagedTurnPage,
-  ProviderHistoryStageResult,
-  ProviderHistoryTurnCursor,
-} from "./database/provider-history-store";
+export type { PendingHostedSiteTerminalEvent } from "./database/hosted-site-event-log";
+export type { ProviderHistoryCompactionBatch } from "./database/provider-history-store";
 
 import { keepNewMessagesAfterStored } from "./database/thread-message-order";
 
@@ -101,15 +90,12 @@ import { perfTimed } from "./perf-probe-hooks";
 import { shortMessageId } from "./short-message-id";
 
 export type { ProviderSession } from "./database/provider-sessions";
-export type { ThreadEventCompactionBatch } from "./database/thread-event-compaction";
-export type { StoredThreadSummary } from "./database/thread-summaries";
 
 export interface StreamingMessageWrite {
   snapshot: ConversationSnapshot;
   messageId: string;
   eventType: string;
   detail?: unknown;
-  commandId?: string;
 }
 
 export type StreamingMessageResult = { revision: number } | { error: unknown };
@@ -523,6 +509,14 @@ export class OpenBotDatabase {
     return new Set([...deletedThreadMessageIds(this.connection, threadId)].map(shortMessageId));
   }
 
+  saveThreadContextUsage(threadId: string, externalSessionId: string, stored: StoredContextUsage | null): void {
+    saveThreadContextUsage(this.connection, threadId, externalSessionId, stored);
+  }
+
+  activeThreadContextUsage(): Map<string, StoredContextUsage> {
+    return activeThreadContextUsage(this.connection);
+  }
+
   saveThreadFileHistory(history: StoredThreadFileHistory): void {
     saveThreadFileHistory(this.connection, history, new Date().toISOString());
   }
@@ -578,7 +572,6 @@ export class OpenBotDatabase {
     message: ConversationMessage;
     eventType?: string;
     detail?: unknown;
-    commandId?: string;
   }): number {
     const [message = input.message] = withStoredIds(this.connection, input.threadId, [input.message]);
     return this.#conversationWrites.upsertProviderHistoryMessage({ ...input, message });
@@ -608,24 +601,6 @@ export class OpenBotDatabase {
         this.#providerHistory.markItemsImportedThrough(input.sessionId, input.turnId, input.throughItemIndex);
       }
       if (input.complete) this.#providerHistory.markTurnImported(input.sessionId, input.turnId);
-    });
-  }
-
-  persistConversationAndMailbox(
-    snapshot: ConversationSnapshot,
-    eventType: string,
-    payload: unknown,
-    mailboxState: MailboxProjectionState,
-    mailboxEventType: string,
-  ): ConversationSnapshot {
-    return withTransaction(this.connection, () => {
-      this.replaceMailboxState(`mailbox:${mailboxEventType}:${randomUUID()}`, mailboxState, mailboxEventType);
-      return this.#conversationWrites.persistConversation(
-        snapshot,
-        eventType,
-        payload,
-        `conversation:${eventType}:${randomUUID()}`,
-      );
     });
   }
 
@@ -737,17 +712,12 @@ export class OpenBotDatabase {
   stageProviderHistoryFragment(input: {
     sessionId: string;
     fragment: import("./provider-history").ProviderHistoryFragment;
-    cursor?: unknown;
   }): ProviderHistoryStageResult {
     return this.#providerHistory.stageProviderHistoryFragment(input);
   }
 
   providerHistoryImport(sessionId: string): ProviderHistoryImportState | null {
     return this.#providerHistory.readImport(sessionId);
-  }
-
-  stagedProviderHistoryTurns(sessionId: string, limit = 50): ProviderHistoryStagedTurn[] {
-    return this.#providerHistory.readStagedTurns(sessionId, limit);
   }
 
   stagedProviderHistoryTurnPage(
@@ -762,7 +732,6 @@ export class OpenBotDatabase {
     turnId: string;
     afterIndex?: number;
     limit?: number;
-    pendingOnly?: boolean;
   }): ProviderHistoryStagedItem[] {
     return this.#providerHistory.readStagedItems(input);
   }
@@ -787,16 +756,8 @@ export class OpenBotDatabase {
     this.#providerHistory.dropCompactedItems(sessionId, turnId);
   }
 
-  markProviderHistoryTurnImported(sessionId: string, turnId: string): void {
-    this.#providerHistory.markTurnImported(sessionId, turnId);
-  }
-
-  markProviderHistoryImportState(
-    sessionId: string,
-    state: ProviderHistoryImportState["state"],
-    cursor?: unknown,
-  ): void {
-    this.#providerHistory.markImportState(sessionId, state, cursor);
+  markProviderHistoryImportState(sessionId: string, state: ProviderHistoryImportState["state"]): void {
+    this.#providerHistory.markImportState(sessionId, state);
   }
 
   saveThreadSummary(
@@ -849,10 +810,6 @@ export class OpenBotDatabase {
 
   readMailboxState(): unknown | null {
     return this.#mailbox.readMailboxState();
-  }
-
-  pruneRetention(): RetentionPruneResult {
-    return pruneDatabaseRetention(this.#core);
   }
 
   pruneRetentionBatch(cursor: RetentionPruneCursor): RetentionPruneBatch {

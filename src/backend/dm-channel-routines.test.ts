@@ -16,7 +16,7 @@ import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { OpenBotToolRouter } from "./agent/openbot-tool-router";
+import { OpenBotToolRouter, type OpenBotToolRouterOptions } from "./agent/openbot-tool-router";
 import { toolGuidance } from "./agent/tool-guidance";
 import type { AgentClient } from "./agent-client";
 import { ChannelImages } from "./channel-images";
@@ -289,37 +289,39 @@ async function createHarness(options?: {
     takeOwnerCardHandOver: () => false,
   };
 
-  const router = new OpenBotToolRouter({
-    store: stub({}),
-    mailbox: stub(mockMailbox),
-    mailboxSync: stub({}),
-    conversation: stub(mockConversation),
-    attention: stub(mockAttention),
-    browser: stub({}),
-    browserUploads: stub({}),
-    attachments: stub({}),
-    channels,
-    messaging: stub(mockMessaging),
-    hostedSites: stub({}),
-    routines: stub({}),
-    memories: stub({}),
-    waits: stub({}),
-    tasks: stub(mockTasks),
-    teammateQuestions: stub({}),
-    messagePins: stub({}),
-    drain: stub({}),
-    tables: null,
-    sidebarLayout: null,
-    sidebarUnpin: null,
-    libraryFolders: null,
-    hooks: stub({
-      listAgents: () => agents,
-      redactMcp: (text: string) => text,
-      redactMcpForAgent: (text: string) => text,
-      emitError: () => {},
-      toolSucceeded: () => {},
+  const router = new OpenBotToolRouter(
+    stub<OpenBotToolRouterOptions>({
+      store: stub({}),
+      mailbox: stub(mockMailbox),
+      mailboxSync: stub({}),
+      conversation: stub(mockConversation),
+      attention: stub(mockAttention),
+      browser: stub({}),
+      browserUploads: stub({}),
+      attachments: stub({}),
+      channels,
+      messaging: stub(mockMessaging),
+      hostedSites: stub({}),
+      routines: stub({}),
+      memories: stub({}),
+      waits: stub({}),
+      tasks: stub(mockTasks),
+      teammateQuestions: stub({}),
+      messagePins: stub({}),
+      drain: stub({}),
+      tables: null,
+      sidebarLayout: null,
+      sidebarUnpin: null,
+      libraryFolders: null,
+      hooks: stub({
+        listAgents: () => agents,
+        redactMcp: (text: string) => text,
+        redactMcpForAgent: (text: string) => text,
+        emitError: () => {},
+        toolSucceeded: () => {},
+      }),
     }),
-  });
+  );
 
   const channel = await Effect.runPromise(
     channels.command(

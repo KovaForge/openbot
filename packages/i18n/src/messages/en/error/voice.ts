@@ -56,6 +56,10 @@ export const messages = defineMessages("error.voice", {
     "OpenAI could not start live voice. The problem is on OpenAI's side. Try again later.",
   "error.voice.live.refused":
     "OpenAI refused to start live voice. Try again later, or turn off live voice in Settings to talk by voice.",
+  "error.voice.live.signInRefused":
+    "Live voice did not accept the Codex sign-in. Sign in to Codex again and check that the ChatGPT plan includes voice, or turn off live voice in Settings to talk by voice.",
+  "error.voice.live.limited":
+    "Live voice reached a limit. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.off": "Codex live voice is off. Turn it on in Settings → Voice.",
   "error.voice.geminiLive.off": "Gemini live voice is off. Turn it on in Settings → Voice.",
   "error.voice.geminiLive.serverKeyRequired":
@@ -77,6 +81,7 @@ export const messages = defineMessages("error.voice", {
   "error.voice.server.speechModelUnsupported":
     "{host} cannot read replies aloud with {model}. In Settings → Voice, choose a different spoken replies model for the voice server.",
   "error.voice.server.noModels": "{host} lists no models for dictation or spoken replies. Check the address.",
+  "error.voice.server.httpsRequired": "iOS does not allow http:// connections to {host}. Use an https:// address.",
   "error.voice.host.preparing": "The server is downloading its speech recognition model. Try again in a few minutes.",
   "error.voice.host.notSetUp":
     "Speech recognition is not set up on this server. Ask its owner to set it up in Settings → Voice.",

@@ -1,5 +1,3 @@
-// @vitest-environment node
-
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -132,7 +130,7 @@ describe("OpenBotDatabase", () => {
     });
     expect((await stat(database.path)).mode & 0o777).toBe(0o600);
     expect(database.connection.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual(
-      Array.from({ length: LATEST_SCHEMA_VERSION - 8 + 1 }, (_, index) => ({ version: index + 8 })),
+      appliedVersions(8),
     );
     database.close();
   });
@@ -141,7 +139,6 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("provider-history-agent", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const session = database.bindProviderSession({
       threadId: agent.threadId,
       provider: "codex",
@@ -227,7 +224,7 @@ describe("OpenBotDatabase", () => {
     });
 
     expect(database.providerHistoryImport(session.id)?.state).toBe("active");
-    expect(database.stagedProviderHistoryTurns(session.id)).toEqual([
+    expect(database.stagedProviderHistoryTurnPage(session.id).turns).toEqual([
       expect.objectContaining({ turnId: "provider-turn", complete: true, imported: true }),
     ]);
     expect(database.readConversation(agent.id, agent.threadId).messages).toEqual([
@@ -332,7 +329,6 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("agents-running-sites", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent needs a thread.");
     const threadId = agent.threadId;
     const details = {
       siteId: "site-1",
@@ -395,7 +391,6 @@ describe("OpenBotDatabase", () => {
     const database = new OpenBotDatabase(root);
     await runCauseEffect(database.initialize());
     const agent = testAgent();
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const threadId = agent.threadId;
     database.replaceAgents("agents-import", [agent], "agents.imported");
     const snapshot: ConversationSnapshot = {
@@ -427,7 +422,6 @@ describe("OpenBotDatabase", () => {
     });
     database.connection.prepare("DELETE FROM projection_thread_messages WHERE thread_id = ?").run(agent.threadId);
     expect(database.readConversation(agent.id, agent.threadId).messages).toEqual([]);
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     expect(database.rebuildThreadProjection(agent.threadId).messages).toMatchObject([
       { text: "Return 42", status: "completed" },
       { text: "42", status: "completed" },
@@ -450,7 +444,6 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("agents-append-marker", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const saved = database.persistConversation(
       {
         agentId: agent.id,
@@ -714,7 +707,7 @@ describe("OpenBotDatabase", () => {
     );
 
     const steer = messages.find((item) => item.id === "steer");
-    if (!steer || !agent.threadId) throw new Error("The steered message needs a thread.");
+    if (!steer) throw new Error("The steered message needs a thread.");
     database.persistConversationChanges({
       agentId: agent.id,
       threadId: agent.threadId,
@@ -1023,7 +1016,6 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("agents-import", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const snapshot = streamingSnapshot(agent, 40);
     database.persistConversation(snapshot, "turn.started", { turnId: "turn-1" });
     const settledSequences = messageSequences(database, agent.threadId);
@@ -1064,7 +1056,6 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("agents-import", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const snapshot = streamingSnapshot(agent, 3);
     database.persistConversation(snapshot, "turn.started", { turnId: "turn-1" });
     const streamed = snapshot.messages[snapshot.messages.length - 1];
@@ -1097,7 +1088,6 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("agents-import", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const snapshot = streamingSnapshot(agent, 3);
     database.persistConversation(snapshot, "turn.started", { turnId: "turn-1" });
     const streamed = snapshot.messages[snapshot.messages.length - 1];
@@ -1124,14 +1114,13 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("agents-import", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const snapshot = streamingSnapshot(agent, 2);
     database.persistConversation(snapshot, "turn.started", { turnId: "turn-1" });
     const stored = database.readConversation(agent.id, agent.threadId);
     const storedOrdinals = () =>
       database.connection
         .prepare("SELECT message_id, ordinal FROM projection_thread_messages WHERE thread_id = ? ORDER BY message_id")
-        .all(agent.threadId ?? "");
+        .all(agent.threadId);
     const ordinalsBefore = storedOrdinals();
     const outsideWindow = stored.messages[0];
     if (!outsideWindow) throw new Error("The stored chat has no messages.");
@@ -1178,8 +1167,9 @@ describe("OpenBotDatabase", () => {
     };
 
     expect(() =>
-      database.persistConversationAndMailbox(
+      database.persistConversationChangesAndMailbox(
         snapshot,
+        [],
         "response.attachments-added",
         {},
         {
@@ -1197,6 +1187,15 @@ describe("OpenBotDatabase", () => {
               sha256: "hash",
             },
           ],
+        },
+        {
+          messageIds: new Set(),
+          deliveryIds: new Set(),
+          draftIds: new Set(),
+          generatedAttachmentIds: new Set(["generated-1"]),
+          reactionKeys: new Set(),
+          idempotencyUpserts: new Map(),
+          idempotencyDeletes: new Set(),
         },
         "attachment.generated-batch",
       ),
@@ -1232,7 +1231,6 @@ describe("OpenBotDatabase", () => {
     const database = await createDatabase();
     const agent = testAgent();
     database.replaceAgents("agents-import", [agent], "agents.imported");
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const session = database.bindProviderSession({
       threadId: agent.threadId,
       provider: "codex",
@@ -1437,7 +1435,7 @@ describe("OpenBotDatabase", () => {
       { name: "projection_channels" },
     ]);
     expect(migrated.connection.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual(
-      Array.from({ length: LATEST_SCHEMA_VERSION - 8 + 1 }, (_, index) => ({ version: index + 8 })),
+      appliedVersions(8),
     );
     expect(migrated.connection.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     migrated.close();
@@ -1449,7 +1447,6 @@ describe("OpenBotDatabase", () => {
     const database = new OpenBotDatabase(root);
     await runCauseEffect(database.initialize());
     const agent = testAgent();
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const threadId = agent.threadId;
     database.replaceAgents("provider-history-migration", [agent], "agents.imported");
     database.persistConversation(conversationSnapshot(agent, "Keep this message"), "conversation.seeded");
@@ -1509,7 +1506,6 @@ describe("OpenBotDatabase", () => {
     const database = new OpenBotDatabase(root);
     await runCauseEffect(database.initialize());
     const agent = testAgent();
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     database.replaceAgents("agents-import", [agent], "agents.imported");
     database.bindProviderSession({
       threadId: agent.threadId,
@@ -1647,7 +1643,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       database.replaceAgents("agents-import", [agent], "agents.imported");
       const conversation = {
         agentId: agent.id,
@@ -1818,76 +1813,7 @@ describe("OpenBotDatabase", () => {
     ]);
     expect(migrated.connection.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([
       { version: 4 },
-      { version: 8 },
-      { version: 9 },
-      { version: 10 },
-      { version: 11 },
-      { version: 12 },
-      { version: 13 },
-      { version: 14 },
-      { version: 15 },
-      { version: 16 },
-      { version: 17 },
-      { version: 18 },
-      { version: 19 },
-      { version: 20 },
-      { version: 21 },
-      { version: 22 },
-      { version: 23 },
-      { version: 24 },
-      { version: 25 },
-      { version: 26 },
-      { version: 27 },
-      { version: 28 },
-      { version: 29 },
-      { version: 30 },
-      { version: 31 },
-      { version: 32 },
-      { version: 33 },
-      { version: 34 },
-      { version: 35 },
-      { version: 36 },
-      { version: 37 },
-      { version: 38 },
-      { version: 39 },
-      { version: 40 },
-      { version: 41 },
-      { version: 42 },
-      { version: 43 },
-      { version: 44 },
-      { version: 45 },
-      { version: 46 },
-      { version: 47 },
-      { version: 48 },
-      { version: 49 },
-      { version: 50 },
-      { version: 51 },
-      { version: 52 },
-      { version: 53 },
-      { version: 54 },
-      { version: 55 },
-      { version: 56 },
-      { version: 57 },
-      { version: 58 },
-      { version: 59 },
-      { version: 60 },
-      { version: 61 },
-      { version: 62 },
-      { version: 63 },
-      { version: 64 },
-      { version: 65 },
-      { version: 66 },
-      { version: 67 },
-      { version: 68 },
-      { version: 69 },
-      { version: 70 },
-      { version: 71 },
-      { version: 72 },
-      { version: 73 },
-      { version: 74 },
-      { version: 75 },
-      { version: 76 },
-      ...Array.from({ length: LATEST_SCHEMA_VERSION - 76 }, (_, index) => ({ version: index + 77 })),
+      ...appliedVersions(8),
     ]);
     migrated.close();
   });
@@ -1951,9 +1877,10 @@ describe("OpenBotDatabase", () => {
 
     const retried = new OpenBotDatabase(root);
     await runCauseEffect(retried.initialize());
-    expect(retried.connection.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual(
-      Array.from({ length: LATEST_SCHEMA_VERSION - 7 + 1 }, (_, index) => ({ version: index + 7 })),
-    );
+    expect(retried.connection.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([
+      { version: 7 },
+      ...appliedVersions(8),
+    ]);
     retried.close();
   });
 
@@ -1963,7 +1890,6 @@ describe("OpenBotDatabase", () => {
     const database = new OpenBotDatabase(root);
     await runCauseEffect(database.initialize());
     const agent = testAgent();
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     database.replaceAgents("agents-import", [agent], "agents.imported");
     database.bindProviderSession({
       threadId: agent.threadId,
@@ -1994,7 +1920,6 @@ describe("OpenBotDatabase", () => {
     const database = new OpenBotDatabase(root);
     await runCauseEffect(database.initialize());
     const agent = testAgent();
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     database.replaceAgents("agents-import", [agent], "agents.imported");
     database.bindProviderSession({
       threadId: agent.threadId,
@@ -2028,7 +1953,6 @@ describe("OpenBotDatabase", () => {
     const database = new OpenBotDatabase(root);
     await runCauseEffect(database.initialize());
     const agent = testAgent();
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     database.replaceAgents("agents-import", [agent], "agents.imported");
     database.bindProviderSession({
       threadId: agent.threadId,
@@ -2295,7 +2219,7 @@ describe("OpenBotDatabase", () => {
   it("reads, finds and updates messages that a released build stored with an ID over the limit (#7359)", async () => {
     const database = await createDatabase();
     const agent = testAgent();
-    const threadId = agent.threadId ?? "";
+    const threadId = agent.threadId;
     const longId = `msg_${"a1".repeat(64)}`;
     const proxyId = `encitem_${"Zm9v".repeat(34)}`;
     storeReleasedMessages(database, agent, [
@@ -2364,7 +2288,7 @@ describe("OpenBotDatabase", () => {
   it("repairs a stored message part by part and hides only a message that it cannot read (#7359)", async () => {
     const database = await createDatabase();
     const agent = testAgent();
-    const threadId = agent.threadId ?? "";
+    const threadId = agent.threadId;
     const routine = { routineId: "r", runId: "run", name: "n".repeat(500), scheduledFor: "2026-11-20T10:00:00.000Z" };
     const unreadable = Array.from({ length: 4 }, (_, index) =>
       releasedMessage(`bad-${index}`, 10 + index, { text: 7 }),
@@ -2403,7 +2327,7 @@ describe("OpenBotDatabase", () => {
   it("keeps the content, time and unread state of messages that a released build stored with bad fields (#7359)", async () => {
     const database = await createDatabase();
     const agent = testAgent();
-    const threadId = agent.threadId ?? "";
+    const threadId = agent.threadId;
     const longId = `encitem_${"Zm9v".repeat(34)}`;
     storeReleasedMessages(database, agent, [
       releasedMessage("no-status", 0, { status: undefined, reactions: [] }),
@@ -2611,7 +2535,6 @@ describe("OpenBotDatabase", () => {
     const database = new OpenBotDatabase(root);
     await runCauseEffect(database.initialize());
     const agent = testAgent();
-    if (!agent.threadId) throw new Error("The test agent has no thread.");
     const threadId = agent.threadId;
     database.replaceAgents("agents-import", [agent], "agents.imported");
     database.bindProviderSession({
@@ -2687,7 +2610,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
       database.bindProviderSession({
@@ -2809,7 +2731,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
       for (const [provider, model] of [
@@ -2954,7 +2875,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
       for (const provider of providers) {
@@ -3111,7 +3031,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
       for (const provider of providers) {
@@ -3281,7 +3200,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
       for (const provider of providers) {
@@ -3602,7 +3520,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       const threadId = agent.threadId;
       database.replaceAgents("agents-import", [agent], "agents.imported");
       for (const provider of providers) {
@@ -3834,7 +3751,6 @@ describe("OpenBotDatabase", () => {
       const database = new OpenBotDatabase(root);
       await runCauseEffect(database.initialize());
       const agent = testAgent();
-      if (!agent.threadId) throw new Error("The test agent has no thread.");
       database.replaceAgents("agents-import", [agent], "agents.imported");
       const conversation = {
         agentId: agent.id,
@@ -4153,11 +4069,11 @@ function releasedMessage(id: string, second: number, extra: Partial<ReleasedMess
 
 function storeReleasedMessages(
   database: OpenBotDatabase,
-  agent: AgentSummary,
+  agent: AgentSummary & { threadId: string },
   messages: readonly ReleasedMessage[],
   rowStatuses: Readonly<Record<string, string>> = {},
 ): void {
-  const threadId = agent.threadId ?? "";
+  const threadId = agent.threadId;
   database.replaceAgents("seed-released-messages", [agent], "agents.updated");
   database.persistConversationChanges({
     agentId: agent.id,
@@ -4195,7 +4111,11 @@ async function createDatabase(): Promise<OpenBotDatabase> {
   return database;
 }
 
-function testAgent(): AgentSummary {
+function appliedVersions(from: number): { version: number }[] {
+  return Array.from({ length: LATEST_SCHEMA_VERSION - from + 1 }, (_, index) => ({ version: from + index }));
+}
+
+function testAgent(): AgentSummary & { threadId: string } {
   return {
     id: "chief",
     provider: "codex",
@@ -4238,8 +4158,7 @@ function eventCount(database: OpenBotDatabase): number {
   return row.count;
 }
 
-function snapshotEventCount(database: OpenBotDatabase, threadId: string | null): number {
-  if (!threadId) throw new Error("The test agent has no thread.");
+function snapshotEventCount(database: OpenBotDatabase, threadId: string): number {
   const row = database.connection
     .prepare(
       `SELECT COUNT(*) AS count FROM orchestration_events
@@ -4251,8 +4170,7 @@ function snapshotEventCount(database: OpenBotDatabase, threadId: string | null):
   return row.count;
 }
 
-function streamedMessageEventCount(database: OpenBotDatabase, threadId: string | null): number {
-  if (!threadId) throw new Error("The test agent has no thread.");
+function streamedMessageEventCount(database: OpenBotDatabase, threadId: string): number {
   const row = database.connection
     .prepare(
       `SELECT COUNT(*) AS count FROM orchestration_events

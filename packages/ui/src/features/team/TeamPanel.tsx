@@ -59,20 +59,22 @@ function MemberCard(props: { row: TeamMemberRow; now: number }) {
         <ModelQuota line={props.row.current} now={props.now} />
       </ul>
       <Show when={backupState()}>
-        {(state) => <p class="team-member-note">{t("team.model.returnsTo", { model: state().returnsTo.modelName })}</p>}
+        {(state) => (
+          <p class="team-member-note">{t("teamPage.model.returnsTo", { model: state().returnsTo.modelName })}</p>
+        )}
       </Show>
       <Show when={props.row.next}>
-        {(next) => <p class="team-member-note">{t("team.model.next", { model: next().modelName })}</p>}
+        {(next) => <p class="team-member-note">{t("teamPage.model.next", { model: next().modelName })}</p>}
       </Show>
       <Show when={props.row.backups}>
         {(backups) => (
           <section class="team-member-backups">
             <h3 class="team-member-backups-title">
               {backups().length === 0
-                ? t("team.backups.none")
+                ? t("teamPage.backups.none")
                 : props.row.automaticBackups
-                  ? t("team.backups.automatic")
-                  : t("team.backups.asks")}
+                  ? t("teamPage.backups.automatic")
+                  : t("teamPage.backups.asks")}
             </h3>
             <Show when={backups().length > 0}>
               <ol class="account-usage-providers team-member-models">
@@ -89,14 +91,14 @@ function MemberCard(props: { row: TeamMemberRow; now: number }) {
 function SummaryBar(props: { summary: TeamSummary }) {
   const { t, format } = useText();
   const items = () => [
-    { key: "members", label: t("team.summary.members"), value: props.summary.members },
-    { key: "working", label: t("team.summary.working"), value: props.summary.working },
-    { key: "onBackup", label: t("team.summary.onBackup"), value: props.summary.onBackup },
-    { key: "limited", label: t("team.summary.limited"), value: props.summary.limited },
-    { key: "lowQuota", label: t("team.summary.lowQuota"), value: props.summary.lowQuota },
+    { key: "members", label: t("teamPage.summary.members"), value: props.summary.members },
+    { key: "working", label: t("teamPage.summary.working"), value: props.summary.working },
+    { key: "onBackup", label: t("teamPage.summary.onBackup"), value: props.summary.onBackup },
+    { key: "limited", label: t("teamPage.summary.limited"), value: props.summary.limited },
+    { key: "lowQuota", label: t("teamPage.summary.lowQuota"), value: props.summary.lowQuota },
   ];
   return (
-    <ul class="team-summary" aria-label={t("team.summary.label")}>
+    <ul class="team-summary" aria-label={t("teamPage.summary.label")}>
       <For each={items()}>
         {(item) => (
           <li
@@ -173,13 +175,13 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
   const sortLabel = (sort: TeamListSort) => {
     switch (sort) {
       case "hierarchy":
-        return t("team.list.sort.hierarchy");
+        return t("teamPage.list.sort.hierarchy");
       case "name":
-        return t("team.list.sort.name");
+        return t("teamPage.list.sort.name");
       case "status":
-        return t("team.list.sort.status");
+        return t("teamPage.list.sort.status");
       case "model":
-        return t("team.list.sort.model");
+        return t("teamPage.list.sort.model");
     }
   };
   const closeEditor = () => {
@@ -187,12 +189,12 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
     queueMicrotask(() => editButton?.focus());
   };
   return (
-    <Show when={rows().length > 0} fallback={<p class="team-empty">{t("team.page.empty")}</p>}>
+    <Show when={rows().length > 0} fallback={<p class="team-empty">{t("teamPage.page.empty")}</p>}>
       <SummaryBar summary={teamSummary(rows())} />
       <Show when={ready()}>
         {(chart) => (
           <div class="team-chart-toolbar">
-            <fieldset class="team-chart-views" aria-label={t("team.chart.view.label")}>
+            <fieldset class="team-chart-views" aria-label={t("teamPage.chart.view.label")}>
               <Button
                 type="button"
                 size="sm"
@@ -200,7 +202,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                 aria-pressed={chart().view === "chart" ? "true" : "false"}
                 onClick={() => chart().setView("chart")}
               >
-                {t("team.chart.view.chart")}
+                {t("teamPage.chart.view.chart")}
               </Button>
               <Button
                 type="button"
@@ -209,7 +211,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                 aria-pressed={chart().view === "list" ? "true" : "false"}
                 onClick={() => chart().setView("list")}
               >
-                {t("team.chart.view.list")}
+                {t("teamPage.chart.view.list")}
               </Button>
             </fieldset>
             <Show when={chart().canEdit}>
@@ -224,18 +226,18 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                 }}
                 onClick={() => setEditing(true)}
               >
-                {t("team.chart.edit")}
+                {t("teamPage.chart.edit")}
               </Button>
             </Show>
             <Show when={showingList()}>
               <div class="team-list-controls">
                 <label class="team-list-control" for={sortId}>
-                  <span class="team-list-control-label">{t("team.list.sort.label")}</span>
+                  <span class="team-list-control-label">{t("teamPage.list.sort.label")}</span>
                   <NativeSelect
                     id={sortId}
                     size="sm"
                     class="team-list-sort"
-                    aria-label={t("team.list.sort.label")}
+                    aria-label={t("teamPage.list.sort.label")}
                     value={listSort()}
                     onChange={(event) => {
                       const next = event.currentTarget.value;
@@ -247,7 +249,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                     <For each={LIST_SORT_OPTIONS}>{(opt) => <option value={opt}>{sortLabel(opt)}</option>}</For>
                   </NativeSelect>
                 </label>
-                <fieldset class="team-chart-views team-list-columns" aria-label={t("team.list.columns.label")}>
+                <fieldset class="team-chart-views team-list-columns" aria-label={t("teamPage.list.columns.label")}>
                   <For each={LIST_COLUMN_OPTIONS}>
                     {(col) => (
                       <Button
@@ -257,7 +259,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                         aria-pressed={listColumns() === col ? "true" : "false"}
                         onClick={() => setListColumns(col)}
                       >
-                        {col === "auto" ? t("team.list.columns.auto") : format.number(col)}
+                        {col === "auto" ? t("teamPage.list.columns.auto") : format.number(col)}
                       </Button>
                     )}
                   </For>
@@ -271,12 +273,12 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
         <div class="team-chart-toolbar">
           <div class="team-list-controls">
             <label class="team-list-control" for={sortId}>
-              <span class="team-list-control-label">{t("team.list.sort.label")}</span>
+              <span class="team-list-control-label">{t("teamPage.list.sort.label")}</span>
               <NativeSelect
                 id={sortId}
                 size="sm"
                 class="team-list-sort"
-                aria-label={t("team.list.sort.label")}
+                aria-label={t("teamPage.list.sort.label")}
                 value={listSort()}
                 onChange={(event) => {
                   const next = event.currentTarget.value;
@@ -288,7 +290,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                 <For each={LIST_SORT_OPTIONS}>{(opt) => <option value={opt}>{sortLabel(opt)}</option>}</For>
               </NativeSelect>
             </label>
-            <fieldset class="team-chart-views team-list-columns" aria-label={t("team.list.columns.label")}>
+            <fieldset class="team-chart-views team-list-columns" aria-label={t("teamPage.list.columns.label")}>
               <For each={LIST_COLUMN_OPTIONS}>
                 {(col) => (
                   <Button
@@ -298,7 +300,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
                     aria-pressed={listColumns() === col ? "true" : "false"}
                     onClick={() => setListColumns(col)}
                   >
-                    {col === "auto" ? t("team.list.columns.auto") : format.number(col)}
+                    {col === "auto" ? t("teamPage.list.columns.auto") : format.number(col)}
                   </Button>
                 )}
               </For>
@@ -310,10 +312,10 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
         {(chart) => (
           <div class="team-chart-toolbar">
             <p class="team-chart-note" role="status">
-              {t("team.chart.loadFailed")}
+              {t("teamPage.chart.loadFailed")}
             </p>
             <Button type="button" size="sm" variant="outline" onClick={() => chart().retry()}>
-              {t("team.chart.retry")}
+              {t("teamPage.chart.retry")}
             </Button>
           </div>
         )}
@@ -327,7 +329,7 @@ export function TeamPanel(props: { rows: readonly TeamMemberRow[]; now: number; 
               <>
                 <Show when={ready()?.view === "chart" && !linked()}>
                   <p class="team-chart-note" role="status">
-                    {ready()?.canEdit ? t("team.chart.noLinesEdit") : t("team.chart.noLines")}
+                    {ready()?.canEdit ? t("teamPage.chart.noLinesEdit") : t("teamPage.chart.noLines")}
                   </p>
                 </Show>
                 <MemberList rows={orderedRows()} now={props.now} columns={listColumns()} />

@@ -1,6 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import { ConfirmDialog } from "@openbot/ui/confirm-dialog";
-import { Textarea } from "@openbot/ui/form";
+import { ConfirmDialog, Textarea } from "@openbot/ui";
 import { Hash } from "@openbot/ui/icons";
 import { useText } from "@openbot/ui/text";
 import { createSignal, Show } from "solid-js";

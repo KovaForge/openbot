@@ -132,9 +132,7 @@ export function ServerUpdatePanel(
     } catch (error) {
       if (current !== generation) return;
       actionToast.error(t("server.settings.actionFailedTitle"), {
-        ...{
-          description: errorMessage(error, t("server.settings.actionFailed")),
-        },
+        description: errorMessage(error, t("server.settings.actionFailed")),
         report: { operation: "update", source: "action", cause_code: classifyFailure(error) },
       });
     } finally {
@@ -182,9 +180,7 @@ export function ServerUpdatePanel(
       if (current !== generation) return;
       timer = setTimeout(() => void read(), RETRY_MS);
       actionToast.error(t("server.settings.actionFailedTitle"), {
-        ...{
-          description: errorMessage(error, t("server.settings.actionFailed")),
-        },
+        description: errorMessage(error, t("server.settings.actionFailed")),
         report: { operation: "update", source: "action", cause_code: classifyFailure(error) },
       });
     } finally {

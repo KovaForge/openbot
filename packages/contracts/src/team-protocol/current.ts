@@ -16,6 +16,7 @@ import { AGENT_ACTIVE_QUEUES_CAPABILITY } from "./agent-active-queues-v1";
 import { AGENT_ADMIN_CAPABILITY } from "./agent-admin-v1";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "./agent-archived-threads-v1";
 import { AGENT_BACKGROUND_WORK_CAPABILITY, AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "./agent-background-work-v1";
+import { AGENT_BACKUP_HOLD_CAPABILITY } from "./agent-backup-hold-v1";
 import {
   AGENT_BACKUP_MODEL_EFFORT_CAPABILITY,
   AGENT_BACKUP_MODELS_CAPABILITY,
@@ -210,7 +211,7 @@ import { FOLLOW_UP_CONTROLS_CAPABILITY } from "./follow-up-controls-v1";
 import { FOLLOW_UPS_CAPABILITY } from "./follow-ups-v1";
 import { FRAME_DEFLATE_CAPABILITY } from "./frame-deflate-v1";
 import { FREE_RESET_MODE_CAPABILITY } from "./free-reset-mode-v1";
-import { GEMINI_LIVE_VOICE_CAPABILITY } from "./gemini-live-voice-v1";
+import { GEMINI_LIVE_VOICE_CAPABILITY, GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY } from "./gemini-live-voice-v1";
 import { GITHUB_SKILLS_CAPABILITY } from "./github-skills-v1";
 import { GOOGLE_APPS_USAGE_CAPABILITY } from "./google-apps-usage-v1";
 import { HERMES_IMPORT_CAPABILITY } from "./hermes-import-v1";
@@ -361,7 +362,7 @@ import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "./routine-results-whatsapp-
 import { ROUTINE_RUN_COMMAND_CAPABILITY } from "./routine-run-command-v1";
 import { ROUTINE_RUN_PLACE_CAPABILITY } from "./routine-run-place-v1";
 import { ROUTINE_THREAD_TURN_CAPABILITY } from "./routine-thread-turn-v1";
-import { ROUTINES_ONCE_CAPABILITY } from "./routines-once-v1";
+import { ROUTINES_ONCE_CAPABILITY, ROUTINES_ONCE_TIMEZONE_CAPABILITY } from "./routines-once-v1";
 import { SERVER_AUDIT_CAPABILITY } from "./server-audit-v1";
 import { SERVER_RECAP_CAPABILITY } from "./server-recap-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "./server-safe-mode-v1";
@@ -436,6 +437,7 @@ import {
   TEAM_ABSENT_CAPABILITIES_HEADER,
   TEAM_CAPABILITY_BASELINE_CAPABILITY,
   TEAM_PROTOCOL_V10,
+  TEAM_PROTOCOL_V10_CAPABILITY_LIMIT,
   type TeamCapabilitiesV10,
 } from "./v10";
 import { VAULT_IMPORT_CAPABILITY } from "./vault-import-v1";
@@ -738,6 +740,7 @@ export {
   ROUTINE_RESULTS_CAPABILITY,
   ROUTINE_RUN_PLACE_CAPABILITY,
   ROUTINES_ONCE_CAPABILITY,
+  ROUTINES_ONCE_TIMEZONE_CAPABILITY,
   SERVER_AUDIT_CAPABILITY,
   SERVER_RECAP_CAPABILITY,
   SERVER_SAFE_MODE_CAPABILITY,
@@ -1381,6 +1384,9 @@ const TEAM_CAPABILITY_REGISTRY = [
   [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY, V10],
   [CHANNEL_STOPPED_WORK_CAPABILITY, V10],
   [BOARD_NOTICES_CAPABILITY, V10],
+  [ROUTINES_ONCE_TIMEZONE_CAPABILITY, V10],
+  [AGENT_BACKUP_HOLD_CAPABILITY, V10],
+  [GEMINI_LIVE_VOICE_EARLY_ANSWERS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1500,14 +1506,19 @@ const TEAM_FORK_CAPABILITIES: readonly string[] = [
 ];
 const TEAM_FORK_CAPABILITY_SET = /^kovaforge-caps-([0-9a-f]{1,8})$/u;
 
-function packForkCapabilities(capabilities: readonly string[]): string[] {
+function packForkCapabilities(lists: TeamCapabilitiesV10): TeamCapabilitiesV10 {
   let mask = 0;
-  const other = capabilities.filter((capability) => {
+  const capabilities = lists.capabilities.filter((capability) => {
     const bit = TEAM_FORK_CAPABILITIES.indexOf(capability);
     if (bit >= 0) mask |= 1 << bit;
     return bit < 0;
   });
-  return mask ? [...other, `kovaforge-caps-${mask.toString(16)}`] : other;
+  if (!mask) return lists;
+  const packed = `kovaforge-caps-${mask.toString(16)}`;
+  // Stock peers refuse a longer capability list, and they ignore an unknown name in the absent list.
+  return capabilities.length < TEAM_PROTOCOL_V10_CAPABILITY_LIMIT
+    ? { capabilities: [...capabilities, packed], absent: lists.absent }
+    : { capabilities, absent: [...lists.absent, packed] };
 }
 
 function unpackForkCapabilities(capability: string): string[] {
@@ -1523,21 +1534,20 @@ export function expandTeamCapabilitiesV10(lists: TeamCapabilitiesV10): string[] 
     ...new Set([
       ...TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES.filter((capability) => !absent.has(capability)),
       ...lists.capabilities.flatMap(unpackForkCapabilities),
+      ...lists.absent.filter((name) => TEAM_FORK_CAPABILITY_SET.test(name)).flatMap(unpackForkCapabilities),
     ]),
   ];
 }
 
 export function encodeTeamCapabilitiesV10(capabilities: readonly string[]): TeamCapabilitiesV10 {
   const served = new Set(capabilities);
-  return {
-    capabilities: packForkCapabilities(
-      [...served].filter(
-        (capability) =>
-          !TEAM_PROTOCOL_V10_BASELINE_SET.has(capability) || capability === TEAM_LONG_CAPABILITY_LISTS_CAPABILITY,
-      ),
+  return packForkCapabilities({
+    capabilities: [...served].filter(
+      (capability) =>
+        !TEAM_PROTOCOL_V10_BASELINE_SET.has(capability) || capability === TEAM_LONG_CAPABILITY_LISTS_CAPABILITY,
     ),
     absent: TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES.filter((capability) => !served.has(capability)),
-  };
+  });
 }
 
 export function teamCapabilityHeaders(

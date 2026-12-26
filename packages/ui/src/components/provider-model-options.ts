@@ -289,10 +289,9 @@ export function providerOffersModels(
   status: AgentStatus,
   models: readonly ClientAgentModelOption[],
   provider: AgentProviderId,
-  runtime?: ProviderRuntimeStatus,
 ): boolean {
   return (
     !providerTurnedOff(status, provider) &&
-    providerUsable(providerAvailability(status, models, provider, currentText().t), runtime)
+    providerUsable(providerAvailability(status, models, provider, currentText().t))
   );
 }

@@ -48,6 +48,7 @@ import { type BoardNoticeEvent, boardNoticeEvent } from "./team-protocol/board-n
 import type { FollowUpsEvent } from "./team-protocol/follow-ups-v1";
 import { isModelSwitchErrorEvent, type ModelSwitchErrorEvent } from "./team-protocol/model-switch-error-v1";
 import { isProviderAccountsReload, type ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
+import { isRunningTurnStepsEvent, type RunningTurnStepsEvent } from "./team-protocol/running-turn-steps-v1";
 import { isWorkflowSpotEvent, type WorkflowSpotEvent } from "./team-protocol/workflow-presence-v1";
 
 const turnOrigins = ["user", "routine", "agent", "unknown"] as const;
@@ -194,6 +195,7 @@ export type AgentEvent =
       itemType?: string;
     }
   | AgentTaskStepEvent
+  | RunningTurnStepsEvent
   | {
       type: "turn-progress";
       agentId: string;
@@ -418,6 +420,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       );
     case "agent-task-step":
       return isAgentTaskStepEvent(value);
+    case "running-turn-steps":
+      return isRunningTurnStepsEvent(value);
     case "turn-progress":
       return (
         isIdentifier(value.agentId) &&

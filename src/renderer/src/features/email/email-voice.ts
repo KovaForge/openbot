@@ -6,6 +6,7 @@ import {
   type EmailEnhanceResult,
   isAgentProvider,
 } from "@openbot/contracts/ipc";
+import { toast } from "@openbot/ui";
 import type {
   EmailCleanupModel,
   EmailCleanupProvider,
@@ -14,16 +15,18 @@ import type {
   EmailVoiceTarget,
 } from "@openbot/ui/features/email/EmailDictation";
 import { useText } from "@openbot/ui/text";
-import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
+import { appendVoiceTranscript, VOICE_LEVEL_COUNT } from "@openbot/ui/voice-recording";
 import { createMemo, createSignal, onCleanup } from "solid-js";
 import { actionToast } from "../../action-toast";
 import { EMPTY_DRAFT } from "../conversation/composer-draft";
 import { composerDraftKey } from "../conversation/conversation-keys";
 import type { ConversationRuntime } from "../conversation/conversation-runtime";
 import type { ComposerDraft } from "../conversation/conversation-types";
-import { createVoiceStore, VOICE_LEVEL_COUNT, type VoiceStoreDeps } from "../conversation/stores/voice-store";
+import { createVoiceStore, type VoiceStoreDeps } from "../conversation/stores/voice-store";
+import { announceLostRecording, voiceStopText } from "../conversation/voice-status";
 
 const VOICE_TARGET_AGENT_ID = "email";
+const STOP_NOTICE_TOAST_ID = "email-dictation-stopped";
 const CLEANUP_STORAGE_KEY = "openbot:email-dictation-cleanup:v2";
 
 interface CleanupPreference {
@@ -88,8 +91,8 @@ export interface EmailVoiceCleanupSource {
 
 export function createEmailVoice(
   serverId: () => string,
-  runtime?: ConversationRuntime,
-  cleanupSource?: EmailVoiceCleanupSource,
+  runtime: ConversationRuntime | undefined,
+  cleanupSource: EmailVoiceCleanupSource,
 ): EmailVoice {
   const { t, errorMessage } = useText();
   const [phase, setPhase] = createSignal<ReturnType<VoiceStoreDeps["voicePhase"]>>("idle");
@@ -101,7 +104,7 @@ export function createEmailVoice(
   const [target, setTarget] = createSignal<EmailVoiceTarget | undefined>(undefined, { equals: false });
   const [enhancing, setEnhancing] = createSignal(false);
   const [preference, setPreference] = createSignal(readCleanupPreference());
-  const providers = createMemo(() => cleanupProviders(cleanupSource?.models() ?? [], preference()));
+  const providers = createMemo(() => cleanupProviders(cleanupSource.models(), preference()));
   const chosenModel = () => {
     const { provider, model } = preference();
     if (provider === null || model === null) return null;
@@ -126,12 +129,12 @@ export function createEmailVoice(
     const model = chosenModel();
     setEnhancing(true);
     try {
-      const result = await cleanupSource?.enhance({
+      const result = await cleanupSource.enhance({
         text: added,
         provider: model?.provider ?? null,
         model: model?.id ?? null,
       });
-      if (request !== cleanupRequest || !mounted || !result || owner.text() !== dictated) return;
+      if (request !== cleanupRequest || !mounted || owner.text() !== dictated) return;
       owner.setText(appendVoiceTranscript(before, result.text));
     } catch (error) {
       if (request === cleanupRequest && mounted) actionToast.error(errorMessage(error, t("email.compose.cleanFailed")));
@@ -145,7 +148,7 @@ export function createEmailVoice(
     const before = current.text();
     current.setText(next);
     const added = next.startsWith(before) ? next.slice(before.length).trim() : "";
-    if (cleanupSource && preference().enabled && added.length > 0) void cleanUp(current, before, next);
+    if (preference().enabled && added.length > 0) void cleanUp(current, before, next);
   };
   const stopCleanup = () => {
     cleanupRequest += 1;
@@ -197,6 +200,10 @@ export function createEmailVoice(
     replaceConversationError: (_target, _shown, next) => showError(next),
     setConversationError: (_target, message) => showError(message),
     viewIsMounted: () => mounted,
+    setVoiceStopNotice: (stop) => {
+      if (stop) toast.warning(voiceStopText(stop), { id: STOP_NOTICE_TOAST_ID, duration: Number.POSITIVE_INFINITY });
+      else toast.dismiss(STOP_NOTICE_TOAST_ID);
+    },
     hooks: {
       saveEdit: async () => false,
       submit: async () => false,
@@ -209,6 +216,8 @@ export function createEmailVoice(
 
   onCleanup(() => {
     mounted = false;
+    toast.dismiss(STOP_NOTICE_TOAST_ID);
+    if (phase() === "recording") announceLostRecording();
     stopCleanup();
     resources.voiceDisposed = true;
     if (resources.voiceRecordingTimer) clearTimeout(resources.voiceRecordingTimer);
@@ -241,7 +250,7 @@ export function createEmailVoice(
     get enhancing() {
       return enhancing();
     },
-    cleanup: cleanupSource ? cleanup : undefined,
+    cleanup,
     get levels() {
       return levels();
     },

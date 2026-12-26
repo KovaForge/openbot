@@ -1,5 +1,56 @@
 [
   {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Atualize o servidor em que você entrou para a versão 0.96.7 para usar as correções do servidor."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Os agentes voltam a ler PDFs. A versão 0.96.6 não conseguia ler nenhum PDF.",
+          "As células de planilha e o App Studio voltam a funcionar. Você pode editar células, voltar a uma versão anterior de um app e abrir um modelo inicial do App Studio.",
+          "Um novo tópico em um canal de um servidor em que você entrou volta a abrir. Sua primeira mensagem é enviada.",
+          "ChatGPT e Gemini voltam sozinhos depois de uma longa falha de rede. O OpenBot tenta de novo a cada 5 minutos.",
+          "Os agentes mantêm a conversa completa quando uma atualização traz uma nova versão do Bun. Os agentes ChatGPT e Kimi ainda continuam a partir de um histórico curto.",
+          "Um ditado que para sozinho agora toca um som e mostra o motivo."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": [
+      "Atualize o servidor em que você entrou para a versão 0.96.6 para usar os novos recursos e correções do servidor."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Scripts locais podem ver o que cada agente faz. O comando “openbot-cli list --json” mostra se um agente está pronto, trabalhando, na fila ou esperando uma pessoa."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Cada servidor agora recebe 50.000 chamadas gratuitas de Gmail, Google Calendar e Google Drive por mês. Antes, eram 5.000.",
+          "A visualização do computador de um servidor em que você entrou abre mais rápido. A diferença é maior em conexões lentas."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Um agente Claude não fica mais em “Trabalhando” depois que termina. Ele recebe suas próximas mensagens.",
+          "O texto não enviado volta depois de uma falha ou de um encerramento forçado. Só o último ou os dois últimos segundos podem ser perdidos.",
+          "Os modelos que você desligou continuam desligados quando o arquivo com as suas escolhas está danificado. O OpenBot usa as escolhas da última inicialização normal.",
+          "Uma senha digitada com “Save to Vault” ativado também é salva quando o OpenBot não consegue concluir o formulário.",
+          "O app para computador se conecta de novo sozinho a um servidor em que você entrou quando o servidor para de responder.",
+          "Os agentes OpenRouter, DeepSeek e Inception continuam funcionando depois que o OpenBot atualiza o Pi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.96.5",
     "date": "2026-12-25",
     "notices": [

@@ -58,10 +58,10 @@ export function TeamPage(props: { hostName: string; onBack: () => void }) {
   });
   const headerFrame = createPageHeaderFrame();
   return (
-    <section class="agent-usage team-page" aria-label={text.t("team.page.label")}>
+    <section class="agent-usage team-page" aria-label={text.t("teamPage.page.label")}>
       <PageHeader
         class="agent-usage-header"
-        title={text.t("team.page.title")}
+        title={text.t("teamPage.page.title")}
         hostName={props.hostName}
         onBack={props.onBack}
         frame={headerFrame()}

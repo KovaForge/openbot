@@ -130,7 +130,7 @@ export class AgentInterruptTool {
         interruptedTurnId: null,
         cancelledMessages,
         runningTasks,
-        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task with Stop in its tab in the agent's chat header.",
+        note: "This agent still runs tasks. This tool cannot stop them. The user can stop a task: in the agent's chat, open the running thread from its tab or from the thread menu in the chat header, then use Stop in the message box. For a routine run, use Stop in the menu of its routine card.",
       });
     }
 
@@ -176,7 +176,10 @@ export class AgentInterruptTool {
       )
       .map((delivery) => delivery.id);
     try {
-      for (const deliveryId of deliveryIds) this.#mailbox.cancelNow(agentId, deliveryId);
+      for (const deliveryId of deliveryIds) {
+        this.#mailbox.cancelNow(agentId, deliveryId);
+        Effect.runFork(this.#drain.relayHeldAnswers(deliveryId));
+      }
     } finally {
       if (deliveryIds.length > 0) this.#mailboxSync.emitQueue(agentId);
     }

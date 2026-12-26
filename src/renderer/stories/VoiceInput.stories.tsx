@@ -1,6 +1,7 @@
 import { Button, Heading } from "@openbot/ui";
 import type { VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { currentText } from "@openbot/ui/text";
+import { VOICE_LEVEL_COUNT } from "@openbot/ui/voice-recording";
 import { createSignal, For, onCleanup, onSettled } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { createConversationController } from "../src/features/conversation/Conversation";
@@ -15,10 +16,9 @@ import {
   createConversationViewScope,
 } from "../src/features/conversation/conversation-scope";
 import type { ConversationProps } from "../src/features/conversation/conversation-types";
-import { VOICE_LEVEL_COUNT } from "../src/features/conversation/stores/voice-store";
 import { CONVERSATION_STORY_ARGS, StoryAppProviders } from "./conversation-story-support";
 import { STORY_AGENT_STATUS } from "./fixtures";
-import { createMockOpenBot } from "./mock-openbot";
+import { useMockOpenBot } from "./use-mock-openbot";
 
 const SPEECH_LEVELS = Array.from({ length: VOICE_LEVEL_COUNT }, (_, index) =>
   Math.max(0, Math.sin(index * 0.9) * 0.5 + Math.sin(index * 2.3) * 0.3),
@@ -101,23 +101,13 @@ function VoiceInputComposer(props: { state: VoiceInputState }) {
     if (modelProgress !== undefined) controller.setVoiceModelProgress(modelProgress);
     if (liveText) controller.setVoiceLiveTranscript({ ...target, text: liveText });
     if (error) controller.setConversationErrors({ [composerDraftKey(target)]: error() });
-    if (limitReached) controller.setVoiceStopNotice({ ...target, notice: "limit" });
+    if (limitReached) controller.setVoiceStopNotice({ target, threadKey: undefined, reason: "limit", saved: true });
   });
   return (
     <ConversationViewScopeContext value={scope}>
       <ConversationComposer />
     </ConversationViewScopeContext>
   );
-}
-
-function useMockOpenBot() {
-  const previousApi = window.openbot;
-  const mock = createMockOpenBot();
-  window.openbot = mock.api;
-  onCleanup(() => {
-    mock.dispose();
-    window.openbot = previousApi;
-  });
 }
 
 function VoiceInputStates() {

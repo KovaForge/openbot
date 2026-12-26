@@ -25,13 +25,13 @@ export function ModelQuota(props: { line: TeamModelLine; now: number }) {
   const fallback = (): { meta: string; value: string } => {
     switch (props.line.quota.kind) {
       case "apiKey":
-        return { meta: t("team.quota.apiKey"), value: t("team.quota.notReported") };
+        return { meta: t("teamPage.quota.apiKey"), value: t("teamPage.quota.notReported") };
       case "notReported":
-        return { meta: t("team.quota.providerNotReported"), value: t("team.quota.notReported") };
+        return { meta: t("teamPage.quota.providerNotReported"), value: t("teamPage.quota.notReported") };
       case "readFailed":
-        return { meta: t("account.usage.readFailed"), value: t("team.quota.unavailable") };
+        return { meta: t("account.usage.readFailed"), value: t("teamPage.quota.unavailable") };
       default:
-        return { meta: t("account.usage.notReported"), value: t("team.quota.unavailable") };
+        return { meta: t("account.usage.notReported"), value: t("teamPage.quota.unavailable") };
     }
   };
   return (
@@ -70,14 +70,14 @@ export function StatePill(props: { row: TeamMemberRow }) {
     switch (state.kind) {
       case "limited":
         return state.resetsAtLabel
-          ? t("team.state.limitedUntil", { time: state.resetsAtLabel })
-          : t("team.state.limited");
+          ? t("teamPage.state.limitedUntil", { time: state.resetsAtLabel })
+          : t("teamPage.state.limited");
       case "onBackup":
-        return t("team.state.onBackup");
+        return t("teamPage.state.onBackup");
       case "working":
-        return t("team.state.working");
+        return t("teamPage.state.working");
       default:
-        return t("team.state.idle");
+        return t("teamPage.state.idle");
     }
   };
   return (

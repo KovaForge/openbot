@@ -57,6 +57,10 @@ export const messages = {
     "OpenAI не удалось запустить живой голос. Проблема на стороне OpenAI. Повторите попытку позже.",
   "error.voice.live.refused":
     "Запуск живого голоса отклонён на стороне OpenAI. Повторите попытку позже или выключите живой голос в Настройках, чтобы говорить голосом.",
+  "error.voice.live.signInRefused":
+    "Вход в Codex не принят для живого голоса. Войдите в Codex снова и проверьте, что тариф ChatGPT включает голос, или выключите живой голос в Настройках, чтобы говорить голосом.",
+  "error.voice.live.limited":
+    "Достигнут лимит живого голоса. Повторите попытку позже или выключите живой голос в Настройках, чтобы говорить голосом.",
   "error.voice.live.off": "Живой голос Codex выключен. Включите его в Настройки → Голос.",
   "error.voice.geminiLive.off": "Живой голос Gemini выключен. Включите его в Настройки → Голос.",
   "error.voice.geminiLive.serverKeyRequired":
@@ -73,4 +77,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "{host} не может озвучивать ответы с моделью {model}. В Настройки → Голос выберите другую модель озвучивания ответов для голосового сервера.",
   "error.voice.server.noModels": "{host} не предлагает моделей для диктовки или озвучивания ответов. Проверьте адрес.",
+  "error.voice.server.httpsRequired": "iOS не разрешает подключаться к {host} по http://. Используйте адрес https://.",
 } as const satisfies PartialTranslation<typeof source>;

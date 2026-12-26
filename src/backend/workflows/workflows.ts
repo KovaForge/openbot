@@ -13,10 +13,8 @@ import {
   nodeAgentId,
   parseWorkflowCheck,
   type QueueDeliveryStatus,
-  type RemoveWorkflowQueuedInput,
   type RenameWorkflowInput,
   type RetryWorkflowStepInput,
-  type RunWorkflowQueuedInput,
   type RunWorkflowStepInput,
   type SaveWorkflowGraphInput,
   type SetWorkflowConcurrencyInput,
@@ -47,6 +45,7 @@ import {
   type WorkflowNodeKind,
   type WorkflowQueueClearResult,
   type WorkflowQueuedEvent,
+  type WorkflowQueuedInput,
   type WorkflowQueueInput,
   type WorkflowQueuePage,
   type WorkflowRun,
@@ -480,8 +479,8 @@ interface WorkflowsShape {
   setPaused(input: SetWorkflowPausedInput): Effect.Effect<WorkflowSummary, WorkflowFailed>;
   setConcurrency(input: SetWorkflowConcurrencyInput): Effect.Effect<WorkflowSummary, WorkflowFailed>;
   queue(input: WorkflowQueueInput): Effect.Effect<WorkflowQueuePage, WorkflowFailed>;
-  runQueued(input: RunWorkflowQueuedInput): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
-  removeQueued(input: RemoveWorkflowQueuedInput): Effect.Effect<boolean, WorkflowFailed>;
+  runQueued(input: WorkflowQueuedInput): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
+  removeQueued(input: WorkflowQueuedInput): Effect.Effect<boolean, WorkflowFailed>;
   clearQueue(workflowId: string): Effect.Effect<WorkflowQueueClearResult, WorkflowFailed>;
   stopAllRuns(
     workflowId: string,
@@ -2223,13 +2222,13 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                       nodeId,
                       source: "webhook",
                       dedupKey: event.deliveryId,
-                      item: webhookItemLabel(checked.event),
+                      item: compactLabel(checked.event.eventType) ?? "",
                       payload,
                     },
                     now(),
                   ),
                 );
-                if (!enqueued.queued) return { kind: "duplicate" };
+                if (!enqueued) return { kind: "duplicate" };
                 changed(workflowId);
                 return { kind: "queued" };
               }
@@ -2308,7 +2307,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                         now(),
                       ),
                     );
-                    if (enqueued.queued) changed(workflowId);
+                    if (enqueued) changed(workflowId);
                     started = true;
                   }
                   continue;
@@ -3029,7 +3028,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           });
         });
 
-        const runQueued = Effect.fn("Workflows.runQueued")(function* (input: RunWorkflowQueuedInput) {
+        const runQueued = Effect.fn("Workflows.runQueued")(function* (input: WorkflowQueuedInput) {
           return yield* locked(
             Effect.gen(function* () {
               const detail = yield* attempt(() => detailOf(input.workflowId));
@@ -3067,7 +3066,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           );
         });
 
-        const removeQueued = Effect.fn("Workflows.removeQueued")(function* (input: RemoveWorkflowQueuedInput) {
+        const removeQueued = Effect.fn("Workflows.removeQueued")(function* (input: WorkflowQueuedInput) {
           return yield* locked(
             Effect.gen(function* () {
               yield* attempt(() => detailOf(input.workflowId));
@@ -3325,10 +3324,6 @@ function compactLabel(text: string | null | undefined): string | undefined {
   const flat = text.replace(/\s+/gu, " ").trim();
   if (!flat) return undefined;
   return flat.length <= 160 ? flat : `${flat.slice(0, 159)}…`;
-}
-
-function webhookItemLabel(event: ReceivedWebhookEvent): string {
-  return compactLabel(event.eventType) ?? "";
 }
 
 function itemFromPayload(source: WorkflowRunSource, payload: string | null): string | undefined {

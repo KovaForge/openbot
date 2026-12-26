@@ -13,18 +13,13 @@ export const TELEGRAM_DIRECT_THREAD = "dm";
 const GENERAL_TOPIC_ID = 1;
 const GENERAL_THREAD = "t0";
 
-const START_COMMAND = /^\/start(?:@[A-Za-z0-9_]{1,64})?(?:\s+(\S+))?\s*$/u;
+const START_COMMAND = /^\/start(?:@[A-Za-z0-9_]{1,64})?\s+(\S+)$/u;
 
 export type TelegramUpdateEvent =
   | { type: "message"; message: InboundMessage }
   | { type: "action"; callbackQueryId: string; action: InboundAction | null }
   | { type: "removed"; migratedTo: string | null }
   | { type: "renamed"; title: string };
-
-export interface TelegramLink {
-  title: string;
-  isDirect: boolean;
-}
 
 export function parseTelegramUpdate(body: Uint8Array): DynamicRecord | null {
   try {
@@ -35,15 +30,19 @@ export function parseTelegramUpdate(body: Uint8Array): DynamicRecord | null {
   }
 }
 
-export function telegramLink(update: DynamicRecord): TelegramLink | null {
+function carriesLinkCode(text: string): boolean {
+  const code = START_COMMAND.exec(text.trim())?.[1];
+  return code !== undefined && TELEGRAM_LINK_CODE_PATTERN.test(code);
+}
+
+export function telegramLink(update: DynamicRecord): string | null {
   const message = update.message;
   if (!isDynamicRecord(message) || !isString(message.text) || !isDynamicRecord(message.chat)) return null;
-  const code = START_COMMAND.exec(message.text.trim())?.[1];
-  if (!code || !TELEGRAM_LINK_CODE_PATTERN.test(code)) return null;
+  if (!carriesLinkCode(message.text)) return null;
   const chat = message.chat;
   const isDirect = chat.type === "private";
   const title = isString(chat.title) && chat.title.trim() ? chat.title.trim() : isDirect ? personName(chat) : "";
-  return { title: title || String(chat.id), isDirect };
+  return title || String(chat.id);
 }
 
 export function telegramUpdateEvent(
@@ -105,7 +104,7 @@ function messageEvent(
       ? message.caption_entities
       : [];
   const isDirect = isDynamicRecord(message.chat) && message.chat.type === "private";
-  if (START_COMMAND.test(rawText.trim())) return null;
+  if (carriesLinkCode(rawText)) return null;
   const threadKey = threadKeyOf(message, state);
   state.rememberThread(messageId, threadKey);
   const reply = isDynamicRecord(message.reply_to_message) ? message.reply_to_message : null;

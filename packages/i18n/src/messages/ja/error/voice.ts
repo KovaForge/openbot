@@ -57,6 +57,10 @@ export const messages = {
     "OpenAI がライブ音声を開始できませんでした。OpenAI 側の問題です。しばらくしてからもう一度お試しください。",
   "error.voice.live.refused":
     "OpenAI がライブ音声の開始を拒否しました。しばらくしてからもう一度お試しいただくか、設定 でライブ音声をオフにして音声で話してください。",
+  "error.voice.live.signInRefused":
+    "ライブ音声で Codex のサインインが受け付けられませんでした。Codex にもう一度サインインし、ChatGPT のプランに音声が含まれているか確認するか、設定 でライブ音声をオフにして音声で話してください。",
+  "error.voice.live.limited":
+    "ライブ音声が上限に達しました。しばらくしてからもう一度お試しいただくか、設定 でライブ音声をオフにして音声で話してください。",
   "error.voice.live.off": "Codex ライブ音声はオフです。設定 → 音声 でオンにしてください。",
   "error.voice.geminiLive.off": "Gemini ライブ音声はオフです。設定 → 音声 でオンにしてください。",
   "error.voice.geminiLive.serverKeyRequired":
@@ -74,4 +78,6 @@ export const messages = {
     "{host} は {model} で返信を読み上げられません。設定 → 音声 で、音声サーバーの別の読み上げモデルを選んでください。",
   "error.voice.server.noModels":
     "{host} には音声入力や読み上げに使えるモデルがありません。アドレスを確認してください。",
+  "error.voice.server.httpsRequired":
+    "iOS では {host} への http:// 接続が許可されていません。https:// のアドレスを使ってください。",
 } as const satisfies PartialTranslation<typeof source>;

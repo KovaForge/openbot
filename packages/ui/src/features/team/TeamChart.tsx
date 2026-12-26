@@ -39,14 +39,14 @@ function ChartCard(props: {
             {row().agent.name}
           </h3>
           <span class="team-member-title" title={row().agent.title || undefined}>
-            {row().agent.title || t("team.chart.titleNotSet")}
+            {row().agent.title || t("teamPage.chart.titleNotSet")}
           </span>
         </span>
       </div>
       <Show when={props.node.managerName}>
         {(name) => {
           const text = () =>
-            t(props.node.dotted ? "team.chart.dottedLineTo" : "team.chart.reportsTo", { name: name() });
+            t(props.node.dotted ? "teamPage.chart.dottedLineTo" : "teamPage.chart.reportsTo", { name: name() });
           return (
             <span class="team-chart-reports-to" data-dotted={props.node.dotted ? "" : undefined} title={text()}>
               {text()}
@@ -69,7 +69,7 @@ function ChartCard(props: {
         </div>
         <Show when={returnsTo()}>
           {(model) => (
-            <span class="team-chart-model-return" title={t("team.model.returnsTo", { model: model() })}>
+            <span class="team-chart-model-return" title={t("teamPage.model.returnsTo", { model: model() })}>
               ↩ {model()}
             </span>
           )}
@@ -90,14 +90,14 @@ function ChartCard(props: {
             class="team-chart-fold"
             aria-expanded={props.folded ? "false" : "true"}
             aria-controls={props.folded ? undefined : props.branchId}
-            aria-label={t(props.folded ? "team.chart.fold.show" : "team.chart.fold.hide", {
+            aria-label={t(props.folded ? "teamPage.chart.fold.show" : "teamPage.chart.fold.hide", {
               count: count(),
               name: row().agent.name,
             })}
             onClick={(event) => props.onFold(event.currentTarget)}
           >
             <span class="team-chart-count">{format.number(count())}</span>
-            <span class="team-chart-reports">{t("team.chart.reports", { count: count() })}</span>
+            <span class="team-chart-reports">{t("teamPage.chart.reports", { count: count() })}</span>
             <ChevronDown aria-hidden="true" />
           </Button>
         </Show>
@@ -156,7 +156,7 @@ export function TeamChart(props: { rows: readonly TeamMemberRow[]; chart: ReadyC
   return (
     <>
       <Show when={tree().tops.length > 0}>
-        <ul class="team-chart" aria-label={t("team.chart.label")}>
+        <ul class="team-chart" aria-label={t("teamPage.chart.label")}>
           <For each={tree().tops} keyed={(node) => node.row.agent.id}>
             {(node) => <ChartNode node={node()} folded={folded()} toggle={toggle} />}
           </For>
@@ -165,7 +165,7 @@ export function TeamChart(props: { rows: readonly TeamMemberRow[]; chart: ReadyC
       <Show when={tree().unplaced.length > 0}>
         <section class="team-chart-unplaced" aria-labelledby={unplacedId}>
           <h2 class="team-chart-unplaced-title" id={unplacedId}>
-            {t("team.chart.unplaced")}
+            {t("teamPage.chart.unplaced")}
           </h2>
           <ul class="team-chart">
             <For each={tree().unplaced} keyed={(node) => node.row.agent.id}>

@@ -59,14 +59,14 @@ export function TeamChartEditor(props: {
   const changes = createMemo(() => changedPlacements(base(), draft(), ids()));
   const nameOf = (agentId: string) => props.rows.find((row) => row.agent.id === agentId)?.agent.name ?? "";
   const label = (placement: AgentPlacement) => {
-    if (placement.kind === "top") return t("team.chart.place.top");
+    if (placement.kind === "top") return t("teamPage.chart.place.top");
     if (placement.kind === "under") {
       const name = nameOf(placement.managerId);
       return placement.style === "dotted"
-        ? t("team.chart.place.dotted", { name })
-        : t("team.chart.place.under", { name });
+        ? t("teamPage.chart.place.dotted", { name })
+        : t("teamPage.chart.place.under", { name });
     }
-    return t("team.chart.place.unplaced");
+    return t("teamPage.chart.place.unplaced");
   };
   const managersFor = (agentId: string) => {
     const blocked = reportsUnder(draft(), agentId);
@@ -108,26 +108,26 @@ export function TeamChartEditor(props: {
     <fieldset
       id={props.id}
       class="team-chart-editor"
-      aria-label={t("team.chart.editor.label")}
+      aria-label={t("teamPage.chart.editor.label")}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
         props.onClose();
       }}
     >
-      <h2 class="team-chart-editor-title">{t("team.chart.editor.title")}</h2>
+      <h2 class="team-chart-editor-title">{t("teamPage.chart.editor.title")}</h2>
       <Show
         when={conflict()}
         fallback={
           <>
-            <ul class="team-chart-editor-rows" aria-label={t("team.chart.editor.rows")}>
+            <ul class="team-chart-editor-rows" aria-label={t("teamPage.chart.editor.rows")}>
               <For each={people()} keyed={(row) => row.agent.id}>
                 {(row, index) => (
                   <li class="team-chart-editor-row">
                     <span class="team-chart-editor-name">{row().agent.name}</span>
                     <NativeSelect
                       class="team-chart-editor-picker"
-                      aria-label={t("team.chart.editor.picker", { name: row().agent.name })}
+                      aria-label={t("teamPage.chart.editor.picker", { name: row().agent.name })}
                       disabled={saving()}
                       ref={(element: HTMLSelectElement) => {
                         if (index() === 0) firstPicker = element;
@@ -135,7 +135,7 @@ export function TeamChartEditor(props: {
                       onChange={(event) => choose(row().agent.id, event.currentTarget.value)}
                     >
                       <option value="top" selected={placementOf(draft(), row().agent.id).kind === "top"}>
-                        {t("team.chart.place.top")}
+                        {t("teamPage.chart.place.top")}
                       </option>
                       <For each={managersFor(row().agent.id)} keyed={(manager) => manager.agent.id}>
                         {(manager) => (
@@ -146,7 +146,7 @@ export function TeamChartEditor(props: {
                               managerId: manager().agent.id,
                             })}
                           >
-                            {t("team.chart.place.under", { name: manager().agent.name })}
+                            {t("teamPage.chart.place.under", { name: manager().agent.name })}
                           </option>
                         )}
                       </For>
@@ -160,29 +160,29 @@ export function TeamChartEditor(props: {
                               style: "dotted",
                             })}
                           >
-                            {t("team.chart.place.dotted", { name: manager().agent.name })}
+                            {t("teamPage.chart.place.dotted", { name: manager().agent.name })}
                           </option>
                         )}
                       </For>
                       <option value="unplaced" selected={placementOf(draft(), row().agent.id).kind === "unplaced"}>
-                        {t("team.chart.place.unplaced")}
+                        {t("teamPage.chart.place.unplaced")}
                       </option>
                     </NativeSelect>
                   </li>
                 )}
               </For>
             </ul>
-            <section class="team-chart-preview" aria-label={t("team.chart.preview.title")}>
-              <h3 class="team-chart-preview-title">{t("team.chart.preview.title")}</h3>
+            <section class="team-chart-preview" aria-label={t("teamPage.chart.preview.title")}>
+              <h3 class="team-chart-preview-title">{t("teamPage.chart.preview.title")}</h3>
               <Show
                 when={changes().length > 0}
-                fallback={<p class="team-chart-note">{t("team.chart.preview.none")}</p>}
+                fallback={<p class="team-chart-note">{t("teamPage.chart.preview.none")}</p>}
               >
                 <ul class="team-chart-preview-rows">
                   <For each={changes()} keyed={(change) => change.agentId}>
                     {(change) => (
                       <li class="team-chart-preview-row">
-                        {t("team.chart.preview.row", {
+                        {t("teamPage.chart.preview.row", {
                           name: nameOf(change().agentId),
                           from: label(change().expected),
                           to: label(change().next),
@@ -195,15 +195,15 @@ export function TeamChartEditor(props: {
             </section>
             <Show when={failed()}>
               <p class="team-chart-note" role="alert" data-tone="error">
-                {t("team.chart.saveFailed")}
+                {t("teamPage.chart.saveFailed")}
               </p>
             </Show>
             <div class="team-chart-editor-actions">
               <Button type="button" disabled={saving() || changes().length === 0} onClick={() => void submit()}>
-                {saving() ? t("team.chart.saving") : t("team.chart.save")}
+                {saving() ? t("teamPage.chart.saving") : t("teamPage.chart.save")}
               </Button>
               <Button type="button" variant="outline" onClick={props.onClose}>
-                {t("team.chart.cancel")}
+                {t("teamPage.chart.cancel")}
               </Button>
             </div>
           </>
@@ -211,13 +211,13 @@ export function TeamChartEditor(props: {
       >
         {(current) => (
           <>
-            <section class="team-chart-conflict" role="alert" aria-label={t("team.chart.conflict.title")}>
-              <h3 class="team-chart-preview-title">{t("team.chart.conflict.title")}</h3>
+            <section class="team-chart-conflict" role="alert" aria-label={t("teamPage.chart.conflict.title")}>
+              <h3 class="team-chart-preview-title">{t("teamPage.chart.conflict.title")}</h3>
               <ul class="team-chart-preview-rows">
                 <For each={changes()} keyed={(change) => change.agentId}>
                   {(change) => (
                     <li class="team-chart-preview-row">
-                      {t("team.chart.conflict.row", {
+                      {t("teamPage.chart.conflict.row", {
                         name: nameOf(change().agentId),
                         current: label(placementOf(current(), change().agentId)),
                         proposed: label(change().next),
@@ -229,10 +229,10 @@ export function TeamChartEditor(props: {
             </section>
             <div class="team-chart-editor-actions">
               <Button type="button" ref={restartButton} onClick={restart}>
-                {t("team.chart.conflict.restart")}
+                {t("teamPage.chart.conflict.restart")}
               </Button>
               <Button type="button" variant="outline" onClick={props.onClose}>
-                {t("team.chart.cancel")}
+                {t("teamPage.chart.cancel")}
               </Button>
             </div>
           </>

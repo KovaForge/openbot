@@ -127,7 +127,6 @@ export function sandboxedCommand(
         { command, args: [...args], windowsVerbatimArguments: false },
         { writableRoots: resolved.writable, excludedFolders: resolved.hidden },
         { writable: [], protected: [] },
-        platform,
       );
       return { command: target.command, args: target.args };
     } catch {

@@ -52,6 +52,10 @@ export const messages = {
   "error.voice.live.unavailable": "تعذّر على OpenAI بدء الصوت المباشر. المشكلة من جهة OpenAI. حاول مرة أخرى لاحقًا.",
   "error.voice.live.refused":
     "رفضت OpenAI بدء الصوت المباشر. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
+  "error.voice.live.signInRefused":
+    "لم يقبل الصوت المباشر تسجيل الدخول إلى Codex. سجّل الدخول إلى Codex مرة أخرى وتأكد من أن خطة ChatGPT تتضمن الصوت، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
+  "error.voice.live.limited":
+    "وصل الصوت المباشر إلى حد الاستخدام. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.off": "صوت Codex المباشر متوقف. شغّله من الإعدادات ← الصوت.",
   "error.voice.geminiLive.off": "صوت Gemini المباشر متوقف. شغّله من الإعدادات ← الصوت.",
   "error.voice.geminiLive.serverKeyRequired":
@@ -72,4 +76,5 @@ export const messages = {
   "error.voice.server.speechModelUnsupported":
     "لا يستطيع {host} قراءة الردود بصوت عالٍ باستخدام {model}. في الإعدادات ← الصوت، اختر نموذج ردود منطوقة آخر لخادم الصوت.",
   "error.voice.server.noModels": "لا يعرض {host} أي نماذج للإملاء أو للردود المنطوقة. تحقّق من العنوان.",
+  "error.voice.server.httpsRequired": "لا يسمح iOS باتصالات http:// مع {host}. استخدم عنوانًا يبدأ بـ https://.",
 } as const satisfies PartialTranslation<typeof source>;
