@@ -1128,6 +1128,7 @@ function ServerSettings() {
           hostSignalHome={{}}
           hostConfigSync={{}}
           hostFreeResetMode={{}}
+          hostAtomicCommits={{}}
           hostTurnLimits={{}}
           hostAgentLimit={{}}
           mediaApprovalCredits={{}}

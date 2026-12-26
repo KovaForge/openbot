@@ -241,6 +241,7 @@ import { APP_BEHAVIOR_PREFERENCE_FILE, AppBehaviorService } from "./app-behavior
 import { type AppStudioControl, appStudioControl, createAppStudioPreferenceStore } from "./app-studio-preference-store";
 import { AppearanceService } from "./appearance-service";
 import { ApprovalAutomation, readApprovalAutomation } from "./approval-automation-store";
+import { AtomicCommitsPreferenceStore } from "./atomic-commits-preference-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
 import { automationTeammateCreator } from "./automation-teammate";
@@ -1021,6 +1022,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   };
   hostAgentLimit: HostAgentLimitSetting;
   serverPersonality: ServerPersonalityPreferenceStore;
+  atomicCommits: AtomicCommitsPreferenceStore;
   serverSharedInstructions: ServerSharedInstructionsPreferenceStore;
   promptCacheTtl: PromptCacheTtlPreferenceStore;
   claudeUserSetup: ClaudeUserSetupControl;
@@ -2258,6 +2260,9 @@ export async function createApplicationServices({
   const serverPersonality = new ServerPersonalityPreferenceStore(
     join(app.getPath("userData"), SERVER_PERSONALITY_PREFERENCE_FILE),
   );
+  const atomicCommits = new AtomicCommitsPreferenceStore(
+    join(app.getPath("userData"), "openbot-atomic-commits-v1.json"),
+  );
   const serverSharedInstructions = new ServerSharedInstructionsPreferenceStore(
     join(app.getPath("userData"), SERVER_SHARED_INSTRUCTIONS_PREFERENCE_FILE),
   );
@@ -2356,6 +2361,7 @@ export async function createApplicationServices({
       freeResetModeSettings.load(),
       serverPersonality.load(),
       serverSharedInstructions.load(),
+      atomicCommits.load(),
       promptCacheTtl.load(),
       claudeUserSetup.load(),
       cacheExpiryCompaction.load(),
@@ -3315,6 +3321,7 @@ export async function createApplicationServices({
     skillLearner: () => localSkillLearner(skills),
     responseStyle: () => serverPersonality.responseStyle(),
     sharedInstructions: () => serverSharedInstructions.get(),
+    atomicCommitOwners: () => atomicCommits.ruleOwners(),
     timezone: () => serverTimezone.effective(),
     chosenTimezone: () => serverTimezone.get().timezone,
     followUpSources: {
@@ -3395,6 +3402,7 @@ export async function createApplicationServices({
   );
   serverPersonality.onChange(() => service.agentPromptChanged());
   serverSharedInstructions.onChange(() => service.agentPromptChanged());
+  atomicCommits.onChange(() => service.agentPromptChanged());
   hostTurnLimits.onChange(() => service.turnLimitsChanged());
   freeResetModeSettings.onChange(() => service.freeResetModeSettingsChanged());
   const freeResetMode = {
@@ -4460,6 +4468,10 @@ export async function createApplicationServices({
   const serverPreferencePort: TransferServerPreferencePort = {
     timezone: { get: () => serverTimezone.get().timezone, set: (timezone) => serverTimezone.set(timezone) },
     personality: { get: () => serverPersonality.get(), set: (personality) => serverPersonality.set(personality) },
+    atomicCommits: {
+      get: () => atomicCommits.get(),
+      set: (settings) => atomicCommits.set(settings),
+    },
     sharedInstructions: {
       get: () => serverSharedInstructions.get(),
       set: (instructions) => serverSharedInstructions.set(instructions),
@@ -5099,6 +5111,7 @@ export async function createApplicationServices({
       ...(serverModeEnvironment && !hostedServer ? { ownerTransfer: true as const } : {}),
       personality: serverPersonality,
       sharedInstructions: serverSharedInstructions,
+      atomicCommits,
       memoryLimit: agentMemoryLimitSetting,
       skillLimit: agentSkillLimit,
       retention,
@@ -6669,6 +6682,7 @@ export async function createApplicationServices({
     freeResetMode,
     hostAgentLimit,
     serverPersonality,
+    atomicCommits,
     serverSharedInstructions,
     promptCacheTtl,
     claudeUserSetup: claudeUserSetupSetting,

@@ -317,6 +317,18 @@ whether it could go upstream as a pull request). Update its status when it merge
   `RUSTFLAGS=--remap-path-prefix=$HOME=/build/home` so the public file names no local folders. Never push a
   `cua-driver-rs-v*` tag to the fork: it starts upstream's release workflows.
 
+- Atomic commits rule (`src/main/atomic-commits-preference-store.ts`, `src/main/team-api/route-atomic-commits.ts`,
+  `packages/contracts/src/ipc-atomic-commits.ts`, `packages/contracts/src/team-protocol/atomic-commits-v1.ts`,
+  `src/renderer/src/features/servers/ServerAtomicCommitsSetting.tsx`): a server setting that lists GitHub
+  owners whose repositories need atomic commits. The default list is empty, and then nothing is added. When it
+  is not empty, every agent receives one rule in an `<openbot_commit_rules>` block (`commitRuleUpdate` in
+  `developer-instructions.ts`, delivered by `TurnContext`). A change unloads the agent threads, so the next
+  turn receives it without a new provider session. Set it in Server settings > Agents > Atomic commits.
+  Optional capability `atomic-commits-v1`; only an admin can read or change it. Owner names are checked on
+  write and on read of `openbot-atomic-commits-v1.json`, because they go into agent instructions. It tells
+  agents what to do and does not block a commit. It is part of the server preferences in the configuration
+  backup.
+
 - Private GitHub configuration backup (`src/main/config-sync-*.ts`, `src/main/team-api/route-config-sync.ts`,
   `packages/contracts/src/ipc-config-sync.ts`, `packages/contracts/src/team-protocol/config-sync-v1.ts`,
   `src/renderer/src/features/servers/ServerConfigSyncSetting.tsx`, `scripts/config-sync-e2e.ts`): optional

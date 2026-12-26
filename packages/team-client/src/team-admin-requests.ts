@@ -41,6 +41,7 @@ import {
   type AgentVoices,
   type AnswerWhatsAppRequestInput,
   type AppStudioSetting,
+  type AtomicCommitSettings,
   agentVoiceChangeBody,
   assertStorageUsageScope,
   type BackgroundCompactionSetting,
@@ -276,6 +277,7 @@ import {
   type ProviderUsageResetOutcome,
   type ProviderUsageResets,
   type PublishAgentTemplateInput,
+  parseAtomicCommitSettings,
   type ReadSharedTableInput,
   type RemoteChatContentPreference,
   type RemoteControlPolicy,
@@ -432,6 +434,7 @@ import {
   APP_STUDIO_SETTING_ROUTES,
   decodeAppStudioResponse,
 } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { ATOMIC_COMMITS_ROUTES } from "@openbot/contracts/team-protocol/atomic-commits-v1";
 import {
   BACKGROUND_COMPACTION_ROUTES,
   decodeBackgroundCompactionResponse,
@@ -1181,6 +1184,21 @@ export function setHostSharedInstructions(
       aboutUser: instructions.aboutUser,
       rules: instructions.rules,
     }),
+  );
+}
+
+export function getHostAtomicCommits(
+  request: TeamApiRequest,
+): Effect.Effect<AtomicCommitSettings, TeamAdminRequestError> {
+  return adminCall(() => request("POST", ATOMIC_COMMITS_ROUTES.settings, parseAtomicCommitSettings, {}));
+}
+
+export function setHostAtomicCommits(
+  request: TeamApiRequest,
+  settings: AtomicCommitSettings,
+): Effect.Effect<AtomicCommitSettings, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", ATOMIC_COMMITS_ROUTES.update, parseAtomicCommitSettings, { owners: [...settings.owners] }),
   );
 }
 

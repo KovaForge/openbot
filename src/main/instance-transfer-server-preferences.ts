@@ -2,6 +2,7 @@ import {
   type AgentDefaults,
   type AgentMemoryLimitPreference,
   type AgentSkillLimitPreference,
+  type AtomicCommitSettings,
   type BusyMessageModePreference,
   type ContextCompactionSize,
   decodeContextCompactionSizes,
@@ -17,6 +18,7 @@ import {
   type MediaApprovalCreditsSetting,
   type MemoryReviewPreference,
   type PromptCacheTtl,
+  parseAtomicCommitSettings,
   parseHostTurnLimitsInput,
   parseMediaApprovalCreditsSetting,
   type ServerNotificationLevel,
@@ -46,6 +48,7 @@ export interface TransferServerPreferencePort {
   timezone: Preference<string | null>;
   personality: Preference<HostPersonality>;
   sharedInstructions: Preference<HostSharedInstructions>;
+  atomicCommits: Preference<AtomicCommitSettings>;
   busyMessageMode: Preference<BusyMessageModePreference>;
   agentDefaults: Preference<AgentDefaults>;
   memoryLimit: Preference<AgentMemoryLimitPreference>;
@@ -158,6 +161,7 @@ function savers(
     timezone: (value) => save(port.timezone, parseTimezone, value),
     personality: (value) => save(port.personality, parseServerPersonality, value),
     sharedInstructions: (value) => save(port.sharedInstructions, parseServerSharedInstructions, value),
+    atomicCommits: (value) => save(port.atomicCommits, parseAtomicCommitSettings, value),
     busyMessageMode: (value) => save(port.busyMessageMode, parseBusyMessageModePreference, value),
     agentDefaults: (value) => save(port.agentDefaults, parseAgentDefaults, value),
     memoryLimit: (value) => save(port.memoryLimit, parseAgentMemoryLimitPreference, value),
@@ -187,6 +191,7 @@ const KEYS: readonly (keyof TransferServerPreferencePort)[] = [
   "timezone",
   "personality",
   "sharedInstructions",
+  "atomicCommits",
   "busyMessageMode",
   "agentDefaults",
   "memoryLimit",
@@ -215,6 +220,7 @@ export function readServerPreferences(port: TransferServerPreferencePort, owner:
     timezone: port.timezone.get(),
     personality: port.personality.get(),
     sharedInstructions: port.sharedInstructions.get(),
+    atomicCommits: port.atomicCommits.get(),
     busyMessageMode: port.busyMessageMode.get(),
     agentDefaults: port.agentDefaults.get(),
     memoryLimit: port.memoryLimit.get(),

@@ -198,6 +198,7 @@ import {
   getHostAgentMemoryLimit,
   getHostAgentSkillLimit,
   getHostAppStudio,
+  getHostAtomicCommits,
   getHostAuditLog,
   getHostBackgroundCompaction,
   getHostBrowsingMemory,
@@ -232,6 +233,7 @@ import {
   setHostAgentMemoryLimit,
   setHostAgentSkillLimit,
   setHostAppStudio,
+  setHostAtomicCommits,
   setHostBackgroundCompaction,
   setHostBrowsingMemory,
   setHostCacheExpiryCompaction,
@@ -484,6 +486,7 @@ import { saveRemoteFrameChannels } from "../servers/remote-workspace-frame";
 import type { HostAgentLimitCalls } from "../servers/ServerAgentLimitSetting";
 import type { AgentModelCalls, HostAgentDefaultsCalls } from "../servers/ServerAgentsSection";
 import type { HostAppStudioCalls } from "../servers/ServerAppStudioSetting";
+import type { HostAtomicCommitsCalls } from "../servers/ServerAtomicCommitsSetting";
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
@@ -2563,6 +2566,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setRemoteControlPolicy: async (policy, serverId) =>
       runTeamEffect(
         setHostRemoteControlPolicy(hostRequest(serverId), policy).pipe(Effect.mapError((error) => error.cause)),
+      ),
+  };
+  const hostAtomicCommitsCalls: HostAtomicCommitsCalls = {
+    getAtomicCommits: async (serverId) =>
+      runTeamEffect(getHostAtomicCommits(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    setAtomicCommits: async (settings, serverId) =>
+      runTeamEffect(
+        setHostAtomicCommits(hostRequest(serverId), settings).pipe(Effect.mapError((error) => error.cause)),
       ),
   };
   const hostSharedInstructionsCalls: HostSharedInstructionsCalls = {
@@ -5333,6 +5344,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostSignalHome={{ calls: hostSignalHomeCalls }}
                         hostConfigSync={{ calls: hostConfigSyncCalls }}
                         hostFreeResetMode={{ calls: hostFreeResetModeCalls }}
+                        hostAtomicCommits={{ calls: hostAtomicCommitsCalls }}
                         hostTurnLimits={{
                           calls: hostTurnLimitsCalls,
                           onChanged: (listener) =>

@@ -100,6 +100,7 @@ import { type RemoteControlPolicyCalls, RemoteControlPolicySection } from "./Rem
 import type { ServerAgentLimitOptions } from "./ServerAgentLimitSetting";
 import { createServerAgentsSection, type ServerAgentDefaultsOptions } from "./ServerAgentsSection";
 import { type ServerAppStudioOptions, ServerAppStudioSetting } from "./ServerAppStudioSetting";
+import type { ServerAtomicCommitsOptions } from "./ServerAtomicCommitsSetting";
 import { createServerAuditSection, type ServerAuditOptions } from "./ServerAuditSection";
 import {
   type ServerBackgroundCompactionOptions,
@@ -197,6 +198,7 @@ export interface ServerSettingsModalProps {
   hostSignalHome?: ServerSignalHomeOptions | undefined;
   hostConfigSync?: ServerConfigSyncOptions | undefined;
   hostFreeResetMode?: ServerFreeResetModeOptions | undefined;
+  hostAtomicCommits?: ServerAtomicCommitsOptions | undefined;
   hostTurnLimits?: ServerTurnLimitsOptions | undefined;
   hostAgentLimit?: ServerAgentLimitOptions | undefined;
   mediaApprovalCredits?: ServerMediaApprovalOptions | undefined;

@@ -285,6 +285,7 @@ import {
   withStoryForeignProvider,
 } from "./fixtures";
 import { mockAgentAnalytics, mockHostAnalytics } from "./mock-agent-analytics";
+import { createMockAtomicCommits } from "./mock-atomic-commits";
 import { createMockAuth, type MockAuthOptions } from "./mock-auth";
 import { createMockBilling, previewBillingServers } from "./mock-billing";
 import { createMockBitwardenConnector } from "./mock-bitwarden-connector";
@@ -4610,6 +4611,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       ...hostTurnLimits,
       ...createMockConfigSync(),
       ...createMockFreeResetMode(),
+      ...createMockAtomicCommits(),
       ...createMockHostAgentLimit(() => agents.length),
       ...createMockHostPersonality(),
       ...createMockHostSharedInstructions(),

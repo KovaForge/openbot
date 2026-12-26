@@ -1,6 +1,9 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("error.remote", {
+  "error.remote.atomicCommitsUnsupported": "Update the server to use the atomic commits setting.",
+  "error.remote.atomicCommitsInvalid":
+    "Use GitHub owner names: letters, digits and single hyphens, at most 39 characters, at most 20 names.",
   "error.remote.desktopSetupClientUpdate": "Update the client to use remote desktop setup.",
   "error.remote.desktopSetupUnavailable": "Remote desktop setup is unavailable.",
   "error.remote.desktopTestUnavailable": "Remote desktop testing is unavailable.",

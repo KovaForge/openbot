@@ -1127,6 +1127,15 @@ export const messages = defineMessages("server", {
     "A setting looks like it contains a secret, so the backup was stopped. Nothing was uploaded.",
   "server.configSync.error.unreachable": "GitHub could not be reached. It will try again later.",
   "server.configSync.error.failed": "The backup failed. It will try again later.",
+  "server.atomicCommits.title": "Atomic commits",
+  "server.atomicCommits.owners": "GitHub owners",
+  "server.atomicCommits.placeholder": "example-org, example-user",
+  "server.atomicCommits.description":
+    "Agents are told to keep one logical change in each commit in repositories that these GitHub organizations or users own. This does not block a commit. Leave empty to turn it off.",
+  "server.atomicCommits.invalid":
+    "Use GitHub owner names: letters, digits and single hyphens, at most 39 characters, at most {max} names.",
+  "server.atomicCommits.loadFailed": "Could not load the atomic commits setting.",
+  "server.atomicCommits.save": "Save",
   "server.freeResetMode.title": "Free-reset mode",
   "server.freeResetMode.status": "Status",
   "server.freeResetMode.statusOff": "Free-reset mode is off.",
