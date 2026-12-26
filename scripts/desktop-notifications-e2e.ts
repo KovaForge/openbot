@@ -219,6 +219,8 @@ const ownLevels = new Map<string, ServerNotificationLevel>();
 let ownServerLevel: ServerNotificationLevel | null = null;
 let ownRules: NotificationRules | null = null;
 let lastUseElsewhere: number | null = null;
+let boardEnabled = true;
+let boardChannelVisible = true;
 const sentWaiters: (() => void)[] = [];
 const phone = new PushNotificationService({
   agents: {
@@ -257,6 +259,8 @@ const phone = new PushNotificationService({
   memberLevels: (memberId) =>
     memberId === OWNER_ID ? { server: ownServerLevel, agents: ownLevels } : { server: null, agents: new Map() },
   liveActivityShows: () => false,
+  boardChannelVisible: () => boardChannelVisible,
+  boardNotificationsEnabled: () => boardEnabled,
   randomBytes: (size) => crypto.getRandomValues(new Uint8Array(size)),
 });
 
@@ -326,6 +330,7 @@ try {
     getFormat: () => createFormat("en"),
     desktopNotificationsEnabled: () => true,
     notificationPreviewEnabled: () => false,
+    boardNotificationsEnabled: () => boardEnabled,
     ownAgentNotificationLevels: () => ownLevels,
     ownNotificationRules: () => ownRules,
   });
@@ -797,6 +802,57 @@ try {
       return { shown: shownSince(from), quiet, shownOff, liveActivityQuiet };
     },
   );
+
+  await step("A Board card notice shows one line, opens its channel, and obeys the setting and access", async () => {
+    await setLevel("all");
+    const notice: AgentEvent = {
+      type: "board-notice",
+      cardId: "card-1",
+      title: "Index the archive",
+      channelId: "channel-1",
+      channelTitle: "Leech",
+      outcome: "stuck",
+      reason: "failure",
+    };
+    const phoneCount = async () => {
+      const from = sent.length;
+      hostEvents.emit("event", notice);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return sent.length - from;
+    };
+    const from = shown.length;
+    const opens = opened.length;
+    desktop(notice);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(shownSince(from), ["Needs you in Leech: the work failed"]);
+    assert.equal(shown[from]?.title, "Leech", "The card title showed with previews off.");
+    shown[from]?.click();
+    assert.deepEqual(opened.slice(opens), [
+      { serverId: LOCAL_SERVER_ID, agentId: "", threadId: null, channelId: "channel-1" },
+    ]);
+    assert.equal(await phoneCount(), 1);
+
+    boardChannelVisible = false;
+    assert.equal(await phoneCount(), 0, "A member got a card of a hidden channel.");
+    boardChannelVisible = true;
+
+    boardEnabled = false;
+    desktop(notice);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(await phoneCount(), 0, "The phone got a card with the setting off.");
+    boardEnabled = true;
+
+    await setLevel("all", true);
+    desktop(notice);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await setLevel("all");
+    focused = true;
+    desktop(notice);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    focused = false;
+    assert.equal(shown.length, from + 1, "A muted, focused or turned off desktop showed a card.");
+    return { shown: shownSince(from) };
+  });
 
   await step(
     "Focus clears the notifications left in the notification center, and only when there are some",

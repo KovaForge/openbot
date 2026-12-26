@@ -448,6 +448,10 @@ export class ChannelBoardService implements RoutineDueSource {
     return changed;
   }
 
+  noticeCards(): BoardCard[] {
+    return this.snapshot(this.#localActor()).cards;
+  }
+
   snapshot(actor: BoardActor): BoardSnapshot {
     const now = this.#now();
     const nowMs = now.getTime();

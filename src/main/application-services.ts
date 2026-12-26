@@ -69,6 +69,7 @@ import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } f
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client";
 import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
 import { agentEventRequestThread } from "@openbot/team-client/agent-notifications";
+import { boardNotificationAllowed } from "@openbot/team-client/board-notifications";
 import { installRemoteSyncProfileSink } from "@openbot/team-client/sync-profile";
 import { ANALYTICS_GENERATIONS, openPanelTransport, ReportQueue } from "@openbot/telemetry";
 import { fileReportStorage } from "@openbot/telemetry/node";
@@ -4866,6 +4867,7 @@ export async function createApplicationServices({
     sendPushNotification: (hostId, push) => centralAuth.sendPushNotification(hostId, push).pipe(toRemoteWorkflowError),
     pushNotificationStore,
     awayAfterMs,
+    hostBoardNotifications: () => notificationPreference.get().boardNotifications,
     hostComputerInUse: (event, away) => {
       const window = windows.getMainWindow();
       if (!window || window.isDestroyed()) return false;
@@ -4875,6 +4877,16 @@ export async function createApplicationServices({
       if (!event || !Notification.isSupported()) return false;
       const local = remoteServers.list().find((server) => server.id === LOCAL_SERVER_ID);
       const rules = notificationRules.savedRules(OWNER_NOTIFICATION_KEY);
+      if (event.type === "board-notice") {
+        const preference = notificationPreference.get();
+        return (
+          preference.desktopNotifications &&
+          preference.boardNotifications &&
+          local !== undefined &&
+          !local.notificationsMuted &&
+          boardNotificationAllowed(event, rules, local.notificationLevel, "computer", Date.now())
+        );
+      }
       if (rules) {
         const thread = event.type === "thread-turn-completed" ? event : null;
         const shown = thread ? thread.turn : event;

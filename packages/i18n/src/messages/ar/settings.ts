@@ -406,6 +406,8 @@ export const messages = {
   "settings.desktopNotifications.description": "عرض إشعار عندما يحتاج وكيل إلى انتباهك.",
   "settings.notificationPreview.title": "عرض معاينة الرسالة",
   "settings.notificationPreview.description": "عرض بداية رد الوكيل أو سؤاله في الإشعارات.",
+  "settings.boardNotifications.title": "إشعارات اللوحة",
+  "settings.boardNotifications.description": "إعلامك عند بدء بطاقة في اللوحة أو انتهائها أو حاجتها إليك.",
   "settings.testNotification.title": "إشعار تجريبي",
   "settings.testNotification.description": "اعرض واحدًا الآن. إذا لم يظهر، اسمح بإشعارات OpenBot في إعدادات النظام.",
   "settings.testNotification.action": "إرسال تجربة",

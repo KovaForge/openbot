@@ -9,6 +9,7 @@ import { type AgentTasksEvent, agentTasksEvent } from "./agent-tasks-v1";
 import { type AgentThreadReadsEvent, agentThreadReadsEvent } from "./agent-thread-reads-events-v1";
 import { type AgentThreadRequestsEvent, agentThreadRequestsEvent } from "./agent-thread-requests-events-v1";
 import { type AgentVoicesEvent, agentVoicesEvent } from "./agent-voices-v1";
+import { type BoardNoticeEvent, boardNoticeEvent } from "./board-notices-v1";
 import { type BrowserElementNotesEvent, browserElementNotesEvent } from "./browser-element-notes-v1";
 import { type BrowserHttpSignInEvent, browserHttpSignInEvent } from "./browser-http-sign-in-v1";
 import { type BrowserPageStateEvent, browserPageStateEvent } from "./browser-page-state-v1";
@@ -83,6 +84,7 @@ export type OptionalTeamEvent =
   | ChatColorsEvent
   | ClientBrowserCommandEvent
   | ClientComputerEvent
+  | BoardNoticeEvent
   | BrowserElementNotesEvent
   | BrowserHttpSignInEvent
   | BrowserPageStateEvent
@@ -147,6 +149,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     chatColorsEvent(value) ??
     clientBrowserCommandEvent(value) ??
     clientComputerEvent(value) ??
+    boardNoticeEvent(value) ??
     browserElementNotesEvent(value) ??
     browserHttpSignInEvent(value) ??
     browserPageStateEvent(value) ??

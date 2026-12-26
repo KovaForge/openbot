@@ -396,6 +396,9 @@ export const messages = {
   "settings.desktopNotifications.description": "Pokazuj powiadomienie, gdy agent wymaga uwagi.",
   "settings.notificationPreview.title": "Pokazuj podgląd wiadomości",
   "settings.notificationPreview.description": "Pokazuj w powiadomieniach początek odpowiedzi lub pytania agenta.",
+  "settings.boardNotifications.title": "Powiadomienia tablicy",
+  "settings.boardNotifications.description":
+    "Informuj, gdy karta tablicy rozpoczyna się, kończy lub wymaga Twojej uwagi.",
   "settings.testNotification.title": "Powiadomienie testowe",
   "settings.testNotification.description":
     "Pokaż je teraz. Jeśli się nie pojawi, zezwól na powiadomienia OpenBot w ustawieniach systemowych.",

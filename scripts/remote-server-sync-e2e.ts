@@ -962,6 +962,7 @@ try {
         getFormat: () => createFormat("en"),
         desktopNotificationsEnabled: () => false,
         notificationPreviewEnabled: () => false,
+        boardNotificationsEnabled: () => false,
         ownAgentNotificationLevels: () => new Map(),
         ownNotificationRules: () => null,
       });

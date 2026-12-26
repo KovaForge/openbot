@@ -458,6 +458,7 @@ import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
+import { BoardNotices } from "./channel-board-notices";
 import { ChannelBoardService } from "./channel-board-service";
 import { channelModelFamilyAvailability } from "./channel-model-families";
 
@@ -871,6 +872,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #routineTimer: RoutineTimer;
   readonly #channelRoutines: ChannelRoutineScheduler;
   readonly board: ChannelBoardService;
+  readonly #boardNotices: BoardNotices;
   readonly #channelRequestReturns: ChannelRequestReturns;
   readonly routineRecords: RoutineRecords;
   readonly #mcp: McpGateway;
@@ -2388,6 +2390,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (!messagesOnly) {
           this.#channelRoutines.reconcile(channelId);
           this.board.reconcileCompletions(channelId);
+          this.#boardNotices.check();
           this.#returnChannelResults(channelId);
           this.#routineTimer.arm();
         }
@@ -2471,12 +2474,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         forkRun: this.#forkRoutineRun,
       },
     });
+    this.#boardNotices = new BoardNotices({
+      cards: () => this.board.noticeCards(),
+      notify: (event) => {
+        if (!this.#stopping) this.#emit(event);
+      },
+      emitError: (error) => this.#emitError("board_notice_failed", error),
+    });
     this.board = new ChannelBoardService({
       channels: this.channels,
       hooks: {
         changed: (revision) => {
           this.#emit({ type: "board-changed", revision });
           this.#routineTimer.arm();
+          this.#boardNotices.check();
         },
         emitError: (code, error) => this.#emitError(code, error),
         timeZone: () => (options.timezone ?? localTimezone)(),
@@ -7423,6 +7434,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "reconcile board", cause: failure.cause })),
       );
     yield* lifecycleStep("arm routines", () => {
+      this.#boardNotices.start();
       this.#channelRoutines.reconcileAll();
       this.followUps.resumeLimitedReviews();
       this.#routineTimer.arm();

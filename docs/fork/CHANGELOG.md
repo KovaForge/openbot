@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Board card notifications](#board-card-notifications) | In review | Yes |
 | [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | Merged | Maybe |
 | [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | Merged | Yes |
 | [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | Merged | No |
@@ -56,6 +57,19 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 26 December 2026
+
+### Board card notifications
+
+OpenBot now tells you when a Board card starts, finishes, or gets stuck and needs you. It does this itself,
+with no agent turn, on the desktop and on a paired phone. Each notice is one line with the card title and what
+happened. Old cards stay quiet after a restart. You can turn it off in Settings > Notifications > This computer >
+Board notifications.
+
+Limits: a tap on the phone opens the app, not the card. The switch on a desktop client does not stop the phone
+notices, which follow the phone mute and notification level. The web client does not show these notices.
+
+- **Status**: In review
+- **Upstream PR**: Yes
 
 ### Enable Add phone for the Linux local daemon client
 

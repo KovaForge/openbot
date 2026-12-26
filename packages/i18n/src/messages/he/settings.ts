@@ -376,6 +376,8 @@ export const messages = {
   "settings.desktopNotifications.description": "הצגת התראה כשסוכן צריך תשומת לב.",
   "settings.notificationPreview.title": "הצגת תצוגה מקדימה של הודעה",
   "settings.notificationPreview.description": "הצגת תחילת התשובה או השאלה של הסוכן בהתראות.",
+  "settings.boardNotifications.title": "התראות לוח",
+  "settings.boardNotifications.description": "לעדכן אותך כשכרטיס בלוח מתחיל, מסתיים או זקוק לך.",
   "settings.testNotification.title": "התראת בדיקה",
   "settings.testNotification.description":
     "הצגת התראה עכשיו. אם היא לא מופיעה, יש לאפשר התראות של OpenBot בהגדרות המערכת.",

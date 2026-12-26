@@ -38,6 +38,7 @@ import {
   type SignInWaitNotice,
   teammateTurnCompleted,
 } from "@openbot/team-client/agent-notifications";
+import { boardNotification, boardNotificationAllowed } from "@openbot/team-client/board-notifications";
 import {
   decodeLiveActivityBytes,
   LIVE_ACTIVITY_NONCE_BYTES,
@@ -102,6 +103,7 @@ interface TaskReportPushNotice {
 }
 
 type PushNotice = AgentEvent | SignInWaitNotice | WorkflowPushNotice | TaskReportPushNotice;
+type BoardNoticeAgentEvent = Extract<AgentEvent, { type: "board-notice" }>;
 type UsageLimitReachedEvent = Extract<AgentEvent, { type: "usage-limit-reached" }>;
 
 const USAGE_LIMIT_PUSH_KIND: PushNotificationKind = "failed";
@@ -145,6 +147,8 @@ interface PushNotificationOptions {
     startedAt: number | null,
   ): boolean;
   channelForThread?(threadId: string): AgentNotificationChannel | null;
+  boardChannelVisible?(viewer: PushNotificationViewer, channelId: string): boolean;
+  boardNotificationsEnabled?(memberId: string): boolean;
   randomBytes(size: number): Uint8Array;
   now?: () => number;
   logger?: { warn(message: string, ...values: unknown[]): void };
@@ -373,6 +377,7 @@ export class PushNotificationService {
       return yield* this.#deliverSignInWait(received, only);
     if (received.type === "workflow-notice") return yield* this.#deliverWorkflowNotice(received, only);
     if (received.type === "usage-limit-reached") return yield* this.#deliverUsageLimit(received, only);
+    if (received.type === "board-notice") return yield* this.#deliverBoardNotice(received, only);
     if (
       received.type === "thread-turn-completed" &&
       this.#options.taskReports?.taskReportShownInMainChat(received.taskId, received.turn.turnId)
@@ -541,6 +546,37 @@ export class PushNotificationService {
       yield* this.#send(registration, content, notice.body).pipe(
         Effect.forkIn(this.#scope, { startImmediately: true }),
       );
+    }
+  });
+
+  #deliverBoardNotice = Effect.fn("PushNotifications.deliverBoardNotice")(function* (
+    this: PushNotificationService,
+    event: BoardNoticeAgentEvent,
+    only?: Registration,
+  ) {
+    const now = this.#now();
+    for (const registration of only ? [only] : [...this.#registrations.values()]) {
+      const { stored, capabilities } = registration;
+      const { value, memberId, protocol } = stored;
+      if (stored.platform !== "android" && value.token === null) continue;
+      if (this.#options.boardNotificationsEnabled?.(memberId) === false) continue;
+      const delivery = { desktopNotifies: true, hostEvent: event, now, only, sendWhileOpen: true };
+      if (!this.#reaches(registration, event, null, delivery)) continue;
+      if (!this.#options.boardChannelVisible?.({ memberId, protocol, capabilities }, event.channelId)) continue;
+      const rules = this.#options.memberRules?.(memberId) ?? null;
+      const level = this.#options.memberLevels?.(memberId).server ?? value.level;
+      if (!boardNotificationAllowed(event, rules, level, "phone", now)) continue;
+      const translate = translateFor(resolveLocale("system", value.locale));
+      const { title, body } = boardNotification(event, translate, redactText, value.preview);
+      const content: PushNotificationContent = {
+        serverId: value.serverId,
+        agentId: "",
+        threadId: null,
+        kind: event.outcome === "stuck" ? "failed" : "reply",
+        title,
+        body,
+      };
+      yield* this.#send(registration, content, body).pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
     }
   });
 

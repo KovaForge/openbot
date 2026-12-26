@@ -313,6 +313,7 @@ try {
       getFormat: () => createFormat("en"),
       desktopNotificationsEnabled: () => true,
       notificationPreviewEnabled: () => false,
+      boardNotificationsEnabled: () => false,
       ownAgentNotificationLevels: () => new Map(),
       ownNotificationRules: () => null,
     }).forwardAgentEvent(LOCAL_SERVER_ID, {

@@ -43,6 +43,7 @@ import { isTurnRetryOffer, isTurnRetryWait, type TurnRetryOffer, type TurnRetryW
 import { isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 import { isAgentThreadRequestsWithinLimits } from "./team-protocol/agent-thread-requests-events-v1";
 import type { AgentThreadRequests } from "./team-protocol/agent-thread-requests-v1";
+import { type BoardNoticeEvent, boardNoticeEvent } from "./team-protocol/board-notices-v1";
 import type { FollowUpsEvent } from "./team-protocol/follow-ups-v1";
 import { isModelSwitchErrorEvent, type ModelSwitchErrorEvent } from "./team-protocol/model-switch-error-v1";
 import { isProviderAccountsReload, type ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
@@ -93,6 +94,7 @@ export interface AgentTurnCompletedEvent {
 
 export type AgentEvent =
   | { type: "board-changed"; revision: number }
+  | BoardNoticeEvent
   | { type: "channels-changed"; channelId: string; revision: number }
   | { type: "status"; status: AgentStatus }
   | { type: "usage-changed"; usage: AccountUsage }
@@ -249,6 +251,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
   switch (value.type) {
     case "board-changed":
       return typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision >= 0;
+    case "board-notice":
+      return boardNoticeEvent(value) !== null;
     case "channels-changed":
       return (
         isIdentifier(value.channelId) &&

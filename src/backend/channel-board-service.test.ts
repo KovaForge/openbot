@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type AgentSummary, CHANNEL_ASSIGNMENT_LIMIT_ERROR } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BoardNotices } from "./channel-board-notices";
 import { type BoardPendingAttention, type BoardQuotaHold, ChannelBoardService } from "./channel-board-service";
 import { ChannelImages } from "./channel-images";
 import { ChannelService } from "./channel-service";
@@ -283,6 +284,62 @@ describe("ChannelBoardService (OBIP006)", () => {
     expect(confirmed.cancelled).toBe(true);
     const sub2After = confirmed.snapshot.cards.find((item) => item.id === sub2.id);
     expect(sub2After?.status).toBe("cancelled");
+  });
+
+  it("tells the start, failure and finish of a real dispatched card once across reconcile passes", async () => {
+    const h = await createHarness();
+    const ch = await h.createChannel("Leech");
+    const events: string[] = [];
+    const notices = new BoardNotices({
+      cards: () => h.board.noticeCards(),
+      notify: (event) => events.push(`${event.outcome}:${event.reason}`),
+      emitError: (error) => {
+        throw error;
+      },
+    });
+    notices.start();
+
+    const card = await Effect.runPromise(
+      h.board.create(
+        { title: "Parked", description: "Go", channelId: ch.id, startAt: "2026-12-13T14:00:00.000Z", released: true },
+        h.actor,
+      ),
+    );
+    notices.flush();
+    expect(events).toEqual([]);
+
+    h.setNow("2026-12-13T14:00:00.000Z");
+    await Effect.runPromise(h.board.processDue(new Date("2026-12-13T14:00:00.000Z"), () => true));
+    const task = h.channels.store.tasks(ch.id)[0];
+    if (!task) throw new Error("Expected a task.");
+    const move = async (state: "running" | "failed" | "completed") => {
+      h.channels.store.update(h.channels.store.get(ch.id), {
+        tasks: [{ ...task, state, error: state === "failed" ? "provider error" : null }],
+      });
+      await Effect.runPromise(h.board.reconcileAll());
+      h.board.reconcileCompletions(ch.id);
+      notices.flush();
+      notices.flush();
+    };
+
+    await move("running");
+    await move("failed");
+    await move("running");
+    await move("completed");
+    expect(h.board.snapshot(h.actor).cards.find((item) => item.id === card.id)?.status).toBe("done");
+    expect(events).toEqual(["started:null", "stuck:failure", "started:null", "done:null"]);
+
+    const restarted: string[] = [];
+    const after = new BoardNotices({
+      cards: () => h.board.noticeCards(),
+      notify: (event) => restarted.push(event.outcome),
+      emitError: () => {},
+    });
+    after.start();
+    after.flush();
+    expect(restarted).toEqual([]);
+    notices.dispose();
+    after.dispose();
   });
 
   it("requires all multi-agent parts to complete, retries only failed parts, and preserves My Day across midnight", async () => {

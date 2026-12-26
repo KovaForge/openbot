@@ -15,7 +15,7 @@ import { MailboxStore } from "../../backend/mailbox-store";
 import { OpenBotDatabase } from "../../backend/openbot-database";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
-import { routeChannelBoard } from "./route-channel-board";
+import { memberSeesBoardChannel, routeChannelBoard } from "./route-channel-board";
 
 const roots: string[] = [];
 const databases: OpenBotDatabase[] = [];
@@ -149,6 +149,14 @@ describe("routeChannelBoard", () => {
         quotaHold: () => ({ waiting: false, resetsAt: null }),
       },
     });
+
+    const hidden = new Set(["secret"]);
+    expect(memberSeesBoardChannel(channels, ch.id, "member", hidden)).toBe(true);
+    channels.store.update({ ...channels.store.get(ch.id), members: [{ agentId: "secret" }] }, {});
+    expect(memberSeesBoardChannel(channels, ch.id, "member", hidden)).toBe(false);
+    expect(memberSeesBoardChannel(channels, ch.id, "owner", hidden)).toBe(true);
+    expect(memberSeesBoardChannel(channels, "gone", "member", new Set())).toBe(false);
+    channels.store.update({ ...channels.store.get(ch.id), members: [] }, {});
 
     const unsupported = await callBoardRoute(board, channels, CHANNEL_BOARD_ROUTES.list, {}, new Set());
     expect(unsupported.status).toBe(400);

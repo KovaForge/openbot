@@ -373,6 +373,9 @@ export const messages = {
   "settings.notificationPreview.title": "Nachrichtenvorschau anzeigen",
   "settings.notificationPreview.description":
     "Zeigt in Benachrichtigungen den Anfang der Antwort oder Frage des Agenten.",
+  "settings.boardNotifications.title": "Board-Benachrichtigungen",
+  "settings.boardNotifications.description":
+    "Dich informieren, wenn eine Board-Karte startet, fertig wird oder dich braucht.",
   "settings.testNotification.title": "Testbenachrichtigung",
   "settings.testNotification.description":
     "Jetzt eine anzeigen. Falls sie nicht erscheint, erlaube OpenBot-Benachrichtigungen in den Systemeinstellungen.",

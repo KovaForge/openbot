@@ -370,6 +370,8 @@ export const messages = {
   "settings.desktopNotifications.description": "Toon een melding wanneer een agent aandacht nodig heeft.",
   "settings.notificationPreview.title": "Toon berichtvoorvertoning",
   "settings.notificationPreview.description": "Toon het begin van het antwoord of de vraag van de agent in meldingen.",
+  "settings.boardNotifications.title": "Bordmeldingen",
+  "settings.boardNotifications.description": "Je laten weten wanneer een bordkaart start, klaar is of jou nodig heeft.",
   "settings.testNotification.title": "Testmelding",
   "settings.testNotification.description":
     "Toon er nu een. Verschijnt hij niet, sta dan meldingen van OpenBot toe in je systeeminstellingen.",

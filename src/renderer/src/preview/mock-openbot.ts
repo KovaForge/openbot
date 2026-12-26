@@ -924,7 +924,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   );
   const models = clone(options.models ?? STORY_MODELS);
   const snapshots = clone(options.snapshots ?? STORY_SNAPSHOTS);
-  let notificationPreference = { desktopNotifications: true, messagePreview: true };
+  let notificationPreference = { desktopNotifications: true, messagePreview: true, boardNotifications: true };
   let updateStatus = clone(options.updateStatus ?? STORY_UPDATE_STATUS);
   let updatePreference: UpdatePreference = {
     autoDownload: true,
