@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | Merged | Maybe |
 | [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | Merged | Yes |
 | [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | Merged | No |
 | [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Merged | Maybe |
@@ -55,6 +56,16 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 26 December 2026
+
+### Enable Add phone for the Linux local daemon client
+
+When the Linux desktop app connects to the background OpenBot daemon over loopback HTTP,
+Settings > Mobile Connect now recognizes the active daemon server as this computer's pairing host and
+enables **+ Add phone**. The owner-role and public-key fingerprint checks stay unchanged, and removing
+the daemon server clears pairing availability.
+
+- Status: Merged.
+- Upstream PR: Maybe (builds on the Linux unified daemon PR `#20658`).
 
 ### Optional Board start times and quota-aware auto-scheduling
 
