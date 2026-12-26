@@ -241,6 +241,10 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "create_channel":
     case "update_channel":
       return "First call openbot.list_channels with {} (no search needed) and change a channel that fits instead of making a second one. Pick an icon and hue that match the channel's purpose. Removing a member or archiving stops open channel work: confirm with ask_ui unless the user asked for exactly that.";
+    case "board_list":
+    case "board_create":
+    case "board_update":
+      return "Use openbot.board_list to inspect non-cancelled Board cards in open channels where you are a member; filter with channelId, tag, status, or dedupeKeyPrefix before creating cards. Use a stable dedupeKey on openbot.board_create so repeated runs return the existing card instead of duplicating it. released: true is allowed only in a local person turn or a scheduled routine run of that channel's lead agent, and never with tag awaiting-mixed-models. openbot.board_update edits unreleased Backlog cards and not-yet-dispatched Scheduled cards.";
     default:
       return "";
   }
