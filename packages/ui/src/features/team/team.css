@@ -372,8 +372,6 @@
 }
 
 .team-chart-branch > .team-chart-node[data-dotted]:last-child:not(:only-child)::after {
-  inset-inline-end: 50%;
-  width: 50%;
   border-inline-end-style: dashed;
 }
 
