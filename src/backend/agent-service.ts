@@ -3398,16 +3398,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   readReportingLines(hidden?: ReadonlySet<string>): AgentReportingLines {
-    const placements = resolvePlacements(this.#reportingIds(hidden), this.#store.reportingLinks());
+    const placements = resolvePlacements(
+      this.#reportingIds(hidden),
+      this.#store.reportingLinks(),
+      this.#store.reportingStyles(),
+    );
     return { lines: reportingLinesOf(placements) };
   }
 
   saveReportingLines(input: AgentReportingChanges, hidden?: ReadonlySet<string>): AgentReportingResult {
     const ids = this.#reportingIds(hidden);
-    const plan = planReportingSave(ids, this.#store.reportingLinks(), input.changes);
+    const plan = planReportingSave(ids, this.#store.reportingLinks(), input.changes, this.#store.reportingStyles());
     if (plan.kind === "unknown" || plan.kind === "invalid") throw new ReportingSaveError(plan.kind);
-    if (plan.kind === "write") this.#store.setReportingLinks(plan.writes);
-    const lines = reportingLinesOf(resolvePlacements(ids, this.#store.reportingLinks()));
+    if (plan.kind === "write") this.#store.setReportingLinks(plan.writes, plan.styles);
+    const lines = reportingLinesOf(resolvePlacements(ids, this.#store.reportingLinks(), this.#store.reportingStyles()));
     return { status: plan.kind === "conflict" ? "conflict" : "saved", lines };
   }
 

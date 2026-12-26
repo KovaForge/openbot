@@ -356,9 +356,16 @@ function linesOf(reply: Reply): AgentReportingLine[] {
     const placement = line.placement;
     if (placement.kind === "top") lines.push({ agentId: line.agentId, placement: TOP });
     else if (placement.kind === "unplaced") lines.push({ agentId: line.agentId, placement: NONE });
-    else if (placement.kind === "under" && typeof placement.managerId === "string")
-      lines.push({ agentId: line.agentId, placement: under(placement.managerId) });
-    else assert.fail(`Unknown placement in ${reply.text}.`);
+    else if (placement.kind === "under" && typeof placement.managerId === "string") {
+      if (placement.style === "dotted")
+        lines.push({
+          agentId: line.agentId,
+          placement: { kind: "under", managerId: placement.managerId, style: "dotted" },
+        });
+      else if (placement.style === undefined)
+        lines.push({ agentId: line.agentId, placement: under(placement.managerId) });
+      else assert.fail(`Unknown placement style in ${reply.text}.`);
+    } else assert.fail(`Unknown placement in ${reply.text}.`);
   }
   return lines;
 }
@@ -653,6 +660,25 @@ try {
       json: { changes: [{ agentId: id("Declan"), expected: under(id("Aoife")), next: under(id("Nadia")) }] },
     });
     assert.equal(statusOf(back), "saved");
+    const dottedDeclan: AgentPlacement = { kind: "under", managerId: id("Vladislava"), style: "dotted" };
+    const setDotted = await call("POST", AGENT_REPORTING_ROUTES.save, {
+      token: token("owner"),
+      json: { changes: [{ agentId: id("Declan"), expected: under(id("Nadia")), next: dottedDeclan }] },
+    });
+    assert.equal(setDotted.status, 200, setDotted.text);
+    assert.equal(statusOf(setDotted), "saved");
+    const readDotted = await call("POST", AGENT_REPORTING_ROUTES.read, { token: token("dan"), json: {} });
+    assert.equal(readDotted.status, 200, readDotted.text);
+    assert.deepEqual(placementOf(linesOf(readDotted), "Declan"), dottedDeclan);
+    const storedDotted = database?.listAgents().find((row) => row.id === id("Declan"));
+    assert.ok(storedDotted && "reportsToStyle" in storedDotted && storedDotted.reportsToStyle === "dotted");
+    const restoreSolid = await call("POST", AGENT_REPORTING_ROUTES.save, {
+      token: token("owner"),
+      json: { changes: [{ agentId: id("Declan"), expected: dottedDeclan, next: under(id("Nadia")) }] },
+    });
+    assert.equal(statusOf(restoreSolid), "saved");
+    const storedSolid = database?.listAgents().find((row) => row.id === id("Declan"));
+    assert.ok(storedSolid && !("reportsToStyle" in storedSolid));
     return { owner: first.status, admin: move.status, lines: lines.length };
   });
 

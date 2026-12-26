@@ -18,7 +18,8 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
-| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | In review | Yes |
+| [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Merged | Maybe |
+| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | Merged | Yes |
 | [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
 | [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Merged | Yes |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
@@ -53,6 +54,18 @@ Based on upstream v0.85.0.
 
 ## 26 December 2026
 
+### Dotted-line connections in the Team org chart
+
+Owners and admins can now connect an agent to a manager with a dotted line instead of a solid reporting
+line (for example, Reserve agents connected to a lead instead of left in **Unplaced**). The editor
+offers both **Under <Name>** and **Dotted line to <Name>**, previews changes, and keeps conflict
+checks working. Solid reports appear before dotted reports under the same manager, dotted lines render
+with dashed connectors and dashed card borders, and dotted cards show **Dotted line to <Name>**. No
+database change is needed, and existing solid links stay unchanged.
+
+- Status: Merged.
+- Upstream PR: Maybe (small additive extension to the fork's Team org chart).
+
 ### Always-visible local message timestamps
 
 Every chat message (yours, other people's, and agents') now shows its local timestamp at all times
@@ -62,7 +75,7 @@ including standalone step rows and side threads. Your own messages show the time
 the bubble, channel messages show it to the left of the sender's name for both agents and members (and
 above continuation messages), and no message shows a duplicate timestamp on hover.
 
-- Status: In review.
+- Status: Merged.
 - Upstream PR: Yes (small shared UI and CSS change with no schema or wire changes).
 
 ### Agent Board autopilot tools
