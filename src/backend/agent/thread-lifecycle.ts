@@ -88,6 +88,7 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import { agentNamesById, stoppedBeforeStart } from "./delivery-content";
 import {
   AGENT_SCREEN_MCP_SERVER_NAME,
+  atomicCommitRule,
   developerInstructionParts,
   memoryContext,
   type SectionTeammates,
@@ -311,6 +312,7 @@ export interface ThreadLifecycleOptions {
   computerUseForegroundInput?: boolean;
   responseStyle?: () => ResponseStyle;
   sharedInstructions?: () => HostSharedInstructions;
+  atomicCommitOwners?: () => readonly string[] | null;
   memoryReview?: () => boolean;
   skillRevision?: () => boolean;
   sectionTeammates?: (agentId: string) => SectionTeammates | null;
@@ -351,6 +353,7 @@ export class ThreadLifecycle {
   readonly #computerUseForegroundInput: boolean;
   readonly #responseStyle: () => ResponseStyle;
   readonly #sharedInstructions: () => HostSharedInstructions;
+  readonly #atomicCommitOwners: () => readonly string[] | null;
   readonly #memoryReview: () => boolean;
   readonly #skillRevision: () => boolean;
   readonly #sectionTeammates: (agentId: string) => SectionTeammates | null;
@@ -408,6 +411,7 @@ export class ThreadLifecycle {
     this.#computerUseForegroundInput = options.computerUseForegroundInput ?? false;
     this.#responseStyle = options.responseStyle ?? (() => DEFAULT_RESPONSE_STYLE);
     this.#sharedInstructions = options.sharedInstructions ?? (() => EMPTY_HOST_SHARED_INSTRUCTIONS);
+    this.#atomicCommitOwners = options.atomicCommitOwners ?? (() => null);
     this.#memoryReview = options.memoryReview ?? (() => false);
     this.#skillRevision = options.skillRevision ?? (() => false);
     this.#sectionTeammates = options.sectionTeammates ?? (() => null);
@@ -1887,9 +1891,12 @@ export class ThreadLifecycle {
       this.#store.agentDefaults(),
       options,
     );
+    const commitOwners = this.#atomicCommitOwners();
+    const commitRule = atomicCommitRule(commitOwners ?? []);
     return client.turnContext === true
       ? {
           developerInstructions: instructions,
+          ...(commitOwners ? { commitRule } : {}),
           ...(options.memoriesInTurns ? { memoryContext: memoryContext(memories, options) } : {}),
           sectionTeammates: section,
           savedLogins: options.passwordVault,
@@ -1897,7 +1904,7 @@ export class ThreadLifecycle {
           ...(options.agentContextInTurns ? { agentContext: agentContext.join("\n") } : {}),
           ...(options.responseStyle === "natural" && client.provider === "claude" ? { turnStyleReminder: true } : {}),
         }
-      : { developerInstructions: instructions };
+      : { developerInstructions: commitRule ? `${instructions}\n${commitRule}` : instructions };
   }
 
   readonly #homeSkills = Effect.fn("ThreadLifecycle.homeSkills")(function* (agent: AgentSummary, client: AgentClient) {

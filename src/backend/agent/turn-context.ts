@@ -2,6 +2,7 @@ import { AGENT_INSTRUCTION_FILE_NAMES } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import {
   agentContextUpdate,
+  commitRuleUpdate,
   type InstructionsFileText,
   instructionsFileUpdate,
   MEMORY_OFF_UPDATE,
@@ -24,6 +25,7 @@ export class TurnContext {
     { current: InstructionsFileText | null; delivered: InstructionsFileText | null | undefined }
   >();
   readonly #savedLogins = new Map<string, { current: boolean; delivered: boolean | undefined }>();
+  readonly #commitRules = new Map<string, { current: string; delivered: string | undefined }>();
   readonly #agentContexts = new Map<string, { current: string; delivered: string | undefined }>();
   readonly #styleReminders = new Set<string>();
   readonly #memoryOff = new Set<string>();
@@ -51,6 +53,11 @@ export class TurnContext {
       const logins = this.#savedLogins.get(threadId);
       if (logins) logins.current = params.savedLogins;
       else this.#savedLogins.set(threadId, { current: params.savedLogins, delivered: resume ? undefined : false });
+    }
+    if (isDynamicRecord(params) && isString(params.commitRule)) {
+      const rule = this.#commitRules.get(threadId);
+      if (rule) rule.current = params.commitRule;
+      else this.#commitRules.set(threadId, { current: params.commitRule, delivered: resume ? undefined : "" });
     }
     if (isDynamicRecord(params) && isString(params.agentContext)) {
       const context = this.#agentContexts.get(threadId);
@@ -88,6 +95,7 @@ export class TurnContext {
     const file = this.#instructionsFiles.get(threadId);
     const logins = this.#savedLogins.get(threadId);
     const context = this.#agentContexts.get(threadId);
+    const rule = this.#commitRules.get(threadId);
     const blocks = command
       ? []
       : [
@@ -98,6 +106,7 @@ export class TurnContext {
           teammates ? sectionTeammatesUpdate(teammates.delivered, teammates.current) : null,
           file ? instructionsFileUpdate(file.delivered, file.current) : null,
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
+          rule ? commitRuleUpdate(rule.delivered, rule.current) : null,
           this.#styleReminders.has(threadId) ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
           isDynamicRecord(params) && isString(params.openBotApiReference) ? params.openBotApiReference : null,
@@ -111,6 +120,7 @@ export class TurnContext {
     if (teammates) teammates.delivered = command ? undefined : teammates.current;
     if (file) file.delivered = command ? undefined : file.current;
     if (logins) logins.delivered = command ? undefined : logins.current;
+    if (rule) rule.delivered = command ? undefined : rule.current;
     if (context) context.delivered = command ? undefined : context.current;
     return blocks;
   }
@@ -124,6 +134,8 @@ export class TurnContext {
     if (file) file.delivered = undefined;
     const logins = this.#savedLogins.get(threadId);
     if (logins) logins.delivered = undefined;
+    const rule = this.#commitRules.get(threadId);
+    if (rule) rule.delivered = undefined;
     const context = this.#agentContexts.get(threadId);
     if (context) context.delivered = undefined;
     if (this.#reminded.delete(threadId)) this.#compacted.add(threadId);
@@ -154,8 +166,10 @@ export class TurnContext {
 
   contextAfterCompaction(threadId: string): string {
     const sent = this.#instructionsFiles.get(threadId)?.current ?? null;
+    const rule = this.#commitRules.get(threadId)?.current;
     return [
       sent ? instructionsFileUpdate(undefined, sent) : null,
+      rule ? commitRuleUpdate(undefined, rule) : null,
       compactionLanguageReminder(this.#userLanguageSamples.get(threadId)),
     ]
       .filter((block): block is string => block !== null)
@@ -167,6 +181,7 @@ export class TurnContext {
     this.#teammates.delete(threadId);
     this.#instructionsFiles.delete(threadId);
     this.#savedLogins.delete(threadId);
+    this.#commitRules.delete(threadId);
     this.#agentContexts.delete(threadId);
     this.#styleReminders.delete(threadId);
     this.#memoryOff.delete(threadId);

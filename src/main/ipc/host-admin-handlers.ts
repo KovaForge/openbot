@@ -3,6 +3,7 @@ import {
   type AgentAccessChange,
   type AgentAccessSnapshot,
   type AgentProviderRef,
+  type AtomicCommitSettings,
   type ConfigSyncSettings,
   type ContextCompactionSizes,
   type ContextCompactionSizeUpdate,
@@ -67,6 +68,7 @@ import {
   type ProviderEnvironmentVariableInput,
   type ProviderModelVisibilityChange,
   parseAgentAccessChange,
+  parseAtomicCommitSettings,
   parseConfigSyncSettings,
   parseFreeResetModeSettings,
   parseHostAgentLimitInput,
@@ -102,6 +104,7 @@ import {
   APP_STUDIO_SETTING_ROUTES,
   decodeAppStudioResponse,
 } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { ATOMIC_COMMITS_CAPABILITY, ATOMIC_COMMITS_ROUTES } from "@openbot/contracts/team-protocol/atomic-commits-v1";
 import {
   BACKGROUND_COMPACTION_CAPABILITY,
   BACKGROUND_COMPACTION_ROUTES,
@@ -245,6 +248,7 @@ import { type AgentAccessStore, agentAccessSnapshot } from "../agent-access-stor
 import type { AgentMemoryLimitSetting } from "../agent-memory-limit-preference-store";
 import type { AgentSkillLimitPreferenceStore } from "../agent-skill-limit-preference-store";
 import type { AppStudioControl } from "../app-studio-preference-store";
+import type { AtomicCommitsPreferenceStore } from "../atomic-commits-preference-store";
 import type { BackgroundCompactionControl } from "../background-compaction-preference-store";
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-preference-store";
@@ -323,6 +327,7 @@ interface HostAdminIpcDependencies {
   };
   hostAgentLimit: Pick<HostAgentLimitSetting, "get" | "set">;
   serverPersonality: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
+  atomicCommits: Pick<AtomicCommitsPreferenceStore, "get" | "set">;
   serverSharedInstructions: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;
   agentMemoryLimit: AgentMemoryLimitSetting;
   agentSkillLimit: AgentSkillLimitPreferenceStore;
@@ -368,6 +373,7 @@ export function hostAdminIpcHandlers({
   hostAgentLimit,
   serverPersonality,
   serverSharedInstructions,
+  atomicCommits,
   agentMemoryLimit,
   agentSkillLimit,
   skills,
@@ -476,6 +482,11 @@ export function hostAdminIpcHandlers({
   }
   function remotePersonality(serverId: string, route: string, body: Record<string, never> | HostPersonality) {
     return runCauseEffect(remoteServers.request(serverId, route, decodeHostPersonality, { method: "POST", body }));
+  }
+  function remoteAtomicCommits(serverId: string, route: string, body: Record<string, never> | AtomicCommitSettings) {
+    if (!remoteServers.supportsCapability(serverId, ATOMIC_COMMITS_CAPABILITY))
+      throw new Error(sourceText("error.remote.atomicCommitsUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, route, parseAtomicCommitSettings, { method: "POST", body }));
   }
   function remoteSharedInstructions(
     serverId: string,
@@ -865,6 +876,14 @@ export function hostAdminIpcHandlers({
             throw new Error(sourceText("error.team.hostPersonalityUnsupported"));
           return remotePersonality(serverId, HOST_PERSONALITY_ROUTES.update, personality);
         },
+      }),
+      getAtomicCommits: scopedQueryHandler({
+        local: () => atomicCommits.get(),
+        remote: (serverId) => remoteAtomicCommits(serverId, ATOMIC_COMMITS_ROUTES.settings, {}),
+      }),
+      setAtomicCommits: scopedHandler(parseAtomicCommitSettings, {
+        local: (settings) => runCauseEffect(atomicCommits.set(settings)),
+        remote: (settings, serverId) => remoteAtomicCommits(serverId, ATOMIC_COMMITS_ROUTES.update, settings),
       }),
       getSharedInstructions: scopedQueryHandler({
         local: () => serverSharedInstructions.get(),

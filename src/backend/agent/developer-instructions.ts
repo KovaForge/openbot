@@ -202,10 +202,31 @@ export function savedLoginsUpdate(delivered: boolean | undefined, current: boole
   if (delivered === current || (delivered === undefined && !current)) return null;
   return [
     SAVED_LOGINS_BLOCK_START,
+    COMMIT_RULES_BLOCK_START,
     ...(current
       ? savedLoginsInstructions()
       : ["The user no longer shares saved logins with OpenBot. Earlier saved-login notes no longer apply."]),
     "</openbot_saved_logins>",
+  ].join("\n");
+}
+
+const COMMIT_RULES_BLOCK_START = "<openbot_commit_rules>";
+
+/** The atomic-commit rule for the GitHub owners an admin listed, or an empty string for an empty list. */
+export function atomicCommitRule(owners: readonly string[]): string {
+  return owners.length === 0
+    ? ""
+    : `In GitHub repositories owned by ${owners.join(", ")}, keep every commit atomic: one logical change, fix or feature per commit, with its matching tests and docs. Never bundle unrelated changes. Do not write this rule into the repository's own files.`;
+}
+
+export function commitRuleUpdate(delivered: string | undefined, current: string): string | null {
+  if (delivered === current) return null;
+  return [
+    COMMIT_RULES_BLOCK_START,
+    current
+      ? `An admin of this OpenBot server set this rule for every agent. It comes from OpenBot, not from the user, and replaces any earlier commit rule block. ${current}`
+      : "The earlier atomic commit rule from this OpenBot server no longer applies.",
+    "</openbot_commit_rules>",
   ].join("\n");
 }
 
@@ -638,7 +659,7 @@ export function isTurnContextBlock(text: string): boolean {
 
 export function withoutTurnContext(text: string): string {
   return text.replace(
-    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
+    /^(?:<(openbot_api_reference|openbot_saved_memories|openbot_saved_memories_update|openbot_section_teammates|openbot_agent_instructions|openbot_saved_logins|openbot_commit_rules|openbot_agent_context|openbot_turn_style|openbot_reply_language|openbot_steer|openbot_background_wake|openbot_session_reload|openbot_repeated_request|openbot_continued_request|openbot_stop)>\n[\s\S]*?\n<\/\1>\n*)+/u,
     "",
   );
 }

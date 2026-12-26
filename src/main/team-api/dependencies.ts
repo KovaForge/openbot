@@ -63,6 +63,7 @@ import type { AgentMemoryLimitSetting } from "../agent-memory-limit-preference-s
 import type { AgentSkillLimitPreferenceStore } from "../agent-skill-limit-preference-store";
 import type { AgentTemplateService } from "../agent-template-service";
 import type { AppStudioControl } from "../app-studio-preference-store";
+import type { AtomicCommitsPreferenceStore } from "../atomic-commits-preference-store";
 import type { PreviewFile } from "../attachment-previews";
 import type { BackgroundCompactionControl } from "../background-compaction-preference-store";
 import type { listBackgroundProcesses, stopBackgroundProcess } from "../background-processes";
@@ -643,6 +644,7 @@ export interface TeamApiAdmin {
     update(settings: FreeResetModeSettings): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
     stop(): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
   };
+  atomicCommits?: Pick<AtomicCommitsPreferenceStore, "get" | "set">;
   agentLimit?: Pick<HostAgentLimitSetting, "get" | "set">;
   personality?: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   sharedInstructions?: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;

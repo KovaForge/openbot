@@ -43,6 +43,7 @@ import { AGENT_USAGE_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent
 import { AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { AGENT_WAITS_ROUTES } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { APP_STUDIO_SETTING_ROUTES } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { ATOMIC_COMMITS_ROUTES } from "@openbot/contracts/team-protocol/atomic-commits-v1";
 import { ATTENTION_QUEUE_ROUTES } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { BACKGROUND_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_ROUTES } from "@openbot/contracts/team-protocol/background-processes-v1";
@@ -233,6 +234,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_TURN_LIMITS_ROUTES.settings,
   CONFIG_SYNC_ROUTES.status,
   FREE_RESET_MODE_ROUTES.status,
+  ATOMIC_COMMITS_ROUTES.settings,
   HOST_AGENT_LIMIT_ROUTES.settings,
   HOST_PERSONALITY_ROUTES.settings,
   HOST_SHARED_INSTRUCTIONS_ROUTES.settings,
@@ -515,6 +517,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   CONFIG_SYNC_ROUTES.update,
   CONFIG_SYNC_ROUTES.sync,
   FREE_RESET_MODE_ROUTES.update,
+  ATOMIC_COMMITS_ROUTES.update,
   FREE_RESET_MODE_ROUTES.stop,
   ...Object.values(CHAT_COLORS_ROUTES),
   ...Object.values(AGENT_FAST_MODE_ROUTES),

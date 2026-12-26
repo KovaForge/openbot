@@ -251,6 +251,7 @@ import type {
   RespondToApprovalInput,
   RespondToBrowserTakeoverInput,
 } from "./ipc-approvals";
+import type { AtomicCommitSettings } from "./ipc-atomic-commits";
 import type {
   AttachmentDataInput,
   AttachmentDownloadProgress,
@@ -1629,6 +1630,10 @@ export const IPC_ENDPOINTS = {
       "host-admin:set-free-reset-mode",
     ),
     stopFreeResetMode: scopedQuery<FreeResetModeStatus, "required">()("host-admin:stop-free-reset-mode"),
+    getAtomicCommits: scopedQuery<AtomicCommitSettings, "required">()("host-admin:get-atomic-commits"),
+    setAtomicCommits: scopedRequest<AtomicCommitSettings, AtomicCommitSettings, "required">()(
+      "host-admin:set-atomic-commits",
+    ),
     getAgentLimit: scopedQuery<HostAgentLimit, "required">()("host-admin:get-agent-limit"),
     setAgentLimit: scopedRequest<HostAgentLimitInput, HostAgentLimit, "required">()("host-admin:set-agent-limit"),
     getPersonality: scopedQuery<HostPersonality, "required">()("host-admin:get-personality"),

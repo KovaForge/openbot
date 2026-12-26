@@ -46,6 +46,7 @@ import {
   showAgentModelsChanged,
 } from "./agent-model-writes";
 import { ServerAgentLimitSetting } from "./ServerAgentLimitSetting";
+import { ServerAtomicCommitsSetting } from "./ServerAtomicCommitsSetting";
 import { ServerFreeResetModeSetting } from "./ServerFreeResetModeSetting";
 import { ServerGeminiLiveKeySetting } from "./ServerGeminiLiveKeySetting";
 import { ServerMediaApprovalSetting } from "./ServerMediaApprovalSetting";
@@ -153,6 +154,8 @@ export function createServerAgentsSection(
     serverCanAdminister(props.server, "host-turn-limits-v1") && actionsAvailable() ? props.hostTurnLimits : undefined;
   const freeResetMode = () =>
     serverCanAdminister(props.server, "free-reset-mode-v1") && actionsAvailable() ? props.hostFreeResetMode : undefined;
+  const atomicCommits = () =>
+    serverCanAdminister(props.server, "atomic-commits-v1") && actionsAvailable() ? props.hostAtomicCommits : undefined;
   const agentLimit = () =>
     serverCanAdminister(props.server, "host-agent-limit-v1") && actionsAvailable() ? props.hostAgentLimit : undefined;
   const voiceModel = () =>
@@ -178,6 +181,7 @@ export function createServerAgentsSection(
       timezone() ||
         turnLimits() ||
         freeResetMode() ||
+        atomicCommits() ||
         voiceModel() ||
         meetModel() ||
         geminiLiveKey() ||
@@ -565,6 +569,16 @@ export function createServerAgentsSection(
         </Show>
         <Show when={defaultsAvailable() && !state.modelsOpen}>
           <AgentDefaults />
+        </Show>
+        <Show when={onList() && atomicCommits()}>
+          {(options) => (
+            <ServerAtomicCommitsSetting
+              {...options()}
+              serverId={props.server.id}
+              disabled={Boolean(busy())}
+              run={run}
+            />
+          )}
         </Show>
         <Show when={onList() && voicesAvailable() && state.overview}>
           <AgentVoicesList

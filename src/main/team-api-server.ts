@@ -96,6 +96,7 @@ import { AGENT_WORKING_LIST_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
 import { APP_STUDIO_SETTING_CAPABILITY } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { ATOMIC_COMMITS_CAPABILITY } from "@openbot/contracts/team-protocol/atomic-commits-v1";
 import {
   type AttachmentSizeLookup,
   addAttachmentDimensions,
@@ -734,6 +735,7 @@ import { agentVoicesOf, routeAgentVoices, visibleAgentVoices } from "./team-api/
 import { routeAgentWaits } from "./team-api/route-agent-waits";
 import { routeAgents } from "./team-api/route-agents";
 import { routeAppStudio } from "./team-api/route-app-studio-setting";
+import { routeAtomicCommits } from "./team-api/route-atomic-commits";
 import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
@@ -2156,6 +2158,7 @@ export class TeamApiServer {
       if ((await routeHostTurnLimits(context, this.#options.admin)) === "handled") return;
       if ((await routeConfigSync(context, this.#options.admin)) === "handled") return;
       if ((await routeFreeResetMode(context, this.#options.admin)) === "handled") return;
+      if ((await routeAtomicCommits(context, this.#options.admin)) === "handled") return;
       if ((await routeHostAgentLimit(context, this.#options.admin)) === "handled") return;
       if ((await routeHostRestart(context, this.#options.admin)) === "handled") return;
       if ((await routeHostPersonality(context, this.#options.admin)) === "handled") return;
@@ -4515,6 +4518,7 @@ export class TeamApiServer {
           return this.#options.admin?.turnLimits !== undefined;
         if (capability === CONFIG_SYNC_CAPABILITY) return this.#options.admin?.configSync !== undefined;
         if (capability === FREE_RESET_MODE_CAPABILITY) return this.#options.admin?.freeResetMode !== undefined;
+        if (capability === ATOMIC_COMMITS_CAPABILITY) return this.#options.admin?.atomicCommits !== undefined;
         if (capability === HOST_AGENT_LIMIT_CAPABILITY) return this.#options.admin?.agentLimit !== undefined;
         if (capability === HOST_RESTART_CAPABILITY) return this.#options.admin?.restart !== undefined;
         if (capability === OWNER_TRANSFER_CAPABILITY) return this.#options.admin?.ownerTransfer === true;

@@ -52,6 +52,7 @@ import { AGENT_USAGE_LIMIT_CODECS } from "./agent-usage-limit-v1";
 import { AGENT_VOICES_CODECS } from "./agent-voices-v1";
 import { AGENT_WAITS_CODECS } from "./agent-waits-v1";
 import { APP_STUDIO_SETTING_CODECS } from "./app-studio-setting-v1";
+import { ATOMIC_COMMITS_CODECS } from "./atomic-commits-v1";
 import { ATTENTION_QUEUE_CODECS } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CODECS } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CODECS } from "./background-processes-v1";
@@ -478,6 +479,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_REPORTING_CODECS,
   ...CONFIG_SYNC_CODECS,
   ...FREE_RESET_MODE_CODECS,
+  ...ATOMIC_COMMITS_CODECS,
   ...WHATSAPP_CONNECTOR_CODECS,
   ...WHATSAPP_UNLINK_CODECS,
   ...WHATSAPP_WORKING_MESSAGE_CODECS,

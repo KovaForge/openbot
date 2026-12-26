@@ -838,6 +838,7 @@ export interface AgentServiceOptions {
   busyMessageMode?: () => BusyMessageMode;
   responseStyle?: () => ResponseStyle;
   sharedInstructions?: () => HostSharedInstructions;
+  atomicCommitOwners?: () => readonly string[] | null;
   agentMemoryLimit?: () => number;
   retention?: AgentRetentionOptions;
   memoryReviewInterval?: () => number;
@@ -2455,6 +2456,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.computerUseForegroundInput ? { computerUseForegroundInput: true } : {}),
       ...(options.responseStyle ? { responseStyle: options.responseStyle } : {}),
       ...(options.sharedInstructions ? { sharedInstructions: options.sharedInstructions } : {}),
+      ...(options.atomicCommitOwners ? { atomicCommitOwners: options.atomicCommitOwners } : {}),
       memoryReview: () => this.#memoryReview.running(),
       skillRevision: () => options.skillLearning?.() === "automatic",
       sectionTeammates: (agentId) => this.sectionTeammates(agentId),
@@ -4218,6 +4220,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   sharedInstructionsChanged(): void {
+    for (const agent of this.#store.list()) this.#conversation.unloadAgentThreads(agent.id);
+  }
+
+  atomicCommitsChanged(): void {
     for (const agent of this.#store.list()) this.#conversation.unloadAgentThreads(agent.id);
   }
 
