@@ -348,6 +348,35 @@
   border-start-start-radius: var(--openbot-radius-sm);
 }
 
+.team-chart-branch[data-branch-style="dotted"]::before {
+  border-inline-start-style: dashed;
+}
+
+.team-chart-branch > .team-chart-node:not([data-dotted]):not(:last-child):has(+ .team-chart-node[data-dotted])::before {
+  width: 50%;
+  border-block-start-style: dashed;
+  border-start-start-radius: 0;
+}
+
+.team-chart-branch > .team-chart-node[data-dotted]::before {
+  border-inline-start-style: dashed;
+}
+
+.team-chart-branch > .team-chart-node[data-dotted]:not(:last-child)::before {
+  width: 50%;
+  border-block-start-style: dashed;
+}
+
+.team-chart-branch > .team-chart-node[data-dotted]:not(:first-child)::after {
+  border-block-start-style: dashed;
+}
+
+.team-chart-branch > .team-chart-node[data-dotted]:last-child:not(:only-child)::after {
+  inset-inline-end: 50%;
+  width: 50%;
+  border-inline-end-style: dashed;
+}
+
 .team-chart-card {
   position: relative;
   display: flex;
@@ -461,6 +490,10 @@
   border-color: color-mix(in srgb, var(--openbot-warning) 45%, var(--openbot-border));
 }
 
+.team-chart-node[data-dotted] > .team-chart-card {
+  border-style: dashed;
+}
+
 .team-chart-card .team-member-name {
   margin: 0;
   line-height: var(--openbot-leading-md);
@@ -498,6 +531,16 @@
   clip-path: inset(50%);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
+}
+
+.team-chart-reports-to[data-dotted] {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  font-size: var(--openbot-text-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .team-chart-fold {
@@ -635,11 +678,13 @@
     display: none;
   }
 
-  .team-chart-reports-to {
+  .team-chart-reports-to,
+  .team-chart-reports-to[data-dotted] {
     position: static;
     width: auto;
     height: auto;
     clip-path: none;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
 

@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | In review | Maybe |
 | [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
 | [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Merged | Yes |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
@@ -51,6 +52,18 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 26 December 2026
+
+### Dotted-line connections in the Team org chart
+
+Owners and admins can now connect an agent to a manager with a dotted line instead of a solid reporting
+line (for example, Reserve agents connected to a lead instead of left in **Unplaced**). The editor
+offers both **Under <Name>** and **Dotted line to <Name>**, previews changes, and keeps conflict
+checks working. Solid reports appear before dotted reports under the same manager, dotted lines render
+with dashed connectors and dashed card borders, and dotted cards show **Dotted line to <Name>**. No
+database change is needed, and existing solid links stay unchanged.
+
+- Status: In review.
+- Upstream PR: Maybe (small additive extension to the fork's Team org chart).
 
 ### Agent Board autopilot tools
 

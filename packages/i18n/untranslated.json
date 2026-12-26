@@ -16402,6 +16402,24 @@
     "tr",
     "zh"
   ],
+  "team.chart.dottedLineTo": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "zh"
+  ],
   "team.chart.edit": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
   "team.chart.editor.label": [
     "ar",
@@ -16549,6 +16567,24 @@
     "zh"
   ],
   "team.chart.noLinesEdit": [
+    "ar",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "zh"
+  ],
+  "team.chart.place.dotted": [
     "ar",
     "de",
     "es",

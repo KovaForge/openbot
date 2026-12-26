@@ -164,6 +164,17 @@ whether it could go upstream as a pull request). Update its status when it merge
   changes `.sidebar-section-drag-handle, .sidebar-agent-item .agent-row, .sidebar-person-item .person-row`
   and `.agent-row.sidebar-pinned-row` from `cursor: grab;` to `cursor: default;` (keeping
   `touch-action: pan-y;`), and leaves `cursor: grabbing;` on active drag selectors.
+- Dotted-line reporting links in the Team org chart (`packages/contracts/src/ipc-agent-reporting.ts`,
+  `packages/contracts/src/team-protocol/agent-reporting-v1.ts`,
+  `packages/team-client/src/team-admin-requests.ts`, `src/backend/agent/reporting-lines.ts`,
+  `src/backend/agent-store.ts`, `src/backend/agent-service.ts`,
+  `packages/ui/src/features/team/`): optional `style?: "dotted"` on `AgentPlacement` (`kind: "under"`
+  only), omitted for solid links so existing records and older clients stay compatible. Persisted as
+  optional `reportsToStyle: "dotted"` alongside `reportsToAgentId` with no SQLite migration; loop
+  detection covers mixed solid and dotted links. `TeamChartEditor` offers both `Under <Name>` and
+  `Dotted line to <Name>`; `TeamChart` orders solid reports before dotted reports under each manager,
+  styles dotted trunks/branches/cards dashed with `data-branch-style` (`solid` | `dotted` | `mixed`),
+  and shows `Dotted line to <Name>` on dotted cards.
 - Post GitHub activity as the connected account, on by default
   (`src/main/github-connector-service.ts`, `src/main/github-connector-store.ts`,
   `src/backend/workflows/github-matching.ts`): the setting `postAs` is `account` or `app`. In `account`

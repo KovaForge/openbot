@@ -15,21 +15,28 @@ export class ReportingSaveError extends Error {
 
 export type ReportingLinks = ReadonlyMap<string, string | null>;
 export type ReportingWrites = ReadonlyMap<string, string | null | undefined>;
+export type ReportingStyles = ReadonlyMap<string, "dotted">;
+export type ReportingStyleWrites = ReadonlyMap<string, "dotted" | undefined>;
 
 export type ReportingPlan =
   | { kind: "unknown" }
   | { kind: "conflict" }
   | { kind: "invalid" }
   | { kind: "unchanged" }
-  | { kind: "write"; writes: ReportingWrites };
+  | { kind: "write"; writes: ReportingWrites; styles: ReportingStyleWrites };
 
 const UNPLACED: AgentPlacement = { kind: "unplaced" };
 
-function rawPlacement(agentId: string, link: string | null | undefined, visible: ReadonlySet<string>): AgentPlacement {
+function rawPlacement(
+  agentId: string,
+  link: string | null | undefined,
+  style: "dotted" | undefined,
+  visible: ReadonlySet<string>,
+): AgentPlacement {
   if (link === undefined) return UNPLACED;
   if (link === null) return { kind: "top" };
   if (link === agentId || !visible.has(link)) return UNPLACED;
-  return { kind: "under", managerId: link };
+  return style === "dotted" ? { kind: "under", managerId: link, style: "dotted" } : { kind: "under", managerId: link };
 }
 
 function loopMembers(placements: ReadonlyMap<string, AgentPlacement>): Set<string> {
@@ -56,10 +63,14 @@ function loopMembers(placements: ReadonlyMap<string, AgentPlacement>): Set<strin
   return members;
 }
 
-export function resolvePlacements(visibleIds: readonly string[], links: ReportingLinks): Map<string, AgentPlacement> {
+export function resolvePlacements(
+  visibleIds: readonly string[],
+  links: ReportingLinks,
+  styles?: ReportingStyles,
+): Map<string, AgentPlacement> {
   const visible = new Set(visibleIds);
   const placements = new Map<string, AgentPlacement>();
-  for (const id of visibleIds) placements.set(id, rawPlacement(id, links.get(id), visible));
+  for (const id of visibleIds) placements.set(id, rawPlacement(id, links.get(id), styles?.get(id), visible));
   for (const id of loopMembers(placements)) placements.set(id, UNPLACED);
   return placements;
 }
@@ -76,10 +87,11 @@ export function planReportingSave(
   visibleIds: readonly string[],
   links: ReportingLinks,
   changes: readonly AgentReportingChange[],
+  styles?: ReportingStyles,
 ): ReportingPlan {
   if (changes.length > AGENT_REPORTING_CHANGES_LIMIT) return { kind: "invalid" };
   const visible = new Set(visibleIds);
-  const current = resolvePlacements(visibleIds, links);
+  const current = resolvePlacements(visibleIds, links, styles);
   for (const change of changes) {
     if (!visible.has(change.agentId) || !isKnown(change.expected, visible) || !isKnown(change.next, visible))
       return { kind: "unknown" };
@@ -99,11 +111,16 @@ export function planReportingSave(
   }
   if (loopMembers(proposed).size > 0) return { kind: "invalid" };
   const writes = new Map<string, string | null | undefined>();
+  const styleWrites = new Map<string, "dotted" | undefined>();
   for (const change of differing) {
     writes.set(
       change.agentId,
       change.next.kind === "top" ? null : change.next.kind === "under" ? change.next.managerId : undefined,
     );
+    styleWrites.set(
+      change.agentId,
+      change.next.kind === "under" && change.next.style === "dotted" ? "dotted" : undefined,
+    );
   }
-  return { kind: "write", writes };
+  return { kind: "write", writes, styles: styleWrites };
 }

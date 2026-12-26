@@ -21,13 +21,19 @@ import type { TeamMemberRow } from "./team-rows";
 type Placements = ReadonlyMap<string, AgentPlacement>;
 
 const UNDER_PREFIX = "under:";
+const DOTTED_PREFIX = "dotted:";
 
 function optionValue(placement: AgentPlacement): string {
-  return placement.kind === "under" ? `${UNDER_PREFIX}${placement.managerId}` : placement.kind;
+  if (placement.kind !== "under") return placement.kind;
+  return placement.style === "dotted"
+    ? `${DOTTED_PREFIX}${placement.managerId}`
+    : `${UNDER_PREFIX}${placement.managerId}`;
 }
 
 function placementFromValue(value: string): AgentPlacement {
   if (value === "top") return { kind: "top" };
+  if (value.startsWith(DOTTED_PREFIX))
+    return { kind: "under", managerId: value.slice(DOTTED_PREFIX.length), style: "dotted" };
   if (value.startsWith(UNDER_PREFIX)) return { kind: "under", managerId: value.slice(UNDER_PREFIX.length) };
   return { kind: "unplaced" };
 }
@@ -54,7 +60,12 @@ export function TeamChartEditor(props: {
   const nameOf = (agentId: string) => props.rows.find((row) => row.agent.id === agentId)?.agent.name ?? "";
   const label = (placement: AgentPlacement) => {
     if (placement.kind === "top") return t("team.chart.place.top");
-    if (placement.kind === "under") return t("team.chart.place.under", { name: nameOf(placement.managerId) });
+    if (placement.kind === "under") {
+      const name = nameOf(placement.managerId);
+      return placement.style === "dotted"
+        ? t("team.chart.place.dotted", { name })
+        : t("team.chart.place.under", { name });
+    }
     return t("team.chart.place.unplaced");
   };
   const managersFor = (agentId: string) => {
@@ -136,6 +147,20 @@ export function TeamChartEditor(props: {
                             })}
                           >
                             {t("team.chart.place.under", { name: manager().agent.name })}
+                          </option>
+                        )}
+                      </For>
+                      <For each={managersFor(row().agent.id)} keyed={(manager) => `dotted-${manager.agent.id}`}>
+                        {(manager) => (
+                          <option
+                            value={optionValue({ kind: "under", managerId: manager().agent.id, style: "dotted" })}
+                            selected={samePlacement(placementOf(draft(), row().agent.id), {
+                              kind: "under",
+                              managerId: manager().agent.id,
+                              style: "dotted",
+                            })}
+                          >
+                            {t("team.chart.place.dotted", { name: manager().agent.name })}
                           </option>
                         )}
                       </For>

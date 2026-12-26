@@ -48,7 +48,10 @@ const uniqueAgents =
 const placement = variant({
   top: exactKeys(["kind"], fields({ kind: oneOf("top") })),
   unplaced: exactKeys(["kind"], fields({ kind: oneOf("unplaced") })),
-  under: exactKeys(["kind", "managerId"], fields({ kind: oneOf("under"), managerId: identifier })),
+  under: exactKeys(
+    ["kind", "managerId", "style"],
+    fields({ kind: oneOf("under"), managerId: identifier }, { style: oneOf("dotted") }),
+  ),
 });
 const line = exactKeys(["agentId", "placement"], fields({ agentId: identifier, placement }));
 const change = exactKeys(
