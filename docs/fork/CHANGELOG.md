@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | In review | No |
 | [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Merged | Maybe |
 | [Always-visible local message timestamps](#always-visible-local-message-timestamps) | Merged | Yes |
 | [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
@@ -53,6 +54,17 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 26 December 2026
+
+### Pre-reload countdown with delay and reload-now actions
+
+Before `openbot-fork-switch` stops OpenBot to switch slots, it now shows a 1-minute in-place desktop
+notification countdown (`OPENBOT_FORK_COUNTDOWN`, default 60s) with **Delay 5 min** and **Reload now**
+buttons. You can also run `openbot-fork-switch delay [seconds]` (default 300s) or
+`openbot-fork-switch proceed` directly. If an agent starts a turn during the countdown, the reload
+pauses and goes back to waiting for idle. Passing `--now` skips both the idle wait and the countdown.
+
+- Status: In review.
+- Upstream PR: No (fork update script specific to this Omarchy host).
 
 ### Dotted-line connections in the Team org chart
 
