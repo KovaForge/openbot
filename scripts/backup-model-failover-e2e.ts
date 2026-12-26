@@ -4621,10 +4621,14 @@ try {
     const toLoneLead = await channelOf("Lone", loneLead.id, member.id);
     const toHelpedLead = await channelOf("Helped", helpedLead.id, helper.id);
 
+    const setBackups = (backupModels: AgentBackupModels) =>
+      runCauseEffect(service.updateAgent({ agentId: helpedLead.id, backupModels }));
+    await setBackups({ ...automaticBackups, automatic: false });
     writeFileSync(customUnlisted, "1");
     await reload(false);
     await toHelpedLead();
     assert.equal(modelOf(helpedLead.id), `acp:${CUSTOM_MODEL}`, "A member's model routes, so the lead does not move.");
+    await setBackups(automaticBackups);
     codexRequestTimeoutMs = CODEX_SILENT_START_TIMEOUT_MS;
     writeFileSync(codexRoutingHangFile, "initialize");
     const helperFailed = await toHelpedLead().finally(() => {

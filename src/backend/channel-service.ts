@@ -3222,6 +3222,7 @@ export class ChannelService {
   ): ChannelRecovery | null {
     const mode = this.hooks.failedTaskRecovery?.() ?? "ask";
     if (mode === "ask" || isReplyTask(task)) return null;
+    if (failure === sourceText("error.provider.serviceUnreachableTryAgain", { provider: "Claude" })) return null;
     const channel = this.store.get(channelId);
     if (channel.archived) return null;
     const failedAgent = assignment.agentId;
