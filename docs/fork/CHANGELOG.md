@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
 | [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Merged | Yes |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
 | [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | Merged | No |
@@ -50,6 +51,17 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 26 December 2026
+
+### Agent Board autopilot tools
+
+Added `board_list`, `board_create`, and `board_update` so a channel lead can inspect open Board cards and
+schedule deduplicated work during a local person turn or a genuine scheduled routine run (or a manual test
+run of a scheduled routine). Webhook runs, script triggers, workflow or routine-flow handoffs, woken waits,
+and delegated channel subtasks cannot release or edit scheduled cards, and completed, cancelled, or
+already-dispatched cards cannot be modified.
+
+- Status: Merged.
+- Upstream PR: Yes (zero-migration agent Board tools with strict routine-origin guardrails).
 
 ### Keep the normal arrow cursor when hovering over the sidebar
 

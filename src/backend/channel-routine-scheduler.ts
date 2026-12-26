@@ -20,12 +20,13 @@ import { ChannelRoutineStore } from "./channel-routine-store";
 import type { ChannelService } from "./channel-service";
 import { causeHelpers } from "./effect-boundary";
 import { recordRestartActivity } from "./restart-activity";
-import type {
-  ImportedRoutineRun,
-  OwnedRoutineRecord,
-  ReceivedWebhookEvent,
-  RoutineHoldWindow,
-  RoutineRecordInput,
+import {
+  type ImportedRoutineRun,
+  isScheduledRoutineRun,
+  type OwnedRoutineRecord,
+  type ReceivedWebhookEvent,
+  type RoutineHoldWindow,
+  type RoutineRecordInput,
 } from "./routine-store";
 import type { ForkRoutineRun, RoutineDueSource } from "./routine-timer";
 
@@ -176,6 +177,13 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   quietRun(requestMessageId: string): boolean {
     const run = this.#routines.runForRequest(requestMessageId);
     return run !== null && quietRoutineRun(run);
+  }
+
+  scheduledRun(channelId: string, requestMessageId: string): boolean {
+    const run = this.#routines.runForRequest(requestMessageId);
+    if (!run) return false;
+    const triggerKind = this.#routines.getRecord(channelId, run.routineId)?.trigger.kind;
+    return isScheduledRoutineRun(run, triggerKind);
   }
 
   skipMissed(now: Date, held?: RoutineHoldWindow): void {

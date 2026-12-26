@@ -30,6 +30,7 @@ import pluginCatalog from "../../resources/plugin-catalog/catalog.json";
 import { advertisedJsonSchema } from "./agent/advertised-json-schema";
 import { addAgentFoldersToolSchema } from "./agent/agent-folders-tool";
 import { interruptAgentToolSchema } from "./agent/agent-interrupt-tool";
+import { BOARD_AGENT_TOOL_DEFINITIONS } from "./agent/board-agent-tools";
 import { setBrowserProfileToolSchema } from "./agent/browser-profile-tool";
 import { createChannelToolSchema, listChannelsToolSchema, updateChannelToolSchema } from "./agent/channel-agent-tools";
 import { USER_COMPUTER_ACTIONS, USER_COMPUTER_TOOL } from "./agent/client-computer-tools";
@@ -574,6 +575,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       "Change or archive a channel from openbot.list_channels, including its picture. Pass only the values to change. Returns the channel.",
     shape: updateChannelToolSchema.shape,
   },
+  ...BOARD_AGENT_TOOL_DEFINITIONS,
   {
     name: "list_agents",
     description:

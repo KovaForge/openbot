@@ -126,6 +126,7 @@ import type { AgentWaits } from "../agent-waits/agent-waits";
 import { attachmentCall, attachmentFailure } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
+import type { ChannelBoardService } from "../channel-board-service";
 import type { ChannelService } from "../channel-service";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
@@ -188,6 +189,7 @@ import {
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
+import { isScheduledRoutineRun } from "../routine-store";
 import type { StoredStateFailure } from "../stored-state-effects";
 import { type VaultItems, vaultClosedText } from "../vault-items";
 import type { WorkflowMemberAccess } from "../workflows/workflow-access";
@@ -213,6 +215,7 @@ import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approva
 import type { AttachmentGateway } from "./attachment-gateway";
 import type { AttentionRegistry, CodexSubagentParent } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
+import { BOARD_AGENT_TOOL_NAMES, boardAgentToolErrorMessage, handleBoardAgentTool } from "./board-agent-tools";
 import {
   type AgentBrowserProfiles,
   agentBrowserProfileView,
@@ -673,6 +676,7 @@ export interface OpenBotToolRouterOptions {
   browserUploads: BrowserUploads;
   attachments: AttachmentGateway;
   channels: ChannelService;
+  board?: ChannelBoardService | null | undefined;
   messaging: MessagingThreads;
   hostedSites: HostedSiteCoordinator;
   routines: RoutineScheduler;
@@ -802,6 +806,7 @@ export class OpenBotToolRouter {
   readonly #sentHere: (deliveryId: string) => boolean;
   readonly #attachments: AttachmentGateway;
   readonly #channels: ChannelService;
+  readonly #board: ChannelBoardService | null;
   readonly #messaging: MessagingThreads;
   readonly #hostedSites: HostedSiteCoordinator;
   readonly #routines: RoutineScheduler;
@@ -895,6 +900,7 @@ export class OpenBotToolRouter {
     this.#sentHere = options.sentHere ?? (() => false);
     this.#attachments = options.attachments;
     this.#channels = options.channels;
+    this.#board = options.board ?? null;
     this.#messaging = options.messaging;
     this.#hostedSites = options.hostedSites;
     this.#routines = options.routines;
@@ -1434,6 +1440,7 @@ export class OpenBotToolRouter {
             const correctableTool =
               PROFILE_TOOL_NAMES.has(tool) ||
               CHANNEL_AGENT_TOOL_NAMES.has(tool) ||
+              BOARD_AGENT_TOOL_NAMES.has(tool) ||
               SIDEBAR_TOOL_NAMES.has(tool) ||
               isDataTool(tool) ||
               tool.startsWith("channel_") ||
@@ -1573,9 +1580,11 @@ export class OpenBotToolRouter {
   #describeFailure(tool: string, error: unknown) {
     const explain = CHANNEL_AGENT_TOOL_NAMES.has(tool)
       ? channelAgentToolErrorMessage
-      : isDataTool(tool)
-        ? dataToolErrorMessage
-        : profileAgentToolErrorMessage;
+      : BOARD_AGENT_TOOL_NAMES.has(tool)
+        ? boardAgentToolErrorMessage
+        : isDataTool(tool)
+          ? dataToolErrorMessage
+          : profileAgentToolErrorMessage;
     const message = this.#hooks.redactMcp(explain(tool, error));
     if (error instanceof z.ZodError) return openBotToolFailure(message);
     logger.warn("An OpenBot tool failed.", { tool, error: message });
@@ -2904,6 +2913,32 @@ export class OpenBotToolRouter {
         listAgents: () => withoutWorkflowBuilder(this.#hooks.listAgents()),
         decodeAvatar: this.#avatarDecoder,
         taskChannelId: channelId,
+      });
+    }
+    if (BOARD_AGENT_TOOL_NAMES.has(params.tool)) {
+      const board = this.#board;
+      if (!board) return openBotToolFailure("The Board is not available on this OpenBot.");
+      const externalChat =
+        Boolean(this.#messaging.store.linkForThread(executionThreadId)) ||
+        this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId) ||
+        this.#mailbox.answersMessagingRequest(senderAgentId, params.turnId);
+      const localPerson = channelId
+        ? !externalChat &&
+          (yield* this.#channels
+            .requestedByLocalPerson(channelId, senderAgentId, params.turnId)
+            .pipe(Effect.catch(() => Effect.succeed(false))))
+        : !externalChat && this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId);
+      const routineRun = channelId
+        ? !externalChat &&
+          (yield* this.#channels.routineRunPart(channelId, senderAgentId, params.turnId).pipe(
+            Effect.map((part) => part?.part === "owner" && part.scheduled),
+            Effect.catch(() => Effect.succeed(false)),
+          ))
+        : !externalChat && this.#isStrictRoutineTurn(senderAgentId, params.turnId, executionThreadId);
+      return yield* handleBoardAgentTool(params, senderAgentId, {
+        board,
+        channels: this.#channels,
+        access: { localPerson, routineRun, externalChat },
       });
     }
     if (params.tool === "send_to_channel") {
@@ -4666,6 +4701,21 @@ export class OpenBotToolRouter {
     return this.#mailbox
       .findDeliveriesByTurn(agentId, turnId)
       .some(({ delivery }) => delivery.sender.kind === "routine");
+  }
+
+  #isStrictRoutineTurn(agentId: string, turnId: string, executionThreadId: string): boolean {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return (
+      deliveries.length > 0 &&
+      deliveries.every(({ delivery }) => {
+        if (delivery.sender.kind !== "routine") return false;
+        const run = this.#routines.runForDelivery(delivery.id);
+        if (!run) return false;
+        const triggerKind = this.#routines.getRecord(agentId, run.routineId)?.trigger.kind;
+        return isScheduledRoutineRun(run, triggerKind);
+      }) &&
+      (!this.#conversation.isExecutionThread(executionThreadId) || this.#tasks.isRoutineThreadId(executionThreadId))
+    );
   }
 
   #postSystemCard(

@@ -1,0 +1,363 @@
+import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import {
+  type BoardCard,
+  type BoardCardSource,
+  type Channel,
+  isBoardCardSource,
+  MAX_BOARD_DESCRIPTION,
+  MAX_BOARD_TAG,
+  MAX_BOARD_TAGS,
+  MAX_BOARD_TITLE,
+  type UpdateBoardCardInput,
+} from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
+import { Effect } from "effect";
+import { z } from "zod";
+import type { BoardActor, ChannelBoardService } from "../channel-board-service";
+import type { BoardCardOrigin } from "../channel-board-store";
+import { AWAITING_MIXED_MODELS_TAG } from "../channel-model-families";
+import type { ChannelService } from "../channel-service";
+import type { DynamicToolCallParams } from "../protocol";
+import { profileToolErrorMessage } from "./profile-tools";
+import { openBotToolResult } from "./routine-tools";
+
+export const BOARD_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set(["board_list", "board_create", "board_update"]);
+
+const DEDUPE_KEY_PATTERN = /^[\x21-\x7e]{1,256}$/;
+const BOARD_LIST_STATUSES = ["backlog", "scheduled", "ready", "in_progress", "needs_you", "done"] as const;
+
+const channelIdSchema = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
+const cardIdSchema = z.string().trim().min(1).max(INPUT_LIMITS.identifier);
+const isoTimestampSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((value) => !Number.isNaN(Date.parse(value)), "Must be a valid ISO timestamp.");
+const tagsSchema = z.array(z.string().trim().min(1).max(MAX_BOARD_TAG)).max(MAX_BOARD_TAGS);
+const dedupeKeySchema = z
+  .string()
+  .regex(DEDUPE_KEY_PATTERN, "dedupeKey must be 1 to 256 printable ASCII characters with no spaces.");
+const boardSourceSchema = z
+  .strictObject({
+    url: z.string().trim().min(1).max(2_048).describe("HTTP(S) link to the source item without credentials."),
+    repo: z.string().trim().min(1).max(200).nullable().optional().describe("Repository name such as owner/repo."),
+    number: z.number().int().positive().nullable().optional().describe("Issue, PR, or item number."),
+    action: z.string().trim().min(1).max(64).nullable().optional().describe("Lowercase action slug."),
+  })
+  .refine(
+    (value) =>
+      isBoardCardSource({
+        url: value.url,
+        repo: value.repo ?? null,
+        number: value.number ?? null,
+        action: value.action ?? null,
+      }),
+    "source must have an http(s) url without credentials and valid repo, number, and action.",
+  );
+
+export const boardListToolSchema = z.strictObject({
+  channelId: channelIdSchema.describe("Optional channel id to restrict results to.").optional(),
+  tag: z.string().trim().min(1).max(MAX_BOARD_TAG).describe("Filter to cards carrying this exact tag.").optional(),
+  status: z.enum(BOARD_LIST_STATUSES).describe("Filter to cards with this status.").optional(),
+  dedupeKeyPrefix: z
+    .string()
+    .regex(DEDUPE_KEY_PATTERN, "dedupeKeyPrefix must be 1 to 256 printable ASCII characters with no spaces.")
+    .describe("Filter to cards whose dedupeKey starts with this prefix.")
+    .optional(),
+});
+
+export const boardCreateToolSchema = z
+  .strictObject({
+    channelId: channelIdSchema.describe("Id from openbot.list_channels."),
+    title: z.string().trim().min(1).max(MAX_BOARD_TITLE).describe("Short Board card title."),
+    description: z.string().max(MAX_BOARD_DESCRIPTION).describe("Task brief and context.").optional(),
+    tags: tagsSchema.describe("Optional card tags.").optional(),
+    released: z
+      .boolean()
+      .describe(
+        "false (default) parks in Backlog; true schedules for dispatch (person turn or channel lead routine only).",
+      )
+      .optional(),
+    startAt: isoTimestampSchema.describe("ISO timestamp when dispatch may begin. Defaults to now.").optional(),
+    dueAt: isoTimestampSchema.nullable().describe("Optional ISO due timestamp.").optional(),
+    dedupeKey: dedupeKeySchema
+      .describe("Unique key (1-256 printable ASCII characters, no spaces) for idempotent creates.")
+      .optional(),
+    source: boardSourceSchema.describe("Optional source link metadata. Requires dedupeKey.").optional(),
+  })
+  .refine(
+    (args) => args.source === undefined || args.dedupeKey !== undefined,
+    "Provide dedupeKey when attaching source.",
+  );
+
+export const boardUpdateToolSchema = z
+  .strictObject({
+    cardId: cardIdSchema.describe("Card id from board_list or board_create."),
+    title: z.string().trim().min(1).max(MAX_BOARD_TITLE).describe("Updated card title.").optional(),
+    description: z.string().max(MAX_BOARD_DESCRIPTION).describe("Updated task brief and context.").optional(),
+    tags: tagsSchema.describe("Replacement list of tags.").optional(),
+    released: z
+      .boolean()
+      .describe("true releases/schedules for dispatch (person turn or channel lead routine only).")
+      .optional(),
+    startAt: isoTimestampSchema.describe("Updated ISO start timestamp.").optional(),
+    dueAt: isoTimestampSchema.nullable().describe("Updated ISO due timestamp, or null to clear.").optional(),
+  })
+  .refine(
+    ({ cardId: _cardId, ...change }) => Object.values(change).some((value) => value !== undefined),
+    "At least one Board card update is required.",
+  );
+
+export const BOARD_AGENT_TOOL_DEFINITIONS = [
+  {
+    name: "board_list",
+    description:
+      "List non-cancelled Board cards in open channels where you are a member. Filter by channelId, tag, status, or dedupeKeyPrefix.",
+    shape: boardListToolSchema.shape,
+  },
+  {
+    name: "board_create",
+    description:
+      "Create a Board card in an open channel where you are a member. Defaults to Backlog (released: false). released: true is allowed only in a local person turn or a scheduled routine run of that channel's lead agent, and never with tag awaiting-mixed-models. Passing an existing dedupeKey returns the existing card without duplicating it.",
+    shape: boardCreateToolSchema.shape,
+  },
+  {
+    name: "board_update",
+    description:
+      "Update an unreleased Backlog card or a not-yet-dispatched Scheduled card in an open channel where you are a member. Releasing or editing a scheduled card requires a local person turn or a scheduled routine run of that channel's lead agent, and released cards cannot carry tag awaiting-mixed-models.",
+    shape: boardUpdateToolSchema.shape,
+  },
+] as const;
+
+const BOARD_LIST_FIELDS = Object.keys(boardListToolSchema.shape);
+const BOARD_CREATE_FIELDS = Object.keys(boardCreateToolSchema.shape);
+const BOARD_UPDATE_FIELDS = Object.keys(boardUpdateToolSchema.shape);
+const BOARD_SOURCE_FIELDS = Object.keys(boardSourceSchema.shape);
+
+export function boardAgentToolErrorMessage(tool: string, error: unknown): string {
+  return profileToolErrorMessage(error, (path) => {
+    if (path.length === 0) {
+      const fields =
+        tool === "board_list" ? BOARD_LIST_FIELDS : tool === "board_create" ? BOARD_CREATE_FIELDS : BOARD_UPDATE_FIELDS;
+      return `Remove the fields that ${tool} does not take. It takes: ${fields.join(", ")}.`;
+    }
+    if (path.length === 1 && path[0] === "source") {
+      return `Remove the fields that source does not take. It takes: ${BOARD_SOURCE_FIELDS.join(", ")}.`;
+    }
+    return `Remove the fields that ${path.map(String).join(".")} does not take.`;
+  });
+}
+
+export interface BoardAgentTurnAccess {
+  localPerson: boolean;
+  routineRun: boolean;
+  externalChat: boolean;
+}
+
+export interface BoardAgentToolDependencies {
+  board: ChannelBoardService;
+  channels: ChannelService;
+  access: BoardAgentTurnAccess;
+}
+
+function normalizeSource(source: z.infer<typeof boardSourceSchema> | undefined): BoardCardSource | null {
+  if (!source) return null;
+  return {
+    url: source.url,
+    repo: source.repo ?? null,
+    number: source.number ?? null,
+    action: source.action ?? null,
+  };
+}
+
+function normalizeTags(tags: readonly string[] | undefined): string[] {
+  if (!tags) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of tags) {
+    const trimmed = raw.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+  }
+  return result;
+}
+
+function memberOpenChannel(channels: ChannelService, channelId: string, senderAgentId: string): Channel | null {
+  if (!channels.store.exists(channelId)) return null;
+  const channel = channels.store.get(channelId);
+  if (channel.archived) return null;
+  if (!channel.members.some((member) => member.agentId === senderAgentId)) return null;
+  return channel;
+}
+
+function requireMemberOpenChannel(channels: ChannelService, channelId: string, senderAgentId: string): Channel {
+  const channel = memberOpenChannel(channels, channelId, senderAgentId);
+  if (!channel) {
+    throw new Error("Channel not found, archived, or you are not a member of it.");
+  }
+  return channel;
+}
+
+function canScheduleOrRelease(channel: Channel, senderAgentId: string, access: BoardAgentTurnAccess): boolean {
+  if (access.externalChat) return false;
+  if (access.localPerson) return true;
+  return access.routineRun && channel.leadAgentId === senderAgentId;
+}
+
+function assertReleaseAllowed(
+  channel: Channel,
+  senderAgentId: string,
+  access: BoardAgentTurnAccess,
+  tags: readonly string[],
+  action: "release" | "update",
+): void {
+  if (tags.includes(AWAITING_MIXED_MODELS_TAG)) {
+    throw new Error(`Board cards tagged ${AWAITING_MIXED_MODELS_TAG} cannot be released (released must be false).`);
+  }
+  if (!canScheduleOrRelease(channel, senderAgentId, access)) {
+    if (access.externalChat) {
+      throw new Error(`Cannot ${action} a released Board card from an external chat.`);
+    }
+    if (access.routineRun) {
+      throw new Error(
+        `Only this channel's lead agent can ${action} a released Board card during a scheduled routine run.`,
+      );
+    }
+    throw new Error(
+      `Cannot ${action} a released Board card from this turn. Use a local person turn or a scheduled routine run of the channel's lead agent.`,
+    );
+  }
+}
+
+function toAgentBoardCard(card: BoardCard, origin: BoardCardOrigin | undefined) {
+  return {
+    id: card.id,
+    channelId: card.channelId,
+    channelTitle: card.channelTitle,
+    title: card.title,
+    status: card.status,
+    released: card.released,
+    startAt: card.startAt,
+    dueAt: card.dueAt,
+    tags: card.tags,
+    waitingForQuota: card.waitingForQuota,
+    quotaResetAt: card.quotaResetAt,
+    needsYouKind: card.needsYouKind,
+    dedupeKey: origin?.dedupeKey ?? null,
+    source: origin?.source ?? card.source ?? null,
+    lastUpdate: card.lastUpdate,
+  };
+}
+
+function projectedBoardCard(board: ChannelBoardService, actor: BoardActor, cardId: string) {
+  const card = board.snapshot(actor).cards.find((item) => item.id === cardId);
+  if (!card) return null;
+  const origin = board.cardOrigins().get(cardId);
+  return toAgentBoardCard(card, origin);
+}
+
+export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function* (
+  params: DynamicToolCallParams,
+  senderAgentId: string,
+  dependencies: BoardAgentToolDependencies,
+) {
+  const { board, channels, access } = dependencies;
+  const actor = board.localActor();
+
+  if (params.tool === "board_list") {
+    const args = boardListToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+    if (args.channelId !== undefined) {
+      requireMemberOpenChannel(channels, args.channelId, senderAgentId);
+    }
+    const origins = board.cardOrigins();
+    const cards = board
+      .snapshot(actor)
+      .cards.filter((card) => {
+        if (card.status === "cancelled") return false;
+        if (args.channelId !== undefined && card.channelId !== args.channelId) return false;
+        if (memberOpenChannel(channels, card.channelId, senderAgentId) === null) return false;
+        if (args.tag !== undefined && !card.tags.includes(args.tag)) return false;
+        if (args.status !== undefined && card.status !== args.status) return false;
+        if (args.dedupeKeyPrefix !== undefined) {
+          const dedupeKey = origins.get(card.id)?.dedupeKey;
+          if (dedupeKey === undefined || !dedupeKey.startsWith(args.dedupeKeyPrefix)) return false;
+        }
+        return true;
+      })
+      .map((card) => toAgentBoardCard(card, origins.get(card.id)));
+    return openBotToolResult({ cards });
+  }
+
+  if (params.tool === "board_create") {
+    const args = boardCreateToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+    const channel = requireMemberOpenChannel(channels, args.channelId, senderAgentId);
+    const released = args.released ?? false;
+    const tags = normalizeTags(args.tags);
+    if (released) {
+      assertReleaseAllowed(channel, senderAgentId, access, tags, "release");
+    }
+    if (args.dedupeKey !== undefined) {
+      const existingId = board.cardIdByDedupeKey(args.dedupeKey);
+      if (existingId !== null) {
+        const existingRow = board.cardById(existingId);
+        if (!existingRow || memberOpenChannel(channels, existingRow.channelId, senderAgentId) === null) {
+          throw new Error("A Board card with that dedupeKey already exists in a channel you cannot access.");
+        }
+        const existing = projectedBoardCard(board, actor, existingId);
+        if (!existing) throw new Error(sourceText("error.backend.boardCardNotFound"));
+        return openBotToolResult({ result: "existing", card: existing });
+      }
+    }
+    const origin: BoardCardOrigin | undefined =
+      args.dedupeKey !== undefined ? { dedupeKey: args.dedupeKey, source: normalizeSource(args.source) } : undefined;
+    const created = yield* board.create(
+      {
+        channelId: args.channelId,
+        title: args.title,
+        description: args.description ?? "",
+        tags,
+        released,
+        startAt: args.startAt ?? board.now().toISOString(),
+        dueAt: args.dueAt ?? null,
+      },
+      actor,
+      origin ? { origin } : undefined,
+    );
+    const card = toAgentBoardCard(created, origin);
+    return openBotToolResult({ result: "created", card });
+  }
+
+  const args = boardUpdateToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+  const existingRow = board.cardById(args.cardId);
+  if (!existingRow) throw new Error(sourceText("error.backend.boardCardNotFound"));
+  const channel = requireMemberOpenChannel(channels, existingRow.channelId, senderAgentId);
+  if (existingRow.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+  if (existingRow.completedAt !== null) throw new Error("This card is already completed and cannot be edited here.");
+  if (existingRow.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
+
+  const nextReleased = args.released ?? existingRow.released;
+  const nextTags = args.tags !== undefined ? normalizeTags(args.tags) : existingRow.tags;
+  if (nextReleased || existingRow.released) {
+    assertReleaseAllowed(
+      channel,
+      senderAgentId,
+      access,
+      nextReleased ? nextTags : [],
+      args.released === true ? "release" : "update",
+    );
+  }
+
+  const patch: UpdateBoardCardInput = { cardId: args.cardId };
+  if (args.title !== undefined) patch.title = args.title;
+  if (args.description !== undefined) patch.description = args.description;
+  if (args.tags !== undefined) patch.tags = nextTags;
+  if (args.released !== undefined) patch.released = args.released;
+  if (args.startAt !== undefined) patch.startAt = args.startAt;
+  if (args.dueAt !== undefined) patch.dueAt = args.dueAt;
+
+  const updated = yield* board.update(patch, actor);
+  const origin = board.cardOrigins().get(updated.id);
+  return openBotToolResult({ result: "updated", card: toAgentBoardCard(updated, origin) });
+});

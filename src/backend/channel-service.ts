@@ -131,6 +131,7 @@ export interface ChannelHooks {
   retry?(agentId: string): void;
   skipAtLimit?(task: ChannelTask): boolean;
   quietRoutineRequest?(requestMessageId: string): boolean;
+  scheduledRoutineRequest?(channelId: string, requestMessageId: string): boolean;
   usageLimitBackup?(agentId: string): boolean;
   failedOver?(agentId: string): boolean;
   contextCharacters?(agentId: string, threadId: string): number;
@@ -3934,6 +3935,7 @@ export class ChannelService {
     return {
       part: task.parentTaskId === null ? ("owner" as const) : ("member" as const),
       quiet: this.hooks.quietRoutineRequest?.(root.requestMessageId) === true,
+      scheduled: this.hooks.scheduledRoutineRequest?.(channelId, root.requestMessageId) === true,
     };
   });
 

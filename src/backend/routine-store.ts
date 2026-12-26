@@ -1795,3 +1795,12 @@ function endTimeForSchedule(
 function routineOpenAt(routine: Pick<RoutineFields, "active" | "endsAt">, at: string): boolean {
   return routine.active && (routine.endsAt === undefined || Date.parse(routine.endsAt) > Date.parse(at));
 }
+
+export function isScheduledRoutineRun(
+  run: { readonly kind: "scheduled" | "manual"; readonly source?: RoutineRunSource } | null,
+  triggerKind: string | undefined,
+): boolean {
+  if (!run) return false;
+  if (run.kind === "scheduled" && run.source === undefined) return true;
+  return run.source === "test" && triggerKind === "schedule";
+}

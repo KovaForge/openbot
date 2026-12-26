@@ -25,7 +25,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
-import { type BoardCardRow, ChannelBoardStore } from "./channel-board-store";
+import { type BoardCardOrigin, type BoardCardRow, ChannelBoardStore } from "./channel-board-store";
 import { requestPerson } from "./channel-management";
 import { AWAITING_MIXED_MODELS_TAG } from "./channel-model-families";
 import type { ChannelService } from "./channel-service";
@@ -265,6 +265,26 @@ export class ChannelBoardService implements RoutineDueSource {
     return this.#store.rankByRequestMessageId().get(requestMessageId);
   }
 
+  now(): Date {
+    return this.#now();
+  }
+
+  localActor(): BoardActor {
+    return this.#localActor();
+  }
+
+  cardById(cardId: string): BoardCardRow | null {
+    return this.#store.getCard(cardId);
+  }
+
+  cardIdByDedupeKey(dedupeKey: string): string | null {
+    return this.#store.cardIdByDedupeKey(dedupeKey);
+  }
+
+  cardOrigins(): Map<string, BoardCardOrigin> {
+    return this.#store.origins();
+  }
+
   listChannelCards(channelId: string, actor: BoardActor): BoardCard[] {
     return this.snapshot(actor).cards.filter((card) => card.channelId === channelId && card.status !== "cancelled");
   }
@@ -394,6 +414,7 @@ export class ChannelBoardService implements RoutineDueSource {
     this: ChannelBoardService,
     input: CreateBoardCardInput,
     actor: BoardActor,
+    options?: { origin?: BoardCardOrigin },
   ) {
     const now = this.#now();
     const nowIso = now.toISOString();
@@ -429,6 +450,7 @@ export class ChannelBoardService implements RoutineDueSource {
         createdByName: actor.name,
         nowIso,
         addToMyDay: input.addToMyDay,
+        ...(options?.origin ? { origin: options.origin } : {}),
       });
     });
     this.#bump();
