@@ -162,6 +162,14 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Mobile Connect pairing for the Linux local daemon client (`src/main/remote-server-manager.ts`,
+  `src/main/index.ts`, `scripts/default-server-e2e.ts`): `mobileConnectHost()` now accepts `server.id === this.#localDaemonServerId`
+  alongside `webrtc-v2` and `#registeredThisComputerServers`, while keeping the owner-role, binding, and
+  public-key fingerprint checks, and `selectedMobileHost` returns `null` rather than falling back to an
+  embedded local host when no pairing host is available in `localDaemonClient` mode. This enables Settings >
+  Mobile Connect > "+ Add phone" when the Linux desktop window connects over loopback HTTP to the background
+  daemon (`includeLocalServer: false`). Removing the daemon server clears `#localDaemonServerId`.
+  `scripts/default-server-e2e.ts` checks it.
 - Optional Board `startAt` and quota-aware auto-scheduling (`src/backend/channel-board-scheduler.ts`,
   `src/backend/channel-board-store.ts`, `src/backend/channel-board-service.ts`,
   `src/backend/channel-management.ts`, `src/backend/channel-tools.ts`,

@@ -1106,7 +1106,8 @@ function registerIpcHandlers({
       humanCheck,
       host,
       selectedMobileHost: () =>
-        remoteServers.mobileConnectHost() ?? (localServers?.defaultServerDeleted ? null : undefined),
+        remoteServers.mobileConnectHost() ??
+        (localServers?.defaultServerDeleted || localDaemonClient ? null : undefined),
       refreshServers: () => remoteServers.requestDirectoryRefresh(),
     }),
     ...skillIpcHandlers({ skills, pluginCatalog, getMainWindow: getDialogParent, translate: language.translate }),
