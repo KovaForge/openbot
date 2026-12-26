@@ -69,6 +69,7 @@ export interface BoardCard {
   canStop: boolean;
   canRetry: boolean;
   source?: BoardCardSource;
+  external?: boolean;
 }
 
 export interface BoardSnapshot {
@@ -274,7 +275,8 @@ export function isBoardCard(value: unknown): value is BoardCard {
     typeof value.canEdit === "boolean" &&
     typeof value.canStop === "boolean" &&
     typeof value.canRetry === "boolean" &&
-    (value.source === undefined || isBoardCardSource(value.source))
+    (value.source === undefined || isBoardCardSource(value.source)) &&
+    (value.external === undefined || typeof value.external === "boolean")
   );
 }
 

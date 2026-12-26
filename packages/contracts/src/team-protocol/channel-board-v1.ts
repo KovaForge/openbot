@@ -112,6 +112,7 @@ function cardJson(card: BoardCard): TeamProtocolV2Json {
     canStop: card.canStop,
     canRetry: card.canRetry,
     ...(card.source ? { source: sourceJson(card.source) } : {}),
+    ...(card.external ? { external: true } : {}),
   };
 }
 

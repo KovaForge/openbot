@@ -84,6 +84,7 @@ import { migration as channelBoardRepairMigration } from "./0089-channel-board-r
 import { migration as threadMessageRecoveryIndexMigration } from "./0089-thread-message-recovery-index";
 import { migration as agentThreadModelsMigration } from "./0090-agent-thread-models";
 import { migration as boardCardSourcesMigration } from "./0090-board-card-sources";
+import { migration as boardOutsideCardsMigration } from "./0094-board-outside-cards";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -174,4 +175,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...agentRoutineModelsMigration, version: 91 },
   { ...threadMessageRecoveryIndexMigration, version: 92 },
   { ...agentThreadModelsMigration, version: 93 },
+  boardOutsideCardsMigration,
 ];

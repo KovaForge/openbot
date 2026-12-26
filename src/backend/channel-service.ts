@@ -255,6 +255,7 @@ export interface ChannelBoardRequestCommand {
   requestMessageId: string;
   cardId: string;
   author: { id: string; name: string };
+  external?: boolean;
 }
 
 export interface ChannelBoardRetryCommand {
@@ -1393,11 +1394,17 @@ export class ChannelService {
       const [owner = null, ...rest] = recipients;
       const task = this.newTask(channel.id, command.requestMessageId, command.text, owner);
       const others = rest.map((agentId) => this.newTask(channel.id, command.requestMessageId, command.text, agentId));
-      const author = {
-        kind: "member" as const,
-        id: command.author.id,
-        name: command.author.name,
-      };
+      const author = command.external
+        ? {
+            kind: "member" as const,
+            id: `outside-board:${command.cardId}`,
+            name: "From outside (Board)",
+          }
+        : {
+            kind: "member" as const,
+            id: command.author.id,
+            name: command.author.name,
+          };
       const message = this.message(channel.id, task.id, author, command.text, command.requestMessageId);
       const result = yield* channelSync(() =>
         this.store.update(channel, { messages: [message], tasks: [task, ...others] }, operationId),

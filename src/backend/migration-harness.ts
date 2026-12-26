@@ -615,6 +615,44 @@ const ROW_CHANGES: Record<number, RowChange> = {
     const { idempotency: _removed, ...rest } = parsed;
     mailboxRow.metadata_json = JSON.stringify(rest);
   },
+  94: (tables) => {
+    const cards = tables.get("board_cards");
+    if (!cards || cards.columns.includes("external")) return;
+    const sources = tables.get("board_card_sources")?.rows ?? [];
+    const cardById = new Map(cards.rows.map((row) => [String(row.id), row]));
+    const isSafePostFreeResetReview = (sourceRow: Record<string, SQLOutputValue>): boolean => {
+      if (sourceRow.source_json !== null && sourceRow.source_json !== undefined) return false;
+      if (!isString(sourceRow.dedupe_key) || !sourceRow.dedupe_key.startsWith("post-free-reset-review:")) return false;
+      const card = cardById.get(String(sourceRow.card_id));
+      if (!card || card.parent_id !== null || card.released !== 0 || !isString(card.tags_json)) return false;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(card.tags_json);
+      } catch {
+        return false;
+      }
+      if (!Array.isArray(parsed)) return false;
+      const strings = parsed.filter(isString);
+      return (
+        strings.includes("awaiting-mixed-models") &&
+        strings.includes("post-free-reset-review") &&
+        strings.some((tag) => tag.startsWith("free-reset-family:"))
+      );
+    };
+    const outsideIds = new Set(
+      sources
+        .filter((sourceRow) => !isSafePostFreeResetReview(sourceRow))
+        .map((sourceRow) => String(sourceRow.card_id)),
+    );
+    tables.set("board_cards", {
+      columns: [...cards.columns, "external"],
+      rows: cards.rows.map((row) => ({
+        ...row,
+        external:
+          outsideIds.has(String(row.id)) || (row.parent_id !== null && outsideIds.has(String(row.parent_id))) ? 1 : 0,
+      })),
+    });
+  },
 };
 
 export interface ExpectedRows {

@@ -120,7 +120,8 @@ export function requestPerson(request: ChannelMessage | null): { id: string; nam
   if (
     request?.author.kind !== "member" ||
     request.author.id.startsWith("routine:") ||
-    request.author.id.startsWith("agent:")
+    request.author.id.startsWith("agent:") ||
+    request.author.id.startsWith("outside-board:")
   )
     return null;
   return { id: request.author.id, name: request.author.name };
