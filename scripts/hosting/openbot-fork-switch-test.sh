@@ -606,6 +606,19 @@ check "default delay notified 5 min" grep -q "Delayed for 5 min." "$FAKE/notific
 "$SWITCH" proceed >/dev/null
 check "proceed clears delay_until" absent "$STATE/delay_until"
 check "proceed writes flag" exists "$STATE/proceed"
+"$SWITCH" delay 90 >/dev/null
+check "non-minute delay formats in seconds" grep -q "Delayed for 90s." "$FAKE/notifications"
+
+echo "38. Stale proceed flag from before switch starts does not skip countdown"
+setup countdown-stale-proceed
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" proceed >/dev/null
+OPENBOT_FORK_COUNTDOWN=2 OPENBOT_FORK_COUNTDOWN_TICK=1 OPENBOT_FORK_DELAY_SECONDS=600 "$SWITCH" switch >"$T/out.log"
+check "switch exit 0" eq "$?" 0
+check "countdown still ran despite stale proceed" grep -q -- "OpenBot reloading in 2s" "$FAKE/notifications"
+check "custom delay default reflected in action button" grep -q -- "--action Delay 10 min $SWITCH delay 600" "$FAKE/notifications"
+check "runs 0.85.0" running 0.85.0
 
 echo
 echo "$passed passed, $failed failed"
