@@ -202,7 +202,6 @@ export function savedLoginsUpdate(delivered: boolean | undefined, current: boole
   if (delivered === current || (delivered === undefined && !current)) return null;
   return [
     SAVED_LOGINS_BLOCK_START,
-    COMMIT_RULES_BLOCK_START,
     ...(current
       ? savedLoginsInstructions()
       : ["The user no longer shares saved logins with OpenBot. Earlier saved-login notes no longer apply."]),
@@ -644,6 +643,7 @@ export function isTurnContextBlock(text: string): boolean {
     TEAMMATES_BLOCK_START,
     INSTRUCTIONS_FILE_BLOCK_START,
     SAVED_LOGINS_BLOCK_START,
+    COMMIT_RULES_BLOCK_START,
     AGENT_CONTEXT_BLOCK_START,
     TURN_STYLE_START,
     REPLY_LANGUAGE_START,

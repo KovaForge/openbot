@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { atomicCommitRule, withoutTurnContext } from "./developer-instructions";
+import {
+  atomicCommitRule,
+  commitRuleUpdate,
+  isTurnContextBlock,
+  savedLoginsUpdate,
+  withoutTurnContext,
+} from "./developer-instructions";
 import { TurnContext } from "./turn-context";
 
 const thread = "thread-1";
@@ -39,6 +45,11 @@ describe("atomic commit rule", () => {
     context.set(thread, { commitRule: "" }, true);
     expect(context.take(thread, {}).join("\n")).toContain("no longer applies");
     expect(context.take(thread, {})).toEqual([]);
+  });
+
+  it("is a turn context block of its own and stays out of the saved-login block", () => {
+    expect(savedLoginsUpdate(undefined, true)).not.toContain("openbot_commit_rules");
+    expect(isTurnContextBlock(commitRuleUpdate(undefined, rule) ?? "")).toBe(true);
   });
 
   it("is removed from text that repeats an earlier turn", () => {
