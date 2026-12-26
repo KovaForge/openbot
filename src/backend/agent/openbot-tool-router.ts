@@ -189,6 +189,7 @@ import {
   PROVIDER_STOPPED_WAITING,
 } from "../protocol";
 import { handleRoutineFlowTool, type RoutineFlowTools } from "../routine-flows/routine-flow-tools";
+import { isScheduledRoutineRun } from "../routine-store";
 import type { StoredStateFailure } from "../stored-state-effects";
 import { type VaultItems, vaultClosedText } from "../vault-items";
 import type { WorkflowMemberAccess } from "../workflows/workflow-access";
@@ -2930,7 +2931,7 @@ export class OpenBotToolRouter {
       const routineRun = channelId
         ? !externalChat &&
           (yield* this.#channels.routineRunPart(channelId, senderAgentId, params.turnId).pipe(
-            Effect.map((part) => part !== null),
+            Effect.map((part) => part?.part === "owner" && part.scheduled),
             Effect.catch(() => Effect.succeed(false)),
           ))
         : !externalChat && this.#isStrictRoutineTurn(senderAgentId, params.turnId, executionThreadId);
@@ -4706,7 +4707,13 @@ export class OpenBotToolRouter {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return (
       deliveries.length > 0 &&
-      deliveries.every(({ delivery }) => delivery.sender.kind === "routine") &&
+      deliveries.every(({ delivery }) => {
+        if (delivery.sender.kind !== "routine") return false;
+        const run = this.#routines.runForDelivery(delivery.id);
+        if (!run) return false;
+        const triggerKind = this.#routines.getRecord(agentId, run.routineId)?.trigger.kind;
+        return isScheduledRoutineRun(run, triggerKind);
+      }) &&
       (!this.#conversation.isExecutionThread(executionThreadId) || this.#tasks.isRoutineThreadId(executionThreadId))
     );
   }

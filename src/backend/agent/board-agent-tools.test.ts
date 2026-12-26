@@ -164,6 +164,7 @@ async function createHarness() {
   return {
     board,
     channels,
+    database,
     createChannel,
     invoke,
     revisions: () => revisions,
@@ -469,6 +470,21 @@ describe("board agent tools", () => {
     await expect(
       h.invoke("board_update", { cardId: dispatched.card.id, title: "Too late" }, "lead-1", PERSON_ACCESS),
     ).rejects.toThrow();
+
+    const completedParent = parseOutput(
+      await h.invoke(
+        "board_create",
+        { channelId: chA, title: "Completed rollup parent", released: false },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    );
+    h.database.connection
+      .prepare("UPDATE board_cards SET completed_at = ? WHERE id = ?")
+      .run("2026-12-26T00:30:00.000Z", completedParent.card.id);
+    await expect(
+      h.invoke("board_update", { cardId: completedParent.card.id, title: "Mutate completed" }, "lead-1", PERSON_ACCESS),
+    ).rejects.toThrow(/already completed/i);
 
     await expect(h.invoke("board_update", { cardId: backlog.card.id }, "lead-1", PERSON_ACCESS)).rejects.toThrow(
       /at least one/i,

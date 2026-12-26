@@ -334,6 +334,7 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
   if (!existingRow) throw new Error(sourceText("error.backend.boardCardNotFound"));
   const channel = requireMemberOpenChannel(channels, existingRow.channelId, senderAgentId);
   if (existingRow.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+  if (existingRow.completedAt !== null) throw new Error("This card is already completed and cannot be edited here.");
   if (existingRow.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
 
   const nextReleased = args.released ?? existingRow.released;

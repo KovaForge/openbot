@@ -399,3 +399,11 @@ whether it could go upstream as a pull request). Update its status when it merge
   channel is deleted or archived, keeps main-window `localStorage` selection separate, skips unrelated
   channel prefetching, and opens clicked agents in their own chat window.
 - The new English strings are listed in `packages/i18n/untranslated.json`; keep them there on merges.
+- Agent Board autopilot tools (`board_list`, `board_create`, `board_update`, `src/backend/agent/board-agent-tools.ts`,
+  `src/backend/agent/openbot-tool-router.ts`, `src/backend/routine-store.ts`,
+  `src/backend/channel-routine-scheduler.ts`, `src/backend/channel-service.ts`, `src/backend/agent-service.ts`):
+  Zero-migration agent tools reusing `board_card_sources` (`dedupeKey` idempotency) so channel leads can list and
+  schedule Board cards during a local person turn or a genuine scheduled routine run (or a test run of a
+  schedule-triggered routine). Excludes webhook routines, script runs, workflow/routine-flow handoffs, woken waits,
+  and delegated channel-routine subtasks (`part="member"`). Rejects `released: true` with `awaiting-mixed-models`
+  and rejects `board_update` on cancelled, completed, or already-dispatched cards.
