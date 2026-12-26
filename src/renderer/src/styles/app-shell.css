@@ -620,10 +620,6 @@
     opacity var(--openbot-duration-normal) var(--openbot-ease-out);
 }
 
-.server-rail-server-item .server-rail-button {
-  cursor: grab;
-}
-
 .server-rail-server-item-dragging {
   z-index: 1;
   opacity: 0.55;
@@ -1788,7 +1784,7 @@ textarea {
 .sidebar-section-drag-handle,
 .sidebar-agent-item .agent-row,
 .sidebar-person-item .person-row {
-  cursor: grab;
+  cursor: default;
   touch-action: pan-y;
 }
 
@@ -2343,7 +2339,7 @@ textarea {
   justify-content: flex-start;
   gap: 4px;
   padding: 4px 2px;
-  cursor: grab;
+  cursor: default;
   text-align: center;
 }
 

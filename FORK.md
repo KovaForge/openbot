@@ -158,6 +158,12 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Idle cursor in the left panel (`src/renderer/src/styles/app-shell.css`,
+  `src/renderer/src/features/sidebar/sidebar-idle-cursor.test.ts`): removes idle `cursor: grab;` from
+  `.server-rail-server-item .server-rail-button` (falls back to `.server-rail-button`'s `cursor: pointer;`),
+  changes `.sidebar-section-drag-handle, .sidebar-agent-item .agent-row, .sidebar-person-item .person-row`
+  and `.agent-row.sidebar-pinned-row` from `cursor: grab;` to `cursor: default;` (keeping
+  `touch-action: pan-y;`), and leaves `cursor: grabbing;` on active drag selectors.
 - Post GitHub activity as the connected account, on by default
   (`src/main/github-connector-service.ts`, `src/main/github-connector-store.ts`,
   `src/backend/workflows/github-matching.ts`): the setting `postAs` is `account` or `app`. In `account`
