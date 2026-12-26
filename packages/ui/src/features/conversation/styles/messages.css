@@ -196,13 +196,13 @@
   padding-inline: var(--openbot-space-1);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
   line-height: var(--openbot-leading-sm);
   white-space: nowrap;
-  opacity: 0;
-  transition: opacity var(--openbot-duration-hover) ease;
 }
 
 .message-author-name > .message-time {
+  flex: 0 0 auto;
   padding-inline: 0;
 }
 
@@ -232,21 +232,11 @@
   order: -1;
 }
 
-.message-entry-user .message-action-row > .message-time {
-  order: -1;
-}
-
 .message-entry:hover .message-actions,
 .message-entry:focus-within .message-actions,
 .message-actions-open {
   opacity: 1;
   pointer-events: auto;
-}
-
-.message-entry:hover .message-time,
-.message-entry:focus-within .message-time,
-.message-entry:has(.message-actions-open) .message-time {
-  opacity: 1;
 }
 
 .message-entry-actions-beside .message-shell {
@@ -319,7 +309,6 @@
 
 @media (hover: none), (pointer: coarse) {
   .message-actions,
-  .message-time,
   .message-steps {
     opacity: 1;
     pointer-events: auto;
@@ -328,10 +317,6 @@
 
 .message-entry-user .message-author-name {
   text-align: end;
-}
-
-.message-entry-user .message-author-name > .message-time {
-  order: -1;
 }
 
 .ui-bubble.message-bubble-member {

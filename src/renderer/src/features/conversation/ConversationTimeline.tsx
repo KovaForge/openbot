@@ -1706,6 +1706,8 @@ export function ConversationTimeline() {
                           <AgentStepsDisclosure
                             steps={turnSteps.stepsOfTurn((message() ?? initialMessage).turnId)}
                             defaultOpen={showAgentSteps()}
+                            time={(message() ?? initialMessage).time}
+                            createdAt={(message() ?? initialMessage).createdAt}
                           />
                         </article>
                       </ChatRowBoundary>
@@ -1792,6 +1794,12 @@ export function ConversationTimeline() {
                   },
                 };
                 const stepsInRow = () => author().kind === "agent" && !message()?.questionPrompt && Boolean(channel);
+                const rowTime = () => (message() ?? initialMessage).time;
+                const rowCreatedAt = () => (message() ?? initialMessage).createdAt;
+                const hasStepsAbove = () => !stepsInRow() && Boolean(turnSteps.stepsAbove(message()?.id));
+                const stepsTime = () => (stepsInRow() ? undefined : rowTime());
+                const stepsCreatedAt = () => (stepsInRow() ? undefined : rowCreatedAt());
+                const rowShowTime = () => (hasStepsAbove() ? false : undefined);
                 const actionsBeside = () =>
                   author().kind === "you" ||
                   (author().kind === "agent" && !message()?.questionPrompt && (Boolean(channel) || !showAgentSteps()));
@@ -1807,6 +1815,8 @@ export function ConversationTimeline() {
                           channel && author().kind === "agent" ? author().name : undefined,
                         )}
                         facts={turnSteps.factsAbove(message()?.id)}
+                        time={stepsTime()}
+                        createdAt={stepsCreatedAt()}
                       />
                     )}
                   </Show>
@@ -1833,7 +1843,6 @@ export function ConversationTimeline() {
                 const rowCopied = () => !compactActions() && copiedMessageId() === message()?.id;
                 const rowReadAloud = () => (compactActions() ? undefined : messageReadAloud());
                 const rowBranch = () => (compactActions() ? undefined : branchAction(message() ?? initialMessage));
-                const rowActionTime = () => Boolean(channel) || !compactActions();
                 return (
                   <div
                     data-index={virtualRow.index}
@@ -1886,9 +1895,8 @@ export function ConversationTimeline() {
                                 ? !continuesRun()
                                 : undefined
                             }
-                            showTime={!continuesRun()}
+                            showTime={rowShowTime()}
                             actionRow={!turnStep()}
-                            actionTime={rowActionTime()}
                             pinned={pinAction(message() ?? initialMessage)?.pinned}
                             steps={stepsInRow() ? stepsDisclosure() : undefined}
                             actionsBeside={actionsBeside()}

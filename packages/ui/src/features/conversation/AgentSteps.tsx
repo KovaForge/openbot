@@ -211,6 +211,8 @@ export function AgentStepsDisclosure(props: {
   trace?: AgentStepsTrace | undefined;
   facts?: AgentStepsFacts | undefined;
   list?: boolean | undefined;
+  time?: string | undefined;
+  createdAt?: string | undefined;
 }) {
   const text = useText();
   const duration = useDuration();
@@ -263,6 +265,13 @@ export function AgentStepsDisclosure(props: {
   return (
     <div class="agent-steps" data-open={open() ? "" : undefined}>
       <div class="agent-steps-bar">
+        <Show when={props.time}>
+          {(time) => (
+            <time class="message-time agent-steps-time" datetime={props.createdAt}>
+              {time()}
+            </time>
+          )}
+        </Show>
         <Button
           type="button"
           variant="ghost"

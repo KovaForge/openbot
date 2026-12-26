@@ -158,6 +158,19 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Always-visible local message timestamps (`packages/ui/src/features/conversation/AgentSteps.tsx`,
+  `packages/ui/src/features/conversation/styles/agent-steps.css`,
+  `packages/ui/src/features/conversation/ChatMessageRow.tsx`,
+  `packages/ui/src/features/conversation/styles/messages.css`,
+  `packages/ui/src/features/conversation/threads/AgentThreadView.tsx`,
+  `src/renderer/src/features/conversation/ConversationTimeline.tsx`,
+  `src/renderer/stories/TraceWaterfall.stories.tsx`): shows local `message.time` (`opacity: 1`, muted,
+  `font-variant-numeric: tabular-nums`, `datetime={message.createdAt}`) on every chat message regardless
+  of `compactMessageActions`. Places the timestamp to the left of `AgentStepsDisclosure` when steps appear
+  above the bubble (including standalone turn-steps rows and side threads), above the bubble for 1-on-1
+  replies without steps and right-aligned above your own messages (outside `.message-action-row`), to the
+  left of the author name for both agents and members in channels, and aligned in the message column on
+  channel continuations, with no duplicate timestamps on hover or in `.message-action-row`.
 - Idle cursor in the left panel (`src/renderer/src/styles/app-shell.css`,
   `src/renderer/src/features/sidebar/sidebar-idle-cursor.test.ts`): removes idle `cursor: grab;` from
   `.server-rail-server-item .server-rail-button` (falls back to `.server-rail-button`'s `cursor: pointer;`),

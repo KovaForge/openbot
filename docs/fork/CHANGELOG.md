@@ -18,6 +18,7 @@ Based on upstream v0.85.0.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | In review | Yes |
 | [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
 | [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Merged | Yes |
 | [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
@@ -51,6 +52,18 @@ Based on upstream v0.85.0.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 26 December 2026
+
+### Always-visible local message timestamps
+
+Every chat message (yours, other people's, and agents') now shows its local timestamp at all times
+instead of only on hover or only when compact message actions are off. When an agent reply has a step
+summary above it (such as `7 steps 34s >`), the timestamp sits immediately to its left on the same row,
+including standalone step rows and side threads. Your own messages show the timestamp right-aligned above
+the bubble, channel messages show it to the left of the sender's name for both agents and members (and
+above continuation messages), and no message shows a duplicate timestamp on hover.
+
+- Status: In review.
+- Upstream PR: Yes (small shared UI and CSS change with no schema or wire changes).
 
 ### Agent Board autopilot tools
 
