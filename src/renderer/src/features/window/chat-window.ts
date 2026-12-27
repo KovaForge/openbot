@@ -1,15 +1,10 @@
-import type {
-  ChannelWindowTarget,
-  ChatWindowTarget,
-  DashboardWindowTarget,
-  EmailWindowTarget,
-} from "@openbot/contracts/ipc";
+import type { ChannelWindowTarget, ChatWindowTarget } from "@openbot/contracts/ipc";
 
-export function readChatWindowTarget(search: string): ChatWindowTarget | null {
+export function readAgentWindowTarget(search: string, window: "chat" | "game"): ChatWindowTarget | null {
   const query = new URLSearchParams(search);
   const serverId = query.get("server");
   const agentId = query.get("agent");
-  if (query.get("window") !== "chat" || !serverId || !agentId) return null;
+  if (query.get("window") !== window || !serverId || !agentId) return null;
   return { serverId, agentId };
 }
 
@@ -21,24 +16,9 @@ export function readChannelWindowTarget(search: string): ChannelWindowTarget | n
   return { serverId, channelId };
 }
 
-export function readGameWindowTarget(search: string): ChatWindowTarget | null {
+export function readServerWindowTarget(search: string, window: "email" | "dashboard"): { serverId: string } | null {
   const query = new URLSearchParams(search);
   const serverId = query.get("server");
-  const agentId = query.get("agent");
-  if (query.get("window") !== "game" || !serverId || !agentId) return null;
-  return { serverId, agentId };
-}
-
-export function readEmailWindowTarget(search: string): EmailWindowTarget | null {
-  const query = new URLSearchParams(search);
-  const serverId = query.get("server");
-  if (query.get("window") !== "email" || !serverId) return null;
-  return { serverId };
-}
-
-export function readDashboardWindowTarget(search: string): DashboardWindowTarget | null {
-  const query = new URLSearchParams(search);
-  const serverId = query.get("server");
-  if (query.get("window") !== "dashboard" || !serverId) return null;
+  if (query.get("window") !== window || !serverId) return null;
   return { serverId };
 }

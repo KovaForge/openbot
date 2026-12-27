@@ -138,11 +138,8 @@ export function pickerModels(
     const match = /^(.*)\/(none|minimal|low|medium|high|xhigh|max|ultra)$/.exec(model.id);
     const [, baseId, effort] = match ?? [];
     const base = baseId === undefined ? undefined : byId.get(baseId);
-    if (!base || effort === undefined || model.name !== `${base.name} (${effort})`) continue;
-    const name = isReasoningEffort(effort)
-      ? t(REASONING_LABEL[effort])
-      : effort.charAt(0).toUpperCase() + effort.slice(1);
-    variants.set(base.id, [...(variants.get(base.id) ?? []), { id: model.id, name }]);
+    if (!base || !isReasoningEffort(effort) || model.name !== `${base.name} (${effort})`) continue;
+    variants.set(base.id, [...(variants.get(base.id) ?? []), { id: model.id, name: t(REASONING_LABEL[effort]) }]);
     variantIds.add(model.id);
   }
   const labNames = openRouterLabNames(options);

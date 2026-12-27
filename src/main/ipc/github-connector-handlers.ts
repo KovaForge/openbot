@@ -14,14 +14,11 @@ import {
   GITHUB_POST_AS_CAPABILITY,
   GITHUB_POST_AS_ROUTES,
 } from "@openbot/contracts/team-protocol/connectors-v1";
-import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { GitHubConnectorService } from "../github-connector-service";
 import type { ResponseDecoder } from "../remote-host-decoding";
-import type { RemoteRequestInit } from "../remote-server-client";
-import type { RemoteWorkflowError } from "../remote-service-effects";
+import type { RemoteServerManager } from "../remote-server-manager";
 import { handler, type IpcGroupHandlers, payloadHandler } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 import { stringPayload } from "./validation";
@@ -39,15 +36,7 @@ export interface GitHubConnectorIpcDependencies {
     | "openVerification"
     | "openInstall"
   >;
-  remoteServers: {
-    supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean;
-    request<T>(
-      serverId: string,
-      path: string,
-      decoder: ResponseDecoder<T>,
-      init?: RemoteRequestInit,
-    ): Effect.Effect<T, RemoteWorkflowError>;
-  };
+  remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability">;
   openExternal: (url: string) => Promise<void>;
 }
 

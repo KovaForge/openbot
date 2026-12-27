@@ -12,7 +12,7 @@ import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRai
 import type { MediaApprovalControls } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { agentModelHint, type ModelInfoInput } from "@openbot/ui/features/team/team-rows";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createMemo, untrack } from "solid-js";
+import { createEffect, createMemo, mapArray, untrack } from "solid-js";
 import { agentMessagesEqual } from "../../app-message-projection";
 import { channelAwaitingReplies } from "../../awaiting-replies";
 import type {
@@ -36,6 +36,7 @@ import {
   channelApproval,
   channelBrowserTakeover,
   channelConversationRows,
+  channelEntryMessage,
   channelMessageHasContent,
   channelWorkers,
   channelWorkingTurns,
@@ -117,6 +118,9 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     return heldByLimit().filter((wait) => wait.agentId !== cardAgentId);
   });
 
+  const convertedEntries = mapArray(entries, (entry) => createMemo(() => channelEntryMessage(entry(), sourceText)), {
+    keyed: (entry) => entry.id,
+  });
   let rowsById = new Map<string, AgentMessage>();
   let drawn = false;
   const ownRow = (row: AgentMessage) =>
@@ -124,8 +128,15 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
   const messages = createMemo((): AgentMessage[] => {
     const current = page();
     if (!current) return [];
+    const currentEntries = entries();
+    const converted = convertedEntries();
     const next = new Map<string, AgentMessage>();
-    const mappedRows = channelConversationRows(entries(), current.tasks, sourceText);
+    const mappedRows = channelConversationRows(
+      currentEntries,
+      current.tasks,
+      sourceText,
+      (entry, index) => converted[index]?.() ?? channelEntryMessage(entry, sourceText),
+    );
     const lastKnown = mappedRows.findLastIndex((mapped) => rowsById.has(mapped.id));
     const rows = mappedRows.map((mapped, index) => {
       const known = rowsById.get(mapped.id);

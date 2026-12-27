@@ -302,7 +302,13 @@ import { PARTIAL_LIST_RECHECK_MS } from "./acp-flavor";
 import type { AgentFolderGrants } from "./agent/agent-folders-tool";
 import { AgentMemories } from "./agent/agent-memories";
 import { refreshRenamedAgentPreviews } from "./agent/agent-previews";
-import { AgentRemoval, AgentRemovalFailed, type ProviderHistoryChoice } from "./agent/agent-removal";
+import {
+  AgentRemoval,
+  AgentRemovalFailed,
+  type DeletedChat,
+  isFolderAccessRefused,
+  type ProviderHistoryChoice,
+} from "./agent/agent-removal";
 import { AgentSettingsRefused } from "./agent/agent-settings-refused";
 import { automaticApiReference } from "./agent/api-reference";
 import type { ApprovalAutomationPolicy } from "./agent/approval-automation";
@@ -344,10 +350,10 @@ import { CustomEndpoints, MODEL_REMOVED_RETURN_CAUSE, toEndpointChangeFailed } f
 import type { AgentCustomWidgets } from "./agent/custom-widget-tools";
 import type { AgentDashboardPages } from "./agent/dashboard-page-tools";
 import type { AgentDashboard } from "./agent/dashboard-tools";
-import { agentNamesById, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
+import { agentNamesById, type QueuedWait, requestPreview, type TagReferenceSource } from "./agent/delivery-content";
 import { DeltaBuffer } from "./agent/delta-buffer";
 import type { SectionTeammates } from "./agent/developer-instructions";
-import { DrainScheduler } from "./agent/drain-scheduler";
+import { DrainScheduler, type TurnInputHooks } from "./agent/drain-scheduler";
 import { DuplicationGate, toAgentDuplicationFailed } from "./agent/duplication-gate";
 import type { AgentEmail, AgentEmailLinks } from "./agent/email-tool";
 import type { FailureContext, FailureSignal } from "./agent/failure-signal";
@@ -550,7 +556,12 @@ import {
   workspaceExcludedFolders,
 } from "./agent/workspace-sandbox";
 import type { AgentApiKeys } from "./agent-api-keys";
-import { type AgentClient, type AgentProvider, fixedContextCompaction } from "./agent-client";
+import {
+  type AgentClient,
+  type AgentProvider,
+  fixedContextCompaction,
+  type UnfinishedBackgroundWork,
+} from "./agent-client";
 import type { AgentTables } from "./agent-data/agent-tables";
 import {
   AgentHistoryTransfer,
@@ -887,6 +898,7 @@ export interface AgentServiceOptions {
   computerUseInputRefused?: () => boolean;
   computerUseForegroundInput?: boolean;
   computerUseMissingPermissions?: () => readonly MacPermissionId[];
+  computerUseProblem?: () => string | null;
   codexIdleSessions?: { releaseAfterMs: number; idleLimit: number };
   creditMedia?: CreditMediaGateway | null;
 }
@@ -972,6 +984,11 @@ interface WorkflowModelInput {
 
 const TURN_CLOSED_POLL = "50 millis";
 
+interface LeftAccountWork {
+  externalSessionId: string;
+  work: UnfinishedBackgroundWork[];
+}
+
 export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
@@ -985,6 +1002,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #usageReports = new Map<string, HostAnalytics>();
   readonly #messageReads = Semaphore.makeUnsafe(1);
   readonly #serverRecapReads = Semaphore.makeUnsafe(1);
+  readonly #leftFolderCheck = Semaphore.makeUnsafe(1);
   readonly #backfillProviderHistory = coalescedPasses(() =>
     this.#boot.backfillProviderHistory().pipe(
       Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.void)),
@@ -1043,6 +1061,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #mcp: McpGateway;
   readonly #mediaCatalog: WorkflowMediaCatalogCache;
   readonly #creditMedia: CreditMediaWorkflows | null;
+  readonly #creditMediaTools: CreditMediaTools;
   readonly #mcpAgentAccess: AgentServiceOptions["mcpAgentAccess"];
   readonly #githubConnector: GitHubConnectorSource | null;
   readonly #sharedInstructions: AgentServiceOptions["sharedInstructions"];
@@ -1129,6 +1148,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #settlingStaleTaskTurns = new Set<string>();
   readonly signInWaits = new ProviderSignInWaits((agentId) => this.#store.get(agentId) !== undefined);
   #signInProviders: ReadonlySet<AgentProvider> = new Set();
+  readonly #clientsBeforeVariables = new Map<AgentProvider, AgentClient | null>();
   readonly #planContinuation = new PlanContinuation();
   readonly #poolReads = new Map<AgentProvider, number>();
   readonly #poolReading = new Set<AgentProvider>();
@@ -1299,6 +1319,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           creditsChanged: () => this.#emit({ type: "openbot-credits-changed" }),
         })
       : null;
+    this.#creditMediaTools = new CreditMediaTools({
+      media: () => this.#creditMedia,
+      approvalCredits: () => options.mediaApprovalCredits?.().credits ?? DEFAULT_MEDIA_APPROVAL_CREDITS,
+      agentsAllowed: () => options.mediaApprovalCredits?.().agents ?? true,
+      askWhenBlocked: () => options.mediaApprovalCredits?.().askWhenBlocked ?? true,
+      asksMuted: (personIds) => options.creditAsks?.muted(personIds) ?? false,
+      enableAgents: () => options.creditAsks?.enableAgents() ?? Effect.void,
+      muteAsks: (person) => options.creditAsks?.mute(person) ?? Effect.void,
+      defaultModels: (kind) => {
+        const setting = options.mediaApprovalCredits?.();
+        const chosen = kind === "image" ? setting?.imageModel : setting?.videoModel;
+        return chosen ? [chosen] : CREDIT_MEDIA_PREFERRED_MODELS[kind];
+      },
+      fitImage: options.fitImage ?? null,
+      scope: () => this.#scope,
+      report: (report) => this.emit("creditMedia", report),
+      stoppedNotMade: (job) => this.#turn.stoppedMediaNotMade(job),
+    });
     this.#sidebarLayout = sidebarLayout;
     this.#sidebarUnpin = sidebarUnpin;
     this.#libraryFolders = libraryFolders;
@@ -1310,12 +1348,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       create: (input, configure, sender) =>
         this.createAgent(
           { ...input.draft, initialMessage: input.initialMessage ?? "" },
-          (agent) =>
-            configure(agent).pipe(
-              Effect.mapError(
-                (failure) => new AgentLifecycleFailed({ operation: "configure profile", cause: failure.cause }),
-              ),
-            ),
+          (agent) => configure(agent).pipe(toLifecycleFailed("configure profile")),
           input.operationId,
           sender,
         ).pipe(toProfileSaveFailed),
@@ -1894,36 +1927,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         onProvidersReady: () =>
           Effect.gen({ self: this }, function* () {
+            const reportReconcileFailure = Effect.catchCause((cause: Cause.Cause<{ readonly cause: unknown }>) =>
+              Cause.hasInterruptsOnly(cause)
+                ? Effect.failCause(cause)
+                : reportOriginalFailure(cause, (failure) => this.#emitError("delivery_reconcile_failed", failure)),
+            );
             yield* this.#tasks.endWorkOfGoneTasks().pipe(
               Effect.tap((agentIds) =>
                 Effect.sync(() => {
                   for (const id of agentIds) this.#mailboxSync.emitQueue(id);
                 }),
               ),
-              Effect.catchCause((cause) =>
-                Cause.hasInterruptsOnly(cause)
-                  ? Effect.failCause(cause)
-                  : reportOriginalFailure(cause, (failure) => this.#emitError("delivery_reconcile_failed", failure)),
-              ),
+              reportReconcileFailure,
             );
-            yield* this.#boot
-              .reconcileUnresolvedDeliveries()
-              .pipe(
-                Effect.catchCause((cause) =>
-                  Cause.hasInterruptsOnly(cause)
-                    ? Effect.failCause(cause)
-                    : reportOriginalFailure(cause, (failure) => this.#emitError("delivery_reconcile_failed", failure)),
-                ),
-              );
-            yield* this.channels
-              .recover()
-              .pipe(
-                Effect.catchCause((cause) =>
-                  Cause.hasInterruptsOnly(cause)
-                    ? Effect.failCause(cause)
-                    : reportOriginalFailure(cause, (failure) => this.#emitError("delivery_reconcile_failed", failure)),
-                ),
-              );
+            yield* this.#boot.reconcileUnresolvedDeliveries().pipe(reportReconcileFailure);
+            yield* this.channels.recover().pipe(reportReconcileFailure);
             this.#channelRoutines.reconcileAll();
             yield* this.#backfillProviderHistory().pipe(Effect.forkIn(this.#scope));
           }).pipe(
@@ -2009,7 +2027,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         isProviderAssigned: (provider) => this.#store.list().some((agent) => this.#usesProvider(agent, provider)),
         isProviderAssignedToListedAgent: (provider) =>
           withoutWorkflowBuilder(this.#store.list()).some((agent) => this.#usesProvider(agent, provider)),
-        afterIdleCheck: () => this.#removeLeftFolders(),
+        afterIdleCheck: () => this.#leftFolderCheck.withPermitsIfAvailable(1)(this.#removeLeftFolders()),
         captureConfigRevision: () => this.#endpoints.committedRevision(),
         endpointsPending: (harness) => this.#endpoints.pending(harness),
         onModelsRelisted: (provider, configRevision) =>
@@ -2503,9 +2521,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         logReleaseFailure: (provider, error) =>
           logger.warn("Could not close a replaced provider session.", { provider, error }),
         reportMcpDrops: (provider, drops) => this.#mcp.reportDrops(provider, drops),
+        recordCodexMcpKeys: (client, keys) => this.#providers.recordCodexMcpKeys(client, keys),
         logHandoffReadFailure: (provider, error) =>
           logger.warn("Could not read the work steps of an earlier provider session.", { provider, error }),
         endThreadWork: (externalThreadId) => this.#turn.endThreadWork(externalThreadId),
+        endThreadContext: (threadId) => this.#turn.forgetMovedWork(threadId),
       },
     });
     this.#codexIdleSessions = new CodexIdleSessions({
@@ -3260,6 +3280,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       readWhenStale: (provider) => this.#readUsageWhenStale(provider),
       reading: (provider) => this.#poolReading.has(provider),
     });
+    const turnInputHooks: TurnInputHooks = {
+      tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
+      liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
+      fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
+      appChrome: (agentId, threadId, deliveries) => this.#tools.appChrome(agentId, threadId, deliveries),
+      sendsVoiceAudio: (provider) => this.#sendsVoiceAudio?.(provider) === true,
+      sharedComputers: (memberId) => this.#sharedComputers(memberId),
+      senderRole: (memberId) => this.#senderRole(memberId),
+      closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
+      personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
+      dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
+      chatGuidance: (...args) => this.followUps.chatGuidance(...args),
+    };
     this.#drain = new DrainScheduler({
       channels: this.channels,
       messaging: this.messaging,
@@ -3286,18 +3319,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         runsSubagents: (agentId) => this.#turn.runsSubagents(agentId),
         redactMcp: (text) => this.#mcp.redact(text),
-        tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
+        ...turnInputHooks,
         hasMeetingTranscript: (threadId) => this.#meet?.hasTranscript(threadId) ?? false,
-        liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
-        fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
-        appChrome: (agentId, threadId, deliveries) => this.#tools.appChrome(agentId, threadId, deliveries),
-        sendsVoiceAudio: (provider) => this.#sendsVoiceAudio?.(provider) === true,
-        sharedComputers: (memberId) => this.#sharedComputers(memberId),
-        senderRole: (memberId) => this.#senderRole(memberId),
-        closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
-        personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
-        dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
-        chatGuidance: (...args) => this.followUps.chatGuidance(...args),
         reminderText: (agent, threadId, ref) => this.followUps.reminderText(agent, threadId, ref),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
         isStopping: () => this.#stopping,
@@ -3499,17 +3522,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return this.#tasks.threadForDelivery(deliveryId);
         },
         threadAgent: (agent, threadId) => this.#threadAgent(agent, threadId),
-        tagReferences: (agentId, threadId) => this.#tagReferences(agentId, threadId),
-        liveVoiceRelayed: (deliveryId) => this.#liveVoiceRelayed.get(deliveryId) ?? null,
-        fromChrome: (deliveryId) => this.#fromChrome.has(deliveryId),
-        appChrome: (agentId, threadId, deliveries) => this.#tools.appChrome(agentId, threadId, deliveries),
-        sendsVoiceAudio: (provider) => this.#sendsVoiceAudio?.(provider) === true,
-        sharedComputers: (memberId) => this.#sharedComputers(memberId),
-        senderRole: (memberId) => this.#senderRole(memberId),
-        closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
-        personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
-        dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
-        chatGuidance: (...args) => this.followUps.chatGuidance(...args),
+        ...turnInputHooks,
         routineRunsTurn: (agent, threadId, turnId) => this.#routineRunsTurn(agent, threadId, turnId),
         runningSession: (agent, threadId, turnId) => this.#runningSession(agent, threadId, turnId),
         asksUserInTurn: (agentId, threadId, turnId, messageId) =>
@@ -3603,7 +3616,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.channels.requeueForLimit(deliveryId, continueWork, backupWait),
         keepChannelDelivery: (deliveryId, costUsd) => this.channels.keepForRetry(deliveryId, costUsd),
         channelAnswerMissing: (deliveryId) => this.channels.answerMissing(deliveryId),
-        channelDeliveredOrWaits: (deliveryId) => this.channels.deliveredOrWaits(deliveryId),
+        channelWaitsForMember: (deliveryId) => this.channels.waitsForMember(deliveryId),
         channelResultPosted: (deliveryId) => {
           const assignment = this.channels.store.assignmentForDelivery(deliveryId);
           return (
@@ -3629,6 +3642,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId ||
           (taskId === null && this.#requestedNewChats.get(agentId)?.by === "self"),
+        stoppedMedia: (threadId, turnId) => this.#creditMediaTools.showStop(threadId, turnId),
         userStoppedTask: (taskId, turnId) => this.#tasks.userStoppedTurn(taskId) === turnId,
         newChatRequested: (agentId) => this.#requestedNewChats.has(agentId),
         nextTurnWaits: (client, externalThreadId, turnId) => this.#nextTurnWaits(client, externalThreadId, turnId),
@@ -3641,6 +3655,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
                 (wait.wakeDeliveryId !== null && deliveryIds.includes(wait.wakeDeliveryId)),
             ),
         continuesWait: (deliveryId) => this.#routines.continuesWait(deliveryId),
+        runsInWaitThread: (deliveryId) => this.#routines.runsInWaitThread(deliveryId),
         continuesClosedWait: (deliveryId) =>
           this.#routines.continuesWait(deliveryId) && this.#routines.wokenWaits(deliveryId).length === 0,
         routineReportDue: (report) => this.#expectRoutineReport(report),
@@ -3746,6 +3761,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           }),
         folderProviders: (agentId) => this.#folderProviders(agentId),
         currentClient: (provider) => this.#providers.currentClient(provider),
+        chatClient: (agentId, provider) => {
+          const agent = this.#store.get(agentId);
+          return agent?.provider === provider
+            ? this.#providers.clientForAgent(agent)
+            : this.#providers.currentClient(provider);
+        },
         sessionHistoryEnvironments: (provider) => this.#providers.sessionHistoryEnvironments(provider),
         sessionHistoryClient: (provider) =>
           this.#providers.ensureProvider(provider).pipe(
@@ -3815,23 +3836,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       videoReader: options.videoReader,
       avatarDecoder: options.avatarDecoder,
       fitImage: options.fitImage,
-      creditMediaTools: new CreditMediaTools({
-        media: () => this.#creditMedia,
-        approvalCredits: () => options.mediaApprovalCredits?.().credits ?? DEFAULT_MEDIA_APPROVAL_CREDITS,
-        agentsAllowed: () => options.mediaApprovalCredits?.().agents ?? true,
-        askWhenBlocked: () => options.mediaApprovalCredits?.().askWhenBlocked ?? true,
-        asksMuted: (personIds) => options.creditAsks?.muted(personIds) ?? false,
-        enableAgents: () => options.creditAsks?.enableAgents() ?? Effect.void,
-        muteAsks: (person) => options.creditAsks?.mute(person) ?? Effect.void,
-        defaultModels: (kind) => {
-          const setting = options.mediaApprovalCredits?.();
-          const chosen = kind === "image" ? setting?.imageModel : setting?.videoModel;
-          return chosen ? [chosen] : CREDIT_MEDIA_PREFERRED_MODELS[kind];
-        },
-        fitImage: options.fitImage ?? null,
-        scope: () => this.#scope,
-        report: (report) => this.emit("creditMedia", report),
-      }),
+      creditMediaTools: this.#creditMediaTools,
       mcpServers: mcpServersFromGateway(
         this.#mcp,
         options.prepareMcpTest,
@@ -3850,15 +3855,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         () => options.mcpAgentAccessReadable?.() ?? true,
       ),
       gmailAccounts: (agentId) =>
-        this.#mcp.accountTokens(
-          GMAIL_MCP_URL,
-          (id) => agentId === undefined || (this.#mcpAgentAccess?.(id, agentId) ?? true),
-        ),
+        this.#mcp.accountTokens(GMAIL_MCP_URL, (id) => this.#mcpAgentAccess?.(id, agentId) ?? true),
       outlookAccounts: (agentId) =>
-        this.#mcp.accountTokens(
-          OUTLOOK_MAIL_MCP_URL,
-          (id) => agentId === undefined || (this.#mcpAgentAccess?.(id, agentId) ?? true),
-        ),
+        this.#mcp.accountTokens(OUTLOOK_MAIL_MCP_URL, (id) => this.#mcpAgentAccess?.(id, agentId) ?? true),
       marketplaceAppServer: options.marketplaceAppServer,
       listedMarketplaceApps: options.listedMarketplaceApps,
       loadMarketplaceApps: options.loadMarketplaceApps,
@@ -3895,6 +3894,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         poolModel: (provider, model) => this.poolModel(provider, model),
         providerAccounts: (provider) => this.getStatus().providers?.find((row) => row.id === provider)?.accounts,
         providerStatuses: () => this.getStatus().providers ?? [],
+        recheckMissingProviders: (providers) => this.#providers.recheckMissingForAgent(providers),
         accountUsage: () =>
           this.getUsage().pipe(
             Effect.map((usage) => ({ usage, statuses: this.getStatus().providers ?? [] })),
@@ -3919,15 +3919,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         createAgent: (input, configure, request) =>
           this.createAgent(
             input,
-            configure
-              ? (agent) =>
-                  configure(agent).pipe(
-                    Effect.mapError(
-                      (failure) =>
-                        new AgentLifecycleFailed({ operation: "configure tool agent", cause: failure.cause }),
-                    ),
-                  )
-              : undefined,
+            configure ? (agent) => configure(agent).pipe(toLifecycleFailed("configure tool agent")) : undefined,
             undefined,
             undefined,
             false,
@@ -3989,6 +3981,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         agentFolderLeft: (agentId) => this.#store.leftFolders.has(agentId),
         enabledMcpServers: (agentId) => this.enabledMcpServers(agentId),
         computerUseMissingPermissions: () => options.computerUseMissingPermissions?.() ?? [],
+        computerUseProblem: () => options.computerUseProblem?.() ?? null,
         computerUseArrival: (agentId, threadId, externalThreadId) =>
           this.#threads.computerUseAwaitsRefresh(agentId, threadId, externalThreadId)
             ? this.#threads
@@ -4027,6 +4020,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           this.#turn.requestNoUpdate(agentId, threadId, turnId, channelRun),
         reportRoutineFailure: (agentId, turnId, reason, channelRun, alreadyAsked) =>
           this.#turn.reportRoutineFailure(agentId, turnId, reason, channelRun, alreadyAsked),
+        withdrawRoutineFailure: (agentId, turnId, channelRun) =>
+          this.#turn.withdrawRoutineFailure(agentId, turnId, channelRun),
         requestNewChat: (agentId, routineDeliveryId) => {
           if (routineDeliveryId === null) this.#requestedNewChats.set(agentId, { by: "self" });
           else if (this.#noNewChatRequestOutsideRoutines(agentId))
@@ -4047,6 +4042,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         steerAgentMessage: (recipientAgentId, deliveryId) =>
           this.#steerAgentMessage(recipientAgentId, deliveryId, true),
         providerWait: (agentId, deliveryId) => this.#providerWait(agentId, deliveryId),
+        threadQueue: (agentId) => this.#threadQueue(agentId),
         personWaits: (agentId, deliveryId) => this.#personWaits(agentId, deliveryId),
         searchWeb: (agentId, query) =>
           this.#searchWeb(agentId, query).pipe(Effect.mapError(({ cause }) => new ToolOperationFailed({ cause }))),
@@ -4205,16 +4201,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             }
           : undefined,
       )
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "get usage", cause: failure.cause })));
+      .pipe(toLifecycleFailed("get usage"));
     return { limits: usage.limits };
   }).bind(this);
 
   refreshUsage(provider: AgentProvider) {
-    return this.#providers
-      .readUsageNow(provider)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "refresh usage", cause: failure.cause })),
-      );
+    return this.#providers.readUsageNow(provider).pipe(toLifecycleFailed("refresh usage"));
   }
 
   getProviderAccountUsage() {
@@ -4406,13 +4398,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   respondToLocalAttention(agentId: string, input: LocalAttentionResponse): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToLocalAttention(agentId, input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToLocalAttention", cause: failure.cause }),
-        ),
-      );
+    return this.#attention.respondToLocalAttention(agentId, input).pipe(toLifecycleFailed("respondToLocalAttention"));
   }
 
   nextRoutineDueAt(): string | null {
@@ -4428,7 +4414,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
     return new Map(
       queues.map(({ agentId, deliveries }) => {
-        const works = working.has(agentId);
+        const works = working.has(agentId) || this.#mailbox.hasStartedDelivery(agentId);
         const waiting = deliveries.filter(
           ({ id, status }) =>
             status === "queued" ||
@@ -4790,17 +4776,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: DeleteRoutineInput,
     options: RoutineMutationOptions = {},
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#routines
-      .delete(input, options)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteRoutine", cause: failure.cause })),
-      );
+    return this.#routines.delete(input, options).pipe(toLifecycleFailed("deleteRoutine"));
   }
 
   testRoutine(input: TestRoutineInput): Effect.Effect<RoutineRun, AgentLifecycleFailed> {
-    return this.#routines
-      .test(input)
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "testRoutine", cause: failure.cause })));
+    return this.#routines.test(input).pipe(toLifecycleFailed("testRoutine"));
   }
 
   stopRoutineRun(input: {
@@ -4808,11 +4788,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     routineId: string;
     runId: string;
   }): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#routines
-      .stopRun(input)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "stopRoutineRun", cause: failure.cause })),
-      );
+    return this.#routines.stopRun(input).pipe(toLifecycleFailed("stopRoutineRun"));
   }
 
   enqueueRoutineHandoff(input: {
@@ -4823,13 +4799,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     inThread?: boolean;
     idempotencyKey: string;
   }): Effect.Effect<string, AgentLifecycleFailed> {
-    return this.#routines
-      .enqueueHandoff(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "enqueueRoutineHandoff", cause: failure.cause }),
-        ),
-      );
+    return this.#routines.enqueueHandoff(input).pipe(toLifecycleFailed("enqueueRoutineHandoff"));
   }
 
   routineLaterTurns(deliveryId: string): { turnIds: string[]; waiting: boolean } | null {
@@ -4879,11 +4849,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     return yield* this.#routines
       .runWithPayload({ ...input, source: "script" })
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "run routine from automation", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("run routine from automation"));
   }).bind(this);
 
   automationRunCommand(input: TestRoutineInput): string {
@@ -4955,13 +4921,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   testChannelRoutine(input: TestChannelRoutineInput): Effect.Effect<ChannelRoutineRun, AgentLifecycleFailed> {
-    return this.#channelRoutines
-      .test(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "testChannelRoutine", cause: failure.cause }),
-        ),
-      );
+    return this.#channelRoutines.test(input).pipe(toLifecycleFailed("testChannelRoutine"));
   }
 
   listChannelRoutineRuns(input: ListChannelRoutineRunsInput, withSkipped = false): ChannelRoutineRun[] {
@@ -4973,29 +4933,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   saveMcpServer(input: SaveMcpServerInput): Effect.Effect<McpServerConfig[], AgentLifecycleFailed> {
-    return this.#mcp
-      .save(input)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "saveMcpServer", cause: failure.cause })),
-      );
+    return this.#mcp.save(input).pipe(toLifecycleFailed("saveMcpServer"));
   }
 
   removeMcpServer(input: RemoveMcpServerInput): Effect.Effect<McpServerConfig[], AgentLifecycleFailed> {
-    return this.#mcp
-      .remove(input)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "removeMcpServer", cause: failure.cause })),
-      );
+    return this.#mcp.remove(input).pipe(toLifecycleFailed("removeMcpServer"));
   }
 
   setMcpServerEnabled(input: SetMcpServerEnabledInput): Effect.Effect<McpServerConfig[], AgentLifecycleFailed> {
-    return this.#mcp
-      .setEnabled(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "setMcpServerEnabled", cause: failure.cause }),
-        ),
-      );
+    return this.#mcp.setEnabled(input).pipe(toLifecycleFailed("setMcpServerEnabled"));
   }
 
   refreshAllAgentRuntimes(timing: RuntimeRefreshTiming): Effect.Effect<void, AgentLifecycleFailed> {
@@ -5022,11 +4968,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: TestMcpServerInput,
     options: TestMcpServerOptions = {},
   ): Effect.Effect<McpTestResult, AgentLifecycleFailed> {
-    return this.#mcp
-      .test(input, options)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "testMcpServer", cause: failure.cause })),
-      );
+    return this.#mcp.test(input, options).pipe(toLifecycleFailed("testMcpServer"));
   }
 
   signInMcpServer(
@@ -5034,11 +4976,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     open?: McpSignInOpener,
     deepLinkRedirectUrl?: string,
   ): Effect.Effect<McpTestResult, AgentLifecycleFailed> {
-    return this.#mcp
-      .signIn(input, open, deepLinkRedirectUrl)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "signInMcpServer", cause: failure.cause })),
-      );
+    return this.#mcp.signIn(input, open, deepLinkRedirectUrl).pipe(toLifecycleFailed("signInMcpServer"));
   }
 
   cancelMcpSignIn(input: CancelMcpSignInInput): void {
@@ -5054,11 +4992,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   signOutMcpServer(input: SignOutMcpServerInput): Effect.Effect<McpSignInState[], AgentLifecycleFailed> {
-    return this.#mcp
-      .signOut(input)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "signOutMcpServer", cause: failure.cause })),
-      );
+    return this.#mcp.signOut(input).pipe(toLifecycleFailed("signOutMcpServer"));
   }
 
   listMcpSignIns(): McpSignInState[] {
@@ -5070,21 +5004,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   saveMcpSignInApp(input: SaveMcpSignInAppInput): Effect.Effect<McpSignInAppState, AgentLifecycleFailed> {
-    return this.#mcp
-      .saveSignInApp(input)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "saveMcpSignInApp", cause: failure.cause })),
-      );
+    return this.#mcp.saveSignInApp(input).pipe(toLifecycleFailed("saveMcpSignInApp"));
   }
 
   removeMcpSignInApp(input: McpSignInAppInput): Effect.Effect<McpSignInAppState, AgentLifecycleFailed> {
-    return this.#mcp
-      .removeSignInApp(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "removeMcpSignInApp", cause: failure.cause }),
-        ),
-      );
+    return this.#mcp.removeSignInApp(input).pipe(toLifecycleFailed("removeMcpSignInApp"));
   }
 
   enabledMcpServers(agentId?: string | null): McpServerConfig[] {
@@ -5116,12 +5040,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   notifyComputerUseChanged(timing: RuntimeRefreshTiming): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#mcp.changed(timing, [COMPUTER_USE_MCP_SERVER_NAME]).pipe(
-      Effect.asVoid,
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "refresh computer use", cause: failure.cause }),
-      ),
-    );
+    return this.#mcp
+      .changed(timing, [COMPUTER_USE_MCP_SERVER_NAME])
+      .pipe(Effect.asVoid, toLifecycleFailed("refresh computer use"));
   }
 
   earliestRunningTurnStartedAt(): number | null {
@@ -5132,13 +5053,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
   ) {
     const marks = this.#threads.threadRuntimeMarks();
-    yield* this.#mcp
-      .changed("now", [GITHUB_CONNECTOR_MCP_SERVER_NAME])
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "refresh GitHub tools", cause: failure.cause }),
-        ),
-      );
+    yield* this.#mcp.changed("now", [GITHUB_CONNECTOR_MCP_SERVER_NAME]).pipe(toLifecycleFailed("refresh GitHub tools"));
     this.#threadsWithoutGitHub.clear();
     this.#markThreadsWithoutGitHub(marks);
     yield* this.#providers.reloadAgentEnvironment();
@@ -5328,143 +5243,132 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#compaction.compactionSizeChanged();
   }
 
-  readonly generateProfile = Effect.fn("AgentService.generateProfile")(
-    function* (this: AgentService, input: GenerateAgentProfileInput, sections: SidebarSection[]) {
-      const agent = input.agentId ? this.listAgents().find((candidate) => candidate.id === input.agentId) : null;
-      if (input.agentId && !agent)
-        return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.gone")) });
+  #requireGenerationSlot(busyText: string): Effect.Effect<void, ProfileGenerationFailed> {
+    return Effect.suspend(() => {
       if (this.#stopping)
-        return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
-      if (this.#profileClients.busy())
-        return yield* new ProfileGenerationFailed({
-          cause: new Error(sourceText("error.agent.profileGenerationBusy")),
-        });
-      const provider = agent?.provider ?? this.#startingChoice()?.provider ?? this.#providers.preferredProvider();
-      yield* this.#providers.ensureProvider(provider);
-      const models = agent ? this.agentModels(agent) : this.#endpoints.available();
-      const model = agent
-        ? models.find((candidate) => candidate.id === agent.model && candidate.provider === provider)
-        : (lightModel(provider, models) ?? this.#offeredStartingModel(provider, models));
-      if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
-      if (this.#stopping)
-        return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
-      if (this.#profileClients.busy())
-        return yield* new ProfileGenerationFailed({
-          cause: new Error(sourceText("error.agent.profileGenerationBusy")),
-        });
-      const client = this.#providers.createProfileClient(provider, agent?.providerAccountId);
-      return yield* this.#profileClients.run(client, (cancelled) =>
-        generateProfile(client, withBackgroundEffort(model), input, sections, cancelled),
-      );
-    },
-    Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "generate profile", cause: failure.cause })),
-  ).bind(this);
+        return new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
+      return this.#profileClients.busy() ? new ProfileGenerationFailed({ cause: new Error(busyText) }) : Effect.void;
+    });
+  }
 
-  readonly generateSetupAgents = Effect.fn("AgentService.generateSetupAgents")(
-    function* (this: AgentService, provider: AgentProvider, prompts: readonly string[], language: string) {
-      const unavailable = () => {
-        if (this.#stopping) return sourceText("error.backend.shuttingDown");
-        return this.#profileClients.busy() ? sourceText("error.agent.profileGenerationBusy") : null;
-      };
-      const refused = unavailable();
-      if (refused) return yield* new ProfileGenerationFailed({ cause: new Error(refused) });
-      const redact = (text: string) => redactText(this.#mcp.redact(text));
-      const history = setupAgentHistory(prompts, redact);
-      if (history.length < SETUP_AGENT_MIN_PROMPTS) return null;
-      yield* this.#providers.ensureProvider(provider);
-      yield* this.#providers.listModelsBeforeFirstRefresh(provider);
-      const models = this.#endpoints
-        .available()
-        .filter((option) => option.provider === provider && !this.#endpoints.isEndpointModel(option.id, provider));
-      const model =
-        setupAgentModel(provider, models) ??
-        lightModel(provider, models) ??
-        this.#offeredStartingModel(provider, models);
-      if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
-      const refusedAfterStart = unavailable();
-      if (refusedAfterStart) return yield* new ProfileGenerationFailed({ cause: new Error(refusedAfterStart) });
-      const client = this.#providers.createProfileClient(provider);
-      return yield* this.#profileClients.run(client, (cancelled) =>
-        generateSetupAgents(client, withBackgroundEffort(model), history, language, redact, cancelled),
-      );
-    },
-    Effect.mapError(
-      (failure) => new AgentLifecycleFailed({ operation: "generate setup agents", cause: failure.cause }),
-    ),
-  ).bind(this);
+  readonly generateProfile = Effect.fn("AgentService.generateProfile")(function* (
+    this: AgentService,
+    input: GenerateAgentProfileInput,
+    sections: SidebarSection[],
+  ) {
+    const agent = input.agentId ? this.listAgents().find((candidate) => candidate.id === input.agentId) : null;
+    if (input.agentId && !agent)
+      return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.agent.gone")) });
+    yield* this.#requireGenerationSlot(sourceText("error.agent.profileGenerationBusy"));
+    const provider = agent?.provider ?? this.#startingChoice()?.provider ?? this.#providers.preferredProvider();
+    yield* this.#providers.ensureProvider(provider);
+    const models = agent ? this.agentModels(agent) : this.#endpoints.available();
+    const model = agent
+      ? models.find((candidate) => candidate.id === agent.model && candidate.provider === provider)
+      : (lightModel(provider, models) ?? this.#offeredStartingModel(provider, models));
+    if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
+    yield* this.#requireGenerationSlot(sourceText("error.agent.profileGenerationBusy"));
+    const client = this.#providers.createProfileClient(provider, agent?.providerAccountId);
+    return yield* this.#profileClients.run(client, (cancelled) =>
+      generateProfile(client, withBackgroundEffort(model), input, sections, cancelled),
+    );
+  }, toLifecycleFailed("generate profile")).bind(this);
 
-  readonly askSideQuestion = Effect.fn("AgentService.askSideQuestion")(
-    function* (this: AgentService, input: AskSideQuestionInput) {
-      const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
-      const agent = this.listAgents().find((candidate) => candidate.id === input.agentId);
-      if (!agent) return yield* failed(sourceText("error.agent.gone"));
-      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-      if (this.#profileClients.busy()) return yield* failed(sourceText("error.agent.sideQuestionBusy"));
-      yield* this.#providers.ensureProvider(agent.provider);
-      const model = this.agentModels(agent).find(
-        (candidate) => candidate.provider === agent.provider && candidate.id === agent.model,
+  readonly generateSetupAgents = Effect.fn("AgentService.generateSetupAgents")(function* (
+    this: AgentService,
+    provider: AgentProvider,
+    prompts: readonly string[],
+    language: string,
+  ) {
+    yield* this.#requireGenerationSlot(sourceText("error.agent.profileGenerationBusy"));
+    const redact = (text: string) => redactText(this.#mcp.redact(text));
+    const history = setupAgentHistory(prompts, redact);
+    if (history.length < SETUP_AGENT_MIN_PROMPTS) return null;
+    yield* this.#providers.ensureProvider(provider);
+    yield* this.#providers.listModelsBeforeFirstRefresh(provider);
+    const models = this.#endpoints
+      .available()
+      .filter((option) => option.provider === provider && !this.#endpoints.isEndpointModel(option.id, provider));
+    const model =
+      setupAgentModel(provider, models) ?? lightModel(provider, models) ?? this.#offeredStartingModel(provider, models);
+    if (!model) return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.provider.noModel")) });
+    yield* this.#requireGenerationSlot(sourceText("error.agent.profileGenerationBusy"));
+    const client = this.#providers.createProfileClient(provider);
+    return yield* this.#profileClients.run(client, (cancelled) =>
+      generateSetupAgents(client, withBackgroundEffort(model), history, language, redact, cancelled),
+    );
+  }, toLifecycleFailed("generate setup agents")).bind(this);
+
+  readonly askSideQuestion = Effect.fn("AgentService.askSideQuestion")(function* (
+    this: AgentService,
+    input: AskSideQuestionInput,
+  ) {
+    const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
+    const agent = this.listAgents().find((candidate) => candidate.id === input.agentId);
+    if (!agent) return yield* failed(sourceText("error.agent.gone"));
+    yield* this.#requireGenerationSlot(sourceText("error.agent.sideQuestionBusy"));
+    yield* this.#providers.ensureProvider(agent.provider);
+    const model = this.agentModels(agent).find(
+      (candidate) => candidate.provider === agent.provider && candidate.id === agent.model,
+    );
+    if (!model) return yield* failed(sourceText("error.provider.noModel"));
+    const instructionsFile = yield* promptInstructionsFile(agent.workspacePath, []);
+    yield* this.#requireGenerationSlot(sourceText("error.agent.sideQuestionBusy"));
+    const taskId = input.taskId;
+    if (taskId !== undefined && !this.#tasks.has(agent.id, taskId))
+      return yield* failed(sourceText("error.backend.threadNotFound"));
+    const taskThreadId = taskId === undefined ? undefined : this.#tasks.require(agent.id, taskId).threadId;
+    const threadId = taskThreadId ?? agent.threadId;
+    const loaded =
+      taskThreadId === undefined
+        ? this.#conversation.loadedSnapshot(agent.id)
+        : this.#conversation.loadedExecutionSnapshot(taskThreadId);
+    const messages =
+      loaded?.messages ??
+      this.#store.database.readLatestConversation(agent.id, threadId, SIDE_QUESTION_CHAT_MESSAGES).messages;
+    const activeTurnId = loaded?.activeTurnId;
+    const running = activeTurnId
+      ? { turnId: activeTurnId, toolSteps: this.#turn.newestToolSteps(activeTurnId, SIDE_QUESTION_PROGRESS_STEPS) }
+      : null;
+    const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
+    return yield* this.#profileClients
+      .run(client, (cancelled) =>
+        generateTextWithoutTools(
+          client,
+          { ...model, defaultReasoningEffort: agent.reasoningEffort },
+          sideQuestionPrompt(
+            agent,
+            messages,
+            input,
+            instructionsFile,
+            this.#sharedInstructions?.(),
+            running,
+            agentOpenBotMemoryActive(this.#store.get(agent.id) ?? agent)
+              ? this.#memories.essentialFirstFor(agent.id)
+              : [],
+          ),
+          cancelled,
+        ),
+      )
+      .pipe(
+        Effect.filterOrFail(
+          (answer) => answer.trim().length > 0,
+          () => failed("The provider ended the side question without an answer."),
+        ),
+        Effect.tapError((failure) =>
+          Effect.sync(() =>
+            logger.warn("Could not answer a side question.", { provider: agent.provider, error: failure.cause }),
+          ),
+        ),
+        Effect.mapError((failure) =>
+          failed(
+            failure instanceof GenerationUsageLimitError
+              ? sourceText("error.provider.usageLimitReached")
+              : sourceText("error.agent.sideQuestionFailed"),
+          ),
+        ),
       );
-      if (!model) return yield* failed(sourceText("error.provider.noModel"));
-      const instructionsFile = yield* promptInstructionsFile(agent.workspacePath, []);
-      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-      if (this.#profileClients.busy()) return yield* failed(sourceText("error.agent.sideQuestionBusy"));
-      const taskId = input.taskId;
-      if (taskId !== undefined && !this.#tasks.has(agent.id, taskId))
-        return yield* failed(sourceText("error.backend.threadNotFound"));
-      const taskThreadId = taskId === undefined ? undefined : this.#tasks.require(agent.id, taskId).threadId;
-      const threadId = taskThreadId ?? agent.threadId;
-      const loaded =
-        taskThreadId === undefined
-          ? this.#conversation.loadedSnapshot(agent.id)
-          : this.#conversation.loadedExecutionSnapshot(taskThreadId);
-      const messages =
-        loaded?.messages ??
-        this.#store.database.readLatestConversation(agent.id, threadId, SIDE_QUESTION_CHAT_MESSAGES).messages;
-      const activeTurnId = loaded?.activeTurnId;
-      const running = activeTurnId
-        ? { turnId: activeTurnId, toolSteps: this.#turn.newestToolSteps(activeTurnId, SIDE_QUESTION_PROGRESS_STEPS) }
-        : null;
-      const client = this.#providers.createProfileClient(agent.provider, agent.providerAccountId);
-      return yield* this.#profileClients
-        .run(client, (cancelled) =>
-          generateTextWithoutTools(
-            client,
-            { ...model, defaultReasoningEffort: agent.reasoningEffort },
-            sideQuestionPrompt(
-              agent,
-              messages,
-              input,
-              instructionsFile,
-              this.#sharedInstructions?.(),
-              running,
-              agentOpenBotMemoryActive(this.#store.get(agent.id) ?? agent)
-                ? this.#memories.essentialFirstFor(agent.id)
-                : [],
-            ),
-            cancelled,
-          ),
-        )
-        .pipe(
-          Effect.filterOrFail(
-            (answer) => answer.trim().length > 0,
-            () => failed("The provider ended the side question without an answer."),
-          ),
-          Effect.tapError((failure) =>
-            Effect.sync(() =>
-              logger.warn("Could not answer a side question.", { provider: agent.provider, error: failure.cause }),
-            ),
-          ),
-          Effect.mapError((failure) =>
-            failed(
-              failure instanceof GenerationUsageLimitError
-                ? sourceText("error.provider.usageLimitReached")
-                : sourceText("error.agent.sideQuestionFailed"),
-            ),
-          ),
-        );
-    },
-    Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "ask side question", cause: failure.cause })),
-  ).bind(this);
+  }, toLifecycleFailed("ask side question")).bind(this);
 
   readonly #checkFinish = Effect.fn("AgentService.checkFinish")(
     function* (this: AgentService, agentId: string, input: FinishCheckInput) {
@@ -5624,59 +5528,50 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return { provider, model };
   }).bind(this);
 
-  readonly chooseWorkflowModel = Effect.fn("AgentService.chooseWorkflowModel")(
-    function* (this: AgentService, input: WorkflowModelInput) {
-      if (this.#stopping)
-        return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
-      const { provider, model } = yield* this.#workflowModel(input);
-      return { provider, model: model.id, effort: input.effort ?? model.defaultReasoningEffort };
-    },
-    Effect.mapError(
-      (failure) => new AgentLifecycleFailed({ operation: "choose workflow model", cause: failure.cause }),
-    ),
-  ).bind(this);
+  readonly chooseWorkflowModel = Effect.fn("AgentService.chooseWorkflowModel")(function* (
+    this: AgentService,
+    input: WorkflowModelInput,
+  ) {
+    if (this.#stopping)
+      return yield* new ProfileGenerationFailed({ cause: new Error(sourceText("error.backend.shuttingDown")) });
+    const { provider, model } = yield* this.#workflowModel(input);
+    return { provider, model: model.id, effort: input.effort ?? model.defaultReasoningEffort };
+  }, toLifecycleFailed("choose workflow model")).bind(this);
 
-  readonly generateWorkflowText = Effect.fn("AgentService.generateWorkflowText")(
-    function* (
-      this: AgentService,
-      input: WorkflowModelInput & {
-        prompt: string;
-        images: readonly string[];
-        outputSchema?: DynamicRecord;
-      },
-    ) {
-      const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
-      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-      if (this.#profileClients.busy()) return yield* failed(sourceText("error.workflow.modelBusy"));
-      const { provider, model } = yield* this.#workflowModel(input);
-      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-      if (this.#profileClients.busy()) return yield* failed(sourceText("error.workflow.modelBusy"));
-      return yield* this.#warmGenerations
-        .generate(
-          provider,
-          { ...model, defaultReasoningEffort: input.effort ?? model.defaultReasoningEffort },
-          input.prompt,
-          workflowUsageObserver(this.#store.database.usage, provider, model.id),
-          input.images,
-          input.outputSchema ?? null,
-        )
-        .pipe(
-          Effect.tapError((failure) =>
-            Effect.sync(() => logger.warn("Could not answer a workflow step.", { provider, error: failure.cause })),
-          ),
-          Effect.mapError((failure) =>
-            failed(
-              failure instanceof GenerationUsageLimitError
-                ? sourceText("error.provider.usageLimitReached")
-                : workflowGenerationError(failure.cause, provider, (text) => redactText(this.#mcp.redact(text))),
-            ),
-          ),
-        );
+  readonly generateWorkflowText = Effect.fn("AgentService.generateWorkflowText")(function* (
+    this: AgentService,
+    input: WorkflowModelInput & {
+      prompt: string;
+      images: readonly string[];
+      outputSchema?: DynamicRecord;
     },
-    Effect.mapError(
-      (failure) => new AgentLifecycleFailed({ operation: "generate workflow text", cause: failure.cause }),
-    ),
-  ).bind(this);
+  ) {
+    const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
+    yield* this.#requireGenerationSlot(sourceText("error.workflow.modelBusy"));
+    const { provider, model } = yield* this.#workflowModel(input);
+    yield* this.#requireGenerationSlot(sourceText("error.workflow.modelBusy"));
+    return yield* this.#warmGenerations
+      .generate(
+        provider,
+        { ...model, defaultReasoningEffort: input.effort ?? model.defaultReasoningEffort },
+        input.prompt,
+        workflowUsageObserver(this.#store.database.usage, provider, model.id),
+        input.images,
+        input.outputSchema ?? null,
+      )
+      .pipe(
+        Effect.tapError((failure) =>
+          Effect.sync(() => logger.warn("Could not answer a workflow step.", { provider, error: failure.cause })),
+        ),
+        Effect.mapError((failure) =>
+          failed(
+            failure instanceof GenerationUsageLimitError
+              ? sourceText("error.provider.usageLimitReached")
+              : workflowGenerationError(failure.cause, provider, (text) => redactText(this.#mcp.redact(text))),
+          ),
+        ),
+      );
+  }, toLifecycleFailed("generate workflow text")).bind(this);
 
   #mediaSignIn(provider: WorkflowCatalogProvider) {
     return this.#mcp.serviceSignIn(MEDIA_SERVICE_HOSTS[provider]);
@@ -5786,243 +5681,231 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     } satisfies WorkflowMediaCredits;
   }).bind(this);
 
-  readonly generateWorkflowMedia = Effect.fn("AgentService.generateWorkflowMedia")(
-    function* (
-      this: AgentService,
-      input: {
-        jobId: string;
-        earlierJobIds: readonly string[];
-        kind: GeneratedMediaKind;
-        provider: WorkflowMediaProvider;
-        model: string;
-        catalogId: string;
-        account: string | null;
-        specs: WorkflowMediaSpecs;
-        prompt: string;
-        images: readonly { role: MediaImageRole; attachmentId: string }[];
-        voice: string | null;
-      },
-    ) {
-      const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
-      const pictures = input.images.filter(
-        (image): image is { role: MediaPictureRole; attachmentId: string } => image.role !== "file",
-      );
-      if (input.provider === "openbot") {
-        if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-        if (!this.#creditMedia) return yield* failed(sourceText("error.billing.mediaSignInRequired"));
-        return yield* this.#creditMedia
-          .generate(
-            {
-              resolveAttachment: (attachmentId) => this.#mailbox.resolveAttachment(attachmentId),
-              store: (file) => this.#mailbox.storeGeneratedAttachment(file),
-            },
-            {
-              jobId: input.jobId,
-              earlierJobIds: input.earlierJobIds,
-              kind: input.kind,
-              model: input.catalogId,
-              prompt: input.prompt,
-              specs: input.specs,
-              images: pictures,
-            },
-          )
-          .pipe(
-            Effect.tapError((failure) =>
-              Effect.sync(() => logger.warn("Could not make workflow media with credits.", { error: failure.message })),
-            ),
-            Effect.mapError((failure) => failed(failure.message)),
-          );
-      }
-      if (input.provider === "sunra") {
-        if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-        const signIn = yield* this.#mediaStepSignIn("sunra", input.account);
-        const plan = yield* this.#mediaCatalog.sunraPlan(input.catalogId, input.kind);
-        return yield* generateSunraMedia(
+  readonly generateWorkflowMedia = Effect.fn("AgentService.generateWorkflowMedia")(function* (
+    this: AgentService,
+    input: {
+      jobId: string;
+      earlierJobIds: readonly string[];
+      kind: GeneratedMediaKind;
+      provider: WorkflowMediaProvider;
+      model: string;
+      catalogId: string;
+      account: string | null;
+      specs: WorkflowMediaSpecs;
+      prompt: string;
+      images: readonly { role: MediaImageRole; attachmentId: string }[];
+      voice: string | null;
+    },
+  ) {
+    const failed = (message: string) => new ProfileGenerationFailed({ cause: new Error(message) });
+    const pictures = input.images.filter(
+      (image): image is { role: MediaPictureRole; attachmentId: string } => image.role !== "file",
+    );
+    if (input.provider === "openbot") {
+      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
+      if (!this.#creditMedia) return yield* failed(sourceText("error.billing.mediaSignInRequired"));
+      return yield* this.#creditMedia
+        .generate(
           {
-            signIn,
             resolveAttachment: (attachmentId) => this.#mailbox.resolveAttachment(attachmentId),
             store: (file) => this.#mailbox.storeGeneratedAttachment(file),
           },
           {
+            jobId: input.jobId,
+            earlierJobIds: input.earlierJobIds,
             kind: input.kind,
-            model: input.model,
+            model: input.catalogId,
             prompt: input.prompt,
             specs: input.specs,
             images: pictures,
-            plan,
           },
-        ).pipe(
-          Effect.tapError((failure) =>
-            Effect.sync(() => logger.warn("Could not make workflow media with Sunra.", { error: failure.message })),
-          ),
-          Effect.mapError((failure) => failed(failure.message)),
-        );
-      }
-      if (input.provider === "higgsfield") {
-        if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-        const signIn = yield* this.#mediaStepSignIn("higgsfield", input.account);
-        const plan = yield* this.#mediaCatalog.higgsfieldPlan(input.catalogId, input.model, input.kind);
-        return yield* generateHiggsfieldMedia(
-          {
-            signIn,
-            resolveAttachment: (attachmentId) => this.#mailbox.resolveAttachment(attachmentId),
-            store: (file) => this.#mailbox.storeGeneratedAttachment(file),
-          },
-          {
-            kind: input.kind,
-            model: input.model,
-            prompt: input.prompt,
-            specs: input.specs,
-            images: input.images,
-            plan,
-          },
-        ).pipe(
-          Effect.tapError((failure) =>
-            Effect.sync(() =>
-              logger.warn("Could not make workflow media with Higgsfield.", { error: failure.message }),
-            ),
-          ),
-          Effect.mapError((failure) => failed(failure.message)),
-        );
-      }
-      const provider = input.provider;
-      const images: { role: MediaPictureRole; path: string }[] = [];
-      for (const image of pictures) {
-        const file = yield* this.#mailbox
-          .resolveAttachment(image.attachmentId)
-          .pipe(Effect.mapError(() => failed(sourceText("error.workflow.mediaInputMissing"))));
-        if (!file) return yield* failed(sourceText("error.workflow.mediaInputMissing"));
-        if (!file.mimeType.startsWith("image/")) return yield* failed(sourceText("error.workflow.mediaInputNotImage"));
-        images.push({ role: image.role, path: file.path });
-      }
-      const prompt = [input.prompt, mediaInputText(provider, input.kind, images, input.voice)]
-        .filter(Boolean)
-        .join("\n\n");
-      const paths = [...new Set(images.map((image) => image.path))];
-      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-      if (this.#profileClients.busy()) return yield* failed(sourceText("error.workflow.modelBusy"));
-      yield* this.#providers.ensureProvider(provider);
-      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
-      if (this.#profileClients.busy()) return yield* failed(sourceText("error.workflow.modelBusy"));
-      const models = this.#endpoints.available().filter((model) => model.provider === provider);
-      const model =
-        lightModel(provider, models) ??
-        models.find((candidate) => candidate.id === agentProviderDescriptor(provider).defaultModel) ??
-        this.#offeredStartingModel(provider, models);
-      if (!model) return yield* failed(sourceText("error.provider.noModel"));
-      const effort: AgentReasoningEffort = model.supportedReasoningEfforts.includes("low")
-        ? "low"
-        : model.defaultReasoningEffort;
-      const account = input.account;
-      if (
-        account &&
-        !this.getStatus()
-          .providers?.find((row) => row.id === provider)
-          ?.accounts?.some((row) => row.id === account)
-      )
-        return yield* failed(sourceText("error.provider.accountNotFound", { provider: agentProviderName(provider) }));
-      const client = yield* Effect.try({
-        try: () => this.#providers.createMediaClient(provider, account ?? undefined),
-        catch: () => failed(sourceText("error.workflow.mediaFailed")),
-      });
-      const usage = workflowUsageObserver(this.#store.database.usage, provider, model.id);
-      const made: { item: ThreadItem | null } = { item: null };
-      const observe = (notification: { method: string; params?: unknown }) => {
-        usage(notification);
-        if (notification.method !== "item/completed") return;
-        const record = getRecord(notification.params, "item");
-        const type = getString(record, "type");
-        if (!record || !type) return;
-        const item: ThreadItem = { ...record, type };
-        if (generatedMediaKind(item) === input.kind) made.item = item;
-      };
-      const answer = yield* this.#profileClients
-        .run(client, (cancelled) =>
-          generateTextWithoutTools(
-            client,
-            { ...model, defaultReasoningEffort: effort },
-            prompt,
-            cancelled,
-            observe,
-            "media",
-            paths,
-          ),
         )
         .pipe(
           Effect.tapError((failure) =>
-            Effect.sync(() => logger.warn("Could not make workflow media.", { provider, error: failure.cause })),
+            Effect.sync(() => logger.warn("Could not make workflow media with credits.", { error: failure.message })),
           ),
-          Effect.mapError((failure) =>
-            failed(
-              failure instanceof GenerationUsageLimitError
-                ? sourceText("error.provider.usageLimitReached")
-                : workflowMediaError(failure.cause, provider),
-            ),
-          ),
+          Effect.mapError((failure) => failed(failure.message)),
         );
-      const item = made.item;
-      if (!item) return yield* failed(workflowMediaAnswerError(answer));
-      if (imageGenerationUsageLimited(item)) return yield* failed(sourceText("error.provider.usageLimitReached"));
-      const failure = imageGenerationFailure(item);
-      if (failure) return yield* failed(failure);
-      if (item.status === "failed") return yield* failed(workflowMediaAnswerError(answer));
-      const savedPath = getString(item, "saved_path");
-      const result = input.kind === "image" ? getString(item, "result") : null;
-      const clear = this.#clearPictureBackground;
-      if (input.specs.transparent && provider === "grok" && clear && (savedPath || result)) {
-        const source = savedPath
-          ? yield* Effect.tryPromise({ try: () => readFile(savedPath), catch: () => null }).pipe(
-              Effect.orElseSucceed(() => null),
-            )
-          : yield* Effect.try({ try: () => decodeGeneratedImage(result ?? ""), catch: () => null }).pipe(
-              Effect.orElseSucceed(() => null),
-            );
-        const bytes = source
-          ? yield* Effect.try({ try: () => clear(source), catch: () => null }).pipe(Effect.orElseSucceed(() => null))
-          : null;
-        const attachment = bytes
-          ? yield* Effect.result(
-              this.#mailbox.storeGeneratedAttachment({ bytes, name: "generated-image.png", mimeType: "image/png" }),
-            )
-          : null;
-        if (attachment && Result.isSuccess(attachment)) return attachment.success.id;
-        logger.warn("Could not make the background of a Grok image clear.");
-      }
-      const stored = savedPath
+    }
+    if (input.provider === "sunra") {
+      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
+      const signIn = yield* this.#mediaStepSignIn("sunra", input.account);
+      const plan = yield* this.#mediaCatalog.sunraPlan(input.catalogId, input.kind);
+      return yield* generateSunraMedia(
+        {
+          signIn,
+          resolveAttachment: (attachmentId) => this.#mailbox.resolveAttachment(attachmentId),
+          store: (file) => this.#mailbox.storeGeneratedAttachment(file),
+        },
+        {
+          kind: input.kind,
+          model: input.model,
+          prompt: input.prompt,
+          specs: input.specs,
+          images: pictures,
+          plan,
+        },
+      ).pipe(
+        Effect.tapError((failure) =>
+          Effect.sync(() => logger.warn("Could not make workflow media with Sunra.", { error: failure.message })),
+        ),
+        Effect.mapError((failure) => failed(failure.message)),
+      );
+    }
+    if (input.provider === "higgsfield") {
+      if (this.#stopping) return yield* failed(sourceText("error.backend.shuttingDown"));
+      const signIn = yield* this.#mediaStepSignIn("higgsfield", input.account);
+      const plan = yield* this.#mediaCatalog.higgsfieldPlan(input.catalogId, input.model, input.kind);
+      return yield* generateHiggsfieldMedia(
+        {
+          signIn,
+          resolveAttachment: (attachmentId) => this.#mailbox.resolveAttachment(attachmentId),
+          store: (file) => this.#mailbox.storeGeneratedAttachment(file),
+        },
+        {
+          kind: input.kind,
+          model: input.model,
+          prompt: input.prompt,
+          specs: input.specs,
+          images: input.images,
+          plan,
+        },
+      ).pipe(
+        Effect.tapError((failure) =>
+          Effect.sync(() => logger.warn("Could not make workflow media with Higgsfield.", { error: failure.message })),
+        ),
+        Effect.mapError((failure) => failed(failure.message)),
+      );
+    }
+    const provider = input.provider;
+    const images: { role: MediaPictureRole; path: string }[] = [];
+    for (const image of pictures) {
+      const file = yield* this.#mailbox
+        .resolveAttachment(image.attachmentId)
+        .pipe(Effect.mapError(() => failed(sourceText("error.workflow.mediaInputMissing"))));
+      if (!file) return yield* failed(sourceText("error.workflow.mediaInputMissing"));
+      if (!file.mimeType.startsWith("image/")) return yield* failed(sourceText("error.workflow.mediaInputNotImage"));
+      images.push({ role: image.role, path: file.path });
+    }
+    const prompt = [input.prompt, mediaInputText(provider, input.kind, images, input.voice)]
+      .filter(Boolean)
+      .join("\n\n");
+    const paths = [...new Set(images.map((image) => image.path))];
+    yield* this.#requireGenerationSlot(sourceText("error.workflow.modelBusy"));
+    yield* this.#providers.ensureProvider(provider);
+    yield* this.#requireGenerationSlot(sourceText("error.workflow.modelBusy"));
+    const models = this.#endpoints.available().filter((model) => model.provider === provider);
+    const model =
+      lightModel(provider, models) ??
+      models.find((candidate) => candidate.id === agentProviderDescriptor(provider).defaultModel) ??
+      this.#offeredStartingModel(provider, models);
+    if (!model) return yield* failed(sourceText("error.provider.noModel"));
+    const effort: AgentReasoningEffort = model.supportedReasoningEfforts.includes("low")
+      ? "low"
+      : model.defaultReasoningEffort;
+    const account = input.account;
+    if (
+      account &&
+      !this.getStatus()
+        .providers?.find((row) => row.id === provider)
+        ?.accounts?.some((row) => row.id === account)
+    )
+      return yield* failed(sourceText("error.provider.accountNotFound", { provider: agentProviderName(provider) }));
+    const client = yield* Effect.try({
+      try: () => this.#providers.createMediaClient(provider, account ?? undefined),
+      catch: () => failed(sourceText("error.workflow.mediaFailed")),
+    });
+    const usage = workflowUsageObserver(this.#store.database.usage, provider, model.id);
+    const made: { item: ThreadItem | null } = { item: null };
+    const observe = (notification: { method: string; params?: unknown }) => {
+      usage(notification);
+      if (notification.method !== "item/completed") return;
+      const record = getRecord(notification.params, "item");
+      const type = getString(record, "type");
+      if (!record || !type) return;
+      const item: ThreadItem = { ...record, type };
+      if (generatedMediaKind(item) === input.kind) made.item = item;
+    };
+    const answer = yield* this.#profileClients
+      .run(client, (cancelled) =>
+        generateTextWithoutTools(
+          client,
+          { ...model, defaultReasoningEffort: effort },
+          prompt,
+          cancelled,
+          observe,
+          "media",
+          paths,
+        ),
+      )
+      .pipe(
+        Effect.tapError((failure) =>
+          Effect.sync(() => logger.warn("Could not make workflow media.", { provider, error: failure.cause })),
+        ),
+        Effect.mapError((failure) =>
+          failed(
+            failure instanceof GenerationUsageLimitError
+              ? sourceText("error.provider.usageLimitReached")
+              : workflowMediaError(failure.cause, provider),
+          ),
+        ),
+      );
+    const item = made.item;
+    if (!item) return yield* failed(workflowMediaAnswerError(answer));
+    if (imageGenerationUsageLimited(item)) return yield* failed(sourceText("error.provider.usageLimitReached"));
+    const failure = imageGenerationFailure(item);
+    if (failure) return yield* failed(failure);
+    if (item.status === "failed") return yield* failed(workflowMediaAnswerError(answer));
+    const savedPath = getString(item, "saved_path");
+    const result = input.kind === "image" ? getString(item, "result") : null;
+    const clear = this.#clearPictureBackground;
+    if (input.specs.transparent && provider === "grok" && clear && (savedPath || result)) {
+      const source = savedPath
+        ? yield* Effect.tryPromise({ try: () => readFile(savedPath), catch: () => null }).pipe(
+            Effect.orElseSucceed(() => null),
+          )
+        : yield* Effect.try({ try: () => decodeGeneratedImage(result ?? ""), catch: () => null }).pipe(
+            Effect.orElseSucceed(() => null),
+          );
+      const bytes = source
+        ? yield* Effect.try({ try: () => clear(source), catch: () => null }).pipe(Effect.orElseSucceed(() => null))
+        : null;
+      const attachment = bytes
         ? yield* Effect.result(
-            this.#mailbox.storeGeneratedAttachment({
-              sourcePath: savedPath,
-              kind: input.kind,
-              name:
-                input.kind === "video" ? generatedVideoName(savedPath, input.prompt) : generatedImageName(savedPath),
-            }),
+            this.#mailbox.storeGeneratedAttachment({ bytes, name: "generated-image.png", mimeType: "image/png" }),
           )
         : null;
-      if (stored && Result.isSuccess(stored)) return stored.success.id;
-      if (stored) logger.warn("Could not store workflow media.", { provider, error: stored.failure.cause });
-      if (!result) return yield* failed(workflowMediaStoreError(stored?.failure.cause));
-      const bytes = yield* Effect.try({
-        try: () => decodeGeneratedImage(result),
-        catch: () => failed(sourceText("error.workflow.mediaFailed")),
-      });
-      const attachment = yield* this.#mailbox
-        .storeGeneratedAttachment({ bytes, name: "generated-image.png", mimeType: "image/png" })
-        .pipe(Effect.mapError(() => failed(sourceText("error.workflow.mediaFailed"))));
-      return attachment.id;
-    },
-    Effect.mapError(
-      (failure) => new AgentLifecycleFailed({ operation: "generate workflow media", cause: failure.cause }),
-    ),
-  ).bind(this);
+      if (attachment && Result.isSuccess(attachment)) return attachment.success.id;
+      logger.warn("Could not make the background of a Grok image clear.");
+    }
+    const stored = savedPath
+      ? yield* Effect.result(
+          this.#mailbox.storeGeneratedAttachment({
+            sourcePath: savedPath,
+            kind: input.kind,
+            name: input.kind === "video" ? generatedVideoName(savedPath, input.prompt) : generatedImageName(savedPath),
+          }),
+        )
+      : null;
+    if (stored && Result.isSuccess(stored)) return stored.success.id;
+    if (stored) logger.warn("Could not store workflow media.", { provider, error: stored.failure.cause });
+    if (!result) return yield* failed(workflowMediaStoreError(stored?.failure.cause));
+    const bytes = yield* Effect.try({
+      try: () => decodeGeneratedImage(result),
+      catch: () => failed(sourceText("error.workflow.mediaFailed")),
+    });
+    const attachment = yield* this.#mailbox
+      .storeGeneratedAttachment({ bytes, name: "generated-image.png", mimeType: "image/png" })
+      .pipe(Effect.mapError(() => failed(sourceText("error.workflow.mediaFailed"))));
+    return attachment.id;
+  }, toLifecycleFailed("generate workflow media")).bind(this);
 
   saveProfile(
     input: SaveAgentProfileInput,
     sidebar: Pick<SidebarLayoutStore, "getSnapshot" | "withProfileAssignment">,
     sender?: ConversationMessageSender,
   ): Effect.Effect<SaveAgentProfileResult, AgentLifecycleFailed> {
-    return this.#profileSave
-      .save(input, sidebar, sender)
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "saveProfile", cause: failure.cause })));
+    return this.#profileSave.save(input, sidebar, sender).pipe(toLifecycleFailed("saveProfile"));
   }
 
   preferredProvider(): AgentProvider {
@@ -6104,26 +5987,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         throw new Error(sourceText("error.agent.initialMessageTooLong"));
       return text;
     });
-    let agent = yield* this.#store
-      .createAgent(input, profileOperationId)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
-      );
+    let agent = yield* this.#store.createAgent(input, profileOperationId).pipe(toLifecycleFailed("create agent"));
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
         yield* this.#prepareAgentWorkspace(agent);
         agent = yield* this.#assignNewAgentModel(agent, input, !input.starter);
         if (configure) agent = yield* configure(agent);
         yield* this.#installNewAgentSkills(agent.id);
-        yield* this.#store
-          .ensureThreadId(agent.id)
-          .pipe(
-            Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
-          );
+        yield* this.#store.ensureThreadId(agent.id).pipe(toLifecycleFailed("create agent"));
         if (input.starter) {
-          yield* openStudioStarter(agent.workspacePath, input.starter).pipe(
-            Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "create agent", cause: failure.cause })),
-          );
+          yield* openStudioStarter(agent.workspacePath, input.starter).pipe(toLifecycleFailed("create agent"));
           if (this.#gameBuild)
             yield* this.#gameBuild
               .build(gameProject(agent))
@@ -6258,11 +6131,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return agent;
         }),
       )
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "assignNewAgentModel", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("assignNewAgentModel"));
   }
 
   #startingModels(): AgentModelOption[] {
@@ -6317,11 +6186,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         model: starting.model.id,
         reasoningEffort,
       })
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "set starting model", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("set starting model"));
   });
 
   readonly createAgentProfile = Effect.fn("AgentService.createAgentProfile")(function* (
@@ -6334,20 +6199,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       newAgentSkills?: boolean;
     },
   ) {
-    let agent = yield* this.#store
-      .createAgent(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "create agent profile", cause: failure.cause }),
-        ),
-      );
+    let agent = yield* this.#store.createAgent(input).pipe(toLifecycleFailed("create agent profile"));
     const result = yield* Effect.result(
       Effect.gen({ self: this }, function* () {
-        yield* this.#prepareAgentWorkspace(agent).pipe(
-          Effect.mapError(
-            (failure) => new AgentLifecycleFailed({ operation: "prepare agent workspace", cause: failure.cause }),
-          ),
-        );
+        yield* this.#prepareAgentWorkspace(agent).pipe(toLifecycleFailed("prepare agent workspace"));
         agent = yield* this.#assignNewAgentModel(
           agent,
           input,
@@ -6358,11 +6213,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         if (input.title)
           agent = yield* this.#store
             .updateAgent({ agentId: agent.id, title: input.title })
-            .pipe(
-              Effect.mapError(
-                (failure) => new AgentLifecycleFailed({ operation: "set profile title", cause: failure.cause }),
-              ),
-            );
+            .pipe(toLifecycleFailed("set profile title"));
         if (input.newAgentSkills) yield* this.#installNewAgentSkills(agent.id);
         this.#emit({ type: "agents-changed", agents: this.listAgents() });
         return agent;
@@ -6373,13 +6224,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ),
     );
     if (Result.isSuccess(result)) return result.success;
-    yield* this.#removal
-      .deleteData(agent, "rollback-creation")
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "rollback agent profile", cause: failure.cause }),
-        ),
-      );
+    yield* this.#removal.deleteData(agent, "rollback-creation").pipe(toLifecycleFailed("rollback agent profile"));
     return yield* result.failure;
   }, Effect.uninterruptible).bind(this);
 
@@ -6391,24 +6236,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     sourceAgentId: string,
     operationId: string = randomUUID(),
   ): Effect.Effect<AgentSummary, AgentLifecycleFailed> {
-    return this.#duplication
-      .duplicate(sourceAgentId, operationId)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "duplicateAgent", cause: failure.cause })),
-      );
+    return this.#duplication.duplicate(sourceAgentId, operationId).pipe(toLifecycleFailed("duplicateAgent"));
   }
 
   commitAgentDuplication(
     agentId: string,
     layout: SidebarLayoutSnapshot,
   ): Effect.Effect<DuplicateAgentResult, AgentLifecycleFailed> {
-    return this.#duplication
-      .commit(agentId, layout)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "commitAgentDuplication", cause: failure.cause }),
-        ),
-      );
+    return this.#duplication.commit(agentId, layout).pipe(toLifecycleFailed("commitAgentDuplication"));
   }
 
   listHiddenAgents(): HiddenAgentsSnapshot {
@@ -6447,37 +6282,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   readAgentSessionSettings(agentId: string): Effect.Effect<AgentSessionSettings, AgentLifecycleFailed> {
-    return this.#sessionSettings
-      .read(agentId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "read session settings", cause: failure.cause }),
-        ),
-      );
+    return this.#sessionSettings.read(agentId).pipe(toLifecycleFailed("read session settings"));
   }
 
   setAgentSessionSetting(
     input: SetAgentSessionSettingInput,
   ): Effect.Effect<AgentSessionSettings, AgentLifecycleFailed> {
-    return this.#sessionSettings
-      .set(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "set session setting", cause: failure.cause }),
-        ),
-      );
+    return this.#sessionSettings.set(input).pipe(toLifecycleFailed("set session setting"));
   }
 
   resetAgentSessionSetting(
     input: ResetAgentSessionSettingInput,
   ): Effect.Effect<AgentSessionSettings, AgentLifecycleFailed> {
-    return this.#sessionSettings
-      .reset(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "reset session setting", cause: failure.cause }),
-        ),
-      );
+    return this.#sessionSettings.reset(input).pipe(toLifecycleFailed("reset session setting"));
   }
 
   updateAgent(
@@ -6501,7 +6318,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         );
       })
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "updateAgent", cause: failure.cause })));
+      .pipe(toLifecycleFailed("updateAgent"));
   }
 
   #modelChosen(before: AgentSummary | undefined, after: AgentSummary, confirmed: boolean): void {
@@ -6571,7 +6388,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     initiatingAgentId: string | undefined,
   ): Effect.Effect<AgentSummary, AgentLifecycleFailed> {
     return this.#applyAgentUpdate(withoutRuntimeFields(input), initiatingAgentId).pipe(
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "updateAgent", cause: failure.cause })),
+      toLifecycleFailed("updateAgent"),
     );
   }
 
@@ -7108,9 +6925,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (providerChanged || previous?.model !== agent.model || previous?.reasoningEffort !== agent.reasoningEffort)
       this.#compaction.dropPreparedCompactions(agent.id);
     if (previous && providerChanged) {
+      const leftWork = move === "pool" ? this.#workOnLeftOutAccount(previous) : [];
       for (const threadId of this.#handedOverThreads(previous))
         this.#store.database.deactivateProviderSessions(threadId);
       for (const [session, steps] of captures) yield* this.#threads.saveWorkSteps(session, steps);
+      yield* this.#moveWorkOffLeftOutAccount(agent.id, leftWork);
     } else if (activeSession && (input.model || input.reasoningEffort)) {
       this.#store.database.updateProviderSessionConfig(
         activeSession.id,
@@ -7186,7 +7005,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#chaining(agentId) ||
       this.#runsTurn(agentId) ||
       this.#mailbox.hasStartedDelivery(agentId) ||
-      !this.#hasWaitingWork(agentId)
+      !(this.#hasWaitingWork(agentId) || this.#workOnLeftOutAccount(agent).length > 0)
         ? null
         : (this.#poolMove(agent) ?? this.#builderAccountMove(agent));
     if (pooled)
@@ -7465,12 +7284,53 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       : null;
   }
 
-  #poolMoveWaits(agentId: string): Effect.Effect<boolean> {
+  #poolMoveWaits(agentId: string, move: ModelMove | null): Effect.Effect<boolean> {
     const agent = this.#store.get(agentId);
     if (!agent || !this.#usageLimits.mayDrain(agentId) || !this.#usageLimitReady(agentModelChoice(agent), agentId))
       return Effect.succeed(false);
+    if (move === "pool" && this.#workOnLeftOutAccount(agent).length > 0) return Effect.succeed(false);
     return this.#threads.runsBackgroundWorkIn(this.#handedOverThreads(agent));
   }
+
+  #onLeftOutAccount(agent: AgentSummary): boolean {
+    const { provider, providerAccountId } = agentModelChoice(agent);
+    const leftOut = this.#providers.accountPool(provider)?.leftOut ?? [];
+    return leftOut.includes(providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID) && this.#movesInPool(agent);
+  }
+
+  #workOnLeftOutAccount(agent: AgentSummary): LeftAccountWork[] {
+    if (!this.#onLeftOutAccount(agent)) return [];
+    return this.#handedOverThreads(agent)
+      .flatMap((threadId) => this.#store.database.listProviderSessions(threadId))
+      .filter((session) => session.state === "active")
+      .flatMap(({ externalSessionId }) => {
+        const client = this.#conversation.openClientFor(externalSessionId);
+        const work = client?.unfinishedBackgroundWork?.(externalSessionId) ?? [];
+        return work.length > 0 ? [{ externalSessionId, work }] : [];
+      });
+  }
+
+  readonly #moveWorkOffLeftOutAccount = Effect.fn("AgentService.moveWorkOffLeftOutAccount")(function* (
+    this: AgentService,
+    agentId: string,
+    sessions: readonly LeftAccountWork[],
+  ) {
+    for (const { externalSessionId, work } of sessions)
+      yield* this.#turn.moveBackgroundWork(agentId, externalSessionId, work).pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() =>
+            logger.warn("An agent left its account, but its stopped background work could not continue.", {
+              agentId,
+              error: failure.cause,
+            }),
+          ),
+        ),
+      );
+    yield* Effect.forEach(sessions, ({ externalSessionId }) => this.#threads.endSession(externalSessionId), {
+      concurrency: "unbounded",
+      discard: true,
+    });
+  });
 
   #handedOverThreads(agent: AgentSummary): string[] {
     return [
@@ -8383,7 +8243,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               move.move === "return" ||
               move.move === "trial-return" ||
               isHigherBackupMove(move.move)) &&
-            (yield* this.#poolMoveWaits(agentId))
+            (yield* this.#poolMoveWaits(agentId, move.move))
           ) {
             logger.info("A model move waits: the agent's Claude session still runs background work.", {
               agentId,
@@ -8578,7 +8438,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? (this.#usageLimits.failureReason(usageLimitOf(left), agent.id) ?? this.#missingSignInText(left.provider))
         : null;
     const failureReason = failure ? redactText(this.#mcp.redact(failure)).trim() : "";
-    const cause = modelSwitchCause(failureReason);
+    const cause = left ? modelSwitchCause(failureReason, agentProviderName(left.provider)) : null;
     const note = (email: boolean) => {
       const model = name(joined, email);
       if (held === "spent" && left)
@@ -8683,9 +8543,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     agentId: string,
     image: AvatarImageInput | null,
   ) {
-    const agent = yield* this.#store
-      .setAvatar(agentId, image)
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "set avatar", cause: failure.cause })));
+    const agent = yield* this.#store.setAvatar(agentId, image).pipe(toLifecycleFailed("set avatar"));
     this.#emit({ type: "agents-changed", agents: this.listAgents() });
     return agent;
   }).bind(this);
@@ -8750,6 +8608,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly deleteAgentHistory = Effect.fn("AgentService.deleteAgentHistory")(function* (
     this: AgentService,
     agentId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
   ) {
     const busy = () => new ContextResetBusyError(sourceText("error.agent.waitBeforeDeleteHistory"));
     const mainChatBusy = (agent: AgentSummary) => {
@@ -8780,7 +8639,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     if (mailbox === "busy")
       return yield* new AgentLifecycleFailed({ operation: "delete agent history", cause: busy() });
-    yield* lifecycleStep("delete agent history", () =>
+    const sessions = yield* lifecycleStep("delete agent history", () =>
       this.#conversation.withConversationTransaction(agentId, ({ threadId, snapshot }) => {
         const agent = this.#conversation.requireKnownAgent(agentId);
         if (threadId !== target.threadId || snapshot.activeTurnId || mainChatBusy(agent)) throw busy();
@@ -8788,7 +8647,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#conversation.forgetDeletedHistory(threadId);
         snapshot.messages = [];
         snapshot.revision = revision;
-        return { result: undefined, snapshot };
+        return { result: this.#store.database.listProviderSessions(threadId), snapshot };
       }),
     );
     this.#turn.fileHistory.forgetThread(target.threadId);
@@ -8803,7 +8662,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#messagePins.messagesDeleted(agentId);
     this.followUps.reconcile();
     yield* this.#threads.endThreadContext(target.threadId);
+    yield* lifecycleStep("delete agent history", () => this.#store.database.closeDeletedProviderSessions(sessions));
     yield* this.#memoryReview.chatCleared(agentId);
+    if (providerHistory === "delete") yield* this.#removal.deleteChatHistory([{ agentId, sessions }]);
   }, Effect.uninterruptible).bind(this);
 
   readonly compactAgentContext = Effect.fn("AgentService.compactAgentContext")(function* (
@@ -9003,7 +8864,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly deleteChannelHistory = Effect.fn("AgentService.deleteChannelHistory")(function* (
     this: AgentService,
     channelId: string,
+    providerHistory: ProviderHistoryChoice = "delete",
   ) {
+    const deleted: DeletedChat[] = [];
     yield* this.channels.deleteHistory(channelId, {
       busy: (contexts) => {
         const agents = new Map(this.#store.list().map((agent) => [agent.id, agent]));
@@ -9014,23 +8877,28 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           contexts,
           ({ agentId, threadId }) =>
             Effect.gen({ self: this }, function* () {
-              yield* channelSync(() => this.#deleteChannelThreadHistory(agentId, threadId));
+              const sessions = yield* channelSync(() => this.#deleteChannelThreadHistory(agentId, threadId));
+              deleted.push({ agentId, sessions });
               this.#turn.fileHistory.forgetThread(threadId);
               yield* this.#threads.endThreadContext(threadId);
+              yield* channelSync(() => this.#store.database.closeDeletedProviderSessions(sessions));
             }),
           { discard: true },
         ),
     });
+    if (providerHistory === "delete") yield* this.#removal.deleteChatHistory(deleted);
   }, Effect.uninterruptible).bind(this);
 
-  #deleteChannelThreadHistory(agentId: string, threadId: string): void {
+  #deleteChannelThreadHistory(agentId: string, threadId: string): ProviderSession[] {
     const revision = this.#store.database.deleteThreadHistory({ agentId, threadId });
     this.#conversation.forgetDeletedHistory(threadId);
     const loaded = this.#conversation.executionSnapshot(threadId);
-    if (!loaded) return;
-    const snapshot = { ...loaded, messages: [], revision };
-    this.#conversation.setSnapshot(agentId, snapshot);
-    this.#conversation.publishConversation(snapshot);
+    if (loaded) {
+      const snapshot = { ...loaded, messages: [], revision };
+      this.#conversation.setSnapshot(agentId, snapshot);
+      this.#conversation.publishConversation(snapshot);
+    }
+    return this.#store.database.listProviderSessions(threadId);
   }
 
   #channelSessionBusy(agent: AgentSummary | undefined, threadId: string): boolean {
@@ -9224,9 +9092,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     inputPath: string,
     options?: { allowDirectory?: boolean; followLinks?: boolean },
   ): Effect.Effect<ResolvedSharedFile, AgentLifecycleFailed> {
-    return resolveSharedFile(this.#store.sharedRoot, inputPath, options).pipe(
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "resolveSharedFile", cause: failure.cause })),
-    );
+    return resolveSharedFile(this.#store.sharedRoot, inputPath, options).pipe(toLifecycleFailed("resolveSharedFile"));
   }
 
   readonly resolveWorkspaceFile = Effect.fn("AgentService.resolveWorkspaceFile")(function* (
@@ -9235,11 +9101,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     inputPath: string,
   ) {
     const agent = yield* lifecycleStep("find workspace agent", () => this.#agentForFile(agentId));
-    return yield* resolveWorkspaceFile(agent, inputPath).pipe(
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "resolve workspace file", cause: failure.cause }),
-      ),
-    );
+    return yield* resolveWorkspaceFile(agent, inputPath).pipe(toLifecycleFailed("resolve workspace file"));
   }).bind(this);
 
   readonly resolveLocalWorkspaceFile = Effect.fn("AgentService.resolveLocalWorkspaceFile")(function* (
@@ -9259,11 +9121,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             fileHistory: this.#turn.fileHistory.paths(agent.id, agent.threadId),
             workFolders: this.#turn.fileHistory.folders(agent.id, agent.threadId),
           },
-    ).pipe(
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "resolve local workspace file", cause: failure.cause }),
-      ),
-    );
+    ).pipe(toLifecycleFailed("resolve local workspace file"));
   }).bind(this);
 
   readonly findWorkspacePath = Effect.fn("AgentService.findWorkspacePath")(function* (
@@ -9272,11 +9130,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     inputPath: string,
   ) {
     const agent = yield* lifecycleStep("find workspace agent", () => this.#agentForFile(agentId));
-    return yield* findWorkspacePath(agent, inputPath).pipe(
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "find workspace path", cause: failure.cause }),
-      ),
-    );
+    return yield* findWorkspacePath(agent, inputPath).pipe(toLifecycleFailed("find workspace path"));
   }).bind(this);
 
   readonly listWorkspaceDirectory = Effect.fn("AgentService.listWorkspaceDirectory")(function* (
@@ -9285,11 +9139,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     inputPath: string,
   ) {
     const agent = yield* lifecycleStep("find workspace agent", () => this.#agentForFile(agentId));
-    return yield* listWorkspaceDirectory(agent, inputPath).pipe(
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "list workspace directory", cause: failure.cause }),
-      ),
-    );
+    return yield* listWorkspaceDirectory(agent, inputPath).pipe(toLifecycleFailed("list workspace directory"));
   }).bind(this);
 
   readonly listLocalWorkspaceDirectory = Effect.fn("AgentService.listLocalWorkspaceDirectory")(function* (
@@ -9299,9 +9149,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const agent = yield* lifecycleStep("find workspace agent", () => this.#agentForFile(agentId));
     return yield* listWorkspaceDirectory(agent, inputPath, userViewAccess(agent)).pipe(
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "list local workspace directory", cause: failure.cause }),
-      ),
+      toLifecycleFailed("list local workspace directory"),
     );
   }).bind(this);
 
@@ -9316,9 +9164,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   ensureAgentDeletable(agentId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#removal
-      .ensureDeletable(agentId)
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })));
+    return this.#removal.ensureDeletable(agentId).pipe(toLifecycleFailed("deleteAgent"));
   }
 
   deleteAgent(
@@ -9327,7 +9173,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#removal.delete(agentId, providerHistory).pipe(
       Effect.tap(() => Effect.sync(() => this.followUps.reconcile())),
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteAgent", cause: failure.cause })),
+      toLifecycleFailed("deleteAgent"),
       Effect.andThen(this.#removeAgentMemoryApps(agentId)),
       Effect.andThen(this.#removeSharedStudioApp(agentId)),
       Effect.andThen(this.#removeCustomWidgets(agentId)),
@@ -9420,15 +9266,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (Result.isSuccess(second)) return;
     yield* this.#store.leftFolders.save({ ...folder, noticeShown: true });
     logger.warn("Could not remove the folder of a deleted agent.", toLogValue(second.failure.cause));
-    this.#emitError("agent_folder_held", new Error(sourceText("error.agent.deletedFolderHeld")));
+    this.#emitError(
+      "agent_folder_held",
+      new Error(
+        sourceText(
+          isFolderAccessRefused(second.failure) ? "error.agent.deletedFolderRefused" : "error.agent.deletedFolderHeld",
+        ),
+      ),
+    );
   });
 
   deleteChannel(channelId: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.channels
-      .deleteChannel(channelId)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "deleteChannel", cause: failure.cause })),
-      );
+    return this.channels.deleteChannel(channelId).pipe(toLifecycleFailed("deleteChannel"));
   }
 
   readonly initialize = Effect.fn("AgentService.initialize")(function* (
@@ -9441,21 +9290,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     } = {},
   ) {
     this.#stopping = false;
-    yield* this.#store
-      .initialize()
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "initialize agent store", cause: failure.cause }),
-        ),
-      );
+    yield* this.#store.initialize().pipe(toLifecycleFailed("initialize agent store"));
     this.#compaction.restoreUsage();
-    yield* this.#mailbox
-      .initialize()
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "initialize mailbox", cause: failure.cause }),
-        ),
-      );
+    yield* this.#mailbox.initialize().pipe(toLifecycleFailed("initialize mailbox"));
     yield* this.#mailbox.sweepExpiredDrafts().pipe(
       Effect.tapError((failure) =>
         Effect.sync(() => logger.warn("Old attachment drafts were not deleted.", toLogValue(failure.cause))),
@@ -9481,13 +9318,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.channels.restoreDeliveryLinks();
       this.channels.removeDeletedMembers(new Set(this.#store.list().map((agent) => agent.id)));
     });
-    yield* this.#threads
-      .reconcileProviderSessionFiles()
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "reconcile provider sessions", cause: failure.cause }),
-        ),
-      );
+    yield* this.#threads.reconcileProviderSessionFiles().pipe(toLifecycleFailed("reconcile provider sessions"));
     yield* lifecycleStep("recover agent state", () => {
       this.#teammateQuestions.cancelFromEarlierRun();
       this.#boot.recoverPersistedTurns();
@@ -9519,10 +9350,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (options.rosterLoaded) yield* options.rosterLoaded;
     if (options.beforeProviderStart) yield* options.beforeProviderStart;
     if (this.#stopping) return;
-    const starting = yield* this.#providers.start().pipe(
-      Effect.mapError((error) => new AgentLifecycleFailed({ operation: "start providers", cause: error.cause })),
-      Effect.forkIn(this.#scope, { startImmediately: true }),
-    );
+    const starting = yield* this.#providers
+      .start()
+      .pipe(toLifecycleFailed("start providers"), Effect.forkIn(this.#scope, { startImmediately: true }));
     const started = yield* Fiber.await(starting);
     if (this.#stopping) return;
     yield* started;
@@ -9534,20 +9364,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       (taskId) => this.#tasks.releaseAfterLostWork(taskId),
       { discard: true },
     );
-    yield* this.#routines
-      .resumePendingRuns(this.#forkRoutineRun)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "resume agent routines", cause: failure.cause }),
-        ),
-      );
+    yield* this.#routines.resumePendingRuns(this.#forkRoutineRun).pipe(toLifecycleFailed("resume agent routines"));
     yield* this.#channelRoutines
       .resumePendingRuns(this.#forkRoutineRun)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "resume channel routines", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("resume channel routines"));
     yield* this.#freeResetMode
       .processDue(new Date(), () => true)
       .pipe(
@@ -9560,11 +9380,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           Effect.sync(() => logger.warn("Could not finish expired free-reset mode on startup.", toLogValue(cause))),
         ),
       );
-    yield* this.board
-      .reconcileAll()
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "reconcile board", cause: failure.cause })),
-      );
+    yield* this.board.reconcileAll().pipe(toLifecycleFailed("reconcile board"));
     yield* lifecycleStep("arm routines", () => {
       this.#routineReports.restore();
       this.#boardNotices.start();
@@ -9603,56 +9419,49 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         on && changed ? this.#providers.refreshProvider(provider) : Effect.sync(() => this.#providers.status()),
       ),
       Effect.uninterruptible,
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "setProviderOn", cause: failure.cause })),
+      toLifecycleFailed("setProviderOn"),
     );
   }
 
   refreshProviders(options: { automatic: boolean }): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .refreshProviders(options)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "refreshProviders", cause: failure.cause })),
-      );
+    return this.#providers.refreshProviders(options).pipe(toLifecycleFailed("refreshProviders"));
   }
 
   refreshProvider(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .refreshProvider(provider)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "refreshProvider", cause: failure.cause })),
-      );
+    return this.#providers.refreshProvider(provider).pipe(toLifecycleFailed("refreshProvider"));
   }
 
   recheckMissingProviders(): Effect.Effect<AgentStatus> {
-    return this.#providers.recheckMissingProviders();
+    return this.#providers.recheckMissingProviders({});
   }
 
   providerSpawnSettingsChanged(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .spawnSettingsChanged(provider)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "providerSpawnSettingsChanged", cause: failure.cause }),
-        ),
-      );
+    return Effect.suspend(() => {
+      this.#clientsBeforeVariables.set(provider, this.#providers.currentClient(provider));
+      return this.#providers
+        .spawnSettingsChanged(provider)
+        .pipe(
+          Effect.ensuring(Effect.suspend(() => this.#releaseLimitsOfReplacedClients())),
+          toLifecycleFailed("providerSpawnSettingsChanged"),
+        );
+    });
+  }
+
+  #releaseLimitsOfReplacedClients(): Effect.Effect<void> {
+    const replaced = [...this.#clientsBeforeVariables].flatMap(([provider, before]) => {
+      const client = this.#providers.currentClient(provider);
+      return client && client !== before ? [provider] : [];
+    });
+    for (const provider of replaced) this.#clientsBeforeVariables.delete(provider);
+    return Effect.forEach(replaced, (provider) => this.#usageLimits.variablesChanged(provider), { discard: true });
   }
 
   restartProvider(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .restartProviderWhenIdle(provider)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "restartProvider", cause: failure.cause })),
-      );
+    return this.#providers.restartProviderWhenIdle(provider).pipe(toLifecycleFailed("restartProvider"));
   }
 
   chooseInstalledCli(provider: AgentProvider, installed: boolean): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .chooseInstalledCli(provider, installed)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "chooseInstalledCli", cause: failure.cause }),
-        ),
-      );
+    return this.#providers.chooseInstalledCli(provider, installed).pipe(toLifecycleFailed("chooseInstalledCli"));
   }
 
   cancelProviderRestart(provider: AgentProvider): AgentStatus {
@@ -9664,11 +9473,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     openExternal: (url: string) => Promise<void>,
     region: SignInRegion = "global",
   ): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .connectProvider(provider, openExternal, region)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "connectProvider", cause: failure.cause })),
-      );
+    return this.#providers.connectProvider(provider, openExternal, region).pipe(toLifecycleFailed("connectProvider"));
   }
 
   connectProviderAccount(
@@ -9678,11 +9483,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.#providers
       .connectProviderAccount(provider, accountId, openExternal)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "connectProviderAccount", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("connectProviderAccount"));
   }
 
   startProviderAccountCodeLogin(
@@ -9691,11 +9492,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<ProviderAccountCodeLoginStart, AgentLifecycleFailed> {
     return this.#providers
       .startProviderAccountCodeLogin(provider, accountId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "connectProviderAccount", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("connectProviderAccount"));
   }
 
   submitProviderAccountCodeLogin(provider: AgentProvider, accountId: string, code: string): void {
@@ -9713,11 +9510,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.#providers
       .connectProviderAccountKey(provider, accountId, key)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "connectProviderAccount", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("connectProviderAccount"));
   }
 
   signInProviderAccountOnHost(
@@ -9728,11 +9521,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#providers
       .signInProviderAccountOnHost(provider, accountId, openPage, atHost)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "signInProviderAccountOnHost", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("signInProviderAccountOnHost"));
   }
 
   cancelProviderAccountSignIn(
@@ -9741,11 +9530,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.#providers
       .cancelProviderAccountSignIn(provider, accountId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "cancelProviderAccountSignIn", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("cancelProviderAccountSignIn"));
   }
 
   renameProviderAccount(
@@ -9755,11 +9540,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.#providers
       .renameProviderAccount(provider, accountId, label)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "renameProviderAccount", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("renameProviderAccount"));
   }
 
   setProviderAccountPool(
@@ -9773,20 +9554,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         this.#poolReads.delete(provider);
         this.#refreshPoolInUse(provider);
         if (enabled) this.#readUsageWhenStale(provider);
+        for (const agent of this.#store.list())
+          if (agentModelChoice(agent).provider === provider && this.#workOnLeftOutAccount(agent).length > 0)
+            this.#drain.scheduleDrain(agent.id);
         return this.getStatus();
       }),
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "setProviderAccountPool", cause: failure.cause }),
-      ),
+      toLifecycleFailed("setProviderAccountPool"),
     );
   }
 
   setLiveVoiceAccount(accountId: string | null): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.#providers.setLiveVoiceAccount(accountId).pipe(
       Effect.map(() => this.getStatus()),
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "setLiveVoiceAccount", cause: failure.cause }),
-      ),
+      toLifecycleFailed("setLiveVoiceAccount"),
     );
   }
 
@@ -9818,11 +9598,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ) {
     const outcome = yield* this.#providers
       .resetUsage(provider, accountId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "resetProviderUsage", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("resetProviderUsage"));
     if (outcome === "reset" || outcome === "nothingToReset") {
       yield* this.#usageLimits.accountReset(provider, accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? null : accountId);
       this.#reconcileMixedModelBoard();
@@ -9840,11 +9616,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           return this.getStatus();
         }),
       )
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "removeProviderAccount", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("removeProviderAccount"));
   }
 
   #removalMayWait(provider: AgentProvider, accountId: string): boolean {
@@ -10037,11 +9809,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this: AgentService,
     provider: AgentProvider,
   ) {
-    const status = yield* this.#providers
-      .signOutProvider(provider)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "signOutProvider", cause: failure.cause })),
-      );
+    const status = yield* this.#providers.signOutProvider(provider).pipe(toLifecycleFailed("signOutProvider"));
     if (!this.#providers.ownSignedOut(provider)) return status;
     yield* this.#moveAgentsOffOwnSignIn(provider);
     return this.getStatus();
@@ -10091,21 +9859,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#providers
       .signInProviderOnHost(provider, openPage, atHost)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "signInProviderOnHost", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("signInProviderOnHost"));
   }
 
   cancelProviderSignIn(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .cancelProviderSignIn(provider)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "cancelProviderSignIn", cause: failure.cause }),
-        ),
-      );
+    return this.#providers.cancelProviderSignIn(provider).pipe(toLifecycleFailed("cancelProviderSignIn"));
   }
 
   startProviderCodeLogin(
@@ -10114,22 +9872,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<ProviderCodeLoginStart, AgentLifecycleFailed> {
     return this.#providers
       .startProviderCodeLogin(provider, onThisComputer)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "startProviderCodeLogin", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("startProviderCodeLogin"));
   }
 
   signInCodexWithApiKey(apiKey: string): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.changeProviderCredential("codex", () =>
-      this.#providers
-        .saveCodexApiKey(apiKey)
-        .pipe(
-          Effect.mapError(
-            (failure) => new AgentLifecycleFailed({ operation: "signInCodexWithApiKey", cause: failure.cause }),
-          ),
-        ),
+      this.#providers.saveCodexApiKey(apiKey).pipe(toLifecycleFailed("signInCodexWithApiKey")),
     );
   }
 
@@ -10138,13 +9886,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   cancelProviderCodeLogin(provider: AgentProvider): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
-    return this.#providers
-      .cancelProviderCodeLogin(provider)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "cancelProviderCodeLogin", cause: failure.cause }),
-        ),
-      );
+    return this.#providers.cancelProviderCodeLogin(provider).pipe(toLifecycleFailed("cancelProviderCodeLogin"));
   }
 
   changeProviderCredential(
@@ -10169,9 +9911,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.tap(() => Effect.sync(() => this.#reconcileMixedModelBoard())),
           ),
         ),
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "changeProviderCredential", cause: failure.cause }),
-        ),
+        toLifecycleFailed("changeProviderCredential"),
         Effect.flatMap((status) => (provider === "claude" ? this.#claudeKeyChanged() : Effect.succeed(status))),
       );
   }
@@ -10217,11 +9957,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<AgentStatus, AgentLifecycleFailed> {
     return this.#providers
       .updateProviderCli(provider, () => install().pipe(toProviderOperationFailed), signal, onWait, keepsWorkingCopy)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "updateProviderCli", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("updateProviderCli"));
   }
 
   runningExecutables(): string[] {
@@ -10255,13 +9991,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   reloadCustomAgents(): Effect.Effect<CustomProviderRestart, AgentLifecycleFailed> {
-    return this.#providers
-      .reloadCustomAgents()
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "reloadCustomAgents", cause: failure.cause }),
-        ),
-      );
+    return this.#providers.reloadCustomAgents().pipe(toLifecycleFailed("reloadCustomAgents"));
   }
 
   withCustomAgentRuntimeRemoval<T>(
@@ -10269,11 +9999,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<T, AgentLifecycleFailed> {
     return this.#providers
       .withCustomAgentRuntimeRemoval(() => operation().pipe(toProviderOperationFailed))
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "removeCustomAgentRuntime", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("removeCustomAgentRuntime"));
   }
 
   customAgentUsage() {
@@ -10283,9 +10009,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   saveCustomAgent<T>(persist: () => Effect.Effect<T, AgentLifecycleFailed>): Effect.Effect<T, AgentLifecycleFailed> {
     return this.#endpoints
       .saveCustomAgent(() => persist().pipe(toEndpointChangeFailed))
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "saveCustomAgent", cause: failure.cause })),
-      );
+      .pipe(toLifecycleFailed("saveCustomAgent"));
   }
 
   removeCustomAgent<T>(
@@ -10294,11 +10018,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<T, AgentLifecycleFailed> {
     return this.#endpoints
       .removeCustomAgent(customAgentId, () => persist().pipe(toEndpointChangeFailed))
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "removeCustomAgent", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("removeCustomAgent"));
   }
 
   saveCustomProvider<T>(
@@ -10308,11 +10028,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<T, AgentLifecycleFailed> {
     return this.#endpoints
       .save(providerId, harness, () => persist().pipe(toEndpointChangeFailed))
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "saveCustomProvider", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("saveCustomProvider"));
   }
 
   updateCustomProvider<T>(
@@ -10323,11 +10039,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<T, AgentLifecycleFailed> {
     return this.#endpoints
       .update(providerId, harness, removedModelIds, () => persist().pipe(toEndpointChangeFailed))
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "updateCustomProvider", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("updateCustomProvider"));
   }
 
   removeCustomProvider<T>(
@@ -10336,11 +10048,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<T, AgentLifecycleFailed> {
     return this.#endpoints
       .remove(providerId, () => persist().pipe(toEndpointChangeFailed))
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "removeCustomProvider", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("removeCustomProvider"));
   }
 
   #isProviderBusy(provider: AgentProvider): boolean {
@@ -10448,11 +10156,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     input: MeetModelRequest,
   ) {
     if (!this.#meet || this.#stopping) return yield* this.#meetCommandError();
-    return yield* this.#meet
-      .modelSettings(input)
-      .pipe(
-        Effect.mapError((error) => new AgentLifecycleFailed({ operation: "set meeting model", cause: error.cause })),
-      );
+    return yield* this.#meet.modelSettings(input).pipe(toLifecycleFailed("set meeting model"));
   }).bind(this);
 
   get meetEnabled() {
@@ -10469,14 +10173,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#backupChains.clear();
     yield* this.stopMeet();
     yield* this.#memoryReview.dispose();
-    const channelStop = yield* Effect.forkChild(
-      this.channels
-        .stop()
-        .pipe(
-          Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "stop channels", cause: failure.cause })),
-        ),
-      { startImmediately: true },
-    );
+    const channelStop = yield* Effect.forkChild(this.channels.stop().pipe(toLifecycleFailed("stop channels")), {
+      startImmediately: true,
+    });
     this.#initialized = false;
     yield* this.#liveVoice.dispose();
     this.#geminiLive.dispose();
@@ -10522,13 +10221,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#images.dispose();
     yield* settleLifecycleTasks(this.#attachments.pendingCommands());
     this.#attachments.dispose();
-    yield* this.#browserUploads
-      .dispose()
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "stop browser uploads", cause: failure.cause }),
-        ),
-      );
+    yield* this.#browserUploads.dispose().pipe(toLifecycleFailed("stop browser uploads"));
     yield* Scope.close(this.#scope, Exit.void);
     this.#scope = Scope.makeUnsafe();
     this.#providers.markStopped();
@@ -10566,34 +10259,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   readConversation(agentId: string): Effect.Effect<ConversationSnapshot, AgentLifecycleFailed> {
-    return this.#reader
-      .read(agentId)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "readConversation", cause: failure.cause })),
-      );
+    return this.#reader.read(agentId).pipe(toLifecycleFailed("readConversation"));
   }
 
   readConversationFor(
     agentId: string,
     memberId: string,
   ): Effect.Effect<ConversationWithReadState, AgentLifecycleFailed> {
-    return this.#reader
-      .readFor(agentId, memberId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "readConversationFor", cause: failure.cause }),
-        ),
-      );
+    return this.#reader.readFor(agentId, memberId).pipe(toLifecycleFailed("readConversationFor"));
   }
 
   readConversationMetadataFor(agentId: string, memberId: string, options: ConversationMarkerExclusions) {
     return this.#reader
       .readMetadataFor(agentId, memberId, options)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "readConversationMetadataFor", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("readConversationMetadataFor"));
   }
 
   readConversationPageFor(
@@ -10610,9 +10289,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? Effect.sync(() => this.#checkFeedback(snapshot))
           : Effect.void,
       ),
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "readConversationPageFor", cause: failure.cause }),
-      ),
+      toLifecycleFailed("readConversationPageFor"),
     );
   }
 
@@ -10670,11 +10347,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<ConversationReadState, AgentLifecycleFailed> {
     return this.#reader
       .markRead(agentId, memberId, throughMessageId, options)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "markConversationRead", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("markConversationRead"));
   }
 
   markConversationUnread(
@@ -10685,21 +10358,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<ConversationReadState, AgentLifecycleFailed> {
     return this.#reader
       .markUnread(agentId, memberId, fromMessageId, options)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "markConversationUnread", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("markConversationUnread"));
   }
 
   prepareAttachments(paths: string[]): Effect.Effect<DraftAttachment[], AgentLifecycleFailed> {
-    return this.#mailbox
-      .prepareAttachments(paths)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "prepareAttachments", cause: failure.cause }),
-        ),
-      );
+    return this.#mailbox.prepareAttachments(paths).pipe(toLifecycleFailed("prepareAttachments"));
   }
 
   prepareImportedAttachments(
@@ -10709,11 +10372,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<DraftAttachment[], AgentLifecycleFailed> {
     return this.#mailbox
       .prepareImportedAttachments(paths, data, options)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "prepareImportedAttachments", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("prepareImportedAttachments"));
   }
 
   startLiveVoice(
@@ -10721,11 +10380,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     voice: CodexLiveVoice | null,
     owner: LiveVoiceOwner | null = null,
   ): Effect.Effect<VoiceLiveSession, AgentLifecycleFailed> {
-    return this.#liveVoice
-      .start(input, voice, owner)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "startLiveVoice", cause: failure.cause })),
-      );
+    return this.#liveVoice.start(input, voice, owner).pipe(toLifecycleFailed("startLiveVoice"));
   }
 
   stopLiveVoice(sessionId: string, memberId: string | null = null): Effect.Effect<LiveVoiceStopped> {
@@ -10741,19 +10396,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     owner: LiveVoiceOwner | null = null,
     earlyAnswers = owner === null,
   ): Effect.Effect<GeminiLiveSession, AgentLifecycleFailed> {
-    return this.#geminiLive
-      .start(input, owner, earlyAnswers)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "startGeminiLive", cause: failure.cause })),
-      );
+    return this.#geminiLive.start(input, owner, earlyAnswers).pipe(toLifecycleFailed("startGeminiLive"));
   }
 
   askGeminiLive(input: GeminiLiveAsk, memberId: string | null = null): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#geminiLive
-      .ask(input, memberId)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "askGeminiLive", cause: failure.cause })),
-      );
+    return this.#geminiLive.ask(input, memberId).pipe(toLifecycleFailed("askGeminiLive"));
   }
 
   stopGeminiLive(sessionId: string, memberId: string | null = null): Effect.Effect<void> {
@@ -10981,21 +10628,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       .prepareImportedAttachments([], [{ name: "voice.webm", mimeType: "audio/webm", bytes: audio }], {
         voiceRecording: true,
       })
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "prepareVoiceRecording", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("prepareVoiceRecording"));
   }
 
   discardDraftAttachment(id: string): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#mailbox
-      .discardDraft(id)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "discardDraftAttachment", cause: failure.cause }),
-        ),
-      );
+    return this.#mailbox.discardDraft(id).pipe(toLifecycleFailed("discardDraftAttachment"));
   }
 
   readonly uploadDraftsToBrowser = Effect.fn("AgentService.uploadDraftsToBrowser")(function* (
@@ -11097,7 +10734,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       case "stopped-turn":
         return { reason: "provider-restart", provider };
       case "usage-limit": {
-        if (run === agent && this.#usageLimitMove(agentId)) return null;
+        if (this.#movesOffLimit(agentId, deliveryId)) return null;
         const reached = this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), agentId);
         return reached && { reason: "usage-limit", provider, endsAt: reached.endsAt };
       }
@@ -11105,9 +10742,46 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         return this.#mailbox.laneActive(agentId, laneId)
           ? null
           : { reason: "server-busy", lowMemory: !this.#memoryHold.mayDrain() };
+      case "pending-runtime":
+        return this.#mailbox.laneActive(agentId, laneId) ? null : { reason: "model-change" };
       default:
         return null;
     }
+  }
+
+  queuedWait(deliveryId: string): QueuedWait | null {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery?.status !== "queued") return null;
+    const agentId = delivery.recipientAgentId;
+    const wait = this.#providerWait(agentId, deliveryId);
+    if (wait) return { reason: wait.reason, endsAt: wait.reason === "usage-limit" ? wait.endsAt : null };
+    const hold = this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(deliveryId));
+    if (hold === "task-closed" || hold === "deleting" || hold === "sign-in") return null;
+    if (hold === "usage-limit" && this.#movesOffLimit(agentId, deliveryId)) return null;
+    const reason = publicHold(hold);
+    return reason && { reason, endsAt: null };
+  }
+
+  #movesOffLimit(agentId: string, deliveryId: string): boolean {
+    const agent = this.#store.get(agentId);
+    return (
+      agent !== undefined &&
+      this.#laneRunAgent(agent, this.#mailbox.taskIdForDelivery(deliveryId)) === agent &&
+      Boolean(this.#usageLimitMove(agentId))
+    );
+  }
+
+  #threadQueue(agentId: string): { messages: number; wait: QueuedWait | null } {
+    const ids = this.#mailbox
+      .queuedThreadDeliveryIds(agentId)
+      .filter((id) => this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(id)) !== "task-closed");
+    const waits = ids.flatMap((id) => this.queuedWait(id) ?? []);
+    const wait =
+      waits.find(({ reason }) => reason === "sign-in" || reason === "usage-limit") ??
+      waits.find(({ reason }) => reason === "model-change") ??
+      waits[0] ??
+      null;
+    return { messages: ids.length, wait };
   }
 
   #signInHold(agentId: string): QueueHold | null {
@@ -11118,6 +10792,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #providerStatusChanged(status: AgentStatus): void {
     this.signInWaits.statusChanged(status);
+    if (this.#clientsBeforeVariables.size > 0)
+      Effect.runFork(this.#releaseLimitsOfReplacedClients().pipe(Effect.forkIn(this.#scope)));
     const listed = [...this.#queuedModelDeadlines.keys()].filter((agentId) => !this.#queuedModelWaits(agentId));
     if (listed.length > 0)
       queueMicrotask(() => {
@@ -11430,11 +11106,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "find workflow",
         cause: new Error(sourceText("error.workflow.missing")),
       });
-    const detail = yield* workflows
-      .get(workflowId)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "find workflow", cause: failure.cause })),
-      );
+    const detail = yield* workflows.get(workflowId).pipe(toLifecycleFailed("find workflow"));
     return detail.summary.title;
   }).bind(this);
 
@@ -11449,9 +11121,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         Effect.flatMap((agent) =>
           this.#store.updateAgent({ agentId: agent.id, computerUse: false, memory: false, notifications: false }),
         ),
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "create workflow builder", cause: failure.cause }),
-        ),
+        toLifecycleFailed("create workflow builder"),
       );
     const instructions = yield* readAgentInstructionsFile(created.workspacePath).pipe(Effect.option);
     if (Option.isSome(instructions) && !instructions.value.exists)
@@ -11524,9 +11194,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#tasks.create(input.agentId, context.delivery.text, "user"),
     );
     yield* this.#mailbox.moveToTask(input.agentId, input.deliveryId, task.taskId).pipe(
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "move queued message", cause: failure.cause }),
-      ),
+      toLifecycleFailed("move queued message"),
       Effect.tapError(() => Effect.sync(() => this.#tasks.discard(task))),
     );
     this.#returnClosedQuestions(input.agentId, input.deliveryId);
@@ -11562,7 +11230,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #returnTaskAnswers(task: { agentId: string; taskId: string }): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#mailbox.returnTaskAnswers(task.agentId, task.taskId).pipe(
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "return answers", cause: failure.cause })),
+      toLifecycleFailed("return answers"),
       Effect.flatMap((moved) =>
         moved === 0
           ? Effect.void
@@ -11600,9 +11268,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#drain.endPlanContinuation(task.agentId, task.taskId);
     this.#turn.endReportChecks(task.taskId);
     const waiting = this.#mailbox.waitingUserMessages(task.agentId, task.taskId);
-    yield* this.#drain
-      .keepStoppedMessages(task, waiting)
-      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "keep stopped messages", cause })));
+    yield* this.#drain.keepStoppedMessages(task, waiting).pipe(toLifecycleFailed("keep stopped messages"));
     for (const { delivery } of waiting) this.#returnClosedQuestions(task.agentId, delivery.id);
     for (const message of this.#mailbox.queuedTaskMessages(task.agentId, task.taskId, { teammateAnswers: false }))
       yield* endedByUser
@@ -11768,7 +11434,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#tasks.releaseHeldRequests(task);
     yield* this.#mailbox
       .deleteTaskMessages(task.agentId, task.taskId, options)
-      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "delete task messages", cause })));
+      .pipe(toLifecycleFailed("delete task messages"));
     yield* lifecycleStep("check task", () => {
       if (this.#mailbox.taskBusy(task.agentId, task.taskId))
         throw new Error(sourceText("error.backend.threadStillRunning"));
@@ -11853,7 +11519,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         null,
         true,
       )
-      .pipe(Effect.mapError(({ cause }) => new AgentLifecycleFailed({ operation: "answer cancelled request", cause })));
+      .pipe(toLifecycleFailed("answer cancelled request"));
     for (const requesterId of requesterIds) {
       this.#mailboxSync.emitQueue(requesterId);
       this.#drain.scheduleDrain(requesterId);
@@ -11863,9 +11529,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #cancelQueued(agentId: string, deliveryId: string): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#queue.cancel(agentId, deliveryId).pipe(
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "cancelQueuedMessage", cause: failure.cause }),
-      ),
+      toLifecycleFailed("cancelQueuedMessage"),
       Effect.tap(() => Effect.sync(() => this.#returnClosedQuestions(agentId, deliveryId))),
     );
   }
@@ -11937,7 +11601,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ),
         ),
       ),
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "editQueuedMessage", cause: failure.cause })),
+      toLifecycleFailed("editQueuedMessage"),
     );
   }
 
@@ -11947,28 +11611,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#queue.update(input, sender).pipe(
       Effect.tap(() => Effect.sync(() => this.#markSender(input.deliveryId, sender))),
-      Effect.mapError(
-        (failure) => new AgentLifecycleFailed({ operation: "updateQueuedMessage", cause: failure.cause }),
-      ),
+      toLifecycleFailed("updateQueuedMessage"),
     );
   }
 
   reorderQueue(input: ReorderQueueInput): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#queue
-      .reorder(input)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "reorderQueue", cause: failure.cause })),
-      );
+    return this.#queue.reorder(input).pipe(toLifecycleFailed("reorderQueue"));
   }
 
   steerQueuedMessage(input: SteerQueuedMessageInput): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#queue
-      .steer(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "steerQueuedMessage", cause: failure.cause }),
-        ),
-      );
+    return this.#queue.steer(input).pipe(toLifecycleFailed("steerQueuedMessage"));
   }
 
   #meetCommandError() {
@@ -11990,13 +11642,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const allowMeet = supportsMeet && privileged && !fromChrome && !this.#stopping;
     if (this.#meet && (meetCommand(input) || (allowMeet && isMeetRetryMessage(input)))) {
       if (!allowMeet || input.taskId || !this.#store.has(input.agentId)) return yield* this.#meetCommandError();
-      const handled = yield* this.#meet
-        .command(input, sender)
-        .pipe(
-          Effect.mapError(
-            (error) => new AgentLifecycleFailed({ operation: "handle meeting command", cause: error.cause }),
-          ),
-        );
+      const handled = yield* this.#meet.command(input, sender).pipe(toLifecycleFailed("handle meeting command"));
       if (handled) return handled;
     }
     const receipt = yield* this.#sendMessageOnce(input, sender, timezone, false, privileged);
@@ -12122,13 +11768,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         operation: "send message",
         cause: new Error(sourceText("error.agent.unknown", { id: input.agentId })),
       });
-    const agent = yield* this.#store
-      .getOrCreate(input.agentId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "load message agent", cause: failure.cause }),
-        ),
-      );
+    const agent = yield* this.#store.getOrCreate(input.agentId).pipe(toLifecycleFailed("load message agent"));
     const provider = this.#laneRunAgent(agent, input.taskId ?? null).provider;
     if (!this.#providers.wakesAfterIdleStop(provider))
       yield* this.#providers.ensureProvider(provider).pipe(
@@ -12141,9 +11781,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               this.#providers.status().providers?.find((status) => status.id === provider)?.message,
           () => Effect.void,
         ),
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: ENSURE_MESSAGE_PROVIDER, cause: failure.cause }),
-        ),
+        toLifecycleFailed(ENSURE_MESSAGE_PROVIDER),
       );
     yield* lifecycleStep("validate message recipient", validateRecipient);
     const takeoverAnswer = lateAnswer === "takeover";
@@ -12167,10 +11805,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(welcome ? { welcome } : {}),
         ...(agentSetup ? { agentSetup } : {}),
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
+        ...(fromScript ? { fromScript } : {}),
       })
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "enqueue message", cause: failure.cause })),
-      );
+      .pipe(toLifecycleFailed("enqueue message"));
     const task =
       unsavedThread && taskId
         ? yield* lifecycleStep("find message task", () => this.#tasks.require(agent.id, taskId))
@@ -12227,15 +11864,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       waitingTurnId !== null &&
       this.#attention.asksUserInTurn(agent.id, targetThreadId, waitingTurnId, fromOwner);
     const spoken = relayed !== undefined || input.spoken === true;
-    const runsOnClaude = this.#threadAgent(agent, task?.threadId).provider === "claude";
+    const runAgent = this.#threadAgent(agent, task?.threadId);
+    const runsOnClaude = runAgent.provider === "claude";
+    const compacts = this.#drain.compactsTypedCommand(runAgent, delivery.delivery.id);
     if (targetThreadId) {
       if (fromScript) this.#attention.cancelReleasedTakeovers(agent.id, targetThreadId);
-      else if (!welcome && !agentSetup && !lateAnswer)
+      else if (!welcome && !agentSetup && !lateAnswer && !compacts)
         this.#attention.closeDetachedForUserMessage(agent.id, targetThreadId, privileged, spoken);
       this.#noteClosedQuestions(
         delivery.delivery.id,
         targetThreadId,
-        runsOnClaude && isCompactCommand(delivery.delivery.text)
+        compacts || (runsOnClaude && isCompactCommand(delivery.delivery.text))
           ? []
           : this.#attention.takeClosedQuestions(agent.id, targetThreadId),
       );
@@ -12250,9 +11889,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ? this.#mailbox.openWelcomeDelivery(agent.id)
         : undefined;
     if (openWelcome) yield* this.#skipWelcome(agent.id, openWelcome, snapshot.activeTurnId);
-    if (!runsOnClaude) yield* releaseQuestions;
+    if (!runsOnClaude && !compacts) yield* releaseQuestions;
     yield* this.#steerWhenBusy(
-      fromScript || openWelcome ? { ...agent, busyMessageMode: "queue" } : agent,
+      fromScript || openWelcome || compacts ? { ...agent, busyMessageMode: "queue" } : agent,
       task,
       snapshot,
       delivery.delivery.id,
@@ -12304,19 +11943,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#mailbox.prepareDelivery([agentId]),
     );
     if (!this.#providers.wakesAfterIdleStop(agent.provider))
-      yield* this.#providers
-        .ensureProvider(agent.provider)
-        .pipe(
-          Effect.mapError(
-            (failure) => new AgentLifecycleFailed({ operation: "ensure reminder provider", cause: failure.cause }),
-          ),
-        );
+      yield* this.#providers.ensureProvider(agent.provider).pipe(toLifecycleFailed("ensure reminder provider"));
     yield* lifecycleStep("validate reminder recipient", validateRecipient);
     const receipt = yield* this.#mailbox
       .enqueue({ sender: { kind: "user" }, recipientAgentIds: [agentId], text: "OpenBot", reminder: { ref, current } })
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "enqueue reminder", cause: failure.cause })),
-      );
+      .pipe(toLifecycleFailed("enqueue reminder"));
     if (!receipt.deliveries[0]) return false;
     const snapshot = this.#conversation.ensureSnapshot(agentId, agent.threadId);
     this.#mailboxSync.syncMailboxMessages(snapshot);
@@ -12673,13 +12304,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     sender?: ConversationMessageSender,
     privileged = true,
   ) {
-    const agent = yield* this.#store
-      .existing(input.agentId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "load reaction agent", cause: failure.cause }),
-        ),
-      );
+    const agent = yield* this.#store.existing(input.agentId).pipe(toLifecycleFailed("load reaction agent"));
     const snapshot = this.#conversation.ensureSnapshot(agent.id, agent.threadId);
     if (!snapshot.messages.some((message) => message.id === input.messageId)) {
       const [message] = this.#store.database.readConversationMessages(agent.id, agent.threadId, [input.messageId]);
@@ -12697,9 +12322,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       message.author === "assistant" && message.status === "completed" && input.emoji !== previous ? input.emoji : null;
     const saveReaction = (emoji: SetMessageReactionInput["emoji"]) =>
       this.#mailbox.setReaction(agent.id, input.messageId, { kind: "user" }, emoji).pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "set message reaction", cause: failure.cause }),
-        ),
+        toLifecycleFailed("set message reaction"),
         Effect.tap(() =>
           Effect.sync(() => {
             this.#mailboxSync.syncMailboxMessages(snapshot);
@@ -12796,13 +12419,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     dropsQueued = false,
     stopsCommands = false,
   ) {
-    const savedAgent = yield* this.#store
-      .existing(agentId)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "load interrupted agent", cause: failure.cause }),
-        ),
-      );
+    const savedAgent = yield* this.#store.existing(agentId).pipe(toLifecycleFailed("load interrupted agent"));
     const agent = this.#threadAgent(savedAgent, executionThreadId);
     const children = executionThreadId || mayStop ? [] : this.#turn.workingCodexChildren(agentId, turnId);
     if (children.length > 0 && this.#turn.turnStartedAt(turnId) === null) {
@@ -12898,7 +12515,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           ? Effect.fail(failure)
           : this.#stopReplacedTurn(agentId, client, session, turnId, runningTurnId, stopsCommands);
       }),
-      Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "interrupt turn", cause: failure.cause })),
+      toLifecycleFailed("interrupt turn"),
     );
     if (stopsCommands) yield* this.#stopTurnCommands(agentId, { client, externalThreadId: session }, turnId);
     if (!mayStop && response.turnActive === false) {
@@ -12921,11 +12538,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             { method: "turn/completed", params: { threadId: session, turn: { id: turnId, status: "interrupted" } } },
             client,
           )
-          .pipe(
-            Effect.mapError(
-              (failure) => new AgentLifecycleFailed({ operation: "end stopped turn", cause: failure.cause }),
-            ),
-          );
+          .pipe(toLifecycleFailed("end stopped turn"));
       }
     }
     return true;
@@ -13120,60 +12733,32 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }, Effect.uninterruptible).bind(this);
 
   respondToPrompt(input: RespondToPromptInput, responder?: PromptResponder): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToPrompt(input, responder)
-      .pipe(
-        Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "respondToPrompt", cause: failure.cause })),
-      );
+    return this.#attention.respondToPrompt(input, responder).pipe(toLifecycleFailed("respondToPrompt"));
   }
 
   respondToApproval(
     input: RespondToApprovalInput,
     responder?: ApprovalResponder,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToApproval(input, responder)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToApproval", cause: failure.cause }),
-        ),
-      );
+    return this.#attention.respondToApproval(input, responder).pipe(toLifecycleFailed("respondToApproval"));
   }
 
   respondToMediaApproval(
     input: RespondToMediaApprovalInput,
     responder?: ApprovalResponder,
   ): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToMediaApproval(input, responder)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToMediaApproval", cause: failure.cause }),
-        ),
-      );
+    return this.#attention.respondToMediaApproval(input, responder).pipe(toLifecycleFailed("respondToMediaApproval"));
   }
 
   respondToCreditsHold(
     input: RespondToCreditsHoldInput,
     responder?: ApprovalResponder,
   ): Effect.Effect<CreditsHold | null, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToCreditsHold(input, responder)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToCreditsHold", cause: failure.cause }),
-        ),
-      );
+    return this.#attention.respondToCreditsHold(input, responder).pipe(toLifecycleFailed("respondToCreditsHold"));
   }
 
   respondToBrowserSecret(input: LocalBrowserSecretResponse): Effect.Effect<void, AgentLifecycleFailed> {
-    return this.#attention
-      .respondToBrowserSecret(input)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToBrowserSecret", cause: failure.cause }),
-        ),
-      );
+    return this.#attention.respondToBrowserSecret(input).pipe(toLifecycleFailed("respondToBrowserSecret"));
   }
 
   respondToBrowserTakeover(
@@ -13182,11 +12767,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): Effect.Effect<void, AgentLifecycleFailed> {
     return this.#attention
       .respondToBrowserTakeover(input, fromMember)
-      .pipe(
-        Effect.mapError(
-          (failure) => new AgentLifecycleFailed({ operation: "respondToBrowserTakeover", cause: failure.cause }),
-        ),
-      );
+      .pipe(toLifecycleFailed("respondToBrowserTakeover"));
   }
 
   taskReportShownInMainChat(taskId: string, turnId: string): boolean {
@@ -13225,7 +12806,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ),
           )
         : Effect.succeed(null);
-    return this.#threads.addRoutineDigest(agent, run.routineName, answer.text, route?.sideThreadId ?? undefined).pipe(
+    return this.#threads.addRoutineDigest(agent, run, answer.text, route?.sideThreadId ?? undefined).pipe(
       Effect.catch((failure) => Effect.sync(() => this.#emitError("routine_digest_failed", failure.cause, agentId))),
       Effect.andThen(report),
     );
@@ -13430,9 +13011,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   readonly #retryTurn = Effect.fn("AgentService.retryTurn")(function* (this: AgentService, input: RetryTurnInput) {
-    const agent = yield* this.#store
-      .existing(input.agentId)
-      .pipe(Effect.mapError((failure) => new AgentLifecycleFailed({ operation: "retryTurn", cause: failure.cause })));
+    const agent = yield* this.#store.existing(input.agentId).pipe(toLifecycleFailed("retryTurn"));
     if (this.#mailbox.failedDeliveriesOfTurn(agent.id, input.turnId).length === 0)
       return yield* new AgentLifecycleFailed({
         operation: "retryTurn",
@@ -13608,12 +13187,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     for (const session of sessions)
       yield* this.#threads
         .deleteProviderSessionFiles(session.externalSessionId, session.id)
-        .pipe(
-          Effect.mapError(
-            (failure) =>
-              new AgentLifecycleFailed({ operation: "delete execution session files", cause: failure.cause }),
-          ),
-        );
+        .pipe(toLifecycleFailed("delete execution session files"));
     for (const session of sessions) {
       this.#turn.forgetDeletedThreadWork(session.externalSessionId);
       this.#conversation.unbindThread(session.externalSessionId);
@@ -13753,12 +13327,23 @@ const MODEL_SWITCH_CAUSES = [
   ["error.agent.turnStalled", "status.agent.modelSwitchCauseStalled"],
   ["error.provider.acpServerLost", "status.agent.modelSwitchCauseConnectionLost"],
   ["error.provider.serviceUnreachableTryAgain", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.antigravityNetwork", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.antigravityConnectionLost", "status.agent.modelSwitchCauseConnectionLost"],
+  ["error.provider.antigravityRateLimited", "status.agent.modelSwitchCauseGeminiLimit"],
+  ["error.provider.geminiKeyRateLimited", "status.agent.modelSwitchCauseGeminiKeyLimit"],
+  ["error.provider.geminiKeyQuotaZero", "status.agent.modelSwitchCauseGeminiKeyLimit"],
+  ["error.provider.antigravityModelAtCapacity", "status.agent.modelSwitchCauseGeminiCapacity"],
+  ["error.provider.antigravityModelUnavailable", "status.agent.modelSwitchCauseGeminiModelUnavailable"],
+  ["error.provider.antigravityServiceFailure", "status.agent.modelSwitchCauseGeminiServiceFailure"],
+  ["error.provider.antigravitySignInRefused", "status.agent.modelSwitchCauseGeminiSignInRefused"],
+  ["error.provider.geminiKeyRefused", "status.agent.modelSwitchCauseGeminiKeyRefused"],
+  ["error.provider.geminiVerificationRequired", "status.agent.modelSwitchCauseGeminiVerification"],
 ] as const satisfies readonly (readonly [keyof SourceMessages, keyof SourceMessages])[];
 
-function modelSwitchCause(failure: string): string | null {
+function modelSwitchCause(failure: string, failedProvider: string): string | null {
   for (const [failureKey, causeKey] of MODEL_SWITCH_CAUSES) {
     const values = sourceTextValues(failure, failureKey);
-    if (values) return sourceText(causeKey, { provider: values.provider ?? "" });
+    if (values) return sourceText(causeKey, { provider: values.provider ?? failedProvider });
   }
   return null;
 }
@@ -13842,6 +13427,12 @@ function channelCompactStartRefusal(starts: readonly CompactionStart[]): string 
 
 function lifecycleStep<A>(operation: string, run: () => A): Effect.Effect<A, AgentLifecycleFailed> {
   return Effect.try({ try: run, catch: (cause) => new AgentLifecycleFailed({ operation, cause }) });
+}
+
+function toLifecycleFailed(operation: string) {
+  return Effect.mapError(
+    (failure: { readonly cause: unknown }) => new AgentLifecycleFailed({ operation, cause: failure.cause }),
+  );
 }
 
 function settleLifecycleTasks<A, E>(tasks: readonly Effect.Effect<A, E>[]): Effect.Effect<void> {

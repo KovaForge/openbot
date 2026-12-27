@@ -12,7 +12,7 @@ How to read it:
   OpenBot user and self-contained. *Maybe*: useful, but upstream would want more first (named in the entry).
   *No*: only makes sense for this fork or this machine.
 
-Based on upstream v0.85.0.
+Based on upstream v0.96.9.
 
 ## Summary
 
@@ -56,6 +56,15 @@ Based on upstream v0.85.0.
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
+## 28 December 2026
+
+### Merged upstream v0.96.9
+
+The fork now includes upstream OpenBot up to v0.96.9. The Computer Use driver stays at 0.84.1. Driver 0.87.0 was tried and held back: since 0.86.0 ([trycua/cua#10280](https://github.com/trycua/cua/pull/10280)) the driver offers agents three grouped tools and dropped several of the single ones that OpenBot is built around.
+
+- Status: Merged.
+- Upstream PR: No.
 
 ## 26 December 2026
 

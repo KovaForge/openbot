@@ -12,6 +12,7 @@ import {
   accountUsageRowHasReading,
   accountUsageRowKey,
   accountUsageRowLabel,
+  accountUsageUnreadText,
   formatUsageResetIn,
 } from "../account/account-usage-view";
 import { createRailHoverCard, RailHoverCardPopover } from "./rail-hover-card";
@@ -202,15 +203,7 @@ function UsageMeters(props: { row: Row; now: number; pace: Pace }) {
 
 function UsageUnavailable(props: { row: Row }) {
   const { t } = useText();
-  return (
-    <span class="usage-rail-unavailable">
-      {props.row.verifyAccount
-        ? t("account.usage.verifyAccount")
-        : props.row.readFailed
-          ? t("account.usage.readFailed")
-          : t("account.usage.notReported")}
-    </span>
-  );
+  return <span class="usage-rail-unavailable">{accountUsageUnreadText(props.row, t)}</span>;
 }
 
 function AccountList(props: {

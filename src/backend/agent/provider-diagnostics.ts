@@ -247,7 +247,8 @@ export function usageLimitCause(cause: CauseCode, message: string): CauseCode {
   return cause === "unknown" && isUsageLimitDiagnostic(message) ? "usage_limit" : cause;
 }
 
-export const GOOGLE_TIMED_QUOTA = /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d/iu;
+export const GOOGLE_TIMED_QUOTA =
+  /\b(?:individual|third-party) quota reached\b[\s\S]{0,200}?\bresets? in \d|\b\d+-hour (?:third-party )?usage limit reached\b|\bYou have exhausted your quota on this model\b/iu;
 
 export const MINIMAX_TOKEN_PLAN_LIMIT = /\bToken Plan usage limit reached\b/iu;
 

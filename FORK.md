@@ -315,7 +315,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   `scripts/computer-use-stop-e2e.ts` and `scripts/cua-driver-foreground-input-e2e.ts`, and publish a new
   release. Build with `--features cua-driver/portal-input`, as upstream does, and with
   `RUSTFLAGS=--remap-path-prefix=$HOME=/build/home` so the public file names no local folders. Never push a
-  `cua-driver-rs-v*` tag to the fork: it starts upstream's release workflows.
+  `cua-driver-rs-v*` tag to the fork: it starts upstream's release workflows. Do not pin 0.86.0
+  or newer before upstream OpenBot does: trycua/cua#10280 replaces the single tools OpenBot names with grouped
+  ones (checked with 0.87.0 on 28 December 2026).
 
 - Atomic commits rule (`src/main/atomic-commits-preference-store.ts`, `src/main/team-api/route-atomic-commits.ts`,
   `packages/contracts/src/ipc-atomic-commits.ts`, `packages/contracts/src/team-protocol/atomic-commits-v1.ts`,

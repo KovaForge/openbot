@@ -18,8 +18,8 @@ import type { BoardCardOrigin } from "../channel-board-store";
 import { AWAITING_MIXED_MODELS_TAG } from "../channel-model-families";
 import type { ChannelService } from "../channel-service";
 import type { DynamicToolCallParams } from "../protocol";
+import { openBotToolResult } from "./openbot-tool-result";
 import { profileToolErrorMessage } from "./profile-tools";
-import { openBotToolResult } from "./routine-tools";
 
 export const BOARD_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set(["board_list", "board_create", "board_update"]);
 

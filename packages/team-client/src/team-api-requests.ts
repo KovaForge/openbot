@@ -894,7 +894,9 @@ export interface TransferFileParts {
   readBytes(offset: number, length: number): Promise<Uint8Array>;
 }
 
-const decodeUploadState = (value: unknown): { uploadId: string; chunkBytes: number; received: number[] } => {
+export const decodeInstanceTransferUploadState = (
+  value: unknown,
+): { uploadId: string; chunkBytes: number; received: number[] } => {
   if (
     !isDynamicRecord(value) ||
     !isString(value.uploadId) ||
@@ -927,7 +929,7 @@ export const stageInstanceTransferInParts = Effect.fn("TeamClient.stageInstanceT
     request(
       "POST",
       large ? INSTANCE_TRANSFER_LARGE_ROUTES.uploadBegin : INSTANCE_TRANSFER_CHUNKS_ROUTES.uploadBegin,
-      decodeUploadState,
+      decodeInstanceTransferUploadState,
       {
         size: file.size,
         sha256: hex(whole.digest()),

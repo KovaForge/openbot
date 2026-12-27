@@ -56,6 +56,7 @@ import {
   type ProviderHistoryStageResult,
   ProviderHistoryStore,
   type ProviderHistoryTurnCursor,
+  type RetiredProviderHistory,
 } from "./database/provider-history-store";
 import { type ProviderSession, ProviderSessions } from "./database/provider-sessions";
 import {
@@ -748,6 +749,14 @@ export class OpenBotDatabase {
     return this.#providerHistory.compactImportedItems(afterRowId);
   }
 
+  retiredProviderHistory(): RetiredProviderHistory[] {
+    return this.#providerHistory.retiredHistory();
+  }
+
+  deleteRetiredProviderHistory(sessionId: string, workStepsSaved: boolean): { rows: number; bytes: number } {
+    return this.#providerHistory.deleteRetiredItems(sessionId, workStepsSaved);
+  }
+
   compactThreadEvents(): ThreadEventCompactionBatch {
     return this.#threadEvents.compactNext();
   }
@@ -758,6 +767,10 @@ export class OpenBotDatabase {
 
   markProviderHistoryImportState(sessionId: string, state: ProviderHistoryImportState["state"]): void {
     this.#providerHistory.markImportState(sessionId, state);
+  }
+
+  closeDeletedProviderSessions(sessions: readonly ProviderSession[]): void {
+    this.#providerHistory.closeDeletedSessions(sessions);
   }
 
   saveThreadSummary(

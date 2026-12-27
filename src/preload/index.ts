@@ -27,6 +27,7 @@ import {
   decodeAgentMemorySourceSettings,
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
+  decodeAgentTemplateDetail,
   decodeAppStudioSetting,
   decodeBackgroundCompactionSetting,
   decodeBoardCard,
@@ -428,6 +429,7 @@ import {
   decodeEmailPictureResult,
   decodeEmailSaveResult,
   decodeEmailSendResult,
+  decodeEmailSentFromResult,
   decodeEmailSettings,
   decodeEmailSignatureCardList,
   decodeEmailSignatureResult,
@@ -484,7 +486,6 @@ import {
 } from "./shortcut-decoding";
 import {
   decodeAgentInstallation,
-  decodeAgentTemplateDetail,
   decodeAgentTemplatePreview,
   decodeAgentTemplatePublication,
   decodeGithubSkillSourceFromMain,
@@ -1261,6 +1262,7 @@ const openbotApi: OpenBotDesktopApi = {
     suggest: decodeEmailSuggestResult,
     messageLink: decodeEmailMessageLinkResult,
     locate: decodeEmailLocateResult,
+    sentFrom: decodeEmailSentFromResult,
     saveAttachment: decodeEmailAttachmentSaved,
     previewPdf: decodeOptionalFilePreviewPageUrl,
     inlinePicture: decodeEmailInlinePicture,

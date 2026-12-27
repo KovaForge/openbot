@@ -2,7 +2,12 @@ import { customWidgetEvent } from "@openbot/contracts/custom-widgets";
 import { feedbackRequest, feedbackSentIssue } from "@openbot/contracts/feedback";
 import { googleAppsStopEvent } from "@openbot/contracts/google-apps-stop-events";
 import { serverInstallEvent } from "@openbot/contracts/hosted-servers";
-import type { ConversationMessage, ConversationSearchPage, QueueDeliveryStatus } from "@openbot/contracts/ipc";
+import type {
+  ConversationMessage,
+  ConversationSearchPage,
+  QueueDeliveryStatus,
+  RoutineRunStatus,
+} from "@openbot/contracts/ipc";
 import {
   AGENT_INSTRUCTIONS_CHANGE_ITEM_TYPE,
   AGENT_WELCOME_ITEM_TYPE,
@@ -524,7 +529,7 @@ function chatActionMarker(
       routineId: message.routine.routineId,
       runId: message.routine.runId,
       routineName: message.routine.name,
-      status: "queued",
+      status: routineDeliveryStatus(message.delivery?.status),
       timestamp: message.createdAt,
     };
   }
@@ -561,6 +566,12 @@ function aggregateDeliveryStatus(statuses: QueueDeliveryStatus[]): AgentDelivery
     return "partial";
   }
   return "in-progress";
+}
+
+function routineDeliveryStatus(status: QueueDeliveryStatus | undefined): RoutineRunStatus {
+  if (status === "starting" || status === "running") return "running";
+  if (status === "completed") return "succeeded";
+  return status ?? "queued";
 }
 
 function deliveryStatus(status: QueueDeliveryStatus | undefined): Exclude<AgentDeliveryMarkerStatus, "partial"> {
