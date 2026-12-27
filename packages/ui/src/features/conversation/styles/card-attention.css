@@ -22,3 +22,18 @@
   color: var(--card-attention-text);
   font-weight: 700;
 }
+
+/* The bar above the composer that leads to a waiting card. */
+.composer-notice.waiting-cards-notice[data-tone] {
+  background: var(--openbot-attention);
+  color: var(--openbot-attention-text);
+}
+
+.composer-notice.waiting-cards-notice[data-tone] :is(p, .composer-notice-icon, .ui-button) {
+  color: var(--openbot-attention-text);
+}
+
+.composer-notice.waiting-cards-notice[data-tone] .ui-button {
+  border-color: var(--openbot-attention-text);
+  background: transparent;
+}

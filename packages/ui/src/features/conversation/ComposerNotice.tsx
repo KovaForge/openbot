@@ -14,6 +14,7 @@ export function ComposerNotice(props: {
   body: string;
   reference?: string | null | undefined;
   action?: JSX.Element;
+  class?: string | undefined;
   conversationKey?: string | null | undefined;
   onDismiss?: () => void;
 }) {
@@ -23,7 +24,7 @@ export function ComposerNotice(props: {
       when={props.onDismiss}
       fallback={
         <div
-          class="composer-notice"
+          class={["composer-notice", props.class]}
           data-tone={props.tone ?? "warning"}
           data-conversation-key={props.conversationKey ?? undefined}
           role="status"

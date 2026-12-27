@@ -1032,7 +1032,7 @@ function heldRequest(event: PushNotice): { agentId: string; requestId: string | 
 }
 
 function canDeliverAgentEvent(event: AgentEvent): boolean {
-  if (event.type === "usage-limit-reached") return true;
+  if (event.type === "usage-limit-reached" || event.type === "board-notice") return true;
   if (teammateTurnCompleted(event)) return false;
   if (event.type === "thread-turn-completed") return eventSubject(event.turn, true) !== null;
   return eventSubject(event, false) !== null;

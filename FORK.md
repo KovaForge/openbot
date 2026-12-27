@@ -104,7 +104,8 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 A card that waits for an answer has a high-visibility yellow border and a "Needs your answer" strip, or dark red
 for a confirm card marked as dangerous. An answered, skipped or closed card looks as before. The strip is
 `ui-blocks/CardAttention.tsx`, the colors are in `styles/card-attention.css`, and each card that asks sets
-`attention` on `UiBlockCard`. The agent's chat color does not change these colors.
+`attention` on `UiBlockCard`. The agent's chat color does not change these colors. The bar that leads to a waiting
+card uses the same yellow and counts a card as out of view while its buttons are.
 
 ## Optional Windows client
 

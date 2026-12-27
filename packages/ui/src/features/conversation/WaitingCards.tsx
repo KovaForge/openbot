@@ -7,10 +7,12 @@ const CARD_SELECTOR = "[data-waiting-card]";
 const QUESTION_CARD_SELECTOR = '[data-waiting-card="question"]';
 const SEEN_CARD_PX = 96;
 const SHOWN_CARD_INSET_PX = 12;
+const ACTION_ROW_SELECTOR = ".ui-block-card-footer, .question-prompt-footer";
 const RECHECK_EVENTS = ["scroll", "transitionend", "animationend"] as const;
 
+/** The part that must be on the screen: the buttons, so that a tall card at a large zoom still counts as away. */
 function cardSeen(card: Element, view: DOMRect): boolean {
-  const rect = card.getBoundingClientRect();
+  const rect = (card.querySelector(ACTION_ROW_SELECTOR) ?? card).getBoundingClientRect();
   const seen = Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top);
   return rect.height > 0 && seen >= Math.min(SEEN_CARD_PX, rect.height);
 }
@@ -25,7 +27,11 @@ export function waitingCardsOutOfView(container: HTMLElement, selector = CARD_SE
 export function scrollToWaitingCard(container: HTMLElement): boolean {
   const card = Array.from(container.querySelectorAll(CARD_SELECTOR)).at(-1);
   if (!card) return false;
-  container.scrollTop += card.getBoundingClientRect().top - container.getBoundingClientRect().top - SHOWN_CARD_INSET_PX;
+  const view = container.getBoundingClientRect();
+  const toTop = card.getBoundingClientRect().top - view.top - SHOWN_CARD_INSET_PX;
+  const row = card.querySelector(ACTION_ROW_SELECTOR);
+  const toButtons = row ? row.getBoundingClientRect().bottom - view.bottom + SHOWN_CARD_INSET_PX : toTop;
+  container.scrollTop += Math.max(toTop, toButtons);
   return true;
 }
 
@@ -65,6 +71,7 @@ export function WaitingCardsNotice(props: { count: number; onShow: () => void })
   return (
     <ComposerNotice
       tone="info"
+      class="waiting-cards-notice"
       body={t("chat.waitingCards.body", { count: props.count })}
       action={
         <Button variant="outline" size="sm" type="button" onClick={() => props.onShow()}>
