@@ -32,10 +32,10 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   (`openbot-fork-switch delay [seconds]`, default `OPENBOT_FORK_DELAY_SECONDS=300`) and **Reload now**
   (`openbot-fork-switch proceed`) actions. New agent activity during the countdown pauses the reload
   and waits for idle again; `--now` skips both the idle wait and the countdown.
-- A turn that only waits for an answer does not count as working: it has an open question or card older than
-  `OPENBOT_FORK_CARD_GRACE_MINUTES` (10), nothing streaming, no agent message after the card and no running
-  subagent. A switch may close that card. Approval and browser takeover cards are not in the database, so those
-  turns still hold the switch.
+- A turn that only waits for an answer does not count as working: it has unanswered cards, all older than
+  `OPENBOT_FORK_CARD_GRACE_MINUTES` (10), with no agent message after them, nothing streaming and no running
+  subagent. A switch may close such a card. A card that OpenBot acts on itself (send email, archive threads,
+  save a secret) always counts, and so do approval and browser takeover cards, which are not in the database.
 - `openbot-fork-update-recover.service` (user unit, at login, before the update unit) runs
   `openbot-fork-switch recover`: it keeps or undoes a switch that a reboot cut off. It does not replace
   the data by itself when the cut-off switch is older than 15 minutes; it notifies a person.

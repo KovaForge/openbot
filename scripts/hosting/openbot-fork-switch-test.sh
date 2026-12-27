@@ -659,6 +659,25 @@ message helper assistant completed "$old" 10 "$open_card"
 check "a running subagent counts" counted 5
 turn plain
 check "a turn with no card counts" counted 6
+turn newer
+message newer assistant completed "$old" 11 "$open_card"
+message newer assistant completed "$now" 12 "$open_card"
+check "an old card does not waive the grace time of a new one" counted 7
+turn mail
+message mail assistant completed "$old" 13 '{"questionPrompt":{"resolution":null},"uiBlock":{"spec":{"actions":[{"id":"send"}]}}}'
+check "a card that can send counts" counted 8
+turn secret
+message secret assistant completed "$old" 14 '{"questionPrompt":{"resolution":null},"uiBlock":{"apiKey":true,"spec":{}}}'
+check "a card that saves a secret counts" counted 9
+
+echo "40. Every card action that OpenBot runs itself keeps its turn counted"
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+known=$(sed -n 's/^HOST_ACTION_IDS="\(.*\)"$/\1/p' "$SWITCH")
+for id in $(grep -rhoE '[A-Z_]+_ACTION_ID = "[^"]+"' "$REPO/src/backend" | sed 's/.*= "\(.*\)"/\1/' | sort -u); do
+  check "the idle check knows the action $id" grep -qF "'$id'" <<<"$known"
+done
+check "OpenBot runs card actions in four places; check a new one" \
+  eq "$(grep -cE '^ +confirmed: \{$' "$REPO/src/backend/agent/openbot-tool-router.ts")" 4
 
 echo
 echo "$passed passed, $failed failed"

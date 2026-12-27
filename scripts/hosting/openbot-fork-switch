@@ -20,6 +20,8 @@ DELAY_DEFAULT=${OPENBOT_FORK_DELAY_SECONDS:-300}
 WINDOW=${OPENBOT_FORK_WINDOW:-}
 STALE_HOURS=${OPENBOT_FORK_STALE_HOURS:-12}
 CARD_GRACE_MINUTES=${OPENBOT_FORK_CARD_GRACE_MINUTES:-10}
+# Card button ids that OpenBot itself acts on. openbot-fork-switch-test.sh checks them against the source.
+HOST_ACTION_IDS="'send', 'send-always', 'archive'"
 HEALTH_START=${OPENBOT_FORK_HEALTH_START:-180}
 HEALTH_STABLE=${OPENBOT_FORK_HEALTH_STABLE:-120}
 ONLINE_WAIT=${OPENBOT_FORK_ONLINE_WAIT:-30}
@@ -170,23 +172,32 @@ migrate() {
   log "Moved the installed OpenBot into slot A."
 }
 
-# A turn that only waits for a person does not count. It waits when it has an unanswered card older than
-# CARD_GRACE_MINUTES, no message is streaming, the agent wrote nothing after the card and no subagent runs.
-# The grace time covers a command that started together with the card. Approval and browser takeover cards
-# are not in the database, so their turns still count.
+# A turn that only waits for a person does not count: it has an unanswered card, no message is streaming and no
+# subagent runs. Every unanswered card must be older than CARD_GRACE_MINUTES (the grace time covers a command
+# that started together with the card), with nothing from the agent after it, and must run nothing in OpenBot
+# when answered. A card keeps no answer while OpenBot sends an email, archives threads or saves a secret, so
+# cards that can do that always count. Approval and browser takeover cards are not in the database, so their
+# turns still count.
 running_turns() {
   sqlite3 -batch -noheader -init /dev/null -cmd ".timeout 5000" "file:$DATA/openbot.db?mode=ro" \
-    "SELECT count(*) FROM projection_turns AS t WHERE t.status = 'running'
+    "WITH open_cards AS (
+       SELECT thread_id, turn_id, ordinal, created_at, message_json FROM projection_thread_messages
+       WHERE json_type(message_json, '\$.questionPrompt.resolution') = 'null')
+     SELECT count(*) FROM projection_turns AS t WHERE t.status = 'running'
        AND t.started_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-$STALE_HOURS hours')
        AND NOT (
-         EXISTS (SELECT 1 FROM projection_thread_messages AS card
-           WHERE card.thread_id = t.thread_id AND card.turn_id = t.turn_id
-             AND json_type(card.message_json, '\$.questionPrompt.resolution') = 'null'
-             AND card.created_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-$CARD_GRACE_MINUTES minutes')
-             AND NOT EXISTS (SELECT 1 FROM projection_thread_messages AS later
+         EXISTS (SELECT 1 FROM open_cards AS card WHERE card.thread_id = t.thread_id AND card.turn_id = t.turn_id)
+         AND NOT EXISTS (SELECT 1 FROM open_cards AS card
+           WHERE card.thread_id = t.thread_id AND card.turn_id = t.turn_id AND (
+             card.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-$CARD_GRACE_MINUTES minutes')
+             OR json_type(card.message_json, '\$.uiBlock.vault') IS NOT NULL
+             OR json_type(card.message_json, '\$.uiBlock.apiKey') IS NOT NULL
+             OR EXISTS (SELECT 1 FROM json_each(card.message_json, '\$.uiBlock.spec.actions')
+               WHERE json_extract(value, '\$.id') IN ($HOST_ACTION_IDS))
+             OR EXISTS (SELECT 1 FROM projection_thread_messages AS later
                WHERE later.thread_id = card.thread_id AND later.turn_id = card.turn_id
                  AND later.ordinal > card.ordinal AND later.author <> 'user'
-                 AND coalesce(json_type(later.message_json, '\$.questionPrompt.resolution'), '') <> 'null'))
+                 AND coalesce(json_type(later.message_json, '\$.questionPrompt.resolution'), '') <> 'null')))
          AND NOT EXISTS (SELECT 1 FROM projection_thread_messages AS m
            WHERE m.thread_id = t.thread_id AND m.turn_id = t.turn_id
              AND (m.status = 'streaming' OR EXISTS (SELECT 1 FROM json_each(m.message_json, '\$.subagents')
