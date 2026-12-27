@@ -4,6 +4,7 @@ import type { JSX } from "@solidjs/web";
 import { children, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import { useText } from "../../../text";
 import { useCardAccent } from "../CardAgent";
+import { CardAttention } from "./CardAttention";
 import { type ClosedUiBlockStatus, StatusMark } from "./card-status";
 import { UiBlockActions } from "./UiBlockActions";
 
@@ -17,6 +18,8 @@ export interface UiBlockCardProps extends Pick<UiBlockState, "status"> {
   busy?: boolean | undefined;
   waiting?: boolean | undefined;
   waitingLabel?: string | undefined;
+  /** The card asks the person for an answer, so it stands out until it has one. */
+  attention?: boolean | undefined;
   outcomeIcon?: JSX.Element | undefined;
   error?: string | undefined;
   onSkip?: (() => void) | undefined;
@@ -65,6 +68,7 @@ export function UiBlockCard(props: UiBlockCardProps) {
     return status ? t(outcomeKeys[status]) : "";
   };
   const waiting = () => props.waiting === true && pending() && props.busy !== true;
+  const attention = () => props.attention === true && pending() && !props.report && props.busy !== true;
   const openedPending = untrack(pending);
   const settled = () => openedPending && !pending();
   const hasDetails = () => !live() && (subtitle.present() || body.present());
@@ -81,6 +85,7 @@ export function UiBlockCard(props: UiBlockCardProps) {
       data-record={live() ? undefined : ""}
       data-expanded={hasDetails() && expanded() ? "" : undefined}
       data-danger={props.danger ? "" : undefined}
+      data-attention={attention() ? "" : undefined}
       data-settled={settled() ? "" : undefined}
       ref={(element: HTMLDivElement) => props.elementRef?.(element)}
     >
@@ -90,6 +95,9 @@ export function UiBlockCard(props: UiBlockCardProps) {
         aria-labelledby={labelId()}
         aria-busy={props.busy ? "true" : undefined}
       >
+        <Show when={attention()}>
+          <CardAttention />
+        </Show>
         <header class="ui-block-header">
           <span class="ui-block-mark">
             <Show when={recordStatus()} fallback={icon.content()} keyed>

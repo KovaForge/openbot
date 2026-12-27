@@ -271,6 +271,7 @@ export function UiFormBlock(props: FormProps) {
       }
       class={cx("ui-block-form", props.class)}
       error={cardError()}
+      attention
       outcome={outcome()}
       elementRef={register}
       actions={

@@ -18,6 +18,7 @@ Based on upstream v0.96.9.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | In review | Maybe |
 | [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | In review | No |
 | [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | In review | Maybe |
 | [Board card notifications](#board-card-notifications) | In review | Yes |
@@ -59,6 +60,13 @@ Based on upstream v0.96.9.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 28 December 2026
+
+### Cards that wait for you stand out
+
+A card that needs your answer now has a bright yellow border and header, and a dark red one when the action is dangerous. It returns to the normal look as soon as it is answered, skipped or closed.
+
+- Status: In review.
+- Upstream PR: Maybe.
 
 ### Open cards no longer hold back updates
 

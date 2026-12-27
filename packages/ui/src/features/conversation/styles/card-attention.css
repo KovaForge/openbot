@@ -1,0 +1,24 @@
+/* A card that waits for the person stands out, more strongly for a dangerous action. The attention colors are
+   fixed in both themes and win over the agent's chat color. The text contrast is above 9:1 on both. */
+:is(.ui-block-card, .question-prompt-bubble)[data-attention] {
+  --card-attention: var(--openbot-attention);
+  --card-attention-text: var(--openbot-attention-text);
+}
+
+.ui-block-card[data-attention][data-danger] {
+  --card-attention: var(--openbot-attention-danger);
+  --card-attention-text: var(--openbot-attention-danger-text);
+}
+
+:is(.ui-block-card, .question-prompt-bubble)[data-attention] > .ui-bubble-content {
+  overflow: clip;
+  border: 3px solid var(--card-attention);
+}
+
+.card-attention {
+  margin: calc(-1 * var(--ui-card-edge)) calc(-1 * var(--ui-card-edge)) var(--openbot-space-1-5);
+  padding: var(--openbot-space-1) var(--ui-card-edge);
+  background: var(--card-attention);
+  color: var(--card-attention-text);
+  font-weight: 700;
+}

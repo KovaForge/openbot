@@ -304,6 +304,7 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
       outcome={outcome()}
       icon={<ShieldCheck />}
       danger={props.spec.danger}
+      attention
       class={cx("ui-block-confirm", props.class)}
       actions={actions()}
       onSkip={skip()}

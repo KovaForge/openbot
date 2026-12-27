@@ -218,6 +218,7 @@ export function UiChoiceBlock(props: UiBlockProps<Selection>) {
     <UiBlockCard
       {...choice.card}
       waiting={false}
+      attention
       class={cx("ui-block-choice", props.class)}
       icon={<MessageCircleQuestionMark />}
       subtitle={instruction()}

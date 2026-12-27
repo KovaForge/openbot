@@ -99,6 +99,13 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   desktop app connects as a client.
 - Push without a per-agent wrapper as McoreD over HTTPS.
 
+## Waiting cards stand out
+
+A card that waits for an answer has a high-visibility yellow border and a "Needs your answer" strip, or dark red
+for a confirm card marked as dangerous. An answered, skipped or closed card looks as before. The strip is
+`ui-blocks/CardAttention.tsx`, the colors are in `styles/card-attention.css`, and each card that asks sets
+`attention` on `UiBlockCard`. The agent's chat color does not change these colors.
+
 ## Optional Windows client
 
 For external users or a wider fleet, use a dedicated Windows x64 signing host and a separate

@@ -229,6 +229,7 @@ export function ApprovalCard(props: {
               subtitle={cardSubtitle()}
               busy={submitting()}
               waiting
+              attention
               actions={
                 <>
                   <Button
@@ -355,6 +356,7 @@ function FeedbackOffer(props: {
       class="approval-card feedback-offer"
       status="pending"
       waiting
+      attention
       busy={busy()}
       icon={
         <Show when={idea()} fallback={<Bug />}>
@@ -529,6 +531,7 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
       subtitle={body()}
       busy={Boolean(submitting())}
       waiting
+      attention
       actions={
         <>
           <Button
@@ -706,6 +709,7 @@ export function BrowserLocationCard(props: {
       subtitle={t("browser.location.description")}
       busy={props.pending}
       waiting
+      attention
       actions={
         <>
           <Button
