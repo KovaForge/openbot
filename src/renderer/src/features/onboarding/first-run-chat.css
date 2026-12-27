@@ -1122,3 +1122,13 @@
     justify-self: center;
   }
 }
+
+/* The setup questions are the whole screen, not a card that waits in a chat, so they keep their plain look. */
+.setup-meet .question-prompt-bubble[data-attention] > .ui-bubble-content {
+  overflow: visible;
+  border: 0;
+}
+
+.setup-meet .question-prompt-bubble .card-attention {
+  display: none;
+}
