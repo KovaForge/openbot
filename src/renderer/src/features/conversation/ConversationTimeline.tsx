@@ -2239,7 +2239,7 @@ export function ConversationTimeline() {
                 />
               </div>
             </Show>
-            <div data-waiting-card={props.approval ? "" : undefined}>
+            <div class="approval-slot" data-waiting-card={props.approval ? "" : undefined}>
               <Show keyed when={props.approval ?? heldFeedback() ?? answeredApproval()}>
                 {(approval) => {
                   const payment = heldPayment(approval, nearPayment);

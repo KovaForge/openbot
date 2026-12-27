@@ -63,7 +63,8 @@
     .ui-block-card,
     article:has(> :is(.ui-block-card, .result-wave-stack, .task-list, .subagents-group, .meet-transcript-card))
   ),
-.conversation-live[data-authors] > :is(.ui-block-card, .result-wave-stack) {
+.conversation-live[data-authors] > :is(.ui-block-card, .result-wave-stack),
+.conversation-live[data-authors] > .approval-slot > .ui-block-card {
   max-width: calc(100% - var(--message-author-column) - var(--openbot-space-2));
   margin-inline-start: calc(var(--message-author-column) + var(--openbot-space-2));
 }
