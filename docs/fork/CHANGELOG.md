@@ -18,6 +18,7 @@ Based on upstream v0.96.9.
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | In review | No |
 | [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | In review | Maybe |
 | [Board card notifications](#board-card-notifications) | In review | Yes |
 | [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | Merged | Maybe |
@@ -58,6 +59,13 @@ Based on upstream v0.96.9.
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
 
 ## 28 December 2026
+
+### Open cards no longer hold back updates
+
+An agent that is only waiting for your answer to a question or card no longer counts as busy, so an unanswered card does not delay the nightly update for hours. It counts again if it is still doing anything else, and for the first 10 minutes after the card appears.
+
+- Status: In review.
+- Upstream PR: No.
 
 ### Merged upstream v0.96.9
 
