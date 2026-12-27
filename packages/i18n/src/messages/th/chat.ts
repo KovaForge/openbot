@@ -136,6 +136,8 @@ export const messages = {
   "chat.awaiting.dismiss": "ซ่อนรายการนี้",
   "chat.awaiting.stop": "หยุด",
   "chat.awaiting.openChannel": "เปิดช่อง",
+  "chat.waitingCards.body": { other: "มี {count} การ์ดรอคำตอบของคุณ" },
+  "chat.waitingCards.show": "ดู",
   "chat.waits.label": "การรอที่เปิดอยู่",
   "chat.waits.title": { other: "การรอที่เปิดอยู่ {count} รายการ" },
   "chat.waits.active": "{state}: {note}",

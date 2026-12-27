@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -155,6 +155,7 @@ const report: {
   shownLive?: string[];
   shownStored?: string[];
   scriptMessages?: Record<string, ScriptMessageResult>;
+  keptAfterMessages?: boolean;
   passed: boolean;
   error?: string;
 } = { passed: false };
@@ -276,11 +277,19 @@ try {
     .messages.flatMap((message) => checked(message.text) ?? []);
   assert.deepEqual(report.shownStored, SHOWN_ORDER, "The stored page shows the message under the question.");
 
+  const finishedWith = (text: string, count: number) =>
+    waitFor(
+      `${text} (${count}) and the end of all turns`,
+      async () => (await live()).messages.filter((message) => message.text === text).length === count && (await idle()),
+    );
+
   const openPrompts = () => agents.getLocalAttention(agent.id).prompts;
   const askAgain = async (windowMs?: number) => {
     answerWindowMs = windowMs;
+    const before = new Set(openPrompts().map((prompt) => prompt.requestId));
+    rmSync(asking, { force: true });
     writeFileSync(askTrigger, "");
-    return waitFor("the next question card", () => openPrompts()[0]);
+    return waitFor("the next question card", () => openPrompts().find((prompt) => !before.has(prompt.requestId)));
   };
   const sendFromScript = async (clientMessageId: string) => {
     const sent = await runCauseEffect(
@@ -302,11 +311,19 @@ try {
       }),
     );
   };
-  const finishedWith = (text: string, count: number) =>
-    waitFor(
-      `${text} (${count}) and the end of all turns`,
-      async () => (await live()).messages.filter((message) => message.text === text).length === count && (await idle()),
-    );
+  assert.equal(openPrompts().length, 1, "The message left the question open.");
+  const kept = openPrompts()[0];
+  assert.ok(kept, "The kept card is listed.");
+  assert.equal(kept.detached, true, "The kept card no longer holds the turn.");
+  await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: MESSAGE }));
+  await finishedWith(ANSWER, 2);
+  assert.equal(openPrompts().length, 1, "A second message left the question open.");
+  const lateAnswersBefore = (await live()).messages.filter((message) => message.text === LATE_ANSWER).length;
+  assert.equal(lateAnswersBefore, 0, "No message counted as the answer.");
+  await pickCat(kept);
+  await finishedWith(LATE_ANSWER, 1);
+  assert.equal(openPrompts().length, 0, "The late press closes the card.");
+  report.keptAfterMessages = true;
 
   let seen = standInEvents().length;
   const waiting = await askAgain();
@@ -341,7 +358,7 @@ try {
     "A script message runs and leaves the older card open.",
   );
   await pickCat(late);
-  await finishedWith(LATE_ANSWER, 1);
+  await finishedWith(LATE_ANSWER, 2);
   const lateEvents = standInEvents().slice(seen);
   assert.deepEqual(
     lateEvents,
@@ -357,8 +374,8 @@ try {
   await waitFor("the last turn to go on without the answer", idle);
   assert.equal(openPrompts().length, 1, "The last card is open.");
   await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: MESSAGE }));
-  assert.equal(openPrompts().length, 0, "A message that the person writes closes the older card.");
-  await finishedWith(ANSWER, 2);
+  await finishedWith(ANSWER, 3);
+  assert.equal(openPrompts().length, 1, "A message that the person writes leaves the older card open.");
   report.passed = true;
 } catch (error) {
   report.standInEvents ??= standInEvents();

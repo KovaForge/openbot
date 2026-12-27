@@ -1153,7 +1153,9 @@ try {
     assert.equal(limitedCards().length, 0, "the script message did not close the card");
     assert.equal(limited.runtimeAttention().pendingPrompts.length, 1, "the script message closed the question");
     limited.closeDetachedForUserMessage(AGENT, THREAD);
-    assert.equal(limited.runtimeAttention().pendingPrompts.length, 0, "the message of the user left the question");
+    assert.equal(limited.runtimeAttention().pendingPrompts.length, 1, "the message of the user closed the question");
+    limited.clearForTurn(THREAD, "turn-limit-script-question", false);
+    assert.equal(limited.runtimeAttention().pendingPrompts.length, 0, "Stop left the question");
     return "closed";
   });
 
@@ -1352,7 +1354,8 @@ try {
     const third = await showConfirm("turn-card-limit-4", "Send the reply to Ben?");
     assert.deepEqual(openPrompts(), [third.id], "the same card stayed open two times, or the old question stayed open");
     limited.closeDetachedForUserMessage(AGENT, THREAD);
-    assert.deepEqual(openPrompts(), [], "a message of the user left the card open");
+    assert.deepEqual(openPrompts(), [third.id], "a message of the user closed the card");
+    limited.clearForTurn(THREAD, "turn-card-limit-4", false);
     return { waiting: first.waiting, lateAnswer: releasedAnswers.at(-1) };
   });
 
@@ -1384,7 +1387,7 @@ try {
       runCauseEffect(limited.respondToPrompt({ requestId: id, answers: { q1: ["Plan B"] } }));
     const chat = await ask("turn-workflow-chat");
     limited.takeClosedQuestions(AGENT, THREAD);
-    assert.match(chat.next, /stays open in the chat until the user answers it/);
+    assert.match(chat.next, /stays open in the chat until the user answers or skips it/);
     const confirm = await showConfirm("workflow-1-confirm", "Send the workflow report?");
     const first = await ask("workflow-1-first");
     assert.match(first.next, /choose the best option now/);
@@ -1414,7 +1417,7 @@ try {
     assert.deepEqual(openPrompts(), [], "the end of the step left the question of a subagent open");
     await client.answered(helper);
     const afterEnd = await ask("workflow-3-ended");
-    assert.match(afterEnd.next, /stays open in the chat until the user answers it/);
+    assert.match(afterEnd.next, /stays open in the chat until the user answers or skips it/);
     assert.deepEqual(
       openPrompts(),
       [afterEnd.id],

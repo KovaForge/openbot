@@ -136,6 +136,8 @@ export const messages = {
   "chat.awaiting.dismiss": "이 목록 숨기기",
   "chat.awaiting.stop": "중지",
   "chat.awaiting.openChannel": "채널 열기",
+  "chat.waitingCards.body": { other: "카드 {count}개가 답변을 기다립니다" },
+  "chat.waitingCards.show": "보기",
   "chat.waits.label": "진행 중인 대기",
   "chat.waits.title": { other: "진행 중인 대기 {count}건" },
   "chat.waits.active": "{state}: {note}",

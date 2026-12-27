@@ -227,6 +227,15 @@ export const messages = {
   "chat.awaiting.dismiss": "إخفاء هذه القائمة",
   "chat.awaiting.stop": "إيقاف",
   "chat.awaiting.openChannel": "فتح القناة",
+  "chat.waitingCards.body": {
+    zero: "{count} بطاقة تنتظر ردك",
+    one: "بطاقة واحدة تنتظر ردك",
+    two: "بطاقتان تنتظران ردك",
+    few: "{count} بطاقات تنتظر ردك",
+    many: "{count} بطاقة تنتظر ردك",
+    other: "{count} بطاقة تنتظر ردك",
+  },
+  "chat.waitingCards.show": "عرض",
   "chat.waits.label": "الانتظارات المفتوحة",
   "chat.waits.title": {
     zero: "لا انتظارات مفتوحة",

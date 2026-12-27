@@ -160,6 +160,7 @@ import {
   expiredPromptResult,
   healthAnswered,
   healthPromptResult,
+  keptOpenPromptNote,
   lateAnswerText,
   locationPromptResult,
   MCP_TOOL_CONSENT_ALLOW_ONCE,
@@ -275,6 +276,27 @@ function staysOpenForSpeech(pending: PendingPrompt): boolean {
 
 function staysOpenForMessage(pending: PendingPrompt): boolean {
   return pending.uiBlock?.vault !== undefined;
+}
+
+function staysOpenAfterMessage(pending: PendingPrompt): boolean {
+  if (pending.responseKind === "mcp-elicitation" || pending.autoAnswer) return false;
+  if (pending.responseKind === "user-input")
+    return (
+      pending.client.userInputNote === true &&
+      !isPlanApprovalRequest(pending.params) &&
+      getArray(pending.params, "onlyChoices").length === 0
+    );
+  const block = pending.uiBlock;
+  return !block?.confirmed && !block?.vault && !block?.location && !block?.health;
+}
+
+function replacedByMatterOnly(pending: PendingPrompt): boolean {
+  return pending.keptAfterMessage === true && !pending.uiBlock?.apiKey && staysOpenAfterMessage(pending);
+}
+
+function cardMatter(questions: readonly AgentPromptQuestion[]): string {
+  const first = questions[0];
+  return (first?.header || first?.question || "").trim().toLowerCase();
 }
 
 function staysOpenForNextCard(pending: PendingPrompt): boolean {
@@ -3462,7 +3484,7 @@ export class AttentionRegistry {
 
     const messageId = this.#persistToolPrompt(client, request, agentId, publicThreadId, turnId, questions);
     if (messageId === null) return;
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId, questions);
     const pending: PendingPrompt = {
       client,
       id: request.id,
@@ -3513,7 +3535,7 @@ export class AttentionRegistry {
 
     const messageId = this.#persistToolPrompt(client, request, agentId, publicThreadId, turnId, questions, uiBlock);
     if (messageId === null) return;
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId, block.spec);
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId, questions, block.spec);
     let autoAnswerTimer: PendingPrompt["autoAnswer"];
     if (auto && autoAnswer) {
       const timer = setTimeout(() => this.#answerAutomatically(request.id), autoAnswer.afterMs);
@@ -3581,7 +3603,7 @@ export class AttentionRegistry {
       return;
     }
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId, questions);
     const pending: PendingPrompt = {
       client,
       id: request.id,
@@ -3700,7 +3722,7 @@ export class AttentionRegistry {
     }
 
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
-    this.#expireDetachedInChat(agentId, publicThreadId, turnId);
+    this.#expireDetachedInChat(agentId, publicThreadId, turnId, questions);
     this.#publishPrompt({
       client,
       id: request.id,
@@ -3798,16 +3820,35 @@ export class AttentionRegistry {
         staysOpenForSpeech(pending) &&
         this.#detachForLateAnswer(requestId, pending, spokenTurnPromptNote(staysOpenForNextCard(pending)));
       if (keptForOwner) pending.heldForOwner = true;
-      else if (keptForVault) pending.keptAfterMessage = true;
+      else if (keptForVault || this.#keepForUnansweredMessage(requestId, pending, keptForSpeech))
+        pending.keptAfterMessage = true;
       else if (!keptForSpeech) this.#closeForUserMessage(requestId, pending);
       changed = true;
     }
     if (changed) this.#emitRuntimeSnapshot();
   }
 
+  #keepForUnansweredMessage(requestId: RequestId, pending: PendingPrompt, keptForSpeech: boolean): boolean {
+    if (!staysOpenAfterMessage(pending)) return false;
+    if (keptForSpeech) return true;
+    const note = keptOpenPromptNote(pending.uiBlock?.apiKey !== undefined);
+    if (this.#detachForLateAnswer(requestId, pending, note)) return true;
+    if (pending.saving || pending.questions.some((question) => question.isSecret)) return false;
+    const target = this.#targetUntilNextRun(pending);
+    return target !== null && this.#detachPrompt(requestId, pending, target, note);
+  }
+
+  openCardTitles(publicThreadId: string | null): string[] {
+    return [...this.#prompts.values()].flatMap((pending) =>
+      pending.publicThreadId === publicThreadId && pending.keptAfterMessage && staysOpenAfterMessage(pending)
+        ? [closedQuestionTitle(pending.questions, pending.uiBlock !== undefined)]
+        : [],
+    );
+  }
+
   closeDetachedForUserMessage(agentId: string, publicThreadId: string, privileged = true, spoken = false): void {
     this.#routineQuestionsSince.delete(closedQuestionKey(agentId, publicThreadId));
-    this.closeDetachedPrompts(agentId, publicThreadId, privileged, spoken);
+    this.closeDetachedPrompts(agentId, publicThreadId, privileged, spoken, true);
     this.cancelReleasedTakeovers(agentId, publicThreadId);
   }
 
@@ -3819,7 +3860,13 @@ export class AttentionRegistry {
     }
   }
 
-  closeDetachedPrompts(agentId: string, publicThreadId: string, privileged: boolean, spoken: boolean): void {
+  closeDetachedPrompts(
+    agentId: string,
+    publicThreadId: string,
+    privileged: boolean,
+    spoken: boolean,
+    keepUnanswered = false,
+  ): void {
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (!pending.detached || pending.saving) continue;
@@ -3829,6 +3876,10 @@ export class AttentionRegistry {
         continue;
       }
       if (!privileged && waitsForPrivilegedAnswer(pending)) continue;
+      if ((keepUnanswered || pending.keptAfterMessage) && staysOpenAfterMessage(pending)) {
+        pending.keptAfterMessage = true;
+        continue;
+      }
       if (spoken && staysOpenForSpeech(pending)) continue;
       if (!this.#closeForUserMessage(requestId, pending)) continue;
       this.#noteClosedPrompt(pending);
@@ -3879,13 +3930,21 @@ export class AttentionRegistry {
     if (changed) this.#emitRuntimeSnapshot();
   }
 
-  #expireDetachedInChat(agentId: string, publicThreadId: string, turnId: string, next?: UiBlockSpec): void {
+  #expireDetachedInChat(
+    agentId: string,
+    publicThreadId: string,
+    turnId: string,
+    questions: readonly AgentPromptQuestion[],
+    next?: UiBlockSpec,
+  ): void {
     const routineQuestion = this.#routines.runsTurn(turnId);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
       if (!pending.detached || pending.saving || pending.heldForOwner) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
-      if (staysOpenForNextCard(pending) && !isDeepStrictEqual(pending.uiBlock?.spec, next)) continue;
+      if (replacedByMatterOnly(pending)) {
+        if (cardMatter(pending.questions) !== cardMatter(questions)) continue;
+      } else if (staysOpenForNextCard(pending) && !isDeepStrictEqual(pending.uiBlock?.spec, next)) continue;
       if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);

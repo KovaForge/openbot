@@ -196,6 +196,13 @@ export const messages = {
   "chat.awaiting.dismiss": "Ukryj tę listę",
   "chat.awaiting.stop": "Zatrzymaj",
   "chat.awaiting.openChannel": "Otwórz kanał",
+  "chat.waitingCards.body": {
+    one: "{count} karta czeka na odpowiedź",
+    few: "{count} karty czekają na odpowiedź",
+    many: "{count} kart czeka na odpowiedź",
+    other: "{count} karty czeka na odpowiedź",
+  },
+  "chat.waitingCards.show": "Pokaż",
   "chat.waits.label": "Otwarte oczekiwania",
   "chat.waits.title": {
     one: "{count} otwarte oczekiwanie",

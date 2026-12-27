@@ -521,3 +521,11 @@ whether it could go upstream as a pull request). Update its status when it merge
   schedule-triggered routine). Excludes webhook routines, script runs, workflow/routine-flow handoffs, woken waits,
   and delegated channel-routine subtasks (`part="member"`). Rejects `released: true` with `awaiting-mixed-models`
   and rejects `board_update` on cancelled, completed, or already-dispatched cards.
+- Waiting cards stay open after a message (Mike, 2026-12-28). `ask_ui` cards, `ask_user` and Claude
+  `AskUserQuestion` questions and API key forms are no longer closed by a new message
+  (`staysOpenAfterMessage` in `src/backend/agent/attention-registry.ts`). The agent is told that the
+  message is no answer and no approval. A card with the same title or header replaces it. Cards that do
+  their action on the press (email sends, thread archive), timed cards, location and health cards, plan
+  approvals, permission choices and questions of providers that cannot receive a note still close as
+  upstream does. A bar above the composer shows a card that is out of view
+  (`packages/ui/src/features/conversation/WaitingCards.tsx`), and typed text then stays a message.

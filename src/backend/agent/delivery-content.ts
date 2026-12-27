@@ -43,7 +43,7 @@ import {
   TEAMMATE_RESULT_FORMAT_LINE,
   USER_LANGUAGE_LINE,
 } from "./openbot-personality";
-import { closedQuestionsNote } from "./prompts";
+import { closedQuestionsNote, openCardsNote } from "./prompts";
 import {
   quietRoutineRun,
   ROUTINE_NO_UPDATE_MARKER,
@@ -164,6 +164,7 @@ export interface DeliveryPromptSources {
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
+  openCards?: readonly string[];
   chatGuidance?: ChatGuidance | undefined;
   steerFramedAsUser?: boolean;
   steersQuietTurn?: boolean;
@@ -1138,6 +1139,8 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
     text = `${userComputerTurnNote(sources.sharedComputers)}\n\n${text}`;
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.openCards?.length)
+    text = `${openCardsNote(sources.openCards)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.openThreads?.length)
     text = `${openThreadsNote(sources.openThreads)}\n\n${text}`;
   if (delivery.sender.kind === "user" && sources.forgottenWaits?.length)

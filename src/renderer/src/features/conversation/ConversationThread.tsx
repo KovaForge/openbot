@@ -425,6 +425,7 @@ export function ConversationThread() {
             context={contextUsageView(current().threads.contextState)}
             onCompactContext={current().threads.onCompactContext}
             waitsForAnswer={questionShown() || props.browserTakeover !== undefined}
+            waitingCards={(props.prompt ? 1 : 0) + (current().threads.approval ? 1 : 0)}
             locationAsked={locationAsked()}
             attention={attention()}
             messageCard={(message, quote) =>

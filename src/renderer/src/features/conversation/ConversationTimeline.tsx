@@ -276,6 +276,7 @@ export function ConversationTimeline() {
     setExpandedEmojiMessageId,
     setOpenReactionMessageId,
     setRequiredInteractionElement,
+    waitingCardView,
     answeredPrompt,
     registerPromptComposerAnswer,
     keepUnsavedKey,
@@ -1078,6 +1079,7 @@ export function ConversationTimeline() {
           timelineScrollElement = element;
           setScrollElement(element);
           rail.ref(element);
+          waitingCardView.watch(element);
         }}
         onScroll={(event) => {
           const element = event.currentTarget;
@@ -2222,7 +2224,10 @@ export function ConversationTimeline() {
               <CompactionMarker />
             </Show>
             <Show when={!sideThreadOpen()}>
-              <div class={{ "question-prompt-slot": true, "question-prompt-with-author": Boolean(channel) }}>
+              <div
+                class={{ "question-prompt-slot": true, "question-prompt-with-author": Boolean(channel) }}
+                data-waiting-card={props.prompt ? "" : undefined}
+              >
                 <Show when={!props.prompt && !props.approval && !props.usageLimitAsk && !props.browserTakeover}>
                   {props.firstChat?.()}
                 </Show>
@@ -2234,44 +2239,46 @@ export function ConversationTimeline() {
                 />
               </div>
             </Show>
-            <Show keyed when={props.approval ?? heldFeedback() ?? answeredApproval()}>
-              {(approval) => {
-                const payment = heldPayment(approval, nearPayment);
-                const paidByCard = heldPayment(approval, cardPayment);
-                const cardOrApproval = () => (
-                  <Show when={paidByCard()} fallback={approvalCard(approval)}>
-                    {(pending) => (
-                      <CardPaymentCard
-                        payment={pending().payment}
-                        card={pending().card}
-                        onSaveLimit={cardLimitSaver(pending().card)}
-                        onApprove={() => answerShownApproval(approval, props.approval, () => approve(approval))}
-                        onReject={() => props.onRespondToApproval("decline")}
-                        onHold={holdAnswered(approval)}
-                      />
-                    )}
-                  </Show>
-                );
-                return (
-                  <Loading>
-                    <CardAgent agent={props.agents.find((agent) => agent.id === approval.agentId)}>
-                      <Show when={payment()} fallback={cardOrApproval()}>
-                        {(pending) => (
-                          <NearPaymentCard
-                            payment={pending()}
-                            status={nearWallet.state.status}
-                            actions={nearWallet.actions}
-                            onApprove={() => approve(approval)}
-                            onReject={() => props.onRespondToApproval("decline")}
-                            onHold={holdAnswered(approval)}
-                          />
-                        )}
-                      </Show>
-                    </CardAgent>
-                  </Loading>
-                );
-              }}
-            </Show>
+            <div data-waiting-card={props.approval ? "" : undefined}>
+              <Show keyed when={props.approval ?? heldFeedback() ?? answeredApproval()}>
+                {(approval) => {
+                  const payment = heldPayment(approval, nearPayment);
+                  const paidByCard = heldPayment(approval, cardPayment);
+                  const cardOrApproval = () => (
+                    <Show when={paidByCard()} fallback={approvalCard(approval)}>
+                      {(pending) => (
+                        <CardPaymentCard
+                          payment={pending().payment}
+                          card={pending().card}
+                          onSaveLimit={cardLimitSaver(pending().card)}
+                          onApprove={() => answerShownApproval(approval, props.approval, () => approve(approval))}
+                          onReject={() => props.onRespondToApproval("decline")}
+                          onHold={holdAnswered(approval)}
+                        />
+                      )}
+                    </Show>
+                  );
+                  return (
+                    <Loading>
+                      <CardAgent agent={props.agents.find((agent) => agent.id === approval.agentId)}>
+                        <Show when={payment()} fallback={cardOrApproval()}>
+                          {(pending) => (
+                            <NearPaymentCard
+                              payment={pending()}
+                              status={nearWallet.state.status}
+                              actions={nearWallet.actions}
+                              onApprove={() => approve(approval)}
+                              onReject={() => props.onRespondToApproval("decline")}
+                              onHold={holdAnswered(approval)}
+                            />
+                          )}
+                        </Show>
+                      </CardAgent>
+                    </Loading>
+                  );
+                }}
+              </Show>
+            </div>
             <Show when={props.usageLimitAsk}>
               {(ask) => (
                 <UsageLimitAskCard

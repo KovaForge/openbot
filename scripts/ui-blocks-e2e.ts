@@ -904,7 +904,7 @@ try {
       const next = ask(repliesSpec, "turn-owner-1b");
       assert.equal(message.uiBlock?.state.status, "pending", "the agent's next question closed the card");
       registry.releaseForUserMessage("agent-1", THREAD, "turn-owner-1b", true);
-      assert.equal(next.message.uiBlock?.state.status, "closed");
+      assert.equal(next.message.uiBlock?.state.status, "pending", "the owner's message closed the new card");
       await answer(id, asNewClient(spec, { actionId: "yes" }), OWNER);
       assert.equal(message.uiBlock?.state.status, "answered");
       assert.deepEqual(message.uiBlock?.state.response, { actionId: "yes" });
@@ -915,17 +915,91 @@ try {
     }
   });
 
-  await step("the owner's message, or a card that a member can answer, still closes as before", async () => {
+  await step("a message keeps a waiting confirm card open, and a late press still works", async () => {
     lateAnswersOn = true;
     try {
-      const owner = ask(ownerOnlySpec, "turn-owner-2");
-      registry.releaseForUserMessage("agent-1", THREAD, "turn-owner-2", true);
-      assert.equal(client.answers.get(owner.id)?.value?.status, "skipped");
-      assert.equal(owner.message.uiBlock?.state.status, "closed");
-      const plain = ask(repliesSpec, "turn-owner-3");
-      registry.releaseForUserMessage("agent-1", THREAD, "turn-owner-3", false);
-      assert.equal(client.answers.get(plain.id)?.value?.status, "skipped");
-      assert.equal(plain.message.uiBlock?.state.status, "closed");
+      const { id, spec, message } = ask(ownerOnlySpec, "turn-keep-1");
+      const before = lateAnswers.length;
+      registry.releaseForUserMessage("agent-1", THREAD, "turn-keep-1", true, false, true);
+      const waiting = client.answers.get(id)?.value;
+      assert.equal(waiting?.status, "waiting", "the message closed the card");
+      assert.match(waiting?.next ?? "", /not a decision and not an approval/);
+      registry.closeDetachedForUserMessage("agent-1", THREAD);
+      registry.closeDetachedForUserMessage("agent-1", THREAD);
+      assert.equal(message.uiBlock?.state.status, "pending", "a second message closed the card");
+      assert.equal(lateAnswers.length, before, "a message counted as an answer");
+      assert.ok(registry.openCardTitles(THREAD).length > 0, "the agent is not told that the card is open");
+      await answer(id, asNewClient(spec, { actionId: "yes" }), OWNER);
+      assert.equal(message.uiBlock?.state.status, "answered");
+      assert.equal(lateAnswers.length, before + 1, "the late press did not reach the agent");
+      return { waiting: waiting?.status, card: message.uiBlock?.state };
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
+  await step("a card that outlived its turn stays open after a message, until a new card with its title", async () => {
+    lateAnswersOn = true;
+    try {
+      const old = ask(ownerOnlySpec, "turn-keep-2");
+      registry.cancelRequest(client, old.id, true);
+      registry.clearForTurn(THREAD, "turn-keep-2", true);
+      registry.closeDetachedForUserMessage("agent-1", THREAD);
+      assert.equal(old.message.uiBlock?.state.status, "pending", "the message closed the card");
+      const other = ask(repliesSpec, "turn-keep-3");
+      assert.equal(old.message.uiBlock?.state.status, "pending", "an unrelated card closed the card");
+      const changed = ask(ownerOnlySpec, "turn-keep-4");
+      assert.equal(old.message.uiBlock?.state.status, "expired", "the new card with the same title left the old one");
+      await answer(other.id, {}, OWNER);
+      await answer(changed.id, {}, OWNER);
+      return { old: old.message.uiBlock?.state };
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
+  await step("Stop closes a card that a message kept open", async () => {
+    lateAnswersOn = true;
+    try {
+      const { message } = ask(repliesSpec, "turn-keep-5");
+      registry.releaseForUserMessage("agent-1", THREAD, "turn-keep-5");
+      assert.equal(message.uiBlock?.state.status, "pending");
+      registry.clearForTurn(THREAD, "turn-keep-5", false);
+      assert.notEqual(message.uiBlock?.state.status, "pending", "Stop left the card open");
+      return message.uiBlock?.state;
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
+  await step("a card that does its action on the press, or answers itself, still closes on a message", async () => {
+    lateAnswersOn = true;
+    try {
+      let ran = 0;
+      const id = nextRequest++;
+      registry.surfaceUiBlock(
+        client,
+        { id, method: "item/tool/call", params: { threadId: THREAD, turnId: "turn-keep-6" } },
+        {
+          blockId: `block-${id}`,
+          spec: ownerOnlySpec,
+          confirmed: {
+            actionId: "yes",
+            run: () =>
+              Effect.sync(() => {
+                ran += 1;
+                return { status: "done" };
+              }),
+          },
+        },
+      );
+      registry.releaseForUserMessage("agent-1", THREAD, "turn-keep-6");
+      assert.equal(client.answers.get(id)?.value?.status, "skipped");
+      await assert.rejects(answer(id, asNewClient(ownerOnlySpec, { actionId: "yes" }), OWNER));
+      assert.equal(ran, 0, "the closed card ran its action");
+      const timed = ask(planSpec, "turn-keep-7", { actionId: "start", afterMs: 60_000 });
+      registry.releaseForUserMessage("agent-1", THREAD, "turn-keep-7");
+      assert.equal(timed.message.uiBlock?.state.status, "closed");
     } finally {
       lateAnswersOn = false;
     }
@@ -933,6 +1007,7 @@ try {
     registry.releaseForUserMessage("agent-1", THREAD, "turn-owner-4", false);
     assert.equal(client.answers.get(noTarget.id)?.value?.status, "skipped", "a card with no late-answer target");
     assert.equal(noTarget.message.uiBlock?.state.status, "closed");
+    return noTarget.message.uiBlock?.state;
   });
 
   await step("a message of the agent to its task closes the detached card (#32159)", async () => {
@@ -972,8 +1047,7 @@ try {
       const typed = ask(repliesSpec, "turn-spoken-2");
       registry.releaseForUserMessage("agent-1", THREAD, "turn-spoken-2", true, true);
       registry.closeDetachedForUserMessage("agent-1", THREAD, true);
-      assert.equal(typed.message.uiBlock?.state.status, "closed", "a typed message must still close the card");
-      assert.equal(typed.message.uiBlock?.state.outcome, "Closed by a new message");
+      assert.equal(typed.message.uiBlock?.state.status, "pending", "a typed message closed the card");
       const timed = ask(planSpec, "turn-spoken-3", { actionId: "start", afterMs: 60_000 });
       registry.releaseForUserMessage("agent-1", THREAD, "turn-spoken-3", true, true);
       assert.equal(

@@ -136,6 +136,8 @@ export const messages = {
   "chat.awaiting.dismiss": "この一覧を非表示",
   "chat.awaiting.stop": "停止",
   "chat.awaiting.openChannel": "チャンネルを開く",
+  "chat.waitingCards.body": { other: "{count}件のカードが回答を待っています" },
+  "chat.waitingCards.show": "表示",
   "chat.waits.label": "未完了の待機",
   "chat.waits.title": { other: "未完了の待機 {count} 件" },
   "chat.waits.active": "{state}: {note}",

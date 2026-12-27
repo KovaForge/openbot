@@ -179,6 +179,7 @@
     "./features/conversation/TraceWaterfall": "./src/features/conversation/TraceWaterfall.tsx",
     "./features/conversation/AwaitingReplies": "./src/features/conversation/AwaitingReplies.tsx",
     "./features/conversation/OpenWaits": "./src/features/conversation/OpenWaits.tsx",
+    "./features/conversation/WaitingCards": "./src/features/conversation/WaitingCards.tsx",
     "./features/conversation/CodeBlock": "./src/features/conversation/CodeBlock.tsx",
     "./features/conversation/ComposerAddMenu": "./src/features/conversation/ComposerAddMenu.tsx",
     "./features/conversation/composer-file-preview": "./src/features/conversation/composer-file-preview.ts",

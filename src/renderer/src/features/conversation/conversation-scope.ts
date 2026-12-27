@@ -43,6 +43,7 @@ import {
 import { answersAbovePlacedFiles } from "@openbot/ui/features/conversation/file-rows";
 import type { AgentThreadVoice, AgentThreadVoiceCall } from "@openbot/ui/features/conversation/threads/AgentThreadView";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
+import { createWaitingCardView } from "@openbot/ui/features/conversation/WaitingCards";
 import { currentText } from "@openbot/ui/text";
 import { prefersReducedMotion, usesTouchLayout } from "@openbot/ui/utils";
 import { appendVoiceTranscript } from "@openbot/ui/voice-recording";
@@ -84,7 +85,13 @@ import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
 import { isComposerSendReady } from "./composer-send-readiness";
 import { useConversationController } from "./conversation-controller-context";
-import { agentConversationKey, composerDraftKey, promptRequestKey, threadDraftKey } from "./conversation-keys";
+import {
+  agentConversationKey,
+  composerDraftKey,
+  messagePromptRequestKey,
+  promptRequestKey,
+  threadDraftKey,
+} from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
 import { conversationRuntime, discardDraft } from "./conversation-runtime";
 import type {
@@ -1763,9 +1770,24 @@ export function createConversationViewScope(props: ConversationProps) {
       if (released) setDraftHeldPromptKey(null);
     },
   );
+  const waitingCardView = createWaitingCardView();
+  const openPromptPassed = () => {
+    const prompt = props.prompt;
+    if (!prompt) return false;
+    const key = promptRequestKey(prompt.turnId, prompt.requestId);
+    const asked = props.messages.findLastIndex((message) => messagePromptRequestKey(message) === key);
+    return asked >= 0 && props.messages.slice(asked + 1).some((message) => message.author === "you");
+  };
+  const waitingCardCount = () => {
+    const open = props.messages.filter(
+      (message) => message.questionPrompt && message.questionPrompt.resolution === undefined,
+    ).length;
+    return (props.prompt ? Math.max(1, open) : 0) + (props.approval ? 1 : 0);
+  };
   const composerPromptAnswer = () => {
     const key = draftHeldPromptKey();
-    return key !== null && key === openPromptKey() ? undefined : promptComposerAnswer();
+    if (key !== null && key === openPromptKey()) return undefined;
+    return waitingCardView.away() || openPromptPassed() ? undefined : promptComposerAnswer();
   };
   const actions = createComposerActions({
     props,
@@ -3990,6 +4012,8 @@ export function createConversationViewScope(props: ConversationProps) {
     setExpandedEmojiMessageId,
     setOpenReactionMessageId,
     setRequiredInteractionElement,
+    waitingCardView,
+    waitingCardCount,
     answeredPrompt,
     locationAsked,
     registerPromptComposerAnswer,

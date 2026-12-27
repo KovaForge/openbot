@@ -65,6 +65,7 @@ import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/
 import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
 import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/conversation/teammate-reply-labels";
 import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import { WaitingCardsNotice } from "@openbot/ui/features/conversation/WaitingCards";
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import {
@@ -180,6 +181,9 @@ export function ConversationComposer() {
     steerComposer,
     composerAnswersPrompt,
     composerAnswerStep,
+    waitingCardView,
+    waitingCardCount,
+    jumpToLatestMessage,
     submitting,
     rowDraftAttachments,
     currentPastePreviews,
@@ -824,6 +828,9 @@ export function ConversationComposer() {
               </Show>
             </div>
           </div>
+          <ComposerStackCard when={waitingCardView.away() && waitingCardCount()}>
+            {(count) => <WaitingCardsNotice count={count()} onShow={() => void jumpToLatestMessage()} />}
+          </ComposerStackCard>
           <ComposerStackCard when={providerWaitNotice()}>
             {(notice) => <ComposerNotice title={notice().title} body={notice().body} />}
           </ComposerStackCard>

@@ -156,6 +156,8 @@ export const messages = {
   "chat.awaiting.dismiss": "隐藏此列表",
   "chat.awaiting.stop": "停止",
   "chat.awaiting.openChannel": "打开频道",
+  "chat.waitingCards.body": { other: "{count} 张卡片等待你回答" },
+  "chat.waitingCards.show": "查看",
   "chat.waits.label": "未结束的等待",
   "chat.waits.title": {
     other: "{count} 个未结束的等待",

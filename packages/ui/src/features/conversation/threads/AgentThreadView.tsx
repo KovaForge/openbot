@@ -115,6 +115,11 @@ import {
   teammateTurnIds,
 } from "@openbot/ui/features/conversation/teammate-reply-labels";
 import { ComposerVoiceControls, type VoicePhase } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import {
+  createWaitingCardView,
+  scrollToWaitingCard,
+  WaitingCardsNotice,
+} from "@openbot/ui/features/conversation/WaitingCards";
 import { type TextValue, useText } from "@openbot/ui/text";
 import { userErrorKeepsDetails } from "@openbot/user-errors";
 import type { JSX } from "@solidjs/web";
@@ -326,6 +331,7 @@ export interface AgentThreadViewProps {
   context?: ContextUsageView | undefined;
   onCompactContext?: (() => Promise<void>) | undefined;
   waitsForAnswer?: boolean | undefined;
+  waitingCards?: number | undefined;
   locationAsked?: boolean | undefined;
   attention?: JSX.Element | undefined;
   olderMessages?: AgentThreadOlderMessages | undefined;
@@ -391,6 +397,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     (props.task?.startedByAgentId ? t("chat.marker.unavailableAgent") : props.agent.name);
   const readOnly = createMemo(() => props.readOnly === true);
   const attention = children(() => !readOnly() && props.attention);
+  const waitingCardView = createWaitingCardView();
   const [localSending, setSending] = createSignal(false);
   const sending = () => localSending() || props.sending === true;
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
@@ -1172,6 +1179,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           scroller = element;
           setSelectionScope(element);
           fades.bind(element);
+          waitingCardView.watch(element);
           props.scrollRef?.(element);
         }}
         class={["conversation-scroll agent-thread-scroll", fades.classes()]}
@@ -1460,7 +1468,11 @@ export function AgentThreadView(props: AgentThreadViewProps) {
           </Show>
           <Show keyed when={!props.readOnly && (props.approval ?? answeredApproval.held())}>
             {(approval) => (
-              <div class="virtual-chat-row" data-grouped={liveCardContinuesRun() ? "sender" : undefined}>
+              <div
+                class="virtual-chat-row"
+                data-grouped={liveCardContinuesRun() ? "sender" : undefined}
+                data-waiting-card=""
+              >
                 {props.approvalCard?.(approval) ?? (
                   <ApprovalCard
                     approval={approval}
@@ -1480,6 +1492,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               data-grouped={
                 !props.approval && !answeredApproval.held() && liveCardContinuesRun() ? "sender" : undefined
               }
+              data-waiting-card={props.waitsForAnswer ? "" : undefined}
             >
               {attention()}
             </div>
@@ -1506,6 +1519,18 @@ export function AgentThreadView(props: AgentThreadViewProps) {
       </section>
       <div class="composer-wrap" hidden={!canSend()}>
         <div class="composer-stack">
+          <ComposerStackCard when={waitingCardView.away() && props.waitingCards}>
+            {(count) => (
+              <WaitingCardsNotice
+                count={count()}
+                onShow={() => {
+                  const scroller = waitingCardView.container();
+                  if (props.newerMessages) loadLatest(props.newerMessages);
+                  else if (scroller) scrollToWaitingCard(scroller);
+                }}
+              />
+            )}
+          </ComposerStackCard>
           <ComposerStackCard when={failed()}>
             {(task) => {
               const shown = () => failure(task().error);

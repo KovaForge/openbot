@@ -167,6 +167,8 @@ export const messages = {
   "chat.awaiting.dismiss": "Sembunyikan daftar ini",
   "chat.awaiting.stop": "Hentikan",
   "chat.awaiting.openChannel": "Buka saluran",
+  "chat.waitingCards.body": { other: "{count} kartu menunggu jawaban Anda" },
+  "chat.waitingCards.show": "Lihat",
   "chat.waits.label": "Penantian aktif",
   "chat.waits.title": { other: "{count} penantian aktif" },
   "chat.waits.active": "{state}: {note}",

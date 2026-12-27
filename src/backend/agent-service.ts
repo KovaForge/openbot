@@ -3289,6 +3289,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       sharedComputers: (memberId) => this.#sharedComputers(memberId),
       senderRole: (memberId) => this.#senderRole(memberId),
       closedQuestions: (deliveryId) => this.#closedQuestionNotes.get(deliveryId)?.titles ?? [],
+      openCards: (threadId) => this.#attention.openCardTitles(threadId),
       personAnswers: (delivery) => this.#teammateQuestions.personAnswers(delivery),
       dropClosedTeammateQuestion: (deliveryId) => this.#teammateQuestions.dropIfClosed(deliveryId),
       chatGuidance: (...args) => this.followUps.chatGuidance(...args),

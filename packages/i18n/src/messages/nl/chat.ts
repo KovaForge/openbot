@@ -139,6 +139,11 @@ export const messages = {
   "chat.awaiting.dismiss": "Deze lijst verbergen",
   "chat.awaiting.stop": "Stoppen",
   "chat.awaiting.openChannel": "Kanaal openen",
+  "chat.waitingCards.body": {
+    one: "{count} kaart wacht op je antwoord",
+    other: "{count} kaarten wachten op je antwoord",
+  },
+  "chat.waitingCards.show": "Tonen",
   "chat.waits.label": "Open wachttaken",
   "chat.waits.title": { one: "{count} open wachttaak", other: "{count} open wachttaken" },
   "chat.waits.active": "{state}: {note}",

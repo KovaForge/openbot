@@ -139,6 +139,8 @@ export const messages = {
   "chat.awaiting.dismiss": "Bu listeyi kapat",
   "chat.awaiting.stop": "Durdur",
   "chat.awaiting.openChannel": "Kanalı aç",
+  "chat.waitingCards.body": { one: "{count} kart yanıtınızı bekliyor", other: "{count} kart yanıtınızı bekliyor" },
+  "chat.waitingCards.show": "Göster",
   "chat.waits.label": "Açık beklemeler",
   "chat.waits.title": { one: "{count} açık bekleme", other: "{count} açık bekleme" },
   "chat.waits.active": "{state}: {note}",
