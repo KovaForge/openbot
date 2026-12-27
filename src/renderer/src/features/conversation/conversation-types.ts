@@ -16,6 +16,7 @@ import type {
   BrowserTab,
   BusyMessageMode,
   ClientAgentModelOption,
+  ConversationMessage,
   ConversationSnapshot,
   CustomAgentSummary,
   CustomProviderRestart,
@@ -232,6 +233,7 @@ export interface ConversationProps {
   remoteDesktopSessionActive: boolean;
   remoteDesktopVisible: boolean;
   prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
+  historyMessages?: readonly (ConversationMessage | AgentMessage)[] | undefined;
   promptUiBlock?: AgentMessage["uiBlock"];
   approval: Extract<AgentEvent, { type: "approval" }>["approval"] | undefined;
   threadApprovals?: readonly AgentApproval[] | undefined;

@@ -12,6 +12,7 @@ import { createEffect, createMemo, createProjection, createSignal, Show, untrack
 import { useShowAcpNotes } from "../../acp-notes-preference";
 import { actionToast } from "../../action-toast";
 import { useShowAgentSteps } from "../../agent-steps-preference";
+import { openCardsOfChat } from "../../app-message-projection";
 import { threadAwaitingReplies } from "../../awaiting-replies";
 import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
@@ -425,7 +426,10 @@ export function ConversationThread() {
             context={contextUsageView(current().threads.contextState)}
             onCompactContext={current().threads.onCompactContext}
             waitsForAnswer={questionShown() || props.browserTakeover !== undefined}
-            waitingCards={(props.prompt ? 1 : 0) + (current().threads.approval ? 1 : 0)}
+            waitingCards={
+              (props.prompt ? openCardsOfChat(props.threads?.conversation?.messages ?? [], props.prompt).count : 0) +
+              (current().threads.approval ? 1 : 0)
+            }
             locationAsked={locationAsked()}
             attention={attention()}
             messageCard={(message, quote) =>

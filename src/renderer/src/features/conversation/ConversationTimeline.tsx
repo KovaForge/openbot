@@ -2226,7 +2226,7 @@ export function ConversationTimeline() {
             <Show when={!sideThreadOpen()}>
               <div
                 class={{ "question-prompt-slot": true, "question-prompt-with-author": Boolean(channel) }}
-                data-waiting-card={props.prompt ? "" : undefined}
+                data-waiting-card={props.prompt ? "question" : undefined}
               >
                 <Show when={!props.prompt && !props.approval && !props.usageLimitAsk && !props.browserTakeover}>
                   {props.firstChat?.()}

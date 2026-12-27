@@ -516,13 +516,14 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     const event = agent && threadId ? pendingPrompts()[attentionKey(agent.id, threadId)] : undefined;
     return event?.type === "prompt" && event.threadId === threadId ? event : undefined;
   });
-  const activePromptMessage = createMemo(() => {
+  const shownHistory = () => {
     const agent = activeAgent();
+    if (!agent) return undefined;
+    return threads()?.open === undefined ? conversations[agent.id]?.messages : threads()?.conversation?.messages;
+  };
+  const activePromptMessage = createMemo(() => {
     const prompt = pendingPromptEvent();
-    if (!agent || !prompt) return undefined;
-    const messages =
-      threads()?.open === undefined ? conversations[agent.id]?.messages : threads()?.conversation?.messages;
-    return findPromptMessage(messages, prompt);
+    return prompt && findPromptMessage(shownHistory(), prompt);
   });
   const activePrompt = createMemo(() => {
     const prompt = pendingPromptEvent();
@@ -645,6 +646,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
           !platform.landingPreview && !platform.chatWindow && activeServerSupportsCapability("remote-desktop")
         }
         prompt={activePrompt()}
+        historyMessages={shownHistory()}
         promptUiBlock={activePromptUiBlock()}
         approval={activeApproval()}
         threadApprovals={activeThreadApprovals()}

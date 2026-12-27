@@ -110,6 +110,7 @@ export function createWebConversationView(options: {
     () => withoutMessagePreviewUrls,
   );
   const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
+  const historyMessages = () => promptPage()?.messages;
   const promptUiBlock = createMemo(() => {
     const current = prompt();
     return current && findPromptMessage(promptPage()?.messages, current)?.uiBlock;
@@ -162,6 +163,7 @@ export function createWebConversationView(options: {
     allowForRequestApproval,
     prompt,
     promptUiBlock,
+    historyMessages,
     messages,
     messageReferences,
     missingMessageReferences,

@@ -958,6 +958,37 @@ try {
     }
   });
 
+  await step("Stop in a later turn closes a card that a message kept open", async () => {
+    lateAnswersOn = true;
+    try {
+      const { message } = ask(repliesSpec, "turn-keep-stop-a");
+      registry.releaseForUserMessage("agent-1", THREAD, "turn-keep-stop-a");
+      registry.clearForTurn(THREAD, "turn-keep-stop-a", true);
+      registry.expireKeptCards(THREAD);
+      assert.equal(message.uiBlock?.state.status, "expired");
+      return message.uiBlock?.state;
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
+  await step("the title decides which kept card a new card replaces, also for an owner's card", async () => {
+    lateAnswersOn = true;
+    try {
+      const held = ask(ownerOnlySpec, "turn-matter-1");
+      registry.releaseForUserMessage("agent-1", THREAD, "turn-matter-1", false);
+      const other = ask({ ...ownerOnlySpec, title: "Cancel the booking?" }, "turn-matter-2");
+      assert.equal(held.message.uiBlock?.state.status, "pending");
+      const changed = ask(ownerOnlySpec, "turn-matter-3");
+      assert.equal(held.message.uiBlock?.state.status, "expired", "the owner's card stayed beside its new version");
+      await answer(other.id, {}, OWNER);
+      await answer(changed.id, {}, OWNER);
+      return held.message.uiBlock?.state;
+    } finally {
+      lateAnswersOn = false;
+    }
+  });
+
   await step("Stop closes a card that a message kept open", async () => {
     lateAnswersOn = true;
     try {

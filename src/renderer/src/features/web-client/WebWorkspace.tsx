@@ -5612,6 +5612,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   remoteDesktopVisible={false}
                   prompt={view.prompt()}
                   promptUiBlock={view.promptUiBlock()}
+                  historyMessages={view.historyMessages()}
                   approval={view.approval()}
                   threadApprovals={view.approvals()}
                   threadApprovalsComplete={view.approvalsComplete()}

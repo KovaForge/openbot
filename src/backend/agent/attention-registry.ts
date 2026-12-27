@@ -294,9 +294,22 @@ function replacedByMatterOnly(pending: PendingPrompt): boolean {
   return pending.keptAfterMessage === true && !pending.uiBlock?.apiKey && staysOpenAfterMessage(pending);
 }
 
-function cardMatter(questions: readonly AgentPromptQuestion[]): string {
+function cardMatter(spec: UiBlockSpec | undefined, questions: readonly AgentPromptQuestion[]): string {
   const first = questions[0];
-  return (first?.header || first?.question || "").trim().toLowerCase();
+  return (spec?.title || first?.header || first?.question || "").trim().toLowerCase();
+}
+
+function replacesHeldCard(
+  pending: PendingPrompt,
+  questions: readonly AgentPromptQuestion[],
+  next: UiBlockSpec | undefined,
+): boolean {
+  return (
+    next !== undefined &&
+    uiBlockHasPrivilegedAction(next) &&
+    !pending.uiBlock?.confirmed &&
+    cardMatter(pending.uiBlock?.spec, pending.questions) === cardMatter(next, questions)
+  );
 }
 
 function staysOpenForNextCard(pending: PendingPrompt): boolean {
@@ -3940,12 +3953,25 @@ export class AttentionRegistry {
     const routineQuestion = this.#routines.runsTurn(turnId);
     let changed = false;
     for (const [requestId, pending] of this.#prompts) {
-      if (!pending.detached || pending.saving || pending.heldForOwner) continue;
+      if (!pending.detached || pending.saving) continue;
+      if (pending.heldForOwner && !replacesHeldCard(pending, questions, next)) continue;
       if (pending.agentId !== agentId || pending.publicThreadId !== publicThreadId) continue;
       if (replacedByMatterOnly(pending)) {
-        if (cardMatter(pending.questions) !== cardMatter(questions)) continue;
+        if (cardMatter(pending.uiBlock?.spec, pending.questions) !== cardMatter(next, questions)) continue;
       } else if (staysOpenForNextCard(pending) && !isDeepStrictEqual(pending.uiBlock?.spec, next)) continue;
       if (routineQuestion && !this.#routines.runsTurn(pending.turnId)) continue;
+      this.#expirePrompt(requestId, pending);
+      this.#noteClosedPrompt(pending);
+      changed = true;
+    }
+    if (changed) this.#emitRuntimeSnapshot();
+  }
+
+  expireKeptCards(publicThreadId: string): void {
+    let changed = false;
+    for (const [requestId, pending] of this.#prompts) {
+      if (pending.publicThreadId !== publicThreadId || pending.saving) continue;
+      if (!pending.keptAfterMessage || !staysOpenAfterMessage(pending)) continue;
       this.#expirePrompt(requestId, pending);
       this.#noteClosedPrompt(pending);
       changed = true;

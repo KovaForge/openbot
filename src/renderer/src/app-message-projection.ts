@@ -91,6 +91,22 @@ export function findPromptMessage(
   return messages?.findLast((item) => messagePromptRequestKey(item) === key);
 }
 
+export function openCardsOfChat(
+  messages: readonly (ConversationMessage | AgentMessage)[],
+  prompt: { turnId: string; requestId: string | number },
+): { count: number; passedByUser: boolean } {
+  const key = promptRequestKey(prompt.turnId, prompt.requestId);
+  const asked = messages.findLastIndex((message) => messagePromptRequestKey(message) === key);
+  const open = messages.filter(
+    (message) => message.questionPrompt && message.questionPrompt.resolution === undefined,
+  ).length;
+  return {
+    count: Math.max(1, open),
+    passedByUser:
+      asked >= 0 && messages.slice(asked + 1).some((message) => message.author === "user" || message.author === "you"),
+  };
+}
+
 export function toAgentMessage(message: ConversationMessage, ownerAgentId?: string): AgentMessage {
   const exchangeSenderId = message.senderAgentId ?? message.exchange?.senderAgentId;
   const routineEvent = routineConversationEvent(message);

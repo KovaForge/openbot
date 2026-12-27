@@ -62,6 +62,7 @@ import {
   useContext,
 } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { openCardsOfChat } from "../../app-message-projection";
 import { createShortcut, insideOverlay, popupOpenIn } from "../../keyboard-shortcut-preference";
 import { linkSourceShown } from "../../link-source-preference";
 import { holdNativeBrowserPage, reserveNativeBrowserPageInset } from "../../native-browser-page";
@@ -85,13 +86,7 @@ import type { ChatSearchMatch } from "./chat-search";
 import { appendDraftText, EMPTY_DRAFT } from "./composer-draft";
 import { isComposerSendReady } from "./composer-send-readiness";
 import { useConversationController } from "./conversation-controller-context";
-import {
-  agentConversationKey,
-  composerDraftKey,
-  messagePromptRequestKey,
-  promptRequestKey,
-  threadDraftKey,
-} from "./conversation-keys";
+import { agentConversationKey, composerDraftKey, promptRequestKey, threadDraftKey } from "./conversation-keys";
 import { conversationPort } from "./conversation-port";
 import { conversationRuntime, discardDraft } from "./conversation-runtime";
 import type {
@@ -1771,23 +1766,15 @@ export function createConversationViewScope(props: ConversationProps) {
     },
   );
   const waitingCardView = createWaitingCardView();
-  const openPromptPassed = () => {
+  const openCards = () => {
     const prompt = props.prompt;
-    if (!prompt) return false;
-    const key = promptRequestKey(prompt.turnId, prompt.requestId);
-    const asked = props.messages.findLastIndex((message) => messagePromptRequestKey(message) === key);
-    return asked >= 0 && props.messages.slice(asked + 1).some((message) => message.author === "you");
+    return prompt ? openCardsOfChat(props.historyMessages ?? [], prompt) : undefined;
   };
-  const waitingCardCount = () => {
-    const open = props.messages.filter(
-      (message) => message.questionPrompt && message.questionPrompt.resolution === undefined,
-    ).length;
-    return (props.prompt ? Math.max(1, open) : 0) + (props.approval ? 1 : 0);
-  };
+  const waitingCardCount = () => (openCards()?.count ?? 0) + (props.approval ? 1 : 0);
   const composerPromptAnswer = () => {
     const key = draftHeldPromptKey();
     if (key !== null && key === openPromptKey()) return undefined;
-    return waitingCardView.away() || openPromptPassed() ? undefined : promptComposerAnswer();
+    return waitingCardView.questionAway() || openCards()?.passedByUser ? undefined : promptComposerAnswer();
   };
   const actions = createComposerActions({
     props,

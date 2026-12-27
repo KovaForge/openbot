@@ -4,18 +4,22 @@ import { useText } from "../../text";
 import { ComposerNotice } from "./ComposerNotice";
 
 const CARD_SELECTOR = "[data-waiting-card]";
+const QUESTION_CARD_SELECTOR = '[data-waiting-card="question"]';
 const SEEN_CARD_PX = 96;
 const SHOWN_CARD_INSET_PX = 12;
 const RECHECK_EVENTS = ["scroll", "transitionend", "animationend"] as const;
 
-export function waitingCardsOutOfView(container: HTMLElement): boolean {
+function cardSeen(card: Element, view: DOMRect): boolean {
+  const rect = card.getBoundingClientRect();
+  const seen = Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top);
+  return rect.height > 0 && seen >= Math.min(SEEN_CARD_PX, rect.height);
+}
+
+export function waitingCardsOutOfView(container: HTMLElement, selector = CARD_SELECTOR): boolean {
   const view = container.getBoundingClientRect();
   if (view.height <= 0) return false;
-  return !Array.from(container.querySelectorAll(CARD_SELECTOR)).some((card) => {
-    const rect = card.getBoundingClientRect();
-    const seen = Math.min(rect.bottom, view.bottom) - Math.max(rect.top, view.top);
-    return rect.height > 0 && seen >= Math.min(SEEN_CARD_PX, rect.height);
-  });
+  const cards = Array.from(container.querySelectorAll(selector));
+  return cards.length === 0 || cards.some((card) => !cardSeen(card, view));
 }
 
 export function scrollToWaitingCard(container: HTMLElement): boolean {
@@ -28,12 +32,14 @@ export function scrollToWaitingCard(container: HTMLElement): boolean {
 export function createWaitingCardView() {
   const [container, watch] = createSignal<HTMLElement>();
   const [away, setAway] = createSignal(false);
+  const [questionAway, setQuestionAway] = createSignal(false);
   createEffect(container, (element) => {
     if (!element) return;
     let frame: number | undefined;
     const check = () => {
       frame = undefined;
       setAway(waitingCardsOutOfView(element));
+      setQuestionAway(waitingCardsOutOfView(element, QUESTION_CARD_SELECTOR));
     };
     const schedule = () => {
       frame ??= requestAnimationFrame(check);
@@ -51,7 +57,7 @@ export function createWaitingCardView() {
       for (const name of RECHECK_EVENTS) element.removeEventListener(name, schedule, { capture: true });
     };
   });
-  return { watch, away, container };
+  return { watch, away, questionAway, container };
 }
 
 export function WaitingCardsNotice(props: { count: number; onShow: () => void }) {

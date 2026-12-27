@@ -12368,6 +12368,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       }
       const taskId = executionThreadId ? this.#tasks.taskForThread(executionThreadId) : null;
       if (taskId !== null) this.#cancelRunBetweenTurns(agentId, taskId);
+      const stoppedChat = executionThreadId ?? this.#store.get(agentId)?.threadId;
+      if (stoppedChat) this.#attention.expireKeptCards(stoppedChat);
       const endContinuation =
         executionThreadId && taskId === null ? Effect.void : this.#drain.endPlanContinuation(agentId, taskId);
       const stop = this.#interruptTurn(
