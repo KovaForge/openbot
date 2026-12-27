@@ -669,6 +669,11 @@ check "a card that can send counts" counted 8
 turn secret
 message secret assistant completed "$old" 14 '{"questionPrompt":{"resolution":null},"uiBlock":{"apiKey":true,"spec":{}}}'
 check "a card that saves a secret counts" counted 9
+turn keyform
+message keyform assistant completed "$old" 15 '{"questionPrompt":{"resolution":null},"uiBlock":{"spec":{"type":"form","fields":[{"id":"key","secret":true}]}}}'
+check "an API key form without the Vault mark counts" counted 10
+OPENBOT_FORK_CARD_GRACE_MINUTES=ten "$SWITCH" status >/dev/null 2>&1
+check "a mistyped grace time is refused" eq "$?" 1
 
 echo "40. Every card action that OpenBot runs itself keeps its turn counted"
 REPO=$(cd "$(dirname "$0")/../.." && pwd)

@@ -90,7 +90,7 @@ notify_countdown() {
 }
 
 for number in "$IDLE_CHECKS" "$IDLE_MAX" "$COUNTDOWN" "$STALE_HOURS" "$HEALTH_START" "$HEALTH_STABLE" "$ONLINE_WAIT" \
-  "$STOP_WAIT" "$KILL_WAIT" "$LOCK_WAIT" "$RECOVER_MAX_AGE"; do
+  "$STOP_WAIT" "$KILL_WAIT" "$LOCK_WAIT" "$RECOVER_MAX_AGE" "$CARD_GRACE_MINUTES"; do
   [[ $number =~ ^[0-9]+$ ]] || fail "Invalid number setting: $number"
 done
 for number in "$COUNTDOWN_TICK" "$DELAY_DEFAULT"; do
@@ -192,6 +192,8 @@ running_turns() {
              card.created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-$CARD_GRACE_MINUTES minutes')
              OR json_type(card.message_json, '\$.uiBlock.vault') IS NOT NULL
              OR json_type(card.message_json, '\$.uiBlock.apiKey') IS NOT NULL
+             OR EXISTS (SELECT 1 FROM json_each(card.message_json, '\$.uiBlock.spec.fields')
+               WHERE json_extract(value, '\$.id') = 'key' AND json_extract(value, '\$.secret'))
              OR EXISTS (SELECT 1 FROM json_each(card.message_json, '\$.uiBlock.spec.actions')
                WHERE json_extract(value, '\$.id') IN ($HOST_ACTION_IDS))
              OR EXISTS (SELECT 1 FROM projection_thread_messages AS later
