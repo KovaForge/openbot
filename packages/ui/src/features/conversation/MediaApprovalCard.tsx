@@ -581,6 +581,7 @@ export function MediaApprovalCard(props: {
       subtitle={props.offer.prompt}
       busy={props.submitting}
       waiting
+      attention
       actions={
         <>
           <Button

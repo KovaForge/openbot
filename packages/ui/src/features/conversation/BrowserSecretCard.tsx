@@ -243,6 +243,7 @@ export function BrowserSecretCard(props: {
         icon={<Lock />}
         busy={pending()}
         waiting
+        attention
         actions={
           <>
             <Button variant="ghost" size="sm" type="button" disabled={pending()} onClick={() => void respond("cancel")}>

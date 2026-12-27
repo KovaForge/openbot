@@ -219,6 +219,11 @@
   --openbot-success-soft: rgba(49, 207, 118, 0.12);
   --openbot-success-wash: rgba(49, 207, 118, 0.045);
 
+  --openbot-attention: #ffe600;
+  --openbot-attention-text: #141414;
+  --openbot-attention-danger: #8b0000;
+  --openbot-attention-danger-text: #ffffff;
+
   --openbot-warning: #ff9412;
   --openbot-warning-soft: rgba(255, 148, 18, 0.12);
   --openbot-question-option: #6bc7d9;

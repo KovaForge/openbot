@@ -620,6 +620,70 @@ check "countdown still ran despite stale proceed" grep -q -- "OpenBot reloading 
 check "custom delay default reflected in action button" grep -q -- "--action Delay 10 min $SWITCH delay 600" "$FAKE/notifications"
 check "runs 0.85.0" running 0.85.0
 
+echo "39. A turn that only waits for an answer does not count as working"
+setup cards
+rm "$T/bin/sqlite3"
+db=$FAKE_DATA/openbot.db
+rm -f "$db"
+sql() { command sqlite3 -batch -init /dev/null "$db" "$1"; }
+sql "CREATE TABLE projection_turns (turn_id TEXT, thread_id TEXT, status TEXT, started_at TEXT);
+  CREATE TABLE projection_thread_messages (thread_id TEXT, turn_id TEXT, author TEXT, status TEXT,
+    created_at TEXT, ordinal INTEGER, message_json TEXT);"
+now="strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+old="strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 minutes')"
+open_card='{"questionPrompt":{"resolution":null}}'
+turn() { sql "INSERT INTO projection_turns VALUES ('$1', 'th', 'running', $old)"; }
+message() { sql "INSERT INTO projection_thread_messages VALUES ('th', '$1', '$2', '$3', $4, $5, '$6')"; }
+counted() { "$SWITCH" status 2>&1 | grep -q "running turns: $1\$"; }
+turn waits
+message waits assistant completed "$old" 1 "$open_card"
+message waits user completed "$now" 2 '{}'
+check "an old open card does not count" counted 0
+turn fresh
+message fresh assistant completed "$now" 3 "$open_card"
+check "a new card still counts" counted 1
+turn answered
+message answered assistant completed "$old" 4 '{"questionPrompt":{"resolution":{"status":"answered"}}}'
+check "an answered card counts" counted 2
+turn continued
+message continued assistant completed "$old" 5 "$open_card"
+message continued assistant completed "$now" 6 '{}'
+check "work after the card counts" counted 3
+turn streams
+message streams assistant streaming "$old" 7 '{}'
+message streams assistant completed "$old" 8 "$open_card"
+check "a streaming message counts" counted 4
+turn helper
+message helper assistant completed "$old" 9 '{"subagents":[{"status":"running"}]}'
+message helper assistant completed "$old" 10 "$open_card"
+check "a running subagent counts" counted 5
+turn plain
+check "a turn with no card counts" counted 6
+turn newer
+message newer assistant completed "$old" 11 "$open_card"
+message newer assistant completed "$now" 12 "$open_card"
+check "an old card does not waive the grace time of a new one" counted 7
+turn mail
+message mail assistant completed "$old" 13 '{"questionPrompt":{"resolution":null},"uiBlock":{"spec":{"actions":[{"id":"send"}]}}}'
+check "a card that can send counts" counted 8
+turn secret
+message secret assistant completed "$old" 14 '{"questionPrompt":{"resolution":null},"uiBlock":{"apiKey":true,"spec":{}}}'
+check "a card that saves a secret counts" counted 9
+turn keyform
+message keyform assistant completed "$old" 15 '{"questionPrompt":{"resolution":null},"uiBlock":{"spec":{"type":"form","fields":[{"id":"key","secret":true}]}}}'
+check "an API key form without the Vault mark counts" counted 10
+OPENBOT_FORK_CARD_GRACE_MINUTES=ten "$SWITCH" status >/dev/null 2>&1
+check "a mistyped grace time is refused" eq "$?" 1
+
+echo "40. Every card action that OpenBot runs itself keeps its turn counted"
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+known=$(sed -n 's/^HOST_ACTION_IDS="\(.*\)"$/\1/p' "$SWITCH")
+for id in $(grep -rhoE '[A-Z_]+_ACTION_ID = "[^"]+"' "$REPO/src/backend" | sed 's/.*= "\(.*\)"/\1/' | sort -u); do
+  check "the idle check knows the action $id" grep -qF "'$id'" <<<"$known"
+done
+check "OpenBot runs card actions in four places; check a new one" \
+  eq "$(grep -cE '^ +confirmed: \{$' "$REPO/src/backend/agent/openbot-tool-router.ts")" 4
+
 echo
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

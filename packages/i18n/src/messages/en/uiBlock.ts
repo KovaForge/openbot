@@ -3,6 +3,7 @@ import { defineMessages } from "../../message";
 export const messages = defineMessages("uiBlock", {
   "uiBlock.status.answered": "Answered",
   "uiBlock.status.waiting": "Waiting for you",
+  "uiBlock.status.needsAnswer": "Needs your answer",
   "uiBlock.outcome.expired": "No answer was given in time",
   "uiBlock.outcome.closed": "Closed without an answer",
   "uiBlock.outcome.autoAnswered": "{outcome} (nobody answered in time)",

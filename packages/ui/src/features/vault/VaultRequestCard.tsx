@@ -200,6 +200,7 @@ export function VaultRequestCard(props: VaultRequestCardProps) {
 
   return (
     <UiBlockCard
+      attention
       elementRef={(element) => {
         setCardElement(element);
         props.elementRef?.(element);

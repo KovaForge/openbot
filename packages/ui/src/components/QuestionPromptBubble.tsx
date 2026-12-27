@@ -38,6 +38,7 @@ import {
   markdownPlainText,
 } from "../features/conversation/MarkdownMessageText";
 import { type SendShortcut, sendShortcutAriaKey, submitsOnEnter } from "../features/conversation/send-shortcut";
+import { CardAttention } from "../features/conversation/ui-blocks/CardAttention";
 import { type ClosedUiBlockStatus, StatusMark } from "../features/conversation/ui-blocks/card-status";
 import { OptionAnswers } from "../features/conversation/ui-blocks/OptionAnswers";
 import { OptionMark } from "../features/conversation/ui-blocks/OptionMark";
@@ -169,6 +170,7 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
   const index = () => Math.min(state.step, Math.max(0, total() - 1));
   const busy = () => state.submitting || resolved();
   const sending = () => state.submitting && !props.quietSubmit;
+  const attention = () => total() > 0 && !resolved() && !sending();
   const locked = () => sending() || resolved();
   const position = (page: number): PagePosition => {
     const step = resolved() ? total() : state.step;
@@ -837,8 +839,12 @@ export function QuestionPromptBubble(props: QuestionPromptBubbleProps) {
       style={cardAccent.style()}
       data-state={resolved() ? "done" : locked() ? "pending" : "idle"}
       data-entrance={animateEntrance ? "" : undefined}
+      data-attention={attention() ? "" : undefined}
     >
       <BubbleContent>
+        <Show when={attention()}>
+          <CardAttention />
+        </Show>
         <Show
           when={total() > 0}
           fallback={

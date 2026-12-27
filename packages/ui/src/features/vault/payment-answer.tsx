@@ -87,6 +87,7 @@ export function PaymentAnswerCard(props: PaymentAnswerCardProps) {
       subtitle={props.subtitle}
       busy={submitting() && !props.waiting}
       waiting={props.waiting}
+      attention={!props.waiting}
       waitingLabel={props.waitingLabel}
       actions={buttons()}
     >
