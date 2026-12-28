@@ -117,6 +117,7 @@ export interface RoutineMutationOptions {
 export interface RoutineTriggerAccess {
   sideThreadId?: string | null | undefined;
   webhook?: boolean | undefined;
+  originMemberId?: string | null | undefined;
 }
 
 export interface RoutineHooks {
@@ -285,6 +286,8 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #deliveryTimezones = new Map<string, string>();
   readonly #dispatching = new Set<string>();
   readonly #waitingDispatches = new Map<string, WaitingDispatch>();
+  readonly #runOrigins = new Map<string, string>();
+  readonly #explicitScriptWaits = new Map<string, string>();
   readonly #refusedRuns = new Map<string, RefusedRun>();
   readonly #leftoverRunIds = new Set<string>();
   readonly #checkScriptResults = new Map<string, boolean>();
@@ -378,6 +381,33 @@ export class RoutineScheduler implements RoutineDueSource {
 
   runForDelivery(deliveryId: string): RoutineRun | null {
     return this.#routines.runForDelivery(deliveryId);
+  }
+
+  #runBehindDelivery(deliveryId: string): RoutineRun | null {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery?.sender.kind === "routine") return this.#routines.run(delivery.sender.runId);
+    return this.#routines.runForDelivery(deliveryId);
+  }
+
+  runSourceForDelivery(deliveryId: string): "test" | "script" | "webhook" | "scheduled" | null {
+    const run = this.#runBehindDelivery(deliveryId);
+    if (!run) return null;
+    if (run.source === "test" || run.source === "script" || run.source === "webhook") return run.source;
+    return run.kind === "scheduled" ? "scheduled" : null;
+  }
+
+  explicitWaitIdForScriptDelivery(deliveryId: string): string | null | undefined {
+    const run = this.#runBehindDelivery(deliveryId);
+    if (run?.source !== "script") return undefined;
+    return this.#explicitScriptWaits.get(run.id) ?? null;
+  }
+
+  originMemberIdForDelivery(deliveryId: string): string | null {
+    const run = this.#runBehindDelivery(deliveryId);
+    if (!run || run.source === "script" || run.source === "webhook") return null;
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery && run.agentId !== delivery.recipientAgentId) return null;
+    return this.#runOrigins.get(run.id) ?? null;
   }
 
   fromScheduledRun({ sender }: QueueDelivery): boolean {
@@ -1018,7 +1048,13 @@ export class RoutineScheduler implements RoutineDueSource {
         }
       });
     }
-    return yield* this.runWithPayload({ ...input, payload: "", source: "test", sideThreadId: access.sideThreadId });
+    return yield* this.runWithPayload({
+      ...input,
+      payload: "",
+      source: "test",
+      sideThreadId: access.sideThreadId,
+      originMemberId: access.originMemberId ?? null,
+    });
   });
 
   readonly runWithPayload = Effect.fn("RoutineScheduler.runWithPayload")(function* (
@@ -1028,6 +1064,7 @@ export class RoutineScheduler implements RoutineDueSource {
       source: "test" | "script";
       waitId?: string;
       sideThreadId?: string | null | undefined;
+      originMemberId?: string | null | undefined;
     },
   ) {
     const run = yield* routineStep(() => {
@@ -1047,12 +1084,27 @@ export class RoutineScheduler implements RoutineDueSource {
             "--- end of event ---",
           ].join("\n")
         : routine.instruction;
-      return this.#routines.createRun(
+      const created = this.#routines.createRun(
         { id: routine.id, agentId: routine.ownerId, name: routine.name, instruction },
         null,
         input.source,
         new Date().toISOString(),
       );
+      if (input.source === "test" && input.originMemberId) {
+        this.#runOrigins.set(created.id, input.originMemberId);
+        if (this.#runOrigins.size > 2_000) {
+          const oldest = this.#runOrigins.keys().next().value;
+          if (oldest !== undefined) this.#runOrigins.delete(oldest);
+        }
+      }
+      if (input.source === "script" && input.waitId) {
+        this.#explicitScriptWaits.set(created.id, input.waitId);
+        if (this.#explicitScriptWaits.size > 2_000) {
+          const oldest = this.#explicitScriptWaits.keys().next().value;
+          if (oldest !== undefined) this.#explicitScriptWaits.delete(oldest);
+        }
+      }
+      return created;
     });
     const queued = yield* this.#enqueueRunEffect(run, input.waitId ?? null, input.sideThreadId).pipe(
       Effect.tapError((failure) =>
@@ -1129,8 +1181,9 @@ export class RoutineScheduler implements RoutineDueSource {
     senderAgentId: string,
     requestedByPerson: () => boolean,
     webhookRequester: () => WebhookRoutineRequester,
+    originMemberId: () => string | null = () => null,
   ): Effect.Effect<OpenBotToolResponse | null, RoutineOperationFailed> {
-    return this.#handleTool(params, senderAgentId, requestedByPerson, webhookRequester).pipe(
+    return this.#handleTool(params, senderAgentId, requestedByPerson, webhookRequester, originMemberId).pipe(
       Effect.catchDefect((cause) => Effect.fail(new RoutineOperationFailed({ cause }))),
       Effect.catch((failure) =>
         failure.cause instanceof RoutineInputError
@@ -1168,6 +1221,7 @@ export class RoutineScheduler implements RoutineDueSource {
     senderAgentId: string,
     requestedByPerson: () => boolean,
     webhookRequester: () => WebhookRoutineRequester,
+    originMemberId: () => string | null = () => null,
   ) {
     if (params.tool === "list_routines") {
       const args = routineToolArguments(params.arguments, ["agentId", "routineId"]);
@@ -1411,7 +1465,11 @@ export class RoutineScheduler implements RoutineDueSource {
         );
       }
       const source = this.#toolMutationOptions(agentId, senderAgentId, params);
-      const access = agentId === senderAgentId ? { sideThreadId: source.sideThreadId ?? null } : {};
+      const origin = originMemberId();
+      const access =
+        agentId === senderAgentId
+          ? { sideThreadId: source.sideThreadId ?? null, ...(origin ? { originMemberId: origin } : {}) }
+          : {};
       return openBotToolResult(yield* this.test({ agentId, routineId }, access));
     }
 

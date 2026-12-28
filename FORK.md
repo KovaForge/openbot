@@ -722,3 +722,26 @@ whether it could go upstream as a pull request). Update its status when it merge
   action kind, mode, and timestamp on the owner's card without command text, arguments, paths, or
   output. Execution on the laptop needs no desktop app update. Tests:
   `src/main/team-computers.test.ts` and `scripts/client-computer-e2e.ts`.
+- Opt-in keep working on a requester's computer after wakes
+  (`src/backend/agent/computer-requester-origin.ts`,
+  `src/backend/agent/computer-requester-origin.test.ts`,
+  `src/backend/agent/client-computer-tools.ts`, `src/backend/agent/openbot-tool-router.ts`,
+  `src/backend/agent/routine-scheduler.ts`, `src/backend/mailbox-store.ts`,
+  `src/main/client-computer-policy-store.ts`, `src/main/client-computer-hub.ts`,
+  `src/main/team-computers-service.ts`, `src/main/application-services.ts`,
+  `packages/contracts/src/team-protocol/team-computers-v1.ts`,
+  `packages/contracts/src/ipc-computers.ts`, `packages/i18n/src/messages/en/computers.ts`,
+  `packages/ui/src/features/computers/ComputersPanel.tsx`,
+  `packages/ui/src/features/computers/computers.css`,
+  `src/renderer/src/features/web-client/WebWorkspace.tsx`):
+  Adds a per-computer, off-by-default `continueAgentIds` allowlist in
+  `openbot-computer-sharing-v1.json`, edited only by the computer's owner on the **Computers**
+  page (only listing agents the member can chat with). Uses a fail-closed provenance resolver to
+  trace teammate replies (`answersRequestOf` + `turnBehindMessage`), wait wakes
+  (`agent_waits.requestMessageId`, refusing external `webhook` triggers), routine wakes (only
+  when `test_routine` recorded a single direct requester on that run; never scheduled/script/chat
+  guessing), and background job wakes (`requestsBehindSelfStartedTurn`). Channel bans stay in
+  force, private handoff threads get Part 2 with owner-match defense in depth, removing an agent
+  blocks the next call and cancels in-flight continued calls immediately, and usage entries record
+  `via` without command output. Tests: `src/backend/agent/computer-requester-origin.test.ts`,
+  `src/main/team-computers.test.ts`, and `scripts/client-computer-e2e.ts`.

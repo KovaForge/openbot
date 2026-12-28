@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Keep working on your computer after wakes
+
+On the **Computers** page, the person who shares a computer can now pick named agents under **Keep working on my request** (off by default). Allowed agents can keep using that person's own computer when woken by a teammate reply, a wait, a routine run started from their direct request, or a background job that belongs to their request. Unproven origins, external webhooks, unnamed agents, mixed people, and channels are still refused. Private handoff threads from channels get the same continuation support. Removing an agent takes effect at once and stops running continued commands. Recent activity now labels each wake mode without recording command text or output.
+
+**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained provenance and continuation policy).
+
 ### Opt-in sharing of your computer with the server owner
 
 On the **Computers** page, the person who shares a computer now has an off-by-default switch, **Allow server owner to use this computer**. When on, the computer appears in the server owner's own direct chats (clearly labelled with whose computer it is), and never for admins or other members. Computers set to ask before each action still ask on their own screen. Only the computer's owner can change the switch or see its **Recent activity** list (person, agent, action, and time, with no command text or output). Turning the switch off takes effect at once and stops running owner commands. The server stores and enforces the switch, so the laptop itself needs no app update to run or approve commands (only to display the switch in the desktop app; the web client gets it right away).

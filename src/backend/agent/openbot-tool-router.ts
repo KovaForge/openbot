@@ -281,6 +281,7 @@ import {
   USER_COMPUTER_TOOL,
 } from "./client-computer-tools";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
+import { type ResolvedComputerOrigin, resolveComputerRequesterOrigin } from "./computer-requester-origin";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
   CREDIT_MEDIA_TOOL_NAMES,
@@ -1648,6 +1649,20 @@ export class OpenBotToolRouter {
                   this.#channelHandoffPeople(work),
                 );
               }
+              const origin = channelId
+                ? null
+                : this.#computerOrigin(agentId, toolRequest.params.turnId, threadId, work);
+              const toolRequesters =
+                origin === null
+                  ? requesters
+                  : origin.kind === "person"
+                    ? [origin.memberId]
+                    : origin.kind === "script"
+                      ? "script"
+                      : origin.kind === "unknown"
+                        ? "unknown"
+                        : null;
+              const wakeVia = origin?.kind === "person" ? origin.wakeKind : "direct";
               const result =
                 handoffOutcome !== "ineligible"
                   ? {
@@ -1664,7 +1679,7 @@ export class OpenBotToolRouter {
                     }
                   : yield* runUserComputerTool(
                       this.#clientComputer,
-                      requesters,
+                      toolRequesters,
                       { id: agentId, name: agent.name },
                       toolRequest.params.arguments,
                       channelId ? "channel" : "chat",
@@ -1677,6 +1692,7 @@ export class OpenBotToolRouter {
                           toolRequest.params.callId,
                           sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
                         ),
+                      wakeVia,
                     ).pipe(
                       Effect.raceFirst(requestAborted(signal)),
                       Effect.ensuring(
@@ -3971,6 +3987,15 @@ export class OpenBotToolRouter {
       senderAgentId,
       () => this.#requestedByPerson(senderAgentId, params.turnId, executionThreadId),
       () => this.#chatRequester(senderAgentId, params.turnId, executionThreadId),
+      () => {
+        const origin = this.#computerOrigin(
+          senderAgentId,
+          params.turnId,
+          executionThreadId,
+          this.#computerWork(senderAgentId, params.turnId),
+        );
+        return origin.kind === "person" && !origin.continued ? origin.memberId : null;
+      },
     );
     const pausedRoutine =
       runPause !== null && routineResult?.success
@@ -5353,6 +5378,42 @@ export class OpenBotToolRouter {
 
   #namesNoMember({ delivery }: DeliveryContext): boolean {
     return this.#mailbox.isReminderDelivery(delivery.id) || this.#mailbox.messagingOrigin(delivery.id) !== null;
+  }
+
+  #computerOrigin(
+    agentId: string,
+    turnId: string,
+    threadId: string,
+    deliveries: readonly DeliveryContext[],
+  ): ResolvedComputerOrigin {
+    return resolveComputerRequesterOrigin(
+      agentId,
+      turnId,
+      deliveries,
+      {
+        deliveryById: (deliveryId) => this.#mailbox.getDelivery(deliveryId) ?? null,
+        deliveriesOfTurn: (targetAgentId, targetTurnId) => this.#mailbox.deliveriesOfTurn(targetAgentId, targetTurnId),
+        senderMemberId: (messageId) => this.#mailbox.senderMember(messageId)?.id,
+        requesterIds: (messageId) => this.#mailbox.requesterIds(messageId),
+        isReminderDelivery: (deliveryId) => this.#mailbox.isReminderDelivery(deliveryId),
+        isScriptDelivery: (deliveryId) => this.#mailbox.isScriptDelivery(deliveryId),
+        hasMessagingOrigin: (deliveryId) => this.#mailbox.messagingOrigin(deliveryId) !== null,
+        answersRequestOf: (targetAgentId, messageId) => this.#mailbox.answersRequestOf(targetAgentId, messageId),
+        turnBehindMessage: (targetAgentId, messageId) => this.#mailbox.turnBehindMessage(targetAgentId, messageId),
+        wokenWaits: (deliveryId) => {
+          const waits = this.#waits.originWaitsForDelivery(deliveryId);
+          const explicitWaitId = this.#routines.explicitWaitIdForScriptDelivery(deliveryId);
+          if (explicitWaitId === undefined) return waits;
+          if (explicitWaitId === null) return [];
+          return waits.filter((wait) => wait.id === explicitWaitId);
+        },
+        routineRunSource: (deliveryId) => this.#routines.runSourceForDelivery(deliveryId),
+        routineOriginMemberId: (deliveryId) => this.#routines.originMemberIdForDelivery(deliveryId),
+        requestsBehindSelfStartedTurn: (targetAgentId, targetTurnId) =>
+          this.#hooks.requestsBehindSelfStartedTurn(targetAgentId, targetTurnId),
+      },
+      this.#tasks.privateMemberIdForThread(threadId),
+    );
   }
 
   #computerRequesters(deliveries: readonly DeliveryContext[]): ComputerRequesters {

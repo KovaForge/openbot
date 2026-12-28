@@ -14,6 +14,7 @@ export const CLOSE_WAIT_TOOL = "close_wait";
 export const LIST_WAITS_TOOL = "list_waits";
 
 const NEAR_LIMIT_MARGIN = 3;
+const MAX_CLOSED_WAKE_ENTRIES = 500;
 const ANSWER_DUE_NOTE =
   "You closed a wait after you asked to end this turn without a message. Its request needs an answer: write the full result for the user now.";
 
@@ -65,6 +66,7 @@ export class AgentWaits {
   readonly #store: AgentWaitStore;
   readonly #mailbox: MailboxStore;
   readonly #hooks: AgentWaitsHooks;
+  readonly #closedByWake = new Map<string, { id: string; requestMessageId: string }[]>();
 
   constructor(options: AgentWaitsOptions) {
     this.#store = options.store;
@@ -189,6 +191,22 @@ export class AgentWaits {
     return this.#store.wokenBy(deliveryId);
   }
 
+  originWaitsForDelivery(deliveryId: string): { id: string; requestMessageId: string }[] {
+    const seen = new Set<string>();
+    const result: { id: string; requestMessageId: string }[] = [];
+    for (const wait of this.#store.wokenBy(deliveryId)) {
+      if (seen.has(wait.id)) continue;
+      seen.add(wait.id);
+      result.push({ id: wait.id, requestMessageId: wait.requestMessageId });
+    }
+    for (const wait of this.#closedByWake.get(deliveryId) ?? []) {
+      if (seen.has(wait.id)) continue;
+      seen.add(wait.id);
+      result.push({ id: wait.id, requestMessageId: wait.requestMessageId });
+    }
+    return result;
+  }
+
   handleTool(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse | null {
     try {
       if (params.tool === AWAIT_EVENT_TOOL) return this.#awaitEvent(params, caller);
@@ -265,9 +283,23 @@ export class AgentWaits {
     const parsed = closeWaitToolSchema.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure(z.prettifyError(parsed.error));
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
-    const wakeDeliveryId = this.#store.get(agentId, parsed.data.waitId)?.wakeDeliveryId ?? null;
+    const existing = this.#store.get(agentId, parsed.data.waitId);
+    const wakeDeliveryId = existing?.wakeDeliveryId ?? null;
     if (!this.#store.delete(agentId, parsed.data.waitId))
       return openBotToolFailure(sourceText("error.backend.agentWaitGone"));
+    if (wakeDeliveryId !== null && existing) {
+      const kept = this.#closedByWake.get(wakeDeliveryId) ?? [];
+      if (!kept.some((entry) => entry.id === existing.id)) {
+        kept.push({ id: existing.id, requestMessageId: existing.requestMessageId });
+      }
+      this.#closedByWake.delete(wakeDeliveryId);
+      this.#closedByWake.set(wakeDeliveryId, kept);
+      while (this.#closedByWake.size > MAX_CLOSED_WAKE_ENTRIES) {
+        const oldest = this.#closedByWake.keys().next().value;
+        if (oldest === undefined) break;
+        this.#closedByWake.delete(oldest);
+      }
+    }
     this.#changed(agentId);
     const answerDue =
       wakeDeliveryId !== null &&

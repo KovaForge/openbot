@@ -3744,6 +3744,14 @@ export class MailboxStore {
     return sentAt.sort()[0] ?? null;
   }
 
+  deliveriesOfTurn(agentId: string, turnId: string): DeliveryContext[] {
+    return this.#deliveriesOfTurn(agentId, turnId).map((delivery) => this.#context(delivery));
+  }
+
+  turnBehindMessage(agentId: string, messageId: string): string | null {
+    return this.#turnBehind(agentId, messageId, undefined);
+  }
+
   #deliveriesOfTurn(agentId: string, turnId: string): StoredDelivery[] {
     return this.#deliveriesFor(agentId).filter(
       (delivery) =>
