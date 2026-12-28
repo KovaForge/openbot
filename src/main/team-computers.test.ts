@@ -1,0 +1,631 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type ClientComputerInfo,
+  decodeClientComputerPresence,
+} from "@openbot/contracts/team-protocol/client-computer-v1";
+import {
+  decodeTeamProtocolSupportExpanded,
+  encodeTeamCapabilitiesV10,
+  expandTeamCapabilitiesV10,
+  TEAM_CURRENT_CAPABILITIES,
+  TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
+} from "@openbot/contracts/team-protocol/current";
+import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import {
+  decodeTeamComputersSnapshot,
+  TEAM_COMPUTERS_CAPABILITY,
+  TEAM_COMPUTERS_ROUTES,
+} from "@openbot/contracts/team-protocol/team-computers-v1";
+import { TEAM_PROTOCOL_V9_CAPABILITY_LIMIT } from "@openbot/contracts/team-protocol/v9";
+import { readTeamCapabilitiesV10 } from "@openbot/contracts/team-protocol/v10";
+import { Effect } from "effect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ClientComputerHub } from "./client-computer-hub";
+import {
+  CLIENT_COMPUTER_SEEN_FILE,
+  CLIENT_COMPUTER_SEEN_LIMIT,
+  ClientComputerSeenStore,
+} from "./client-computer-seen-store";
+import { createOsMachineHashReader, hashMachineId, machineHashesMatch } from "./machine-identity";
+import { createTailscaleStatusReader, parseTailscaleStatus } from "./tailscale-status";
+import type { TeamApiRequestContext } from "./team-api/request-context";
+import { routeTeamComputers } from "./team-api/route-team-computers";
+import { TeamComputersService } from "./team-computers-service";
+
+const tempDirs: string[] = [];
+
+async function makeTempDir(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "openbot-computers-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+function computerInfo(overrides: Partial<ClientComputerInfo> = {}): ClientComputerInfo {
+  return {
+    id: "comp-1",
+    name: "ShareX-NB1",
+    platform: "win32",
+    home: "/Users/secret-home",
+    shell: "/bin/bash",
+    access: "ask",
+    computerUse: true,
+    ...overrides,
+  };
+}
+
+function fakeContext(
+  role: "owner" | "admin" | "member",
+  memberId: string,
+  capabilities: readonly string[] = [TEAM_COMPUTERS_CAPABILITY],
+): { context: TeamApiRequestContext; response: () => { status: number; body: object | null } } {
+  let result: { status: number; body: object | null } = { status: 0, body: null };
+  const request = new IncomingMessage(new Socket());
+  request.method = "POST";
+  request.url = TEAM_COMPUTERS_ROUTES.read;
+  request.headers = { "content-type": "application/json" };
+  request.push(Buffer.from("{}"));
+  request.push(null);
+  const response = new ServerResponse(request);
+  const context: TeamApiRequestContext = {
+    request,
+    response,
+    method: "POST",
+    url: new URL(`http://local${TEAM_COMPUTERS_ROUTES.read}`),
+    protocol: 9,
+    capabilities: new Set(capabilities),
+    member: {
+      id: memberId,
+      role,
+      username: memberId,
+      name: memberId,
+      email: "",
+      avatarUrl: null,
+      disabled: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    },
+    token: "tok",
+    sessionId: `session-${memberId}`,
+    sessionExpiresAt: "2027-01-01T00:00:00.000Z",
+    fromChrome: false,
+    sentMessage: () => undefined,
+    agentLevel: () => "manage",
+    json: (status, body) => {
+      result = { status, body };
+      return "handled";
+    },
+    empty: (status) => {
+      result = { status, body: null };
+      return "handled";
+    },
+  };
+  return { context, response: () => result };
+}
+
+describe("parseTailscaleStatus", () => {
+  it("handles real Tailscale traps and separates Self from peers", () => {
+    const raw = JSON.stringify({
+      BackendState: "Running",
+      Self: {
+        ID: "self-id",
+        HostName: "omarchy",
+        DNSName: "omarchy.tail79a72d.ts.net.",
+        OS: "linux",
+        TailscaleIPs: ["100.124.150.80", "fd7a::1"],
+        Online: true,
+        LastSeen: "0001-01-01T00:00:00Z",
+      },
+      Peer: {
+        k1: {
+          ID: "iphone-id",
+          HostName: "localhost",
+          DNSName: "iphone173.tail79a72d.ts.net.",
+          OS: "iOS",
+          TailscaleIPs: ["100.68.184.42"],
+          Online: true,
+          LastSeen: "0001-01-01T00:00:00Z",
+        },
+        k2: {
+          ID: "muse-id",
+          HostName: "muse",
+          DNSName: "muse.tail79a72d.ts.net.",
+          OS: "",
+          TailscaleIPs: ["100.72.155.53"],
+          Online: true,
+          LastSeen: "2026-12-27T01:40:00.1Z",
+        },
+        k3: {
+          ID: "nas-id",
+          HostName: "diskstation",
+          DNSName: "diskstation.tail79a72d.ts.net.",
+          OS: "linux",
+          TailscaleIPs: ["100.103.65.26"],
+          Online: false,
+          LastSeen: "2026-12-20T05:15:00Z",
+        },
+        k4: {
+          ID: "win-id",
+          HostName: "ShareX-NB1",
+          DNSName: "sharex-nb1.tail79a72d.ts.net.",
+          OS: "windows",
+          TailscaleIPs: ["100.69.73.33"],
+          Online: false,
+          LastSeen: "0001-01-01T00:00:00Z",
+        },
+        k5: {
+          ID: "self-id",
+          HostName: "omarchy",
+          DNSName: "omarchy.tail79a72d.ts.net.",
+          OS: "linux",
+          TailscaleIPs: ["100.124.150.80"],
+          Online: true,
+          LastSeen: "0001-01-01T00:00:00Z",
+        },
+      },
+    });
+    const parsed = parseTailscaleStatus(raw);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.self).toEqual({
+      id: "self-id",
+      name: "omarchy",
+      platform: "linux",
+      online: true,
+      lastSeenAt: null,
+      address: "100.124.150.80",
+    });
+    expect(parsed?.peers.map((p) => p.id)).not.toContain("self-id");
+    expect(parsed?.peers.find((p) => p.id === "iphone-id")?.name).toBe("iphone173");
+    expect(parsed?.peers.find((p) => p.id === "iphone-id")?.platform).toBe("ios");
+    expect(parsed?.peers.find((p) => p.id === "iphone-id")?.lastSeenAt).toBeNull();
+    expect(parsed?.peers.find((p) => p.id === "muse-id")?.platform).toBe("other");
+    expect(parsed?.peers.find((p) => p.id === "muse-id")?.lastSeenAt).toBeNull();
+    expect(parsed?.peers.find((p) => p.id === "nas-id")?.lastSeenAt).toBe("2026-12-20T05:15:00.000Z");
+    expect(parsed?.peers.find((p) => p.id === "win-id")?.lastSeenAt).toBeNull();
+  });
+
+  it("returns null when Tailscale is stopped, invalid, or exec fails", async () => {
+    expect(parseTailscaleStatus("not json")).toBeNull();
+    expect(parseTailscaleStatus(JSON.stringify({ BackendState: "Stopped" }))).toBeNull();
+    const exec = vi.fn(async () => {
+      throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+    });
+    const reader = createTailscaleStatusReader({ exec, cacheMs: 0 });
+    expect(await reader()).toBeNull();
+    expect(exec).toHaveBeenCalledWith("tailscale", ["status", "--json"], expect.objectContaining({ timeout: 2_500 }));
+  });
+});
+
+describe("TeamComputersService access rules and restart persistence", () => {
+  it("enforces owner vs member vs non-owner admin on the server", async () => {
+    const readTailscale = vi.fn(async () => ({
+      self: {
+        id: "self-id",
+        name: "omarchy",
+        platform: "linux" as const,
+        online: true,
+        lastSeenAt: null,
+        address: "100.124.150.80",
+      },
+      peers: [
+        {
+          id: "win-id",
+          name: "sharex-nb1",
+          platform: "win32" as const,
+          online: true,
+          lastSeenAt: null,
+          address: "100.69.73.33",
+        },
+      ],
+    }));
+
+    const hub = new ClientComputerHub();
+    hub.setPresence("owner-1", "s1", {
+      sharing: true,
+      computer: computerInfo({
+        id: "owner-server-id",
+        name: "omarchy",
+        platform: "linux",
+        access: "full",
+        computerUse: true,
+      }),
+    });
+    hub.setPresence("member-1", "s2", {
+      sharing: true,
+      computer: computerInfo({
+        id: "mem-comp",
+        name: "ShareX-NB1",
+        platform: "win32",
+        access: "ask",
+        computerUse: true,
+      }),
+    });
+    hub.setPresence("admin-1", "s3", {
+      sharing: true,
+      computer: {
+        id: "adm-comp",
+        name: "Laptop",
+        platform: "darwin",
+        home: "/Users/admin-home",
+        shell: "/bin/zsh",
+        access: "full",
+      },
+    });
+
+    const service = new TeamComputersService({
+      onlineComputers: () => hub.allComputers(),
+      seenComputers: () => [],
+      listMembers: () => [
+        { id: "owner-1", name: "Mike", username: "mike" },
+        { id: "member-1", name: "Jas", username: "jas" },
+        { id: "admin-1", name: "Alex", username: "alex" },
+      ],
+      serverName: () => "omarchy",
+      serverPlatform: () => "linux",
+      serverComputerId: () => "owner-server-id",
+      readTailscale,
+    });
+
+    const memberRes = fakeContext("member", "member-1");
+    expect(await routeTeamComputers(memberRes.context, service)).toBe("handled");
+    expect(memberRes.response().status).toBe(200);
+    const memberSnap = decodeTeamComputersSnapshot(memberRes.response().body);
+    expect("network" in memberSnap).toBe(false);
+    expect("tailscaleIp" in memberSnap.server).toBe(false);
+    expect("access" in memberSnap.server).toBe(false);
+    expect(memberSnap.shared).toEqual([
+      {
+        id: "mem-comp",
+        memberId: "member-1",
+        memberName: "Jas",
+        name: "ShareX-NB1",
+        platform: "win32",
+        online: true,
+        lastSeenAt: null,
+        access: "ask",
+        isOwn: true,
+        computerUse: true,
+      },
+    ]);
+    expect(readTailscale).not.toHaveBeenCalled();
+
+    const adminRes = fakeContext("admin", "admin-1");
+    expect(await routeTeamComputers(adminRes.context, service)).toBe("handled");
+    const adminSnap = decodeTeamComputersSnapshot(adminRes.response().body);
+    expect("network" in adminSnap).toBe(false);
+    expect(adminSnap.shared.map((item) => item.id)).toEqual(["adm-comp"]);
+    expect(readTailscale).not.toHaveBeenCalled();
+
+    const ownerRes = fakeContext("owner", "owner-1");
+    expect(await routeTeamComputers(ownerRes.context, service)).toBe("handled");
+    const ownerSnap = decodeTeamComputersSnapshot(ownerRes.response().body);
+    expect(readTailscale).toHaveBeenCalledTimes(1);
+    expect(ownerSnap.server).toEqual({
+      name: "omarchy",
+      platform: "linux",
+      online: true,
+      sharedComputerId: "owner-server-id",
+      sharedOnline: true,
+      lastSeenAt: null,
+      tailscaleName: "omarchy",
+      tailscaleIp: "100.124.150.80",
+      memberId: "owner-1",
+      memberName: "Mike",
+      access: "full",
+      isOwn: true,
+      computerUse: true,
+    });
+    expect(ownerSnap.shared.map((item) => item.id)).not.toContain("owner-server-id");
+    const otherMemberCard = ownerSnap.shared.find((item) => item.id === "mem-comp");
+    expect(otherMemberCard).toEqual({
+      id: "mem-comp",
+      memberId: "member-1",
+      memberName: "Jas",
+      name: "ShareX-NB1",
+      platform: "win32",
+      online: true,
+      lastSeenAt: null,
+      access: "ask",
+      isOwn: false,
+    });
+    expect("computerUse" in (otherMemberCard ?? {})).toBe(false);
+    expect("home" in (otherMemberCard ?? {})).toBe(false);
+    expect("shell" in (otherMemberCard ?? {})).toBe(false);
+    expect(ownerSnap.network).toHaveLength(1);
+    expect(ownerSnap.network?.[0]?.name).toBe("sharex-nb1");
+
+    const codec = teamSideRouteCodec(TEAM_COMPUTERS_ROUTES.read);
+    expect(codec).not.toBeNull();
+    expect(codec?.request(TEAM_COMPUTERS_ROUTES.read, {})).toEqual({});
+    const encodedOwner = codec?.response(TEAM_COMPUTERS_ROUTES.read, 200, ownerSnap);
+    expect(encodedOwner).toEqual(ownerSnap);
+    const encodedMember = codec?.response(TEAM_COMPUTERS_ROUTES.read, 200, memberSnap);
+    expect(encodedMember).toEqual(memberSnap);
+    const encodedError = codec?.response(TEAM_COMPUTERS_ROUTES.read, 400, { error: "Unsupported" });
+    expect(encodedError).toEqual({ error: "Unsupported" });
+
+    hub.dispose();
+  });
+
+  it("refuses requests without the capability", async () => {
+    const service = new TeamComputersService({
+      onlineComputers: () => [],
+      seenComputers: () => [],
+      listMembers: () => [],
+      serverName: () => "omarchy",
+      serverPlatform: () => "linux",
+      serverComputerId: () => null,
+      readTailscale: async () => null,
+    });
+    const res = fakeContext("owner", "owner-1", []);
+    await expect(routeTeamComputers(res.context, service)).rejects.toThrow();
+  });
+
+  it("keeps offline computers after restart without storing home or making them reachable", async () => {
+    const dir = await makeTempDir();
+    const file = join(dir, CLIENT_COMPUTER_SEEN_FILE);
+    const store1 = new ClientComputerSeenStore(file);
+    const hub1 = new ClientComputerHub(
+      undefined,
+      () => null,
+      (event) => {
+        store1.record(event);
+      },
+    );
+    hub1.setPresence("member-1", "s1", {
+      sharing: true,
+      computer: computerInfo({ id: "c1", name: "Work Mac", platform: "darwin", access: "ask", home: "/Users/private" }),
+    });
+    hub1.sessionEnded("s1");
+    await Effect.runPromise(store1.persist());
+    hub1.dispose();
+
+    const rawFile = await readFile(file, "utf8");
+    expect(rawFile).not.toContain("/Users/private");
+    expect(rawFile).not.toContain("home");
+    expect(rawFile).not.toContain("shell");
+
+    const store2 = new ClientComputerSeenStore(file);
+    await Effect.runPromise(store2.load());
+    const hub2 = new ClientComputerHub();
+
+    const service = new TeamComputersService({
+      onlineComputers: () => hub2.allComputers(),
+      seenComputers: () => store2.list(),
+      listMembers: () => [{ id: "member-1", name: "Jas", username: "jas" }],
+      serverName: () => "omarchy",
+      serverPlatform: () => "linux",
+      serverComputerId: () => "server-uuid",
+      readTailscale: async () => null,
+    });
+
+    const snap = await service.read({ memberId: "member-1", isOwner: false });
+    expect("network" in snap).toBe(false);
+    expect(snap.shared).toHaveLength(1);
+    expect(snap.shared[0]?.online).toBe(false);
+    expect(snap.shared[0]?.name).toBe("Work Mac");
+    expect(snap.shared[0]?.lastSeenAt).toBeTruthy();
+    expect(hub2.computers("member-1")).toEqual([]);
+    hub2.dispose();
+  });
+
+  it("bounds saved seen records to the limit", () => {
+    const store = new ClientComputerSeenStore("/tmp/unused-computers-seen.json");
+    for (let i = 0; i < CLIENT_COMPUTER_SEEN_LIMIT + 15; i++) {
+      store.record({
+        memberId: "m1",
+        computer: computerInfo({ id: `c-${i}`, name: `PC-${i}` }),
+        online: false,
+        at: 1_700_000_000_000 + i * 1_000,
+      });
+    }
+    const list = store.list();
+    expect(list).toHaveLength(CLIENT_COMPUTER_SEEN_LIMIT);
+    expect(list.some((item) => item.computerId === "c-0")).toBe(false);
+    expect(list.some((item) => item.computerId === `c-${CLIENT_COMPUTER_SEEN_LIMIT + 14}`)).toBe(true);
+  });
+
+  it("omits network group when Tailscale is unavailable", async () => {
+    const service = new TeamComputersService({
+      onlineComputers: () => [],
+      seenComputers: () => [],
+      listMembers: () => [],
+      serverName: () => "omarchy",
+      serverPlatform: () => "linux",
+      serverComputerId: () => null,
+      readTailscale: async () => null,
+    });
+    const snap = await service.read({ memberId: "owner-1", isOwner: true });
+    expect("network" in snap).toBe(false);
+    expect(snap.shared).toEqual([]);
+    expect(snap.server).toEqual({
+      name: "omarchy",
+      platform: "linux",
+      online: true,
+      sharedComputerId: null,
+    });
+  });
+
+  it("keeps protocol 9 baseline within 256 and avoids advertising on older servers", () => {
+    expect(TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES.length).toBeLessThanOrEqual(TEAM_PROTOCOL_V9_CAPABILITY_LIMIT);
+    expect(TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES).not.toContain(TEAM_COMPUTERS_CAPABILITY);
+
+    const olderV10 = decodeTeamProtocolSupportExpanded({
+      appVersion: "0.88.0",
+      protocol: { minimum: 3, maximum: 10 },
+      capabilities: ["kovaforge-caps-200"],
+      absent: [],
+    });
+    expect(olderV10.capabilities).not.toContain(TEAM_COMPUTERS_CAPABILITY);
+
+    const lists = encodeTeamCapabilitiesV10(TEAM_CURRENT_CAPABILITIES);
+    const read = readTeamCapabilitiesV10(lists.capabilities, lists.absent);
+    expect(read).not.toBeNull();
+    if (!read) return;
+    expect(expandTeamCapabilitiesV10(read)).toContain(TEAM_COMPUTERS_CAPABILITY);
+  });
+
+  it("merges separate client and server profiles by hashed OS machine id, online and after restart", async () => {
+    const serverHash = hashMachineId("a1b2c3d4e5f60718293a4b5c6d7e8f90");
+    const otherHash = hashMachineId("ffffffff111122223333444455556666");
+    expect(serverHash).toMatch(/^[0-9a-f]{64}$/u);
+    expect(hashMachineId("00000000-0000-0000-0000-000000000000")).toBeNull();
+    expect(hashMachineId("short")).toBeNull();
+    expect(machineHashesMatch(serverHash, serverHash)).toBe(true);
+    expect(machineHashesMatch(serverHash, otherHash)).toBe(false);
+    expect(machineHashesMatch("not-a-hash", serverHash)).toBe(false);
+    if (!serverHash || !otherHash) return;
+
+    const linuxReader = createOsMachineHashReader({
+      platform: "linux",
+      readTextFile: async (path) => {
+        if (path === "/etc/machine-id") return "a1b2c3d4e5f60718293a4b5c6d7e8f90\n";
+        throw new Error("missing");
+      },
+    });
+    expect(await linuxReader()).toBe(serverHash);
+
+    const presence = decodeClientComputerPresence({
+      sharing: true,
+      computer: computerInfo({ id: "client-profile-id", name: "omarchy-imac", platform: "linux" }),
+      machineHash: serverHash,
+    });
+    expect(presence).toMatchObject({ sharing: true, machineHash: serverHash });
+    expect(() =>
+      decodeClientComputerPresence({
+        sharing: true,
+        computer: computerInfo({ id: "bad", name: "bad", platform: "linux" }),
+        machineHash: "invalid",
+      }),
+    ).toThrow();
+
+    const dir = await makeTempDir();
+    const file = join(dir, CLIENT_COMPUTER_SEEN_FILE);
+    const store1 = new ClientComputerSeenStore(file);
+    const hub1 = new ClientComputerHub(
+      undefined,
+      () => null,
+      (event) => {
+        store1.record({
+          ...event,
+          isServerMachine: machineHashesMatch(event.machineHash, serverHash),
+        });
+      },
+    );
+    hub1.setPresence("owner-1", "s-owner", presence);
+    hub1.setPresence("member-1", "s-member", {
+      sharing: true,
+      computer: computerInfo({ id: "other-profile-same-host", name: "omarchy-imac", platform: "linux" }),
+      machineHash: serverHash,
+    });
+    hub1.setPresence("member-1", "s-unmatched", {
+      sharing: true,
+      computer: computerInfo({ id: "legacy-client-same-name", name: "omarchy-imac", platform: "linux" }),
+    });
+
+    const onlineService = new TeamComputersService({
+      onlineComputers: () => hub1.allComputers(),
+      seenComputers: () => store1.list(),
+      listMembers: () => [
+        { id: "owner-1", name: "Mike", username: "mike@example.com" },
+        { id: "member-1", name: "", username: "jas@example.com" },
+      ],
+      serverName: () => "omarchy-imac",
+      serverPlatform: () => "linux",
+      serverComputerId: () => "server-profile-id",
+      serverMachineHash: () => serverHash,
+      readTailscale: async () => null,
+    });
+
+    const ownerSnap = await onlineService.read({ memberId: "owner-1", isOwner: true });
+    expect(ownerSnap.server.sharedComputerId).toBe("client-profile-id");
+    expect(ownerSnap.server.isOwn).toBe(true);
+    expect(ownerSnap.server.memberId).toBe("owner-1");
+    expect(ownerSnap.shared.map((item) => item.id)).toEqual(["legacy-client-same-name"]);
+    expect(ownerSnap.shared[0]?.memberName).toBe("");
+    expect(JSON.stringify(ownerSnap)).not.toContain(serverHash);
+    expect(JSON.stringify(ownerSnap)).not.toContain("isServerMachine");
+
+    const memberSnap = await onlineService.read({ memberId: "member-1", isOwner: false });
+    expect(memberSnap.server.sharedComputerId).toBe("other-profile-same-host");
+    expect(memberSnap.server.isOwn).toBe(true);
+    expect(memberSnap.shared.map((item) => item.id)).toEqual(["legacy-client-same-name"]);
+
+    hub1.sessionEnded("s-owner");
+    hub1.sessionEnded("s-member");
+    await Effect.runPromise(store1.persist());
+    hub1.dispose();
+
+    const rawFile = await readFile(file, "utf8");
+    expect(rawFile).not.toContain(serverHash);
+    expect(rawFile).not.toContain("machineHash");
+    expect(rawFile).toContain('"isServerMachine":true');
+
+    const store2 = new ClientComputerSeenStore(file);
+    await Effect.runPromise(store2.load());
+    const offlineService = new TeamComputersService({
+      onlineComputers: () => [],
+      seenComputers: () => store2.list(),
+      listMembers: () => [{ id: "owner-1", name: "Mike", username: "mike" }],
+      serverName: () => "omarchy-imac",
+      serverPlatform: () => "linux",
+      serverComputerId: () => "server-profile-id",
+      serverMachineHash: () => serverHash,
+      readTailscale: async () => null,
+    });
+
+    const restartedOwnerSnap = await offlineService.read({ memberId: "owner-1", isOwner: true });
+    expect(restartedOwnerSnap.server.sharedComputerId).toBe("client-profile-id");
+    expect(restartedOwnerSnap.server.sharedOnline).toBe(false);
+    expect(restartedOwnerSnap.shared).toEqual([]);
+  });
+
+  it("shows an admin-set server display name in Shared by and skips email addresses", async () => {
+    const hub = new ClientComputerHub();
+    hub.setPresence("member-1", "s1", {
+      sharing: true,
+      computer: computerInfo({ id: "c-renamed", name: "Field PC", platform: "win32", access: "ask" }),
+    });
+    hub.setPresence("member-2", "s2", {
+      sharing: true,
+      computer: computerInfo({ id: "c-email", name: "Email PC", platform: "linux", access: "ask" }),
+    });
+
+    const service = new TeamComputersService({
+      onlineComputers: () => hub.allComputers(),
+      seenComputers: () => [],
+      listMembers: () => [
+        {
+          id: "member-1",
+          serverDisplayName: "Jasmine D",
+          name: "jas.old@example.com",
+          username: "jas@example.com",
+        },
+        {
+          id: "member-2",
+          serverDisplayName: "admin@example.com",
+          name: "user@example.com",
+          username: "user@example.com",
+        },
+      ],
+      serverName: () => "omarchy",
+      serverPlatform: () => "linux",
+      serverComputerId: () => "server-id",
+      readTailscale: async () => null,
+    });
+
+    const ownerSnap = await service.read({ memberId: "owner-1", isOwner: true });
+    expect(ownerSnap.shared.find((item) => item.id === "c-renamed")?.memberName).toBe("Jasmine D");
+    expect(ownerSnap.shared.find((item) => item.id === "c-email")?.memberName).toBe("");
+    hub.dispose();
+  });
+});

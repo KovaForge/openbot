@@ -3146,6 +3146,18 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         throw new Error(sourceText("error.team.agentSettingsUnsupported"));
       },
       getComputerAccess: async () => null,
+      getComputers: async () => ({
+        snapshot: {
+          server: {
+            name: "Preview server",
+            platform: "linux",
+            online: true,
+            sharedComputerId: null,
+          },
+          shared: [],
+        },
+        currentComputerId: null,
+      }),
       setComputerAccess: async () => {
         throw new Error(sourceText("error.team.agentSettingsUnsupported"));
       },

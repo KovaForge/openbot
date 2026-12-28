@@ -455,6 +455,8 @@
     "./features/team/team-chart": "./src/features/team/team-chart.ts",
     "./features/team/team-rows": "./src/features/team/team-rows.ts",
     "./features/team/team.css": "./src/features/team/team.css",
+    "./features/computers/ComputersPanel": "./src/features/computers/ComputersPanel.tsx",
+    "./features/computers/computers.css": "./src/features/computers/computers.css",
     "./features/files/AgentFilesView": "./src/features/files/AgentFilesView.tsx",
     "./features/files/ConversationFilesPanel": "./src/features/files/ConversationFilesPanel.tsx",
     "./features/files/FileList": "./src/features/files/FileList.tsx",

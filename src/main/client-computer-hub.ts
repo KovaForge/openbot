@@ -26,6 +26,7 @@ type Deliver = (memberId: string, sessionId: string, event: ClientComputerEvent)
 interface Presence {
   memberId: string;
   computer: ClientComputerInfo;
+  machineHash: string | null;
   order: number;
   expiry: ReturnType<typeof setTimeout>;
   reconnecting: ReturnType<typeof setTimeout> | null;
@@ -59,6 +60,14 @@ export interface ClientComputerHubTiming {
   waitMs: (command: ClientComputerCommand) => number;
 }
 
+export type ClientComputerSeenListener = (event: {
+  memberId: string;
+  computer: ClientComputerInfo;
+  machineHash: string | null;
+  online: boolean;
+  at: number;
+}) => void;
+
 export class ClientComputerHub implements ClientComputer {
   readonly #presence = new Map<string, Presence>();
   readonly #lost = new Map<string, LostPresence>();
@@ -67,6 +76,7 @@ export class ClientComputerHub implements ClientComputer {
   readonly #onlineListeners = new Set<(memberId: string) => void>();
   readonly #timing: ClientComputerHubTiming;
   readonly #agentColor: (agentId: string) => string | null;
+  readonly #onSeen: ClientComputerSeenListener | undefined;
   #order = 0;
 
   constructor(
@@ -76,9 +86,11 @@ export class ClientComputerHub implements ClientComputer {
       waitMs: clientComputerWaitMs,
     },
     agentColor: (agentId: string) => string | null = () => null,
+    onSeen?: ClientComputerSeenListener,
   ) {
     this.#timing = timing;
     this.#agentColor = agentColor;
+    this.#onSeen = onSeen;
   }
 
   setPresence(memberId: string, sessionId: string, presence: ClientComputerPresence): void {
@@ -91,13 +103,16 @@ export class ClientComputerHub implements ClientComputer {
     const expiry = setTimeout(() => this.sessionEnded(sessionId), this.#timing.presenceMs);
     expiry.unref?.();
     this.#lost.delete(lostKey(memberId, presence.computer.id));
+    const machineHash = presence.machineHash ?? null;
     this.#presence.set(sessionId, {
       memberId,
       computer: presence.computer,
+      machineHash,
       order: kept?.order ?? ++this.#order,
       expiry,
       reconnecting: kept?.reconnecting ?? null,
     });
+    this.#onSeen?.({ memberId, computer: presence.computer, machineHash, online: true, at: Date.now() });
     if (!hadOnline) {
       for (const listener of this.#onlineListeners) {
         try {
@@ -149,6 +164,18 @@ export class ClientComputerHub implements ClientComputer {
 
   computers(memberId: string): ClientComputerInfo[] {
     return this.#sessions(memberId).map(({ presence }) => presence.computer);
+  }
+
+  allComputers(): { memberId: string; computer: ClientComputerInfo; machineHash: string | null }[] {
+    const newest = new Map<string, Presence>();
+    for (const presence of this.#presence.values()) {
+      const key = lostKey(presence.memberId, presence.computer.id);
+      const kept = newest.get(key);
+      if (!kept || presence.order > kept.order) newest.set(key, presence);
+    }
+    return [...newest.values()]
+      .sort((left, right) => right.order - left.order)
+      .map(({ memberId, computer, machineHash }) => ({ memberId, computer, machineHash }));
   }
 
   lostComputers(memberId: string): LostClientComputer[] {
@@ -236,11 +263,13 @@ export class ClientComputerHub implements ClientComputer {
     this.#onlineListeners.clear();
   }
 
-  #noteLost({ memberId, computer }: Presence): void {
+  #noteLost({ memberId, computer, machineHash }: Presence): void {
     if (this.computers(memberId).some(({ id }) => id === computer.id)) return;
+    const at = Date.now();
+    this.#onSeen?.({ memberId, computer, machineHash, online: false, at });
     const key = lostKey(memberId, computer.id);
     this.#lost.delete(key);
-    this.#lost.set(key, { memberId, name: computer.name, lostAt: Date.now() });
+    this.#lost.set(key, { memberId, name: computer.name, lostAt: at });
     for (const oldest of this.#lost.keys()) {
       if (this.#lost.size <= LOST_COMPUTER_LIMIT) break;
       this.#lost.delete(oldest);
@@ -263,7 +292,16 @@ export class ClientComputerHub implements ClientComputer {
 
   #renamed(sessionId: string, memberId: string, name: string): void {
     const presence = this.#presence.get(sessionId);
-    if (presence?.memberId === memberId) presence.computer = { ...presence.computer, name };
+    if (presence?.memberId === memberId) {
+      presence.computer = { ...presence.computer, name };
+      this.#onSeen?.({
+        memberId,
+        computer: presence.computer,
+        machineHash: presence.machineHash,
+        online: true,
+        at: Date.now(),
+      });
+    }
   }
 
   #sessions(memberId: string): { sessionId: string; presence: Presence }[] {

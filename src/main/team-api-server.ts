@@ -553,6 +553,7 @@ import {
   CONVERSATION_PAGE_META_SYNC_COLLECTION,
 } from "@openbot/contracts/team-protocol/sync-logs";
 import { decodeSyncClientMessage, SYNC_CAPABILITY, syncName } from "@openbot/contracts/team-protocol/sync-v1";
+import { TEAM_COMPUTERS_CAPABILITY } from "@openbot/contracts/team-protocol/team-computers-v1";
 import { addRecipientThreads, TEAMMATE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import { THREAD_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/thread-models-v1";
 import {
@@ -899,6 +900,7 @@ import { routeStudioHistory } from "./team-api/route-studio-history";
 import { routeStudioShare } from "./team-api/route-studio-share";
 import { routeT3Code } from "./team-api/route-t3-code";
 import { routeTeam } from "./team-api/route-team";
+import { routeTeamComputers } from "./team-api/route-team-computers";
 import { routeThreadMessageSearch } from "./team-api/route-thread-message-search";
 import { routeThreadModels } from "./team-api/route-thread-models";
 import { routeUsageCredits } from "./team-api/route-usage-credits";
@@ -2217,6 +2219,7 @@ export class TeamApiServer {
         "handled"
       )
         return;
+      if ((await routeTeamComputers(context, this.#options.teamComputers)) === "handled") return;
       if (
         (await routeMemberMessageStats(context, this.#options.agents, (id) =>
           this.#options.store.getMemberAccountId(id),
@@ -4717,6 +4720,7 @@ export class TeamApiServer {
           return this.#options.admin?.defaultProvider !== undefined;
         if (capability === AGENT_ACCESS_CAPABILITY) return this.#options.agentAccess !== undefined;
         if (capability === SERVER_AUDIT_CAPABILITY) return this.#options.serverAudit !== undefined;
+        if (capability === TEAM_COMPUTERS_CAPABILITY) return this.#options.teamComputers !== undefined;
         if (
           capability === HOST_UPDATE_CAPABILITY ||
           capability === HOST_MEMBER_UPDATE_CAPABILITY ||

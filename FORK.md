@@ -664,3 +664,34 @@ whether it could go upstream as a pull request). Update its status when it merge
   holds, runtime snapshots (`work`, `backgroundWork`, `failedTurns`, `subagentTurns`, and uncached
   per-viewer broadcasts), Watch commands, notifications, and local IPC handlers are scoped to the
   owner only. E2E test: `scripts/client-computer-e2e.ts`.
+- Read-only Computers page (`packages/contracts/src/ipc-computers.ts`,
+  `packages/contracts/src/team-protocol/team-computers-v1.ts`,
+  `packages/contracts/src/team-protocol/client-computer-v1.ts`,
+  `packages/contracts/src/team-protocol/current.ts`,
+  `packages/contracts/src/team-protocol/optional-routes.ts`,
+  `packages/i18n/src/messages/en/computers.ts`,
+  `packages/ui/src/features/computers/ComputersPanel.tsx`,
+  `packages/ui/src/features/computers/computers.css`,
+  `packages/ui/src/features/window/PageRail.tsx`, `src/main/client-computer-seen-store.ts`,
+  `src/main/machine-identity.ts`, `src/main/tailscale-status.ts`,
+  `src/main/team-computers-service.ts`, `src/main/team-api/route-team-computers.ts`,
+  `src/main/client-computer-client.ts`, `src/main/client-computer-hub.ts`,
+  `src/main/team-api-server.ts`, `src/main/team-api/dependencies.ts`,
+  `src/main/application-services.ts`, `src/main/host-service.ts`,
+  `src/main/ipc/agent-admin-handlers.ts`, `src/main/index.ts`, `src/preload/index.ts`,
+  `src/renderer/src/features/computers/ComputersPage.tsx`,
+  `src/renderer/src/features/computers/WebComputersPage.tsx`,
+  `src/renderer/stories/Computers.stories.tsx`):
+  Adds a one-click **Computers** page in the sidebar rail (desktop and web client) grouped into
+  Shared with agents, This server, and Other devices on our network. Uses capability
+  `team-computers-v1` packed in slot 10 of `kovaforge-caps-*` so older peers ignore it and the
+  protocol 9 baseline stays within 256. The server enforces visibility: owners see all shared
+  computers plus Tailscale network peers (`tailscale status --json`, cached and omitted when
+  unavailable); members and non-owner admins see only their own shared computers, never the network
+  group, and never `home`, `shell`, or other members' `computerUse` flags. Shared computers that go
+  offline stay listed across server restarts in a bounded seen-computer store without storing home
+  paths or making offline devices reachable. Separate client and server profiles on the same host
+  merge into one server card using a SHA-256 hash of the OS machine ID that is never returned or
+  persisted (`isServerMachine: true` only). Shared-by labels prefer the admin-set
+  `serverDisplayName`, skip full email addresses, and render `Shared by you` on the viewer's own
+  cards. Tests: `src/main/team-computers.test.ts` (10 tests).

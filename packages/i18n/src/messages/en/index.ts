@@ -12,6 +12,7 @@ import { messages as channel } from "./channel";
 import { messages as chart } from "./chart";
 import { messages as chat } from "./chat";
 import { messages as composer } from "./composer";
+import { messages as computers } from "./computers";
 import { messages as computerUse } from "./computerUse";
 import { messages as connector } from "./connector";
 import { messages as conversation } from "./conversation";
@@ -107,6 +108,7 @@ export const en = {
   ...files,
   ...island,
   ...computerUse,
+  ...computers,
   ...connector,
   ...vault,
   ...teamPage,

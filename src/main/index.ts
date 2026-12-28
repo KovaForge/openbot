@@ -910,6 +910,7 @@ async function registerIpcHandlers({
   mcpAccess,
   openbotMcp,
   serverAudit,
+  teamComputers,
   teamStore,
   serverTimezone,
   hostTurnLimits,
@@ -1359,6 +1360,10 @@ async function registerIpcHandlers({
       marketplaceAgents,
       agentTemplates,
       remoteServers,
+      teamComputers,
+      localOwnerMemberId: () =>
+        (teamStore.configured ? teamStore.listMembers().find((member) => member.role === "owner")?.id : undefined) ??
+        "local-owner",
     }),
     ...hostAdminIpcHandlers({
       host,

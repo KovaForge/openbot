@@ -190,6 +190,7 @@ export const messages = defineMessages("app", {
   "app.rail.emailNotice": "Email. New mail",
   "app.rail.dashboard": "Dashboard",
   "app.rail.board": "Board",
+  "app.rail.computers": "Computers",
   "app.rail.marketplace": "Marketplace",
   "app.rail.settings": "Settings",
   "app.rail.hideItem": "Hide {name}",

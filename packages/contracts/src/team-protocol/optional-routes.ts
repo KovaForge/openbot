@@ -242,6 +242,7 @@ import { STORAGE_USER_FILES_CODECS } from "./storage-user-files-v1";
 import { STUDIO_HISTORY_CODEC, STUDIO_HISTORY_ROUTE } from "./studio-history-v1";
 import { STUDIO_SHARE_CODEC, STUDIO_SHARE_ROUTE } from "./studio-share-v1";
 import { T3_CODE_CODECS } from "./t3-code-v1";
+import { TEAM_COMPUTERS_CODECS } from "./team-computers-v1";
 import { THREAD_MESSAGE_SEARCH_CODECS } from "./thread-message-search-v1";
 import { THREAD_MODELS_CODECS } from "./thread-models-v1";
 import { USAGE_CREDITS_CODECS } from "./usage-credits-v1";
@@ -354,6 +355,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...MODEL_VISIBILITY_CODECS,
   ...MODEL_VISIBILITY_KEPT_CODECS,
   ...SERVER_AUDIT_CODECS,
+  ...TEAM_COMPUTERS_CODECS,
   ...PROVIDER_DEFAULT_CODECS,
   ...DEFAULT_MODEL_CODECS,
   ...DISCORD_ACCESS_CODECS,

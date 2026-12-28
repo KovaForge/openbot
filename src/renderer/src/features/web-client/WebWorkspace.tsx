@@ -39,6 +39,7 @@ import {
   decodeHostTurnLimits,
   decodeHostVoiceModel,
   decodeServerRecap,
+  decodeTeamComputersSnapshot,
   LEGACY_RESPONSE_STYLE,
   type McpSignInState,
   mediaApprovalDefaultModelUpdate,
@@ -160,6 +161,7 @@ import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { TEAM_COMPUTERS_CAPABILITY, TEAM_COMPUTERS_ROUTES } from "@openbot/contracts/team-protocol/team-computers-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { VAULT_IMPORT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-import-v1";
 import { VAULT_CAPABILITY } from "@openbot/contracts/team-protocol/vault-v1";
@@ -348,6 +350,7 @@ import { LatePage, LateWindow } from "../../LateScreen";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { createHostCreationDefault } from "../agents/host-creation-default";
 import { sendToChannelTargets } from "../channels/send-to-channel-targets";
+import { WebComputersPage } from "../computers/WebComputersPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
@@ -1811,6 +1814,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const boardAllowed = () => workspace.state.capabilities.includes(CHANNEL_BOARD_CAPABILITY);
   closePageWhen("board", () => !boardAllowed());
   const boardRailAction = () => hostPageAction("board", boardAllowed());
+  const computersAllowed = () => workspace.state.capabilities.includes(TEAM_COMPUTERS_CAPABILITY);
+  closePageWhen("computers", () => !computersAllowed());
+  const computersRailAction = () => hostPageAction("computers", computersAllowed());
+  const loadWebComputers = (serverId: string) =>
+    hostRequest(serverId)("POST", TEAM_COMPUTERS_ROUTES.read, decodeTeamComputersSnapshot, {});
   const boardSource = webBoardPort(workspace, hostRequest);
   const gameStudioHost = createMemo(() => workspace.state.host?.hostId);
   const gameStudioDraft = createGameStudioDrafts(gameStudioHost, () => props.accountId);
@@ -4194,6 +4202,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               emailNotice={emailNotice()}
               onDashboard={dashboardRailAction()}
               onBoard={boardRailAction()}
+              onComputers={computersRailAction()}
               onUsage={(button) => openActiveHostPage("usage", button)}
               onPreloadUsage={() => preloadUsage(readyUsageServerId())}
               mediaCredits={mediaCredits()}
@@ -4312,7 +4321,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     page() === "tables" ||
                     page() === "email" ||
                     page() === "dashboard" ||
-                    page() === "board"
+                    page() === "board" ||
+                    page() === "computers"
                       ? server()
                       : undefined
                   }
@@ -4552,6 +4562,20 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 pagesEnabled={dashboardPagesAllowed()}
                                 onOpenAgentChat={(agentId) => void select(agentId)}
                                 modelPicker={dashboardModelChoice}
+                              />
+                            </LatePage>
+                          )}
+                        </Show>
+                      </Match>
+                      <Match when={page() === "computers"}>
+                        <Show when={target().id} keyed>
+                          {(serverId) => (
+                            <LatePage onClose={closeHostPage}>
+                              <WebComputersPage
+                                serverId={serverId}
+                                hostName={server()?.name ?? text.t("app.page.serverFallback")}
+                                load={loadWebComputers}
+                                onBack={closeHostPage}
                               />
                             </LatePage>
                           )}

@@ -20,6 +20,7 @@ export type WindowPage =
   | "schedule"
   | "workflows"
   | "team"
+  | "computers"
   | "usage"
   | "library"
   | "game-studio"
@@ -278,6 +279,11 @@ const context = createSimpleContext({
         leavePricing();
         const serverId = activeServerId();
         if (serverId) usage.openBoard(serverId, source);
+      },
+      openComputers(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openComputers(serverId, source);
       },
       openSettings(source: HTMLElement | null) {
         leavePricing();

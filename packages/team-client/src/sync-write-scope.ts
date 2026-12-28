@@ -174,6 +174,7 @@ import { STORAGE_CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/storage
 import { STORAGE_DISK_ROUTES } from "@openbot/contracts/team-protocol/storage-disk-v1";
 import { STORAGE_USER_FILES_ROUTES } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { STORAGE_ROUTES } from "@openbot/contracts/team-protocol/storage-v1";
+import { TEAM_COMPUTERS_ROUTES } from "@openbot/contracts/team-protocol/team-computers-v1";
 import { THREAD_MESSAGE_SEARCH_ROUTES } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { USAGE_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/usage-credits-v1";
 import { VAULT_ROUTES } from "@openbot/contracts/team-protocol/vault-v1";
@@ -299,6 +300,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   AGENT_REPORTING_ROUTES.read,
   CHAT_COLORS_ROUTES.read,
   SERVER_AUDIT_ROUTES.read,
+  TEAM_COMPUTERS_ROUTES.read,
   SERVER_RECAP_ROUTES.recap,
   ROUTINE_CALENDAR_ROUTES.calendar,
   ROUTINE_CALENDAR_PAGE_ROUTE,

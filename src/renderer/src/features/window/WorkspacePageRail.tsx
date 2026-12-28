@@ -4,6 +4,7 @@ import { CHANNEL_BOARD_CAPABILITY } from "@openbot/contracts/team-protocol/chann
 import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { TEAM_COMPUTERS_CAPABILITY } from "@openbot/contracts/team-protocol/team-computers-v1";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
@@ -136,6 +137,10 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     const server = activeServer();
     return !server || server.kind === "local" || serverSupportsCapability(server, AGENT_TASKS_CAPABILITY);
   };
+  const computersAvailable = () => {
+    const server = activeServer();
+    return !server || server.kind === "local" || serverSupportsCapability(server, TEAM_COMPUTERS_CAPABILITY);
+  };
   const openProviders = () => {
     const server = activeServer();
     if (!server || !activeServerHasProviderSettings(server)) return undefined;
@@ -245,6 +250,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       onSchedule={windowPage.openSchedule}
       onTasks={tasksAvailable() ? windowPage.openTasks : undefined}
       onTeam={windowPage.openTeam}
+      onComputers={computersAvailable() ? windowPage.openComputers : undefined}
       onUsage={windowPage.openUsage}
       onPreloadUsage={() => preloadUsage(readyUsageServerId())}
       onLibrary={serverHasStorage(activeServer()) ? windowPage.openLibrary : undefined}

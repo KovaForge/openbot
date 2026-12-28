@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
+  Monitor,
   MotionTooltip,
   Pin,
   PinOff,
@@ -264,6 +265,7 @@ export type PageRailPage =
   | "tasks"
   | "schedule"
   | "team"
+  | "computers"
   | "usage"
   | "library"
   | "game-studio"
@@ -281,6 +283,7 @@ export const PAGE_RAIL_PINNABLE_PAGES = [
   "tasks",
   "schedule",
   "team",
+  "computers",
   "usage",
   "library",
   "game-studio",
@@ -314,6 +317,7 @@ export interface PageRailProps {
   onTasks?: ((button: HTMLElement) => void) | undefined;
   onSchedule?: ((button: HTMLElement) => void) | undefined;
   onTeam?: ((button: HTMLElement) => void) | undefined;
+  onComputers?: ((button: HTMLElement) => void) | undefined;
   onUsage: (button: HTMLElement) => void;
   onPreloadUsage?: (() => void) | undefined;
   onLibrary?: ((button: HTMLElement) => void) | undefined;
@@ -357,10 +361,10 @@ interface RailPage {
 function PageIcon(props: { name: PageRailPinnablePage; class?: string }) {
   return (
     <Show
-      when={props.name !== "board" && props.name !== "team" && props.name}
+      when={props.name !== "board" && props.name !== "team" && props.name !== "computers" && props.name}
       fallback={
         <Dynamic
-          component={props.name === "board" ? LayoutGrid : UsersRound}
+          component={props.name === "board" ? LayoutGrid : props.name === "computers" ? Monitor : UsersRound}
           class={`rail-icon ${props.class ?? ""}`}
           aria-hidden="true"
         />
@@ -611,6 +615,10 @@ export function PageRail(props: PageRailProps) {
     const onTeam = props.onTeam;
     if (onTeam) {
       list.push({ id: "team", label: t("teamPage.rail"), open: onTeam });
+    }
+    const onComputers = props.onComputers;
+    if (onComputers) {
+      list.push({ id: "computers", label: t("computers.rail"), open: onComputers });
     }
     list.push({ id: "usage", label: t("app.rail.usage"), open: props.onUsage, preload: props.onPreloadUsage });
     const onLibrary = props.onLibrary;

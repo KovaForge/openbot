@@ -51,7 +51,9 @@ export type ClientComputerInfo = {
   computerUse?: true;
 };
 
-export type ClientComputerPresence = { sharing: false } | { sharing: true; computer: ClientComputerInfo };
+export type ClientComputerPresence =
+  | { sharing: false }
+  | { sharing: true; computer: ClientComputerInfo; machineHash?: string };
 
 export type ClientComputerCommand =
   | { kind: "run"; command: string; cwd: string | null; timeoutMs: number }
@@ -155,9 +157,20 @@ export function decodeClientComputerInfo(value: unknown): ClientComputerInfo {
   };
 }
 
+function decodeMachineHash(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  return isString(value) && /^[0-9a-f]{64}$/u.test(value) ? value : invalid();
+}
+
 export function decodeClientComputerPresence(value: unknown): ClientComputerPresence {
   if (!isDynamicRecord(value) || !isBoolean(value.sharing)) return invalid();
-  return value.sharing ? { sharing: true, computer: decodeClientComputerInfo(value.computer) } : { sharing: false };
+  if (!value.sharing) return { sharing: false };
+  const machineHash = decodeMachineHash(value.machineHash);
+  return {
+    sharing: true,
+    computer: decodeClientComputerInfo(value.computer),
+    ...(machineHash ? { machineHash } : {}),
+  };
 }
 
 export function decodeClientComputerResult(value: unknown): ClientComputerResult {

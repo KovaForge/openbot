@@ -303,6 +303,7 @@ import { CliSettingsPreferenceStore } from "./cli-settings-preference-store";
 import { ClientBrowserHub } from "./client-browser-hub";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
+import { CLIENT_COMPUTER_SEEN_FILE, ClientComputerSeenStore } from "./client-computer-seen-store";
 import { RemoteComputerUse } from "./client-computer-use";
 import { createComputerIdle } from "./computer-idle";
 import { ComputerUseDisplayAwake, caffeinateDisplayHold } from "./computer-use-display-awake";
@@ -488,6 +489,7 @@ import { MAC_PERMISSION_URLS } from "./mac-permission-urls";
 import type { MacScreen } from "./mac-screen-wake";
 import { stageSquirrelUpdate } from "./mac-squirrel-stage";
 import { MACHINE_ALERTS_PREFERENCE_FILE, MachineAlertMonitor, MachineAlertPreferenceStore } from "./machine-alerts";
+import { machineHashesMatch, readOsMachineHash } from "./machine-identity";
 import { desktopMemoryLow, MachineMetricsSampler } from "./machine-metrics";
 import { MainStallStackCapture } from "./main-stall-stack";
 import {
@@ -659,8 +661,10 @@ import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
 import { SHARED_GAME_FOLDER, StudioGameSharing } from "./studio-game-sharing";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
+import { readTailscaleStatus } from "./tailscale-status";
 import { mcpSignInSharedWithOthers } from "./team-api/mcp-member-access";
 import type { TeamApiGeminiLiveVoice } from "./team-api/route-gemini-live-voice";
+import { TeamComputersService } from "./team-computers-service";
 import { LEGACY_TEAM_STORE_FILE, TEAM_STORE_FILE, TeamStore } from "./team-store";
 import { TeamWebRtcBridge } from "./team-webrtc-bridge";
 import { TeamWebRtcClientTransport } from "./team-webrtc-client-transport";
@@ -1019,6 +1023,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   mcpAccess: McpAccessControl;
   openbotMcp: OpenBotMcpServer;
   serverAudit: ServerAuditStore;
+  teamComputers: TeamComputersService;
   serverTimezone: ServerTimezonePreferenceStore;
   hostSignalHome: HostSignalHomeService;
   hostTurnLimits: HostTurnLimitsPreferenceStore;
@@ -2049,11 +2054,34 @@ export async function createApplicationServices({
   teardown.push(TEARDOWN_ORDER.browserEgress, "the computer proxies of members", () => browserEgress.dispose());
   const clientBrowser = new ClientBrowserHub();
   teardown.push(TEARDOWN_ORDER.clientBrowser, "the shared Chrome tabs of members", () => clientBrowser.dispose());
+  let currentMachineHash: string | null = null;
+  const machineHashReady = readOsMachineHash().then((hash) => {
+    currentMachineHash = hash;
+    return hash;
+  });
+  const clientComputerSeen = new ClientComputerSeenStore(join(workspaceData, CLIENT_COMPUTER_SEEN_FILE));
   const clientComputer = new ClientComputerHub(
     undefined,
     (agentId) => computerUseHighlightAgent(store.get(agentId)).agent?.color ?? null,
+    (event) => {
+      const isServerMachine = machineHashesMatch(event.machineHash, currentMachineHash);
+      if (clientComputerSeen.record({ ...event, isServerMachine })) Effect.runFork(clientComputerSeen.persist());
+    },
   );
-  teardown.push(TEARDOWN_ORDER.clientComputer, "the shared computers of members", () => clientComputer.dispose());
+  teardown.push(TEARDOWN_ORDER.clientComputer, "the shared computers of members", async () => {
+    clientComputer.dispose();
+    await runCauseEffect(clientComputerSeen.persist());
+  });
+  const teamComputers = new TeamComputersService({
+    onlineComputers: () => clientComputer.allComputers(),
+    seenComputers: () => clientComputerSeen.list(),
+    listMembers: () => (teamStore.configured ? teamStore.listMembers() : []),
+    serverName: () => hostname(),
+    serverPlatform: () => process.platform,
+    serverComputerId: () => remoteServers?.computerId() ?? null,
+    serverMachineHash: () => machineHashReady,
+    readTailscale: () => readTailscaleStatus(),
+  });
   let tellAgentOfStoppedProgram: ((program: LeftProgram) => void) | null = null;
   const hostMemory =
     hostedServer || serverModeEnvironment
@@ -2377,6 +2405,7 @@ export async function createApplicationServices({
       memoryReview.load(),
       skillLearning.load(),
       serverAudit.load(),
+      clientComputerSeen.load(),
       mcpServerOwners.load(),
       serverTimezone.load(),
       hostSignalHome.load(),
@@ -5144,6 +5173,7 @@ export async function createApplicationServices({
         Effect.mapError((cause) => new RemoteWorkflowError({ cause })),
       ),
     serverAudit,
+    teamComputers,
     agentTasks: service,
     workflowBuilder: service,
     browserProfiles,
@@ -5948,6 +5978,7 @@ export async function createApplicationServices({
         environment: process.env,
       },
       remoteComputerUse,
+      () => currentMachineHash,
     );
     remoteServers.on("changed", clientComputerClient.reconcile);
     remoteServers.on("clientComputerCommand", clientComputerClient.receive);
@@ -5956,6 +5987,7 @@ export async function createApplicationServices({
       clientComputerClient.reconcile();
     });
     clientComputerClient.reconcile();
+    void machineHashReady.then(() => clientComputerClient.reconcile());
     teardown.push(TEARDOWN_ORDER.computerSharing, "the shared computer of this member", () => {
       remoteServers.off("changed", clientComputerClient.reconcile);
       remoteServers.off("clientComputerCommand", clientComputerClient.receive);
@@ -6778,6 +6810,7 @@ export async function createApplicationServices({
     mcpAccess,
     openbotMcp,
     serverAudit,
+    teamComputers,
     serverTimezone,
     hostSignalHome,
     hostTurnLimits,

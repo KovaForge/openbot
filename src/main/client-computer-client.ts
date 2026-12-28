@@ -441,6 +441,7 @@ export class ClientComputerClient {
   readonly #device: ClientComputerDevice;
   readonly #machine: ClientComputerMachine;
   readonly #computerUse: RemoteComputerUse | null;
+  readonly #machineHash: () => string | null;
   readonly #sent = new Map<string, string>();
   readonly #allowed = new Map<string, Set<string>>();
   readonly #running = new Map<string, { serverId: string; fiber: Fiber.Fiber<void> }>();
@@ -453,11 +454,13 @@ export class ClientComputerClient {
     device: ClientComputerDevice,
     machine: ClientComputerMachine,
     computerUse: RemoteComputerUse | null = null,
+    machineHash: () => string | null = () => null,
   ) {
     this.#servers = servers;
     this.#device = device;
     this.#machine = machine;
     this.#computerUse = computerUse;
+    this.#machineHash = machineHash;
     this.#refresh = setInterval(() => this.#announce(true), PRESENCE_REFRESH_MS);
     this.#refresh.unref?.();
   }
@@ -523,7 +526,10 @@ export class ClientComputerClient {
       const access = this.#servers.access(serverId);
       const computer = access === null ? null : this.#info(serverId, access);
       if (computer === null) continue;
-      const presence: ClientComputerPresence = { sharing: true, computer };
+      const machineHash = this.#machineHash();
+      const presence: ClientComputerPresence = machineHash
+        ? { sharing: true, computer, machineHash }
+        : { sharing: true, computer };
       const body = JSON.stringify(presence);
       if (!refresh && this.#sent.get(serverId) === body) continue;
       if (access === "full") this.#allowed.delete(serverId);

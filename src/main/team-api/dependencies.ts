@@ -136,6 +136,7 @@ import type { ServerTimezonePreferenceStore } from "../server-timezone-preferenc
 import type { SignInRelayHost } from "../sign-in-relay-host";
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
+import type { TeamComputersService } from "../team-computers-service";
 import type { TeamStore } from "../team-store";
 import type { VaultService } from "../vault-service";
 import type { VoiceAudioControl } from "../voice-audio-preference-store";
@@ -874,6 +875,7 @@ export interface TeamApiWatchRelay {
 
 export type TeamApiAgentAccess = Pick<AgentAccessStore, "copyAgent" | "get" | "levels" | "set" | "subscribe">;
 export type TeamApiServerAudit = Pick<ServerAuditStore, "read">;
+export type TeamApiComputers = Pick<TeamComputersService, "read">;
 
 export interface TeamApiOptions {
   onMemberUse?: ((memberId: string, client: TeamClientUseKind | undefined) => void) | undefined;
@@ -927,6 +929,7 @@ export interface TeamApiOptions {
   sidebarPins?: TeamApiSidebarPins;
   agentAccess?: TeamApiAgentAccess;
   serverAudit?: TeamApiServerAudit;
+  teamComputers?: TeamApiComputers;
   agentTasks?: TeamApiAgentTasks;
   browserProfiles?: TeamApiBrowserProfiles;
   admin?: TeamApiAdmin;

@@ -24,6 +24,7 @@ import {
   decodeHostAgentTemplatePublication,
   decodeHostBrowserTabProfiles,
   decodeInstalledSkills,
+  decodeTeamComputersSnapshot,
   type InstalledSkill,
   parseBrowserProfileId,
   parseBrowserProfileName,
@@ -98,6 +99,7 @@ import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/cur
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { SKILL_LIBRARY_CAPABILITY, SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY, SKILLS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/skills-admin-v1";
+import { TEAM_COMPUTERS_CAPABILITY, TEAM_COMPUTERS_ROUTES } from "@openbot/contracts/team-protocol/team-computers-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentAdminSettingsService } from "../agent-admin-settings";
@@ -117,6 +119,7 @@ import { acceptEmpty, type ResponseDecoder } from "../remote-host-decoding";
 import type { RemoteRequestInit } from "../remote-server-client";
 import type { RemoteServerManager } from "../remote-server-manager";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
+import type { TeamComputersService } from "../team-computers-service";
 import { TEAM_WEBRTC_REMOTE_REQUEST_TIMEOUT_MILLISECONDS } from "../team-webrtc-client-transport";
 import { parseInstallAgentTemplate, parsePublishAgentTemplate } from "./agent-template-handlers";
 import {
@@ -153,7 +156,9 @@ interface AgentAdminIpcDependencies {
   >;
   marketplaceAgents: Pick<AgentMarketplaceService, "install">;
   agentTemplates: Pick<AgentTemplateService, "install" | "preview" | "publish" | "unpublish">;
-  remoteServers: AgentAdminRemoteServers;
+  remoteServers: AgentAdminRemoteServers & { computerId(): string };
+  teamComputers: Pick<TeamComputersService, "read">;
+  localOwnerMemberId: () => string;
 }
 
 function decodeRemoteInstalledSkill(value: unknown): InstalledSkill {
@@ -171,6 +176,8 @@ export function agentAdminIpcHandlers({
   marketplaceAgents,
   agentTemplates,
   remoteServers,
+  teamComputers,
+  localOwnerMemberId,
 }: AgentAdminIpcDependencies): Pick<IpcGroupHandlers, "agentAdmin"> {
   function remote(serverId: string, path: string, body: unknown): Promise<AgentAdminSettings> {
     if (!remoteServers.supportsCapability(serverId, AGENT_ADMIN_CAPABILITY))
@@ -382,6 +389,23 @@ export function agentAdminIpcHandlers({
       getComputerAccess: scopedQueryHandler({
         local: () => null,
         remote: (serverId) => remoteServers.computerAccess(serverId),
+      }),
+      getComputers: scopedQueryHandler({
+        local: async () => ({
+          snapshot: await teamComputers.read({ memberId: localOwnerMemberId(), isOwner: true }),
+          currentComputerId: remoteServers.computerId(),
+        }),
+        remote: async (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, TEAM_COMPUTERS_CAPABILITY))
+            throw new Error(sourceText("error.team.computersUnsupported"));
+          const snapshot = await runCauseEffect(
+            remoteServers.request(serverId, TEAM_COMPUTERS_ROUTES.read, decodeTeamComputersSnapshot, {
+              method: "POST",
+              body: {},
+            }),
+          );
+          return { snapshot, currentComputerId: remoteServers.computerId() };
+        },
       }),
       setComputerAccess: scopedHandler(decodeComputerAccessSetting, {
         local: () => {

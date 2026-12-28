@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Computers page in the sidebar
+
+A new read-only **Computers** page opens in one click from the sidebar on desktop and in the web client. It shows three groups: Shared with agents, This server, and Other devices on our network. Shared computers stay listed as offline after they disconnect or the server restarts, and the card for your own computer links straight to its sharing setting. The server decides who sees what: the owner sees everyone's shared computers and Tailscale network devices; members and non-owner admins see only their own shared computers and never the network group. Your own cards say "Shared by you", other members show their admin-set server name (never a full email address), and a client running on the server itself merges into the single server card.
+
+**Status**: Committed, not live yet. **Upstream PR**: Maybe (the network group uses Tailscale).
+
 ### No full email address as a message sender name
 
 Members without a display name no longer appear in chats with their full sign-in email address, and owners and admins can now set a server-specific display name for any non-owner member in Server settings > Members or with `openbot-cli member set-name <member> <name>` (behind the existing "Command line settings" switch and its own token). One shared helper chooses the admin-set server name first, then the member's account display name, then a short readable name from the part before `@` (dropping a leading `op_` prefix, spacing separators, and capitalising words), or falls back to "Team member" when nothing readable remains. The optional server name is stored alongside the account name, never overwritten by account sync, kept across restarts, recorded in the server audit log, shown in the member's own Profile settings, and sent through the existing `name` field so the phone app picks it up without a mobile build. Existing direct messages, channel messages, previews, pinned messages, and Board cards resolve the member's current name when sent from the server without rewriting stored messages. Member management screens for owners and admins still show email addresses, and `openbot-cli member list` shows only id, role, and name.
@@ -77,6 +83,7 @@ The configuration backup stopped, uploading nothing, when an instruction held an
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Computers page in the sidebar](#computers-page-in-the-sidebar) | Committed, not live yet | Maybe |
 | [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | Committed, not live yet | Yes |
 | [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | Merged | No |
 | [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | Merged | Yes |
