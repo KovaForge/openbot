@@ -8,6 +8,7 @@ import {
   type AgentAccessSnapshot,
   type AgentProviderRef,
   type AtomicCommitSettings,
+  type CliSettingsAccess,
   type ConfigSyncSettings,
   type ContextCompactionSizes,
   type ContextCompactionSizeUpdate,
@@ -74,6 +75,7 @@ import {
   type ProviderModelVisibilityChange,
   parseAgentAccessChange,
   parseAtomicCommitSettings,
+  parseCliSettingsAccess,
   parseConfigSyncSettings,
   parseFreeResetModeSettings,
   parseHostAgentLimitInput,
@@ -131,6 +133,7 @@ import {
   CLAUDE_USER_SETUP_ROUTES,
   decodeClaudeUserSetupResponse,
 } from "@openbot/contracts/team-protocol/claude-user-setup-v1";
+import { CLI_SETTINGS_CAPABILITY, CLI_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/cli-settings-v1";
 import { CONFIG_SYNC_CAPABILITY, CONFIG_SYNC_ROUTES } from "@openbot/contracts/team-protocol/config-sync-v1";
 import {
   CONTEXT_COMPACTION_SIZES_CAPABILITY,
@@ -251,6 +254,7 @@ import type { BackgroundCompactionControl } from "../background-compaction-prefe
 import type { BrowsingMemoryPreferenceStore } from "../browsing-memory-preference-store";
 import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
+import type { CliSettingsPreferenceStore } from "../cli-settings-preference-store";
 import type { ConfigSyncService } from "../config-sync-service";
 import type { ContextCompactionSizesControl } from "../context-compaction-sizes-preference-store";
 import type { GoogleAppsUsageControl } from "../google-apps-allowance";
@@ -314,6 +318,7 @@ interface HostAdminIpcDependencies {
   hostAgentLimit: Pick<HostAgentLimitSetting, "get" | "set">;
   serverPersonality: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   atomicCommits: Pick<AtomicCommitsPreferenceStore, "get" | "set">;
+  cliSettings: Pick<CliSettingsPreferenceStore, "get" | "set">;
   serverSharedInstructions: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;
   agentMemoryLimit: AgentMemoryLimitSetting;
   agentSkillLimit: AgentSkillLimitPreferenceStore;
@@ -360,6 +365,7 @@ export function hostAdminIpcHandlers({
   serverPersonality,
   serverSharedInstructions,
   atomicCommits,
+  cliSettings,
   agentMemoryLimit,
   agentSkillLimit,
   skills,
@@ -469,6 +475,12 @@ export function hostAdminIpcHandlers({
   function remotePersonality(serverId: string, route: string, body: Record<string, never> | HostPersonality) {
     return runCauseEffect(remoteServers.request(serverId, route, decodeHostPersonality, { method: "POST", body }));
   }
+  function remoteCliSettings(serverId: string, route: string, body: Record<string, never> | CliSettingsAccess) {
+    if (!remoteServers.supportsCapability(serverId, CLI_SETTINGS_CAPABILITY))
+      throw new Error(sourceText("error.remote.cliSettingsUnsupported"));
+    return runCauseEffect(remoteServers.request(serverId, route, parseCliSettingsAccess, { method: "POST", body }));
+  }
+
   function remoteAtomicCommits(serverId: string, route: string, body: Record<string, never> | AtomicCommitSettings) {
     if (!remoteServers.supportsCapability(serverId, ATOMIC_COMMITS_CAPABILITY))
       throw new Error(sourceText("error.remote.atomicCommitsUnsupported"));
@@ -860,6 +872,14 @@ export function hostAdminIpcHandlers({
             throw new Error(sourceText("error.team.hostPersonalityUnsupported"));
           return remotePersonality(serverId, HOST_PERSONALITY_ROUTES.update, personality);
         },
+      }),
+      getCliSettings: scopedQueryHandler({
+        local: () => cliSettings.get(),
+        remote: (serverId) => remoteCliSettings(serverId, CLI_SETTINGS_ROUTES.settings, {}),
+      }),
+      setCliSettings: scopedHandler(parseCliSettingsAccess, {
+        local: (settings) => runCauseEffect(cliSettings.set(settings)),
+        remote: (settings, serverId) => remoteCliSettings(serverId, CLI_SETTINGS_ROUTES.update, settings),
       }),
       getAtomicCommits: scopedQueryHandler({
         local: () => atomicCommits.get(),

@@ -55,6 +55,8 @@ function changeMark(change: ServerAuditChange): { Icon: typeof Crown; tone: Tone
       return { Icon: Trash, tone: "danger" };
     case "agent-level":
       return { Icon: KeyRound, tone: "accent" };
+    case "cli-setting":
+      return { Icon: Pencil, tone: "accent" };
   }
 }
 

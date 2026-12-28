@@ -10,7 +10,7 @@ import {
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import type { MobileText } from "@/shared/lib/text";
 
-export const AUDIT_FILTERS = ["all", "members", "roles", "agents"] as const;
+export const AUDIT_FILTERS = ["all", "members", "roles", "agents", "settings"] as const;
 export type AuditFilter = (typeof AUDIT_FILTERS)[number];
 
 export const AUDIT_FILTER_KEYS = {
@@ -18,6 +18,7 @@ export const AUDIT_FILTER_KEYS = {
   members: "mobile.server.audit.filterMembers",
   roles: "mobile.server.audit.filterRoles",
   agents: "mobile.server.audit.filterAgents",
+  settings: "mobile.server.audit.filterSettings",
 } as const satisfies Record<AuditFilter, MobileTextKey>;
 
 type Piece =
@@ -75,6 +76,11 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
           role: show(change.role ? name(change.role) : key(t("mobile.server.roles.everyone"))),
           change: step(level(change.from), level(change.to)),
         });
+      case "cli-setting":
+        return t("mobile.server.audit.cliSetting", {
+          setting: show(key(change.setting)),
+          change: step(key(change.from), key(change.to)),
+        });
     }
   })();
   return line
@@ -91,7 +97,8 @@ export function auditLineText(parts: readonly AuditPart[]): string {
 }
 
 export function auditActor(entry: ServerAuditEntry, t: MobileText["t"]): string {
-  return entry.actor?.name ?? (entry.change.kind === "member-joined" ? "" : t("mobile.server.audit.unknownActor"));
+  const unnamed = entry.change.kind === "member-joined" || entry.change.kind === "cli-setting";
+  return entry.actor?.name ?? (unnamed ? "" : t("mobile.server.audit.unknownActor"));
 }
 
 export function useServerAudit(serverId: string) {

@@ -76,6 +76,7 @@ import type { CacheExpiryCompactionControl } from "../cache-expiry-compaction-pr
 import type { ChannelFolders } from "../channel-folders";
 import type { ClaudeCompactWindowControl } from "../claude-compact-window-preference-store";
 import type { ClaudeUserSetupControl } from "../claude-user-setup-preference-store";
+import type { CliSettingsPreferenceStore } from "../cli-settings-preference-store";
 import type { ClientBrowserHub } from "../client-browser-hub";
 import type { ClientComputerHub } from "../client-computer-hub";
 import type { ConfigSyncService } from "../config-sync-service";
@@ -637,6 +638,7 @@ export interface TeamApiAdmin {
     stop(): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
   };
   atomicCommits?: Pick<AtomicCommitsPreferenceStore, "get" | "set">;
+  cliSettings?: Pick<CliSettingsPreferenceStore, "get" | "set">;
   agentLimit?: Pick<HostAgentLimitSetting, "get" | "set">;
   personality?: Pick<ServerPersonalityPreferenceStore, "get" | "set">;
   sharedInstructions?: Pick<ServerSharedInstructionsPreferenceStore, "get" | "set">;

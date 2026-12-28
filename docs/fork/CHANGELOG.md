@@ -14,6 +14,15 @@ How to read it:
 
 Based on upstream v0.96.9.
 
+## 28 December 2026
+
+### Server settings from the command line
+
+`openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works only while an owner or admin has switched on "Command line settings" in the app; the switch is off by default. Passwords, keys, members, permissions and spending limits cannot be changed this way, and each change is in the server audit log.
+
+- Status: Committed, not live yet.
+- Upstream PR: No (not proposed).
+
 ## Summary
 
 | Change | Status | Upstream PR |

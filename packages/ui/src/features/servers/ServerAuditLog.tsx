@@ -40,7 +40,7 @@ import { AgentAvatar } from "../agents/AgentAvatar";
 import type { RoleAgent } from "./ServerRoles";
 import { AGENT_ACCESS_LEVEL_LABELS, SERVER_ROLE_LABELS } from "./server-role-labels";
 
-const FILTERS = ["all", "members", "roles", "agents"] as const;
+const FILTERS = ["all", "members", "roles", "agents", "settings"] as const;
 type AuditFilter = (typeof FILTERS)[number];
 
 const FILTER_LABELS = {
@@ -48,6 +48,7 @@ const FILTER_LABELS = {
   members: "server.audit.filterMembers",
   roles: "server.audit.filterRoles",
   agents: "server.audit.filterAgents",
+  settings: "server.audit.filterSettings",
 } as const satisfies Record<AuditFilter, AppTextKey>;
 
 type Keyword =
@@ -107,6 +108,8 @@ function changeLine(entry: ServerAuditEntry, t: AppTranslate, show: (value: Valu
           to: { kind: "level", value: change.to },
         }),
       });
+    case "cli-setting":
+      return t("server.audit.cliSetting", { setting: change.setting, from: change.from, to: change.to });
   }
 }
 
@@ -131,6 +134,8 @@ function changeMark(change: ServerAuditChange): { icon: () => JSX.Element; tone:
       return { icon: () => <Trash2 />, tone: "danger" };
     case "agent-level":
       return { icon: () => <KeyRound />, tone: "accent" };
+    case "cli-setting":
+      return { icon: () => <Pencil />, tone: "accent" };
   }
 }
 
@@ -175,7 +180,10 @@ export function ServerAuditLogPanel(props: ServerAuditLogPanelProps) {
       : keywordText(value);
   const plainLine = (entry: ServerAuditEntry) => changeLine(entry, t, valueText);
   const actor = (entry: ServerAuditEntry) =>
-    entry.actor?.name ?? (entry.change.kind === "member-joined" ? "" : t("server.audit.unknownActor"));
+    entry.actor?.name ??
+    (entry.change.kind === "member-joined" || entry.change.kind === "cli-setting"
+      ? ""
+      : t("server.audit.unknownActor"));
   const time = (at: string) =>
     format.date(new Date(at), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 

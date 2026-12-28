@@ -79,6 +79,7 @@ import { CHAT_COLORS_CODECS } from "./chat-colors-v1";
 import { CHAT_HISTORY_CODECS } from "./chat-history-v1";
 import { CLAUDE_COMPACT_WINDOW_CODECS } from "./claude-compact-window-v1";
 import { CLAUDE_USER_SETUP_CODECS } from "./claude-user-setup-v1";
+import { CLI_SETTINGS_CODECS } from "./cli-settings-v1";
 import { CLIENT_BROWSER_CODECS } from "./client-browser-v1";
 import { CLIENT_COMPUTER_CODECS } from "./client-computer-v1";
 import { COMPUTER_ACTIVITY_CODECS } from "./computer-activity-v1";
@@ -480,6 +481,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CONFIG_SYNC_CODECS,
   ...FREE_RESET_MODE_CODECS,
   ...ATOMIC_COMMITS_CODECS,
+  ...CLI_SETTINGS_CODECS,
   ...WHATSAPP_CONNECTOR_CODECS,
   ...WHATSAPP_UNLINK_CODECS,
   ...WHATSAPP_WORKING_MESSAGE_CODECS,

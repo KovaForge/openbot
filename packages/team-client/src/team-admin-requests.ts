@@ -64,6 +64,7 @@ import {
   type ClaudeCompactWindowSetting,
   type ClearBrowserDataInput,
   type ClearStorageInput,
+  type CliSettingsAccess,
   type ConnectProviderAccountInput,
   type ConnectProviderAccountKeyInput,
   type ConnectWhatsAppAgentInput,
@@ -280,6 +281,7 @@ import {
   type ProviderUsageResets,
   type PublishAgentTemplateInput,
   parseAtomicCommitSettings,
+  parseCliSettingsAccess,
   type ReadSharedTableInput,
   type RemoteChatContentPreference,
   type RemoteControlPolicy,
@@ -453,6 +455,7 @@ import {
   CLAUDE_COMPACT_WINDOW_ROUTES,
   decodeClaudeCompactWindowResponse,
 } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
+import { CLI_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/cli-settings-v1";
 import {
   CONNECTORS_ROUTES,
   GITHUB_ACCOUNTS_ROUTES,
@@ -1180,6 +1183,19 @@ export function setHostSharedInstructions(
       aboutUser: instructions.aboutUser,
       rules: instructions.rules,
     }),
+  );
+}
+
+export function getHostCliSettings(request: TeamApiRequest): Effect.Effect<CliSettingsAccess, TeamAdminRequestError> {
+  return adminCall(() => request("POST", CLI_SETTINGS_ROUTES.settings, parseCliSettingsAccess, {}));
+}
+
+export function setHostCliSettings(
+  request: TeamApiRequest,
+  settings: CliSettingsAccess,
+): Effect.Effect<CliSettingsAccess, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", CLI_SETTINGS_ROUTES.update, parseCliSettingsAccess, { enabled: settings.enabled }),
   );
 }
 

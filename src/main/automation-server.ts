@@ -52,6 +52,7 @@ import {
   AUTOMATION_BOARD_HEADERS_FILE,
   AUTOMATION_BOARD_TOKEN_FILE,
   AUTOMATION_HEADERS_FILE,
+  AUTOMATION_SETTINGS_TOKEN_FILE,
   AUTOMATION_TOKEN_FILE,
   AUTOMATION_URL_FILE,
 } from "../backend/automation-command";
@@ -59,6 +60,7 @@ import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
 import { AgentInstructionsRefusedError } from "./agent-instructions-files";
 import { type AutomationBoard, type BoardChannel, isBoardPath, routeAutomationBoard } from "./automation-board";
 import { BODY_LIMIT_BYTES, decodePathPart, readJson, responseValue, send } from "./automation-http";
+import type { AutomationSettings } from "./automation-settings";
 import { parseCreateRoutine, parseUpdateRoutine } from "./ipc/agent-inputs";
 import { listenLoopback } from "./listen-loopback";
 import { HttpError } from "./team-api/http-error";
@@ -68,6 +70,10 @@ const logger = createOpenBotLogger("automation");
 
 const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
+const SETTINGS_PATH = /^\/v1\/settings(?:\/([^/]+))?$/;
+const BACKUP_RUN_PATH = "/v1/settings-backup/run";
+const SETTING_CHANGES_PER_HOUR = 60;
+const SETTING_BODY_LIMIT_BYTES = 256 * 1024;
 const RUN_PATH = /^\/v1\/agents\/([^/]+)\/routines\/([^/]+)\/run$/;
 const INSTRUCTIONS_BODY_LIMIT_BYTES = 256 * 1024;
 const LONG_TEXT_BODY_LIMIT_BYTES = 1024 * 1024;
@@ -133,6 +139,13 @@ export interface AutomationServerOptions {
   board: AutomationBoard & {
     channels: () => readonly (BoardChannel & { agentIds: readonly string[] })[];
   };
+  settings?: {
+    /** The owner's server switch. Off by default. */
+    enabled: () => boolean;
+    access: () => AutomationSettings;
+    /** Rejects when the entry is not saved. */
+    audit: (change: { setting: string; from: string; to: string }) => Promise<void>;
+  };
 }
 
 export class AutomationServer {
@@ -142,6 +155,8 @@ export class AutomationServer {
   #port = 0;
   #token: Buffer = Buffer.alloc(0);
   #boardToken: Buffer = Buffer.alloc(0);
+  #settingsToken: Buffer = Buffer.alloc(0);
+  #settingChanges: number[] = [];
   readonly #lock = Semaphore.makeUnsafe(1);
   readonly #scope = Scope.makeUnsafe();
   #stopped = false;
@@ -156,10 +171,10 @@ export class AutomationServer {
       Effect.suspend(() => {
         const wanted =
           !this.#stopped &&
-          this.#options.listAgents().some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()));
-        if (wanted && !this.#server) return this.#start();
+          (this.#options.settings?.enabled() === true ||
+            this.#options.listAgents().some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults())));
         if (!wanted) return this.#close();
-        return Effect.void;
+        return Effect.andThen(this.#server ? Effect.void : this.#start(), this.#syncSettingsToken());
       }),
     );
   }).bind(this);
@@ -216,12 +231,28 @@ export class AutomationServer {
     logger.info(`The automation server listens on port ${this.#port}.`);
   }).bind(this);
 
+  readonly #syncSettingsToken = Effect.fn("AutomationServer.syncSettingsToken")(function* (this: AutomationServer) {
+    if (!this.#server) return;
+    const path = join(this.#options.root, AUTOMATION_SETTINGS_TOKEN_FILE);
+    if (this.#options.settings?.enabled() !== true) {
+      this.#settingsToken = Buffer.alloc(0);
+      yield* automationIO(() => rm(path, { force: true }));
+      return;
+    }
+    if (this.#settingsToken.length > 0) return;
+    const token = randomBytes(32).toString("base64url");
+    registerSecretValue(token);
+    yield* writeAutomationFile(path, token);
+    this.#settingsToken = Buffer.from(token);
+  }).bind(this);
+
   readonly #close = Effect.fn("AutomationServer.close")(function* (this: AutomationServer) {
     const server = this.#server;
     if (!server && this.#filesClean) return;
     this.#server = null;
     this.#token = Buffer.alloc(0);
     this.#boardToken = Buffer.alloc(0);
+    this.#settingsToken = Buffer.alloc(0);
     this.#runs.clear();
     const { root } = this.#options;
     yield* automationIO(() =>
@@ -232,6 +263,7 @@ export class AutomationServer {
           AUTOMATION_HEADERS_FILE,
           AUTOMATION_BOARD_TOKEN_FILE,
           AUTOMATION_BOARD_HEADERS_FILE,
+          AUTOMATION_SETTINGS_TOKEN_FILE,
         ].map((name) => rm(join(root, name), { force: true })),
       ),
     );
@@ -250,11 +282,15 @@ export class AutomationServer {
         return send(response, 403, { error: "forbidden" });
       }
       const { authorization } = request.headers;
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const path = url.pathname;
+      // Server settings have their own token: Local scripts and Board tokens do not open them.
+      if (matchesToken(authorization, this.#settingsToken)) return await this.#settingsRequest(request, response, path);
       const full = matchesToken(authorization, this.#token);
       if (!full && !matchesToken(authorization, this.#boardToken))
         return send(response, 401, { error: "unauthorized" });
-      const url = new URL(request.url ?? "/", "http://127.0.0.1");
-      const path = url.pathname;
+      if (SETTINGS_PATH.test(path) || path === BACKUP_RUN_PATH)
+        return send(response, 403, { error: "This token does not open the server settings." });
       if (isBoardPath(path))
         return await routeAutomationBoard({ request, response, url }, this.#options.board, this.#boardChannels());
       if (!full) return send(response, 403, { error: "This token opens only the Board routes." });
@@ -294,6 +330,52 @@ export class AutomationServer {
         error instanceof ProviderUnavailableError ? userErrorMessage(error, INTERNAL_ERROR) : INTERNAL_ERROR;
       if (!response.headersSent) send(response, 500, { error: message });
     }
+  }
+
+  async #settingsRequest(request: IncomingMessage, response: ServerResponse, path: string): Promise<void> {
+    const settings = this.#options.settings;
+    // Checked again here: the switch can go off before the token file is gone.
+    if (!settings?.enabled()) return send(response, 403, { error: "Server settings from the command line are off." });
+    if (path === BACKUP_RUN_PATH) {
+      if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
+      await readJson(request);
+      this.#takeSettingSlot();
+      const status = await settings
+        .access()
+        .backUpNow(() => settings.audit({ setting: "configBackup", from: "", to: "back up now" }));
+      logger.info("A command line request ran the configuration backup.");
+      return send(response, 200, status);
+    }
+    const match = SETTINGS_PATH.exec(path);
+    if (!match) return send(response, 403, { error: "This token opens only the server settings routes." });
+    if (match[1] === undefined) {
+      if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
+      return send(response, 200, { settings: settings.access().list() });
+    }
+    const name = decodePathPart(match[1]);
+    if (name === null) return send(response, 404, { error: "not found" });
+    if (request.method === "GET") return send(response, 200, settings.access().get(name));
+    if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
+    const body = await readJson(request, SETTING_BODY_LIMIT_BYTES);
+    requireOnlyKeys(body, SETTING_KEYS);
+    const { value } = body;
+    if (!isString(value)) throw new HttpError(400, "value must be a string.");
+    this.#takeSettingSlot();
+    const change = await settings
+      .access()
+      .set(name, value, ({ setting, from, to }) =>
+        settings.audit({ setting, from: auditText(from), to: auditText(to) }),
+      );
+    logger.info(`A command line request changed the server setting ${change.name}.`);
+    send(response, 200, change);
+  }
+
+  #takeSettingSlot(): void {
+    const now = Date.now();
+    this.#settingChanges = this.#settingChanges.filter((time) => now - time < HOUR_MS);
+    if (this.#settingChanges.length >= SETTING_CHANGES_PER_HOUR)
+      throw new HttpError(429, `The limit is ${SETTING_CHANGES_PER_HOUR} setting changes in an hour.`);
+    this.#settingChanges.push(now);
   }
 
   async #agentRequest(
@@ -633,6 +715,13 @@ function agentStatus(
   };
 }
 
+const AUDIT_TEXT_LIMIT = 500;
+
+function auditText(value: unknown): string {
+  const text = JSON.stringify(responseValue(value)) ?? "";
+  return text.length > AUDIT_TEXT_LIMIT ? `${text.slice(0, AUDIT_TEXT_LIMIT - 1)}…` : text;
+}
+
 function agentBodyLimit(route: string): number {
   if (route === "instructions") return INSTRUCTIONS_BODY_LIMIT_BYTES;
   const takesLongText =
@@ -646,6 +735,7 @@ function agentBodyLimit(route: string): number {
 
 const SETTINGS_KEYS: ReadonlySet<string> = new Set(["provider", "model", "reasoningEffort", "providerAccountId"]);
 const PROFILE_KEYS: ReadonlySet<string> = new Set(["name", "title", "description"]);
+const SETTING_KEYS: ReadonlySet<string> = new Set(["value"]);
 const TEAMMATE_KEYS: ReadonlySet<string> = new Set([
   "name",
   "title",

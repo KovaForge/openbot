@@ -23,9 +23,14 @@ const USAGE = `Usage:
   openbot-cli routine update <agent> <routineId> [--name <name>] [--instruction <text|->] [--schedule <json>]
                              [--pause | --resume] [--json]
   openbot-cli routine delete <agent> <routineId> [--json]
+  openbot-cli setting list [--json]
+  openbot-cli setting get <name> [--json]
+  openbot-cli setting set <name> <value|-> [--json]
+  openbot-cli setting backup-now [--json]
 
 <agent> is an agent ID or an agent name. Only agents with Local scripts on are found.
-A task or an instruction of "-" is read from standard input.
+A task, an instruction or a setting value of "-" is read from standard input.
+"setting" needs the server switch "Command line settings", which an owner or admin turns on in the app.
 "agent create" makes a teammate of <agent>: it gets the agent's model, account and access limits.
 A schedule is JSON, for example '{"kind":"daily","time":"09:00"}' or '{"kind":"custom","expression":"0 9 * * 1-5"}'.
 
@@ -40,7 +45,7 @@ const CREATE_TIMEOUT_MS = 120_000;
 
 /** @typedef {{id:string, name:string}} Agent */
 /** @typedef {Agent & {status?:string, turnStartedAt?:string|null, queuedMessages?:number}} ListedAgent */
-/** @typedef {{token:string,url:string}} Connection */
+/** @typedef {{token:string,url:string,tokenFile?:string}} Connection */
 /** @typedef {Map<string, true|string>} Options */
 /** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,earlierAnswers?:string[],state?:string}} Delivery */
 
@@ -64,17 +69,19 @@ function settingsDirectory() {
   }
 }
 
-async function connection() {
+/** @param {string} [tokenFile] @returns {Promise<Connection>} */
+async function connection(tokenFile = "token") {
   const folder = process.env.OPENBOT_AUTOMATION_DIR || join(settingsDirectory(), "OpenBot", "automation");
   try {
     const url = await readFile(join(folder, "url"), "utf8");
-    const token = await readFile(join(folder, "token"), "utf8");
-    return { token: token.trim(), url: url.trim() };
+    const token = await readFile(join(folder, tokenFile), "utf8");
+    return { token: token.trim(), url: url.trim(), tokenFile };
   } catch {
-    throw new CliError(
-      `OpenBot is not running, or no agent has Local scripts on (no files in ${folder}).`,
-      EXIT.unreachable,
-    );
+    const needed =
+      tokenFile === "token"
+        ? "no agent has Local scripts on"
+        : 'the server switch "Command line settings" is off (Server settings > General)';
+    throw new CliError(`OpenBot is not running, or ${needed} (no files in ${folder}).`, EXIT.unreachable);
   }
 }
 
@@ -102,9 +109,11 @@ async function request(target, method, path, body, timeout = 30000) {
         : `HTTP ${reply.status}`
       : `OpenBot does not answer at ${target.url}.`;
     if (reply && reply.status !== 401) {
-      throw new CliError(message, reply.status === 403 ? EXIT.unreachable : EXIT.failed);
+      // 403 on an agent means it is out of reach. On a setting it is a refusal.
+      const outOfReach = reply.status === 403 && !path.startsWith("/v1/settings");
+      throw new CliError(message, outOfReach ? EXIT.unreachable : EXIT.failed);
     }
-    const next = attempt === 0 ? await connection().catch(() => undefined) : undefined;
+    const next = attempt === 0 ? await connection(target.tokenFile).catch(() => undefined) : undefined;
     if (!next || (next.token === target.token && next.url === target.url)) {
       throw new CliError(message, EXIT.unreachable, true);
     }
@@ -278,6 +287,8 @@ async function execute(words, flags) {
   if (flags.has("--help") || !verb) throw new CliError(USAGE, verb ? EXIT.done : EXIT.usage);
   const limit = waitLimit(flagText(flags, "--timeout") ?? "30m");
   switch (verb) {
+    case "setting":
+      return settingCommand(args);
     case "routine":
       return routineCommand(args, flags);
     case "agent":
@@ -486,6 +497,58 @@ async function routineCommand(rest, flags) {
     result: { agent, routine },
     exitCode: EXIT.done,
     text: `${agent.name}: routine ${routine.name} (${routine.id}) ${routine.active ? "on" : "paused"}.`,
+  };
+}
+
+/** @typedef {{name:string, value:unknown, allowed:string, writable:boolean, note?:string}} Setting */
+
+/** @param {Setting} setting */
+function settingLine({ name, value, allowed, writable }) {
+  return `${name}\t${writable ? "can change" : "read only"}\t${JSON.stringify(value)}\t${allowed}`;
+}
+
+/**
+ * @param {string[]} rest
+ * @returns {Promise<{ result: any, exitCode: number, text: string }>}
+ */
+async function settingCommand(rest) {
+  const [action, name, value] = rest;
+  const sizes = { list: 1, get: 2, set: 3, "backup-now": 1 };
+  if (!action || !Object.hasOwn(sizes, action) || rest.length !== sizes[/** @type {keyof typeof sizes} */ (action)])
+    throw new CliError(USAGE, EXIT.usage);
+  const input = action === "set" ? await textOrStdin(value) : undefined;
+  const target = await connection("settings-token");
+  if (action === "list") {
+    /** @type {{ settings: Setting[] }} */
+    const { settings } = await request(target, "GET", "/v1/settings");
+    return { result: { settings }, exitCode: EXIT.done, text: settings.map(settingLine).join("\n") };
+  }
+  if (action === "backup-now") {
+    const backup = await request(target, "POST", "/v1/settings-backup/run", {}, CREATE_TIMEOUT_MS);
+    const problem = backup.error ? `, ${backup.error}` : "";
+    return {
+      result: { backup },
+      exitCode: backup.error ? EXIT.failed : EXIT.done,
+      text: `Configuration backup: ${backup.state}${problem}. Last upload: ${backup.lastSyncedAt ?? "never"}.`,
+    };
+  }
+  const path = `/v1/settings/${encodeURIComponent(name)}`;
+  if (action === "get") {
+    /** @type {Setting} */
+    const setting = await request(target, "GET", path);
+    const lines = [
+      `${setting.name}: ${JSON.stringify(setting.value)}`,
+      `Allowed: ${setting.allowed}`,
+      setting.writable ? "The command line can change it." : "The command line cannot change it.",
+      ...(setting.note ? [setting.note] : []),
+    ];
+    return { result: { setting }, exitCode: EXIT.done, text: lines.join("\n") };
+  }
+  const change = await request(target, "POST", path, { value: input });
+  return {
+    result: change,
+    exitCode: EXIT.done,
+    text: `${change.name}: ${JSON.stringify(change.previous)} -> ${JSON.stringify(change.value)}`,
   };
 }
 

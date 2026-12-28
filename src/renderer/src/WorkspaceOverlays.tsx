@@ -1118,6 +1118,7 @@ function ServerSettings() {
           geminiLiveKey={{}}
           hostSignalHome={{}}
           hostConfigSync={{}}
+          hostCliSettings={{}}
           hostFreeResetMode={{}}
           hostAtomicCommits={{}}
           hostTurnLimits={{}}

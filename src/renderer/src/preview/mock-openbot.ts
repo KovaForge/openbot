@@ -291,6 +291,7 @@ import { createMockBilling, previewBillingServers } from "./mock-billing";
 import { createMockBitwardenConnector } from "./mock-bitwarden-connector";
 import { createMockBrowser, type MockBrowserOptions } from "./mock-browser";
 import { createMockChannels, type MockChannelSeed } from "./mock-channels";
+import { createMockCliSettings } from "./mock-cli-settings";
 import { createMockConfigSync } from "./mock-config-sync";
 import { createMockCredits } from "./mock-credits";
 import { type MockCrmSeed, mockCrm } from "./mock-crm";
@@ -4589,6 +4590,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       ...createMockConfigSync(),
       ...createMockFreeResetMode(),
       ...createMockAtomicCommits(),
+      ...createMockCliSettings(),
       ...createMockHostAgentLimit(() => agents.length),
       ...createMockHostPersonality(),
       ...createMockHostSharedInstructions(),

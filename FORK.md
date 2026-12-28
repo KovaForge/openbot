@@ -173,6 +173,9 @@ files, cloud storage and clients.
 
 ## Fork features
 
+A new fork setting comes with its `openbot-cli setting` support in `src/main/automation-settings.ts`, or
+with a stated reason why not. A new server preference does not compile until it has an entry there.
+
 Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (what it does, status, and
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
@@ -343,6 +346,15 @@ whether it could go upstream as a pull request). Update its status when it merge
   agents what to do and does not block a commit. It is part of the server preferences in the configuration
   backup.
 
+- Server settings in `openbot-cli` (`src/main/automation-settings.ts`, `src/main/automation-server.ts`,
+  `src/main/cli-settings-preference-store.ts`, `src/main/team-api/route-cli-settings.ts`,
+  `packages/contracts/src/team-protocol/cli-settings-v1.ts`,
+  `src/renderer/src/features/servers/ServerCliSettingsSetting.tsx`, `resources/cli/openbot-cli.mjs`): an
+  allow-list behind its own server switch (off by default, capability `cli-settings-v1`) and its own
+  token. Left out on purpose: `boardNotifications` (kept by each computer's app, not by the server; Board
+  notices and Board auto-scheduling have no server setting), GitHub "Post as" and Mobile Connect
+  (sign-in), Team reporting lines (per agent), and everything that `docs/automation.md` lists as never
+  changed. `src/main/automation-settings.test.ts` checks it.
 - Private GitHub configuration backup (`src/main/config-sync-*.ts`, `src/main/team-api/route-config-sync.ts`,
   `packages/contracts/src/ipc-config-sync.ts`, `packages/contracts/src/team-protocol/config-sync-v1.ts`,
   `src/renderer/src/features/servers/ServerConfigSyncSetting.tsx`, `scripts/config-sync-e2e.ts`): optional

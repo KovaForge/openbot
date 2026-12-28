@@ -372,6 +372,7 @@ import type {
   SetChannelImageInput,
 } from "./ipc-chat-channels";
 import type { ClaudeUserSetupSetting } from "./ipc-claude-user-setup";
+import type { CliSettingsAccess } from "./ipc-cli-settings";
 import type { ConfigSyncSettings, ConfigSyncStatus } from "./ipc-config-sync";
 import type { ContextCompactionSizes, ContextCompactionSizeUpdate } from "./ipc-context-compaction-sizes";
 import type {
@@ -1623,6 +1624,8 @@ export const IPC_ENDPOINTS = {
       "host-admin:set-free-reset-mode",
     ),
     stopFreeResetMode: scopedQuery<FreeResetModeStatus, "required">()("host-admin:stop-free-reset-mode"),
+    getCliSettings: scopedQuery<CliSettingsAccess, "required">()("host-admin:get-cli-settings"),
+    setCliSettings: scopedRequest<CliSettingsAccess, CliSettingsAccess, "required">()("host-admin:set-cli-settings"),
     getAtomicCommits: scopedQuery<AtomicCommitSettings, "required">()("host-admin:get-atomic-commits"),
     setAtomicCommits: scopedRequest<AtomicCommitSettings, AtomicCommitSettings, "required">()(
       "host-admin:set-atomic-commits",

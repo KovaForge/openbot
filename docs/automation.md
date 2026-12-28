@@ -88,6 +88,41 @@ The command reads the files below each time and sends the token only in a reques
 OpenBot restarts during a wait, the command reads the new files and continues the wait.
 For a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
 
+## Server settings
+
+`openbot-cli setting` reads and changes server settings. It is separate from Local scripts and off by
+default. An owner or admin turns it on in the app: **Server settings > General > Command line
+settings**. Local scripts and the Board token do not open these routes.
+
+```sh
+run_openbot_cli setting list
+run_openbot_cli setting get atomicCommits
+run_openbot_cli setting set atomicCommits "example-org, example-user"
+run_openbot_cli setting set mixedModels:Dev off
+run_openbot_cli setting backup-now
+```
+
+`list` shows each setting, its value, the allowed values and whether the command line can change it.
+`set` checks the value, saves it, applies it as the app does, and prints the old and new value. Use `-`
+to read the value from standard input. A switch takes `on` or `off`. A list or object takes JSON.
+
+Only the settings in `src/main/automation-settings.ts` exist here. The command line can change:
+`atomicCommits`, `timezone`, `busyMessageMode`, `memoryLimit`, `skillLimit`, `memoryReview`,
+`skillLearning`, `promptCacheTtl`, `ownerNotificationLevel`, `cacheExpiryCompaction`,
+`backgroundCompaction`, `promptSuggestions`, `contextCompactionSizes`, `modelVisibility`,
+`turnLimits`, `channelTaskRecovery`, `mixedModels:<channel>` and the three
+`freeResetMode.<option>` settings. It can run the configuration backup.
+
+It cannot change, and never has a setting for, passwords, keys, sign-ins, members, permissions, agent
+access, Local scripts, its own switch, spending or credit limits, the backup repository, the server
+key, or removing the server. Text that goes into every agent's prompt is read-only; of the shared
+instructions only the size is shown. Each change is in the server audit log. At most 60 changes are
+accepted in an hour.
+
+While the switch is on, `<userData>/automation/settings-token` holds its token. **Any program that
+runs as your OS user can read that file, agents with access to your files included.** Turn the switch
+off when you do not need it. A new token is made each time it goes on and at each start.
+
 ## Turn it on
 
 The setting is per agent and is off by default. Open the agent's settings, select **Permissions**,
@@ -111,8 +146,8 @@ so it can start a long command in the background and ask to be woken when it end
 
 ## Files
 
-While at least one agent allows local scripts, OpenBot listens on `127.0.0.1` on a free port and
-writes five files in `<userData>/automation/`:
+While at least one agent allows local scripts, or [server settings](#server-settings) are on, OpenBot
+listens on `127.0.0.1` on a free port and writes these files in `<userData>/automation/`:
 
 | File | Contents |
 | --- | --- |
@@ -121,6 +156,7 @@ writes five files in `<userData>/automation/`:
 | `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
 | `board-token` | A second token that opens only the [Board routes](#board) |
 | `board-headers` | The header for `board-token`, for `curl -H @board-headers` |
+| `settings-token` | Opens only the settings routes. Present only while server settings are on |
 
 The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
 makes new tokens and a new port at each start. A command reads the files when it runs, so a

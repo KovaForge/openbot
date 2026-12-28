@@ -29,6 +29,7 @@ import {
   type ChannelCommand,
   type ComputerUseHighlightAgent,
   type ComputerUseState,
+  channelRequiresMixedModelFamilies,
   DEFAULT_APP_LANGUAGE,
   DEFAULT_DYNAMIC_ISLAND_PREFERENCE,
   decodeChannel,
@@ -244,6 +245,7 @@ import { ApprovalAutomation, readApprovalAutomation } from "./approval-automatio
 import { AtomicCommitsPreferenceStore } from "./atomic-commits-preference-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
+import { AutomationSettings, mixedModelFamiliesCommand } from "./automation-settings";
 import { automationTeammateCreator } from "./automation-teammate";
 import {
   type BackgroundCompactionControl,
@@ -294,6 +296,7 @@ import {
   claudeUserSetupControl,
   createClaudeUserSetupPreferenceStore,
 } from "./claude-user-setup-preference-store";
+import { CliSettingsPreferenceStore } from "./cli-settings-preference-store";
 import { ClientBrowserHub } from "./client-browser-hub";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
@@ -757,6 +760,7 @@ const NOTIFICATION_RULES_FILE = "openbot-notification-rules-v1.json";
 const SIDEBAR_PINS_FILE = "openbot-sidebar-pins-v1.json";
 const HOST_TURN_LIMITS_PREFERENCE_FILE = "openbot-host-turn-limits-v1.json";
 const CONFIG_SYNC_PREFERENCE_FILE = "openbot-config-sync-v1.json";
+const CLI_SETTINGS_PREFERENCE_FILE = "openbot-cli-settings-v1.json";
 const FREE_RESET_MODE_PREFERENCE_FILE = "openbot-free-reset-mode-settings-v1.json";
 const HOST_AGENT_LIMIT_PREFERENCE_FILE = "openbot-host-agent-limit-v1.json";
 const SERVER_PERSONALITY_PREFERENCE_FILE = "openbot-server-personality-v1.json";
@@ -1025,6 +1029,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   hostAgentLimit: HostAgentLimitSetting;
   serverPersonality: ServerPersonalityPreferenceStore;
   atomicCommits: AtomicCommitsPreferenceStore;
+  cliSettings: CliSettingsPreferenceStore;
   serverSharedInstructions: ServerSharedInstructionsPreferenceStore;
   promptCacheTtl: PromptCacheTtlPreferenceStore;
   claudeUserSetup: ClaudeUserSetupControl;
@@ -2276,6 +2281,7 @@ export async function createApplicationServices({
   const atomicCommits = new AtomicCommitsPreferenceStore(
     join(app.getPath("userData"), "openbot-atomic-commits-v1.json"),
   );
+  const cliSettings = new CliSettingsPreferenceStore(join(app.getPath("userData"), CLI_SETTINGS_PREFERENCE_FILE));
   const serverSharedInstructions = new ServerSharedInstructionsPreferenceStore(
     join(app.getPath("userData"), SERVER_SHARED_INSTRUCTIONS_PREFERENCE_FILE),
   );
@@ -2375,6 +2381,7 @@ export async function createApplicationServices({
       serverPersonality.load(),
       serverSharedInstructions.load(),
       atomicCommits.load(),
+      cliSettings.load(),
       promptCacheTtl.load(),
       claudeUserSetup.load(),
       cacheExpiryCompaction.load(),
@@ -3648,6 +3655,9 @@ export async function createApplicationServices({
     }),
   });
   teardown.push(TEARDOWN_ORDER.openbotMcp, "the OpenBot MCP server", () => Effect.runPromise(openbotMcp.stop()));
+  let automationSettings = (): AutomationSettings => {
+    throw new Error("The server settings are not ready.");
+  };
   const automation = new AutomationServer({
     root: store.automationRoot,
     listAgents: () => service.listAgents(),
@@ -3672,6 +3682,17 @@ export async function createApplicationServices({
     ...turnHistory,
     updateAgent: service.updateAgent.bind(service),
     clearAgentContext: service.clearAgentContext.bind(service),
+    settings: {
+      enabled: () => cliSettings.get().enabled,
+      // Built on the first request: the preference list is made further down.
+      access: () => automationSettings(),
+      audit: ({ setting, from, to }) =>
+        runCauseEffect(
+          serverAudit.recordOrFail(teamStore.getIdentity()?.serverId ?? "local", null, [
+            { change: { kind: "cli-setting", setting, from, to } },
+          ]),
+        ),
+    },
     board: {
       channels: () =>
         service.channels.store.ids().flatMap((channelId) => {
@@ -3690,6 +3711,7 @@ export async function createApplicationServices({
     if (event.type === "agents-changed") Effect.runFork(automation.requestSync());
   });
   teardown.push(TEARDOWN_ORDER.automation, "the automation server", () => Effect.runPromise(automation.stop()));
+  cliSettings.onChange(() => Effect.runFork(automation.requestSync()));
   const stopHandoff = (agentId: string, deliveryId: string) => {
     const found = lookupDelivery(deliveryId);
     if (
@@ -4778,6 +4800,29 @@ export async function createApplicationServices({
     }),
     installUrl: () => githubConnector.pages().installUrl,
   });
+  const settingsAccess = new AutomationSettings({
+    // The import saves the memory limit without the reload that the app does.
+    preferences: { ...serverPreferencePort, memoryLimit: agentMemoryLimitSetting },
+    freeReset: freeResetMode,
+    agents: () => service.listAgents(),
+    turnLimits: hostTurnLimits,
+    channels: () =>
+      service.channels.store.ids().flatMap((channelId) => {
+        const channel = service.channels.store.get(channelId);
+        if (channel.archived || channel.parentChannelId) return [];
+        const name = channel.name.trim() || channel.title.trim() || channel.id;
+        return [{ id: channel.id, name, requireMixedModelFamilies: channelRequiresMixedModelFamilies(channel) }];
+      }),
+    setMixedModelFamilies: async (channelId, required) => {
+      const command = mixedModelFamiliesCommand(service.channels.store.get(channelId), required);
+      await runCauseEffect(service.channels.command(command, host.channelActor()));
+    },
+    backup: {
+      status: () => configSync.status(),
+      syncNow: () => runCauseEffect(configSync.syncNow()),
+    },
+  });
+  automationSettings = () => settingsAccess;
   await runCauseEffect(configSync.load());
   configSync.start();
   teardown.push(TEARDOWN_ORDER.configSync, "the configuration backup", () => configSync.dispose());
@@ -5127,6 +5172,7 @@ export async function createApplicationServices({
       personality: serverPersonality,
       sharedInstructions: serverSharedInstructions,
       atomicCommits,
+      cliSettings,
       memoryLimit: agentMemoryLimitSetting,
       skillLimit: agentSkillLimit,
       retention,
@@ -6700,6 +6746,7 @@ export async function createApplicationServices({
     hostAgentLimit,
     serverPersonality,
     atomicCommits,
+    cliSettings,
     serverSharedInstructions,
     promptCacheTtl,
     claudeUserSetup: claudeUserSetupSetting,

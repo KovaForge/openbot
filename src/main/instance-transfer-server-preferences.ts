@@ -237,8 +237,28 @@ export const applyServerPreferences = Effect.fn("InstanceTransfer.applyServerPre
   if (skipped > 0) warnings.push(sourceText("error.import.transferServerPreferencesSkipped", { count: skipped }));
 });
 
+export class PreferenceValueRefused extends Error {
+  constructor(cause: unknown) {
+    super("The preference value is not allowed.", { cause });
+    this.name = "PreferenceValueRefused";
+  }
+}
+
+/** One preference, checked by the same parser as an import. */
+export function savePreference(
+  port: TransferServerPreferencePort,
+  name: keyof TransferServerPreferencePort,
+  value: unknown,
+) {
+  return savers(port)[name](value);
+}
+
+export function readServerPreference(port: TransferServerPreferencePort, name: keyof TransferServerPreferencePort) {
+  return port[name].get();
+}
+
 function save<T>(preference: Preference<T>, parse: (value: unknown) => T, value: unknown) {
-  return Effect.try({ try: () => parse(value), catch: (cause) => cause }).pipe(
+  return Effect.try({ try: () => parse(value), catch: (cause) => new PreferenceValueRefused(cause) }).pipe(
     Effect.flatMap((parsed) => preference.set(parsed)),
   );
 }

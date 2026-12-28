@@ -140,29 +140,36 @@ export class ServerAuditStore {
     actor: ServerAuditName | null,
     changes: readonly TimedServerAuditChange[],
   ): Effect.Effect<void> {
+    return this.recordOrFail(serverId, actor, changes).pipe(
+      Effect.catch((error: PreferenceFileFailure) =>
+        Effect.sync(() => logger.warn("The server audit log did not save.", toLogValue(error))),
+      ),
+    );
+  }
+
+  /** For a change that must not stay without its entry. */
+  recordOrFail(
+    serverId: string,
+    actor: ServerAuditName | null,
+    changes: readonly TimedServerAuditChange[],
+  ): Effect.Effect<void, PreferenceFileFailure> {
     if (changes.length === 0) return Effect.void;
     const now = new Date();
     const added = changes
       .map(({ change, at }): ServerAuditEntry => ({ id: randomUUID(), at: (at ?? now).toISOString(), actor, change }))
       .reverse();
-    return this.#writes
-      .withPermit(
-        Effect.uninterruptible(
-          Effect.gen({ self: this }, function* () {
-            const entries = [...added, ...(this.#servers.get(serverId) ?? [])]
-              .sort((left, right) => Date.parse(right.at) - Date.parse(left.at))
-              .slice(0, SERVER_AUDIT_ENTRY_LIMIT);
-            const servers = new Map(this.#servers);
-            servers.set(serverId, entries);
-            yield* writePreferenceFile(this.#path, { version: 1, servers: Object.fromEntries(servers) });
-            this.#servers = servers;
-          }),
-        ),
-      )
-      .pipe(
-        Effect.catch((error: PreferenceFileFailure) =>
-          Effect.sync(() => logger.warn("The server audit log did not save.", toLogValue(error))),
-        ),
-      );
+    return this.#writes.withPermit(
+      Effect.uninterruptible(
+        Effect.gen({ self: this }, function* () {
+          const entries = [...added, ...(this.#servers.get(serverId) ?? [])]
+            .sort((left, right) => Date.parse(right.at) - Date.parse(left.at))
+            .slice(0, SERVER_AUDIT_ENTRY_LIMIT);
+          const servers = new Map(this.#servers);
+          servers.set(serverId, entries);
+          yield* writePreferenceFile(this.#path, { version: 1, servers: Object.fromEntries(servers) });
+          this.#servers = servers;
+        }),
+      ),
+    );
   }
 }

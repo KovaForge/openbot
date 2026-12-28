@@ -10,6 +10,7 @@ import { isDynamicRecord, isOneOf } from "./runtime-values";
 export const SERVER_AUDIT_ENTRY_LIMIT = 500;
 const NAME_LIMIT = 200;
 const TIME_LIMIT = 40;
+const SETTING_TEXT_LIMIT = 500;
 
 export const SERVER_AUDIT_MEMBER_ROLES = ["admin", "member"] as const;
 export type ServerAuditMemberRole = (typeof SERVER_AUDIT_MEMBER_ROLES)[number];
@@ -33,9 +34,11 @@ export type ServerAuditChange =
       agent: ServerAuditName;
       from: AgentAccessLevel;
       to: AgentAccessLevel;
-    };
+    }
+  /** A server setting that somebody changed with `openbot-cli`. */
+  | { kind: "cli-setting"; setting: string; from: string; to: string };
 
-export type ServerAuditCategory = "members" | "roles" | "agents";
+export type ServerAuditCategory = "members" | "roles" | "agents" | "settings";
 
 export function serverAuditCategory(change: ServerAuditChange): ServerAuditCategory {
   switch (change.kind) {
@@ -45,6 +48,8 @@ export function serverAuditCategory(change: ServerAuditChange): ServerAuditCateg
       return "members";
     case "agent-level":
       return "agents";
+    case "cli-setting":
+      return "settings";
     default:
       return "roles";
   }
@@ -120,6 +125,14 @@ function decodeChange(value: unknown): ServerAuditChange | null {
           from: value.from,
           to: value.to,
         };
+      break;
+    case "cli-setting":
+      if (
+        isBoundedString(value.setting, NAME_LIMIT) &&
+        isBoundedString(value.from, SETTING_TEXT_LIMIT) &&
+        isBoundedString(value.to, SETTING_TEXT_LIMIT)
+      )
+        return { kind: value.kind, setting: value.setting, from: value.from, to: value.to };
       break;
     default:
       if (typeof value.kind === "string") return null;

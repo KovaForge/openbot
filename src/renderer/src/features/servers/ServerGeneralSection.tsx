@@ -27,6 +27,7 @@ import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
 import { type Accessor, createStore, Show, snapshot } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { ServerCliSettingsSetting } from "./ServerCliSettingsSetting";
 import { ServerComputerAccessSetting } from "./ServerComputerAccessSetting";
 import { ServerConfigSyncSetting } from "./ServerConfigSyncSetting";
 import { ServerRemoteChatContentSetting } from "./ServerRemoteChatContentSetting";
@@ -136,6 +137,10 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
     serverCanAdminister(props.server, "config-sync-v1") &&
     (local() || (props.server.role === "owner" && actionsAvailable()))
       ? props.hostConfigSync
+      : undefined;
+  const cliSettings = () =>
+    serverCanAdminister(props.server, "cli-settings-v1") && (local() || actionsAvailable())
+      ? props.hostCliSettings
       : undefined;
   const identityDirty = () =>
     canEditIdentity() &&
@@ -480,6 +485,11 @@ export function createServerGeneralSection(host: ServerSettingsSectionHost): Ser
         <Show when={configSync()}>
           {(options) => (
             <ServerConfigSyncSetting {...options()} serverId={props.server.id} disabled={Boolean(busy())} run={run} />
+          )}
+        </Show>
+        <Show when={cliSettings()}>
+          {(options) => (
+            <ServerCliSettingsSetting {...options()} serverId={props.server.id} disabled={Boolean(busy())} run={run} />
           )}
         </Show>
         <Show when={canSetRemoteChatContent()}>

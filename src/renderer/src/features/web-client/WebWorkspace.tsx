@@ -204,6 +204,7 @@ import {
   getHostBackgroundCompaction,
   getHostBrowsingMemory,
   getHostCacheExpiryCompaction,
+  getHostCliSettings,
   getHostContextCompactionSizes,
   getHostGoogleAppsUsage,
   getHostMediaApprovalCredits,
@@ -238,6 +239,7 @@ import {
   setHostBackgroundCompaction,
   setHostBrowsingMemory,
   setHostCacheExpiryCompaction,
+  setHostCliSettings,
   setHostContextCompactionSize,
   setHostGoogleAppsLimit,
   setHostMediaApprovalCredits,
@@ -494,6 +496,7 @@ import type { HostAtomicCommitsCalls } from "../servers/ServerAtomicCommitsSetti
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
+import type { HostCliSettingsCalls } from "../servers/ServerCliSettingsSetting";
 import type { HostConfigSyncCalls } from "../servers/ServerConfigSyncSetting";
 import type { HostFreeResetModeCalls } from "../servers/ServerFreeResetModeSetting";
 import type { GeminiLiveKeyCalls } from "../servers/ServerGeminiLiveKeySetting";
@@ -2414,6 +2417,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     getRemoteControlPolicy: async (serverId) => runTeamRequest(getHostRemoteControlPolicy(hostRequest(serverId))),
     setRemoteControlPolicy: async (policy, serverId) =>
       runTeamRequest(setHostRemoteControlPolicy(hostRequest(serverId), policy)),
+  };
+  const hostCliSettingsCalls: HostCliSettingsCalls = {
+    getCliSettings: async (serverId) =>
+      runTeamEffect(getHostCliSettings(hostRequest(serverId)).pipe(Effect.mapError((error) => error.cause))),
+    setCliSettings: async (settings, serverId) =>
+      runTeamEffect(setHostCliSettings(hostRequest(serverId), settings).pipe(Effect.mapError((error) => error.cause))),
   };
   const hostAtomicCommitsCalls: HostAtomicCommitsCalls = {
     getAtomicCommits: async (serverId) =>
@@ -5122,6 +5131,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostConfigSync={{ calls: hostConfigSyncCalls }}
                         hostFreeResetMode={{ calls: hostFreeResetModeCalls }}
                         hostAtomicCommits={{ calls: hostAtomicCommitsCalls }}
+                        hostCliSettings={{ calls: hostCliSettingsCalls }}
                         hostTurnLimits={{
                           calls: hostTurnLimitsCalls,
                           onChanged: (listener) =>

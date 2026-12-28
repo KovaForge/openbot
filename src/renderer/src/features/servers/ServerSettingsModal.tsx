@@ -108,6 +108,7 @@ import {
   ServerBackgroundCompactionSetting,
 } from "./ServerBackgroundCompactionSetting";
 import type { ServerBrowsingMemoryOptions } from "./ServerBrowsingMemorySetting";
+import type { ServerCliSettingsOptions } from "./ServerCliSettingsSetting";
 import { type CompanySignInCalls, createServerCompanySignInSection } from "./ServerCompanySignInSection";
 import type { ServerComputerAccessOptions } from "./ServerComputerAccessSetting";
 import type { ServerConfigSyncOptions } from "./ServerConfigSyncSetting";
@@ -198,6 +199,7 @@ export interface ServerSettingsModalProps {
   geminiLiveKey?: ServerGeminiLiveKeyOptions | undefined;
   hostSignalHome?: ServerSignalHomeOptions | undefined;
   hostConfigSync?: ServerConfigSyncOptions | undefined;
+  hostCliSettings?: ServerCliSettingsOptions | undefined;
   hostFreeResetMode?: ServerFreeResetModeOptions | undefined;
   hostAtomicCommits?: ServerAtomicCommitsOptions | undefined;
   hostTurnLimits?: ServerTurnLimitsOptions | undefined;

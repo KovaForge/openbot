@@ -130,6 +130,7 @@ import { CHAT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/chat-co
 import { CLAUDE_API_KEY_CAPABILITY } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { CLAUDE_COMPACT_WINDOW_CAPABILITY } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
 import { CLAUDE_USER_SETUP_CAPABILITY } from "@openbot/contracts/team-protocol/claude-user-setup-v1";
+import { CLI_SETTINGS_CAPABILITY } from "@openbot/contracts/team-protocol/cli-settings-v1";
 import {
   CLIENT_BROWSER_CAPABILITY,
   type ClientBrowserCommandEvent,
@@ -755,6 +756,7 @@ import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/rou
 import { routeChannelCompactAvailability, routeChatHistory } from "./team-api/route-chat-history";
 import { routeClaudeCompactWindow } from "./team-api/route-claude-compact-window";
 import { routeClaudeUserSetup } from "./team-api/route-claude-user-setup";
+import { routeCliSettings } from "./team-api/route-cli-settings";
 import { routeClientBrowser } from "./team-api/route-client-browser";
 import { routeClientComputer } from "./team-api/route-client-computer";
 import { routeComputerActivity } from "./team-api/route-computer-activity";
@@ -2138,6 +2140,7 @@ export class TeamApiServer {
       if ((await routeConfigSync(context, this.#options.admin)) === "handled") return;
       if ((await routeFreeResetMode(context, this.#options.admin)) === "handled") return;
       if ((await routeAtomicCommits(context, this.#options.admin)) === "handled") return;
+      if ((await routeCliSettings(context, this.#options.admin)) === "handled") return;
       if ((await routeHostAgentLimit(context, this.#options.admin)) === "handled") return;
       if ((await routeHostRestart(context, this.#options.admin)) === "handled") return;
       if ((await routeHostPersonality(context, this.#options.admin)) === "handled") return;
@@ -4542,6 +4545,7 @@ export class TeamApiServer {
         if (capability === CONFIG_SYNC_CAPABILITY) return this.#options.admin?.configSync !== undefined;
         if (capability === FREE_RESET_MODE_CAPABILITY) return this.#options.admin?.freeResetMode !== undefined;
         if (capability === ATOMIC_COMMITS_CAPABILITY) return this.#options.admin?.atomicCommits !== undefined;
+        if (capability === CLI_SETTINGS_CAPABILITY) return this.#options.admin?.cliSettings !== undefined;
         if (capability === HOST_AGENT_LIMIT_CAPABILITY) return this.#options.admin?.agentLimit !== undefined;
         if (capability === HOST_RESTART_CAPABILITY) return this.#options.admin?.restart !== undefined;
         if (capability === OWNER_TRANSFER_CAPABILITY) return this.#options.admin?.ownerTransfer === true;

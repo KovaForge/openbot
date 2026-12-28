@@ -1,0 +1,338 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { NO_GOOGLE_APP_CALLS } from "@openbot/contracts/google-apps-usage";
+import {
+  type ConfigSyncStatus,
+  DEFAULT_AGENT_DEFAULTS,
+  DEFAULT_CONFIG_SYNC_SETTINGS,
+  DEFAULT_FREE_RESET_MODE_SETTINGS,
+  type FreeResetModeSettings,
+  type HostTurnLimitsInput,
+  parseAtomicCommitOwners,
+} from "@openbot/contracts/ipc";
+import { Effect } from "effect";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AutomationServer } from "./automation-server";
+import { AutomationSettings, type AutomationSettingsSources } from "./automation-settings";
+import type { TransferServerPreferencePort } from "./instance-transfer-server-preferences";
+
+const CLI = resolve(import.meta.dirname, "../../resources/cli/openbot-cli.mjs");
+
+function unused(): never {
+  throw new Error("This test does not use it.");
+}
+
+function preference<T>(initial: T) {
+  let value = initial;
+  return {
+    get: () => value,
+    set: (next: T) =>
+      Effect.sync(() => {
+        value = next;
+      }),
+  };
+}
+
+function preferencePort(): TransferServerPreferencePort {
+  const owners = preference({ owners: ["example-org"] });
+  return {
+    timezone: preference<string | null>(null),
+    personality: preference({ responseStyle: "natural" }),
+    sharedInstructions: preference({ enabled: true, aboutUser: "me", rules: "the door code is 4812" }),
+    atomicCommits: {
+      get: owners.get,
+      set: (next) => owners.set({ owners: parseAtomicCommitOwners(next.owners) }),
+    },
+    busyMessageMode: preference({ mode: "steer" }),
+    agentDefaults: preference(DEFAULT_AGENT_DEFAULTS),
+    memoryLimit: preference({ limit: 128 }),
+    skillLimit: preference({ limit: 64 }),
+    memoryReview: preference({ interval: 20 }),
+    skillLearning: preference({ mode: "automatic" }),
+    promptCacheTtl: preference("5m"),
+    ownerNotificationLevel: preference(null),
+    browsingMemory: preference({ enabled: false }),
+    claudeUserSetup: preference(false),
+    cacheExpiryCompaction: preference(true),
+    backgroundCompaction: preference(false),
+    appStudio: preference(false),
+    promptSuggestions: preference(true),
+    mediaApprovalCredits: preference({
+      agents: false,
+      askWhenBlocked: true,
+      credits: 100,
+      imageModel: null,
+      videoModel: null,
+    }),
+    claudeCompactWindow: preference<number | null>(null),
+    contextCompactionSizes: preference([]),
+    machineAlerts: preference({ diskPercent: 90, memoryPercent: 90, cpuPercent: 95, responsibleMemberId: "m-1" }),
+    modelVisibility: preference([]),
+    turnLimits: preference<HostTurnLimitsInput>({ turnLimit: null, agentTaskLimit: null }),
+    googleAppsUsage: {
+      get: () => ({ month: "2026-12", calls: NO_GOOGLE_APP_CALLS, paidCredits: 0, limitCredits: 5 }),
+      set: unused,
+    },
+  };
+}
+
+let root: string;
+let server: AutomationServer;
+let enabled: boolean;
+let port: TransferServerPreferencePort;
+let audit: { setting: string; from: string; to: string }[];
+let auditFails: boolean;
+let mixed: boolean;
+let backups: number;
+
+function sources(): AutomationSettingsSources {
+  let freeReset: FreeResetModeSettings = DEFAULT_FREE_RESET_MODE_SETTINGS;
+  const status = () => ({
+    settings: freeReset,
+    active: false,
+    phase: "idle" as const,
+    family: null,
+    startedAt: null,
+    until: null,
+    damaged: false,
+    agentCount: 0,
+    problemCount: 0,
+    note: null,
+  });
+  const backup = (): ConfigSyncStatus => ({
+    settings: { ...DEFAULT_CONFIG_SYNC_SETTINGS, enabled: true, repositoryUrl: "https://github.com/o/private-repo" },
+    state: "idle",
+    error: null,
+    pending: false,
+    lastSyncedAt: null,
+    lastCommit: null,
+    fileCount: null,
+    installUrl: null,
+  });
+  return {
+    preferences: port,
+    freeReset: {
+      status,
+      update: (next) =>
+        Effect.sync(() => {
+          freeReset = next;
+          return status();
+        }),
+    },
+    agents: () => [{ id: "agent-ada", name: "Ada" }],
+    turnLimits: {
+      get: () => ({ turnLimit: null, agentTaskLimit: null }),
+      channelTaskRecovery: () => "reassign",
+      set: () => Effect.void,
+    },
+    channels: () => [{ id: "channel-1", name: "Dev", requireMixedModelFamilies: mixed }],
+    setMixedModelFamilies: async (_id, required) => {
+      mixed = required;
+    },
+    backup: {
+      status: backup,
+      syncNow: async () => {
+        backups += 1;
+        return backup();
+      },
+    },
+  };
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "openbot-cli-settings-"));
+  enabled = false;
+  port = preferencePort();
+  audit = [];
+  auditFails = false;
+  mixed = true;
+  backups = 0;
+  const access = new AutomationSettings(sources());
+  server = new AutomationServer({
+    root,
+    // One agent with Local scripts on, so the server and the Local scripts token exist either way.
+    listAgents: () => [
+      {
+        id: "agent-ada",
+        name: "Ada",
+        allowAutomation: true,
+        provider: "claude",
+        model: "claude-sonnet-5-5",
+        reasoningEffort: "medium",
+      },
+    ],
+    agentActivity: () => new Map(),
+    agentDefaults: () => DEFAULT_AGENT_DEFAULTS,
+    listRoutines: () => [],
+    agentModels: unused,
+    poolModel: unused,
+    providerStatuses: unused,
+    createRoutine: unused,
+    updateRoutine: unused,
+    deleteRoutine: unused,
+    readInstructions: unused,
+    saveInstructions: unused,
+    createTeammate: unused,
+    runRoutine: unused,
+    sendMessage: unused,
+    getLocalAttention: () => ({ prompts: [], approvals: [], browserTakeovers: [] }),
+    respondToLocalAttention: unused,
+    delivery: unused,
+    turnAnswer: unused,
+    updateAgent: unused,
+    clearAgentContext: unused,
+    board: { channels: () => [], importCards: unused, importedCards: unused, activity: unused },
+    settings: {
+      enabled: () => enabled,
+      access: () => access,
+      audit: async (change) => {
+        if (auditFails) throw new Error("disk full");
+        audit.push(change);
+      },
+    },
+  });
+  await Effect.runPromise(server.sync());
+});
+
+afterEach(async () => {
+  await Effect.runPromise(server.stop());
+  await rm(root, { recursive: true, force: true });
+});
+
+async function turn(on: boolean) {
+  enabled = on;
+  await Effect.runPromise(server.sync());
+}
+
+function cli(...args: string[]): Promise<{ code: number; out: string }> {
+  return new Promise((done) => {
+    execFile(
+      process.execPath,
+      [CLI, ...args],
+      { env: { ...process.env, OPENBOT_AUTOMATION_DIR: root } },
+      (error, stdout, stderr) => done({ code: typeof error?.code === "number" ? error.code : 0, out: stdout + stderr }),
+    );
+  });
+}
+
+async function call(tokenFile: string, path: string, value?: string): Promise<number> {
+  const [url, token] = await Promise.all(["url", tokenFile].map((name) => readFile(join(root, name), "utf8")));
+  const response = await fetch(`${url?.trim()}${path}`, {
+    method: value === undefined ? "GET" : "POST",
+    headers: { Authorization: `Bearer ${token?.trim()}`, "Content-Type": "application/json" },
+    ...(value === undefined ? {} : { body: JSON.stringify({ value }) }),
+  });
+  await response.arrayBuffer();
+  return response.status;
+}
+
+const owners = () => port.atomicCommits.get().owners;
+
+describe("server settings from the command line", () => {
+  it("refuses everything while the switch is off", async () => {
+    expect(existsSync(join(root, "settings-token"))).toBe(false);
+    const list = await cli("setting", "list");
+    expect(list.code).toBe(5);
+    expect(list.out).toContain("Command line settings");
+    expect((await cli("setting", "set", "atomicCommits", "other")).code).toBe(5);
+    expect(owners()).toEqual(["example-org"]);
+    expect(audit).toEqual([]);
+  });
+
+  it("does not open the settings to the Local scripts or Board token, on or off", async () => {
+    for (const on of [false, true]) {
+      await turn(on);
+      for (const token of ["token", "board-token"]) {
+        expect(await call(token, "/v1/settings")).toBe(403);
+        expect(await call(token, "/v1/settings/atomicCommits", "other")).toBe(403);
+      }
+    }
+    expect(owners()).toEqual(["example-org"]);
+  });
+
+  it("opens only the settings with its own token, and closes it when the switch goes off", async () => {
+    await turn(true);
+    expect(await call("settings-token", "/v1/agents")).toBe(403);
+    const token = await readFile(join(root, "settings-token"), "utf8");
+    const url = await readFile(join(root, "url"), "utf8");
+    // The switch is off before the server removes the token file.
+    enabled = false;
+    expect(await call("settings-token", "/v1/settings/atomicCommits", "other")).toBe(403);
+    await turn(false);
+    expect(existsSync(join(root, "settings-token"))).toBe(false);
+    const stale = await fetch(`${url.trim()}/v1/settings`, { headers: { Authorization: `Bearer ${token.trim()}` } });
+    expect(stale.status).toBe(401);
+    expect(owners()).toEqual(["example-org"]);
+  });
+
+  it("changes a setting, prints the old and new value, and writes the audit entry", async () => {
+    await turn(true);
+    const set = await cli("setting", "set", "atomicCommits", "McoreD, ShareX");
+    expect(set).toEqual({
+      code: 0,
+      out: 'atomicCommits: {"owners":["example-org"]} -> {"owners":["McoreD","ShareX"]}\n',
+    });
+    expect(owners()).toEqual(["McoreD", "ShareX"]);
+    expect(audit).toEqual([
+      { setting: "atomicCommits", from: '{"owners":["example-org"]}', to: '{"owners":["McoreD","ShareX"]}' },
+    ]);
+    expect((await cli("setting", "set", "mixedModels:dev", "off")).code).toBe(0);
+    expect(mixed).toBe(false);
+    expect((await cli("setting", "set", "freeResetMode.excludedAgentIds", "Ada")).out).toContain('["agent-ada"]');
+    expect((await cli("setting", "set", "busyMessageMode", "queue")).code).toBe(0);
+    expect(port.busyMessageMode.get()).toEqual({ mode: "queue" });
+    expect((await cli("setting", "backup-now")).code).toBe(0);
+    expect(backups).toBe(1);
+    expect(audit.map(({ setting }) => setting)).toEqual([
+      "atomicCommits",
+      "mixedModels:channel-1",
+      "freeResetMode.excludedAgentIds",
+      "busyMessageMode",
+      "configBackup",
+    ]);
+  });
+
+  it("refuses a bad value, a read-only setting and a name that is not on the list", async () => {
+    await turn(true);
+    for (const [name, value] of [
+      ["atomicCommits", "not an owner!"],
+      ["busyMessageMode", "later"],
+      ["mixedModels:Dev", "maybe"],
+      ["contextCompactionSizes", '[{"provider":"nobody","tokens":200000}]'],
+      ["freeResetMode.excludedAgentIds", "Nobody"],
+      ["claudeUserSetup", "on"],
+      ["agentDefaults", "{}"],
+      ["mediaApprovalCredits", "{}"],
+      ["googleAppsUsage", "{}"],
+      ["sharedInstructions", "{}"],
+      ["personality", "{}"],
+      ["configBackup", "{}"],
+      ["cliSettings", "on"],
+      ["__proto__", "on"],
+    ] as const) {
+      expect((await cli("setting", "set", name, value)).code, name).toBe(1);
+    }
+    expect(owners()).toEqual(["example-org"]);
+    expect(port.claudeUserSetup.get()).toBe(false);
+    expect(mixed).toBe(true);
+    expect(audit).toEqual([]);
+  });
+
+  it("puts the old value back when the audit entry is not saved", async () => {
+    await turn(true);
+    auditFails = true;
+    expect((await cli("setting", "set", "atomicCommits", "other")).code).toBe(1);
+    expect(owners()).toEqual(["example-org"]);
+  });
+
+  it("does not print shared instructions, the backup repository or the alert member", async () => {
+    await turn(true);
+    const list = await cli("setting", "list", "--json");
+    expect(list.code).toBe(0);
+    for (const hidden of ["door code", "private-repo", "m-1"]) expect(list.out).not.toContain(hidden);
+    expect((await cli("setting", "get", "sharedInstructions")).out).toContain('"rulesCharacters":21');
+  });
+});

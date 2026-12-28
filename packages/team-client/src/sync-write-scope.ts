@@ -63,6 +63,7 @@ import { CHANNEL_THREADS_ROUTES } from "@openbot/contracts/team-protocol/channel
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import { CLAUDE_COMPACT_WINDOW_ROUTES } from "@openbot/contracts/team-protocol/claude-compact-window-v1";
+import { CLI_SETTINGS_ROUTES } from "@openbot/contracts/team-protocol/cli-settings-v1";
 import { CLIENT_BROWSER_ROUTES } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { CLIENT_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { COMPUTER_ACTIVITY_ROUTES } from "@openbot/contracts/team-protocol/computer-activity-v1";
@@ -236,6 +237,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   CONFIG_SYNC_ROUTES.status,
   FREE_RESET_MODE_ROUTES.status,
   ATOMIC_COMMITS_ROUTES.settings,
+  CLI_SETTINGS_ROUTES.settings,
   HOST_AGENT_LIMIT_ROUTES.settings,
   HOST_PERSONALITY_ROUTES.settings,
   HOST_SHARED_INSTRUCTIONS_ROUTES.settings,
@@ -522,6 +524,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   CONFIG_SYNC_ROUTES.sync,
   FREE_RESET_MODE_ROUTES.update,
   ATOMIC_COMMITS_ROUTES.update,
+  CLI_SETTINGS_ROUTES.update,
   FREE_RESET_MODE_ROUTES.stop,
   ...Object.values(CHAT_COLORS_ROUTES),
   ...Object.values(AGENT_FAST_MODE_ROUTES),
