@@ -799,6 +799,67 @@ async function main(): Promise<void> {
       assert.deepEqual(worded.blocked, ["server-preferences.json"]);
     });
 
+    await check("numeric token limits pass in instructions, and secrets in the same places do not", async () => {
+      const withText = (text: string): ConfigSnapshotSource => ({
+        ...richSource,
+        channels: () => [
+          {
+            id: "chan-1",
+            name: "ops",
+            title: "Ops",
+            instructions: text,
+            members: [{ agentId: "agent-one" }],
+            leadAgentId: "agent-one",
+            archived: false,
+            revision: 1,
+            createdAt: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        routines: () => [{ ...routineFixture, instruction: text }],
+        agentInstructions: async () => text,
+      });
+      for (const limit of [
+        "max_tokens: 128000",
+        "Set `maxOutputTokens` = 32_000.",
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS=64000",
+        'Send {"max_tokens": 128000, "model": "m"}',
+        "Send {max_tokens: 4096, id: card.id}",
+        "context_token_limit: 200k",
+        'Set max_tokens: "128000".',
+        "Use `max_tokens=4096`.",
+      ]) {
+        const built = await buildConfigSnapshot(withText(limit));
+        assert.deepEqual(built.blocked, [], limit);
+        assert(built.files.some((file) => file.path === "channels/chan-1.json"));
+        const agent = built.files.find((file) => file.path === "agents/agent-one.json");
+        assert(agent);
+        assert.equal(JSON.parse(agent.content).instructions, limit);
+      }
+      const digits = 4_815_162_342;
+      registerSecretValue(String(digits));
+      for (const hidden of [
+        "token: 12345678",
+        "api_token=99887766",
+        "password: 128000",
+        "secret_max_tokens: 128000",
+        "max_tokens: not-a-real-one",
+        'max_tokens: "12345 not-a-real-one"',
+        "max_tokens='128000 not-a-real-one'",
+        'Send {"max_tokens": "128000 not-a-real-one"}',
+        "max_tokens: 128000!not-a-real-one",
+        'max_tokens: "128000',
+        "max_tokens: 1234567890123456",
+        `max_tokens: ${digits}`,
+        'Send {"max_tokens": 128000, "password": "not-a-real-one"}',
+      ]) {
+        const built = await buildConfigSnapshot(withText(hidden));
+        assert.deepEqual(built.blocked, ["agents/agent-one.json", "channels/chan-1.json"], hidden);
+        const agent = built.files.find((file) => file.path === "agents/agent-one.json");
+        assert(agent);
+        assert.equal(JSON.parse(agent.content).instructionsOmitted, "secret-like", hidden);
+      }
+    });
+
     await check("a saved key made of digits is found where it is a number", async () => {
       const digits = 7_301_945_862_014;
       registerSecretValue(String(digits));

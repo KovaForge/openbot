@@ -23,6 +23,13 @@ Based on upstream v0.96.9.
 - Status: Committed, not live yet.
 - Upstream PR: No (not proposed).
 
+### Settings backup keeps instructions that name token limits
+
+An agent instruction file with text such as `max_tokens: 128000` was left out of the backup, and the same text in a routine or channel instruction stopped the upload. A plain number after a token limit name now backs up. A password, key or token in the same place is still stopped, also when it is a number.
+
+- Status: Committed, not live yet.
+- Upstream PR: No (the backup is a fork feature).
+
 ### Settings backup no longer stops on code examples or context sizes
 
 The configuration backup stopped, uploading nothing, when an instruction held an example in curly braces (such as `{"cardId": card.id}`) or when a context compaction size was set, because that setting is named `tokens`. Both now back up. A real password, key or token, also inside braces, still stops the upload.
