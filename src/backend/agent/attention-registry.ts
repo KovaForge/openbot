@@ -1230,6 +1230,14 @@ export class AttentionRegistry {
     );
   }
 
+  threadIdForRequest(requestId: RequestId): string | undefined {
+    return (
+      this.#prompts.get(requestId)?.publicThreadId ??
+      this.#approvals.get(requestId)?.approval.threadId ??
+      this.#takeovers.get(requestId)?.request.threadId
+    );
+  }
+
   pendingApproval(requestId: RequestId): AgentApproval | undefined {
     const pending = this.#approvals.get(requestId);
     return pending ? structuredClone(pending.approval) : undefined;

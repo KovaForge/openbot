@@ -72,8 +72,9 @@ export function agentTasksWireSnapshot<T extends AgentTasksSnapshot | ArchivedAg
   memberId: string,
 ): T {
   const cards = capabilities.has(ROUTINE_CARDS_CAPABILITY);
-  const view = tasks && cards ? tasks.tasksForReader(snapshot, memberId) : snapshot;
+  const view = tasks ? tasks.tasksForReader(snapshot, memberId) : snapshot;
   let visible = view.tasks;
+  if (!cards) visible = visible.filter((task) => task.routineThreadOpened !== false);
   if (!cards && visible.length > INPUT_LIMITS.agentTasks) {
     const ordinary = visible.filter((task) => !task.routineId);
     visible = [
@@ -134,6 +135,9 @@ export async function routeAgentTasks(
       ),
     );
   const taskId = stringField(body, "taskId");
+  const privateOwner = tasks.taskPrivateMemberId(agentId, taskId);
+  if (privateOwner !== null && privateOwner !== member.id)
+    throw new HttpError(404, sourceText("error.backend.threadNotFound"));
   switch (url.pathname) {
     case AGENT_TASKS_ROUTES.read:
       return json(

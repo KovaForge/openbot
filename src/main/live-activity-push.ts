@@ -26,6 +26,7 @@ import {
   sealLiveActivity,
 } from "@openbot/team-client/live-activity-seal";
 import { Effect, Exit, Schema, Scope } from "effect";
+import { filterRuntimeSnapshotForViewer } from "../backend/agent-threads/private-thread-visibility";
 import type { NotifiedReplies, PushNotificationSubject } from "./push-notifications";
 import type { TeamApiAgents } from "./team-api/dependencies";
 import type { markerExclusionsForCapabilities } from "./team-api/request-helpers";
@@ -42,7 +43,13 @@ const IOS_REGISTRATION_LIFETIME_MS = IOS_ACTIVITY_LIFETIME_MS + 4 * 60 * 60 * 10
 
 type LiveActivityPushAgents = Pick<
   TeamApiAgents,
-  "on" | "off" | "getRuntimeSnapshot" | "listConversationReads" | "listAgents"
+  | "on"
+  | "off"
+  | "getRuntimeSnapshot"
+  | "listConversationReads"
+  | "listAgents"
+  | "threadPrivateMemberId"
+  | "filterRuntimeSnapshotForViewer"
 >;
 
 type LiveActivityPushTarget =
@@ -362,7 +369,17 @@ export class LiveActivityPushService {
     const { value, viewer, coordinator } = registration;
     const quiet = this.#options.quietAgentIds?.(viewer.memberId);
     const hidden = quiet?.size ? new Set([...viewer.hiddenAgentIds(), ...quiet]) : viewer.hiddenAgentIds();
-    const snapshot = visibleSnapshot(this.#options.agents.getRuntimeSnapshot(), hidden);
+    const snapshot = visibleSnapshot(
+      this.#options.agents.filterRuntimeSnapshotForViewer
+        ? this.#options.agents.filterRuntimeSnapshotForViewer(
+            this.#options.agents.getRuntimeSnapshot(),
+            viewer.memberId,
+          )
+        : filterRuntimeSnapshotForViewer(this.#options.agents.getRuntimeSnapshot(), viewer.memberId, (threadId) =>
+            this.#options.agents.threadPrivateMemberId(threadId),
+          ),
+      hidden,
+    );
     coordinator.applyEvent({ serverId: value.serverId, event: { type: "runtime-snapshot", snapshot } }, value.serverId);
     const reads = this.#options.agents.listConversationReads(viewer.memberId, viewer.readOptions);
     const replies =

@@ -4454,6 +4454,45 @@ export class ChannelService {
     return this.#requester(channelId, task, tasks) !== null;
   });
 
+  readonly computerHandoffRequest = Effect.fn("ChannelService.computerHandoffRequest")(function* (
+    this: ChannelService,
+    channelId: string,
+    agentId: string,
+    turnId: string,
+  ) {
+    const { task, tasks } = yield* this.#runningTask(channelId, agentId, turnId);
+    if (isReplyTask(task)) return null;
+    if (this.hooks.scheduledChannelRoutineRequest?.(channelId, task.requestMessageId)) return null;
+    if (this.hooks.scheduledRoutineRequest?.(task.requestMessageId)) return null;
+    const message = (messageId: string) => this.store.message(channelId, messageId);
+    const person = channelRequester(task, tasks, message);
+    if (!person || person.id === SIGNED_OUT_CHANNEL_MEMBER_ID) return null;
+    const lineage = channelTaskLineage(task, tasks);
+    for (const item of lineage) {
+      if (this.hooks.scheduledChannelRoutineRequest?.(channelId, item.requestMessageId)) return null;
+      if (this.hooks.scheduledRoutineRequest?.(item.requestMessageId)) return null;
+      for (const messageId of [item.requestMessageId, ...item.sourceMessageIds]) {
+        const entry = message(messageId);
+        if (!entry || entry.author.kind !== "member") return null;
+        const member = requestPerson(entry);
+        if (!member || member.id !== person.id) return null;
+      }
+    }
+    const root = tasks.find((item) => item.id === task.rootTaskId) ?? task;
+    const request = message(root.requestMessageId);
+    if (!request || request.author.kind !== "member") return null;
+    const text = request.message.text.trim();
+    if (!text) return null;
+    const senderMember = request.message.senderMember ?? { id: person.id, name: person.name };
+    return {
+      channelId,
+      channelTaskId: task.id,
+      memberId: person.id,
+      senderMember,
+      text,
+    };
+  });
+
   readonly requestedByLocalPerson = Effect.fn("ChannelService.requestedByLocalPerson")(function* (
     this: ChannelService,
     channelId: string,

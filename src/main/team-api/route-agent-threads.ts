@@ -51,6 +51,7 @@ import {
   readJson,
   requireAgentLevel,
   requireListedAgent,
+  requireTaskReadable,
   stringArray,
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
@@ -73,6 +74,7 @@ export async function routeAgentThreads(
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
   const taskId = stringField(body, "taskId");
+  requireTaskReadable(tasks.taskPrivateMemberId(agentId, taskId), context.member.id);
   if (url.pathname === AGENT_THREADS_ROUTES.rename) {
     const title = agentThreadTitle(body.title);
     if (title === null) throw new HttpError(400, sourceText("error.backend.threadTitleRequired"));
@@ -108,6 +110,9 @@ export async function routeAgentThreadReads(
     taskId: stringField(body, "taskId"),
     throughMessageId: stringField(body, "throughMessageId"),
   };
+  const privateOwner = tasks.taskPrivateMemberId(agentId, input.taskId);
+  if (privateOwner !== null && privateOwner !== member.id)
+    throw new HttpError(404, sourceText("error.backend.threadNotFound"));
   return json(200, tasks.markTaskRead(input, member.id, exclusions));
 }
 
@@ -171,6 +176,10 @@ export async function routeAgentThreadFiles(
         capabilities,
       ),
     );
+  const fileTaskId = stringField(body, "taskId");
+  const fileOwner = tasks.taskPrivateMemberId(agentId, fileTaskId);
+  if (fileOwner !== null && fileOwner !== member.id)
+    throw new HttpError(404, sourceText("error.backend.threadNotFound"));
   return json(
     202,
     countSentMessage(
@@ -178,7 +187,7 @@ export async function routeAgentThreadFiles(
       body,
       await runCauseEffect(
         tasks.sendMessage(
-          { ...message, taskId: stringField(body, "taskId") },
+          { ...message, taskId: fileTaskId },
           memberSender(member),
           undefined,
           context.fromChrome,
@@ -191,7 +200,7 @@ export async function routeAgentThreadFiles(
 
 export async function routeAgentThreadReplies(
   context: TeamApiRequestContext,
-  tasks: TeamApiAgentTasks | undefined,
+  tasks: Pick<TeamApiAgentTasks, "listAgents" | "taskPrivateMemberId" | "sendMessage"> | undefined,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, member, json } = context;
@@ -203,9 +212,11 @@ export async function routeAgentThreadReplies(
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
+  const taskId = stringField(body, "taskId");
+  requireTaskReadable(tasks.taskPrivateMemberId(agentId, taskId), member.id);
   const message = {
     agentId,
-    taskId: stringField(body, "taskId"),
+    taskId,
     text: stringField(body, "text", true, INPUT_LIMITS.messageText),
     attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
     replyToMessageId: stringField(body, "replyToMessageId"),
@@ -245,7 +256,7 @@ export async function routeAgentThreadBranches(
   requireListedAgent(tasks, agentId);
   if (url.pathname === AGENT_THREAD_BRANCHES_ROUTES.list) {
     const branches = tasks
-      .listTasks(agentId)
+      .tasksForReader(tasks.listTasks(agentId), context.member.id)
       .tasks.flatMap((task) => (task.branch ? [{ taskId: task.id, ...task.branch }] : []))
       .slice(0, AGENT_THREAD_BRANCHES_LIMIT);
     return json(200, { branches });
@@ -257,6 +268,7 @@ export async function routeAgentThreadBranches(
     messageId: stringField(body, "messageId"),
     requestId: stringField(body, "requestId"),
   };
+  if (input.taskId !== null) requireTaskReadable(tasks.taskPrivateMemberId(agentId, input.taskId), member.id);
   const branched = await Effect.runPromise(Effect.result(tasks.branchTask(input, member.id)));
   if (Result.isSuccess(branched)) return json(200, branched.success);
   const failure = branched.failure;
@@ -313,6 +325,10 @@ export async function routeAgentThreadsArchive(
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
   const taskIds = stringArray(body, "taskIds", AGENT_THREADS_ARCHIVE_LIMIT);
+  const visibleIds = new Set(
+    tasks.tasksForReader(tasks.listTasks(agentId), context.member.id).tasks.map((task) => task.id),
+  );
+  if (taskIds.some((id) => !visibleIds.has(id))) throw new HttpError(404, sourceText("error.backend.threadNotFound"));
   try {
     return json(200, tasks.archiveTasks({ agentId, taskIds }));
   } catch (error) {
@@ -336,8 +352,15 @@ export async function routeAgentThreadPages(
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   const input = { agentId, taskId: stringField(body, "taskId"), beforeMessageId: stringField(body, "beforeMessageId") };
+  const pageOwner = tasks.taskPrivateMemberId(agentId, input.taskId);
+  if (pageOwner !== null && pageOwner !== context.member.id)
+    throw new HttpError(404, sourceText("error.backend.threadNotFound"));
   for (let limit = typeof body.limit === "number" ? body.limit : 50; ; limit = Math.floor(limit / 2)) {
-    const page = tasks.readTaskPage({ ...input, limit }, markerExclusionsForCapabilities(capabilities));
+    const page = tasks.readTaskPage(
+      { ...input, limit },
+      markerExclusionsForCapabilities(capabilities),
+      context.member.id,
+    );
     const answer = { ...page, conversation: conversationSnapshotForCapabilities(page.conversation, capabilities) };
     if (Buffer.byteLength(JSON.stringify(answer)) <= WEBRTC_FRAME_BODY_BUDGET) return json(200, answer);
     if (limit <= 1) throw new HttpError(413, sourceText("error.team.conversationPageTooLarge"));

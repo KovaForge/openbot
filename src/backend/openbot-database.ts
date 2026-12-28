@@ -24,6 +24,7 @@ import {
 } from "./database/conversation-queries";
 import { ConversationWriter } from "./database/conversation-writer";
 import { DatabaseCore, type DatabaseCoreOptions, type OrchestrationEventInput } from "./database/database-core";
+import { databaseRows, optionalStringColumn } from "./database/database-rows";
 import { type DeletedEventCursor, scrubDeletedEventBatch } from "./database/deleted-event-scrub";
 import { deletedThreadMessageIds, threadMessageIds } from "./database/deleted-thread-messages";
 import {
@@ -388,6 +389,7 @@ export class OpenBotDatabase {
     requestedLimit = 100,
     includeSideThreads = false,
     excludedAgentIds: ReadonlySet<string> = new Set(),
+    readerMemberId: string | null = null,
   ): MessageSearchPlan | null {
     return this.#conversations.prepareMessageSearch(
       query,
@@ -396,6 +398,7 @@ export class OpenBotDatabase {
       requestedLimit,
       includeSideThreads,
       excludedAgentIds,
+      readerMemberId,
     );
   }
 
@@ -406,6 +409,7 @@ export class OpenBotDatabase {
     requestedLimit = 100,
     includeSideThreads = false,
     excludedAgentIds: ReadonlySet<string> = new Set(),
+    readerMemberId: string | null = null,
   ): ConversationSearchPage {
     return this.#conversations.searchConversationMessages(
       query,
@@ -414,7 +418,31 @@ export class OpenBotDatabase {
       requestedLimit,
       includeSideThreads,
       excludedAgentIds,
+      readerMemberId,
     );
+  }
+
+  canMemberReadAttachment(attachmentId: string, memberId: string): boolean {
+    const rows = databaseRows(
+      this.#core.connection
+        .prepare(
+          `SELECT side.private_member_id
+           FROM projection_attachments attachment
+           LEFT JOIN projection_agent_threads side
+             ON instr(attachment.owner_id, ':') > 1
+            AND side.thread_id = substr(attachment.owner_id, 1, instr(attachment.owner_id, ':') - 1)
+           WHERE attachment.owner_kind = 'thread-message'
+             AND length(attachment.attachment_id) > length(attachment.owner_id) + 1
+             AND substr(attachment.attachment_id, 1, length(attachment.owner_id) + 1) = attachment.owner_id || ':'
+             AND substr(attachment.attachment_id, length(attachment.owner_id) + 2) = ?`,
+        )
+        .all(attachmentId),
+    );
+    if (rows.length === 0) return true;
+    return rows.some((row) => {
+      const owner = optionalStringColumn(row, "private_member_id");
+      return owner === null || owner === memberId;
+    });
   }
 
   searchConversationFiles(

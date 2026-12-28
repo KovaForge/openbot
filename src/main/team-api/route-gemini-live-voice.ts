@@ -26,7 +26,14 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { memberSender, readJson, requireAdmin, requireAgentLevel, validInput } from "./request-helpers";
+import {
+  memberSender,
+  readJson,
+  requireAdmin,
+  requireAgentLevel,
+  requireTaskReadable,
+  validInput,
+} from "./request-helpers";
 import type { TeamLiveVoiceSessions } from "./route-live-voice";
 
 export interface TeamApiGeminiLiveVoice {
@@ -78,7 +85,7 @@ export function geminiLiveEventFromWire(event: GeminiLiveVoiceEvent): GeminiLive
 
 export interface GeminiLiveVoiceRouteOptions {
   geminiLive: TeamApiGeminiLiveVoice | undefined;
-  agents: Pick<TeamApiAgents, "listAgents">;
+  agents: Pick<TeamApiAgents, "listAgents" | "taskPrivateMemberId">;
   hiddenAgentIds: ReadonlySet<string>;
   sessions: TeamLiveVoiceSessions;
   hasEventConnection(teamSessionId: string, memberId: string): boolean;
@@ -131,6 +138,8 @@ export async function routeGeminiLiveVoice(
   if (options.hiddenAgentIds.has(agentId) || !options.agents.listAgents().some((agent) => agent.id === agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, agentId, "chat");
+  if (input.taskId !== undefined)
+    requireTaskReadable(options.agents.taskPrivateMemberId(agentId, input.taskId), member.id);
   if (!options.hasEventConnection(sessionId, member.id))
     throw new HttpError(409, sourceText("error.voice.live.disconnected"));
   const session = await userFacing(

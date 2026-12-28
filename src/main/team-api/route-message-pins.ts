@@ -10,6 +10,7 @@ import {
   memberSender,
   readJson,
   requireAgentLevel,
+  requireTaskReadable,
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./request-helpers";
@@ -19,8 +20,8 @@ const ROUTES: ReadonlySet<string> = new Set(Object.values(MESSAGE_PINS_ROUTES));
 
 export async function routeMessagePins(
   context: TeamApiRequestContext,
-  agents: Pick<TeamApiAgents, "listPinnedMessages" | "setMessagePinned" | "listAgents">,
-  tasks: Pick<TeamApiAgentTasks, "readTaskAround"> | undefined,
+  agents: Pick<TeamApiAgents, "listPinnedMessages" | "setMessagePinned" | "listAgents" | "taskPrivateMemberId">,
+  tasks: Pick<TeamApiAgentTasks, "readTaskAround" | "taskPrivateMemberId"> | undefined,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json } = context;
@@ -33,10 +34,21 @@ export async function routeMessagePins(
   if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, agentId, "chat");
-  if (path === MESSAGE_PINS_ROUTES.list) return json(200, agents.listPinnedMessages(agentId));
+  if (path === MESSAGE_PINS_ROUTES.list) {
+    const snapshot = agents.listPinnedMessages(agentId);
+    return json(200, {
+      ...snapshot,
+      pins: snapshot.pins.filter((pin) => {
+        if (pin.taskId === null) return true;
+        const owner = agents.taskPrivateMemberId(agentId, pin.taskId);
+        return owner === null || owner === context.member.id;
+      }),
+    });
+  }
   if (path === MESSAGE_PINS_ROUTES.readThread) {
     if (!tasks) throw new HttpError(400, sourceText("error.backend.threadRemoteUnsupported"));
     const input = { agentId, taskId: stringField(body, "taskId"), messageId: stringField(body, "messageId") };
+    requireTaskReadable(tasks.taskPrivateMemberId(agentId, input.taskId), context.member.id);
     for (let limit = typeof body.limit === "number" ? body.limit : 50; ; limit = Math.floor(limit / 2)) {
       const part = tasks.readTaskAround({ ...input, limit }, markerExclusionsForCapabilities(capabilities));
       const answer = { ...part, conversation: conversationSnapshotForCapabilities(part.conversation, capabilities) };
@@ -45,17 +57,24 @@ export async function routeMessagePins(
     }
   }
   if (typeof body.pinned !== "boolean") throw new HttpError(400, "Invalid pinned.");
-  const target = typeof body.taskId === "string" ? { agentId, taskId: body.taskId } : { agentId };
+  const taskId = typeof body.taskId === "string" ? body.taskId : undefined;
+  if (taskId !== undefined) requireTaskReadable(agents.taskPrivateMemberId(agentId, taskId), context.member.id);
+  const target = taskId !== undefined ? { agentId, taskId } : { agentId };
   try {
-    return json(
-      200,
-      await runMessagePin(
-        agents.setMessagePinned(
-          { ...target, messageId: stringField(body, "messageId"), pinned: body.pinned },
-          { kind: "person", sender: memberSender(context.member) ?? null },
-        ),
+    const snapshot = await runMessagePin(
+      agents.setMessagePinned(
+        { ...target, messageId: stringField(body, "messageId"), pinned: body.pinned },
+        { kind: "person", sender: memberSender(context.member) ?? null },
       ),
     );
+    return json(200, {
+      ...snapshot,
+      pins: snapshot.pins.filter((pin) => {
+        if (pin.taskId === null) return true;
+        const owner = agents.taskPrivateMemberId(agentId, pin.taskId);
+        return owner === null || owner === context.member.id;
+      }),
+    });
   } catch (error) {
     if (error instanceof MessagePinRefusedError) throw new HttpError(REFUSED_STATUS[error.reason], error.message);
     throw error;

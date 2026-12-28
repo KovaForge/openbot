@@ -392,6 +392,41 @@ export class AgentTasks implements TaskLanes {
     return task;
   }
 
+  createPrivate(agentId: string, memberId: string, text: string): AgentThreadRecord {
+    const title = taskTitle(text);
+    if (!title) throw new Error(sourceText("error.backend.threadTitleRequired"));
+    this.#archiveOldestToFreeAPlace(agentId);
+    this.#requireRoom(agentId);
+    const task = this.#store.create({
+      agentId,
+      origin: "user",
+      title,
+      titleSource: "auto",
+      privateMemberId: memberId,
+    });
+    this.#conversation.registerTaskThread(agentId, task.threadId);
+    this.changed(agentId);
+    return task;
+  }
+
+  privateMemberId(agentId: string, taskId: string): string | null {
+    const task = this.#store.task(taskId);
+    if (!task || task.agentId !== agentId) return null;
+    return task.privateMemberId;
+  }
+
+  privateMemberIdForThread(threadId: string): string | null {
+    return this.#store.taskForThread(threadId)?.privateMemberId ?? null;
+  }
+
+  requireReadable(agentId: string, taskId: string, readerId: string): AgentThreadRecord {
+    const task = this.require(agentId, taskId);
+    if (task.privateMemberId !== null && task.privateMemberId !== readerId) {
+      throw new Error(sourceText("error.backend.threadNotFound"));
+    }
+    return task;
+  }
+
   #checkedModel(agentId: string, requested: AgentBackupModelChoice): AgentBackupModelChoice {
     const agent = this.#hooks.agent(agentId);
     if (!agent) throw new Error(sourceText("error.agent.unknown", { id: agentId }));

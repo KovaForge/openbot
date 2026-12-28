@@ -29,6 +29,10 @@ export const messages = {
   "notification.machineAlert.cpu": "{server}: CPU 使用率 {percent}",
   "notification.machineAlert.body":
     "アラートのしきい値 {level} を超えました。「サーバーの設定」→「ストレージ」を確認してください。",
+  "notification.configSync.failedTitle": "設定のバックアップに問題があります",
+  "notification.configSync.failedBody": "{reason} サーバー設定 > 一般 > 設定のバックアップで修正してください。",
+  "notification.configSync.recoveredTitle": "設定のバックアップが復旧しました",
+  "notification.configSync.recoveredBody": "設定は再び GitHub にバックアップされています。",
   "notification.test": "通知は正常に動作しています。",
   "notification.welcome": "エージェントが対応を必要とするときは、ここでお知らせします。",
   "notification.toast.region": "通知",

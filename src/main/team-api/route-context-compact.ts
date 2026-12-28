@@ -8,11 +8,11 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel, stringField } from "./request-helpers";
+import { readJson, requireAgentLevel, requireTaskReadable, stringField } from "./request-helpers";
 
 export async function routeContextCompact(
   context: TeamApiRequestContext,
-  agents: Pick<TeamApiAgents, "compactAgentContext" | "compactTaskContext" | "listAgents">,
+  agents: Pick<TeamApiAgents, "compactAgentContext" | "compactTaskContext" | "listAgents" | "taskPrivateMemberId">,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json } = context;
@@ -30,7 +30,11 @@ export async function routeContextCompact(
   requireAgentLevel(context, agentId, "chat");
   try {
     if (url.pathname === CONTEXT_COMPACT_ROUTES.compact) await runCauseEffect(agents.compactAgentContext(agentId));
-    else await runCauseEffect(agents.compactTaskContext({ agentId, taskId: stringField(body, "taskId") }));
+    else {
+      const taskId = stringField(body, "taskId");
+      requireTaskReadable(agents.taskPrivateMemberId(agentId, taskId), context.member.id);
+      await runCauseEffect(agents.compactTaskContext({ agentId, taskId }));
+    }
   } catch (error) {
     if (error instanceof ContextCompactRefusedError) throw new HttpError(409, error.message);
     throw error;

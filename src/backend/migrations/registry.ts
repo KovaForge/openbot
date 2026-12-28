@@ -86,6 +86,7 @@ import { migration as agentThreadModelsMigration } from "./0090-agent-thread-mod
 import { migration as boardCardSourcesMigration } from "./0090-board-card-sources";
 import { migration as threadContextUsageMigration } from "./0091-thread-context-usage";
 import { migration as boardOutsideCardsMigration } from "./0094-board-outside-cards";
+import { migration as privateAgentThreadsMigration } from "./0096-private-agent-threads";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -178,4 +179,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...agentThreadModelsMigration, version: 93 },
   boardOutsideCardsMigration,
   { ...threadContextUsageMigration, version: 95 },
+  privateAgentThreadsMigration,
 ];

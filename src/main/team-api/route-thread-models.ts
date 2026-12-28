@@ -12,6 +12,7 @@ import {
   readJson,
   requireAgentLevel,
   requireListedAgent,
+  requireTaskReadable,
   requireVisibleBodyAgent,
   stringArray,
   stringField,
@@ -36,7 +37,9 @@ export async function routeThreadModels(
   const { model } = body;
   if (url.pathname === THREAD_MODELS_ROUTES.set) {
     if (!isNullableThreadModel(model)) throw new HttpError(400, sourceText("error.agent.modelUnavailable"));
-    return json(200, { model: tasks.setTaskModel({ agentId, taskId: stringField(body, "taskId"), model }) });
+    const taskId = stringField(body, "taskId");
+    requireTaskReadable(tasks.taskPrivateMemberId(agentId, taskId), member.id);
+    return json(200, { model: tasks.setTaskModel({ agentId, taskId, model }) });
   }
   if (!isAgentBackupModelChoice(model)) throw new HttpError(400, sourceText("error.agent.modelUnavailable"));
   const message = {

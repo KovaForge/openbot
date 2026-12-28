@@ -61,8 +61,15 @@ import type { McpSignInWait, ProviderSignInWait, ProviderSignInWaits } from "../
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
 import type { ShownTaskReport } from "../backend/agent-tasks/agent-tasks";
+import { privateMemberIdForEvent } from "../backend/agent-threads/private-thread-visibility";
 import type { FollowUpPost } from "../backend/follow-ups/service";
 import type { WorkflowNotice } from "../backend/workflows/workflows";
+import {
+  type ConfigSyncNoticeSource,
+  configSyncNoticeAllowed,
+  configSyncNoticeContent,
+} from "./config-sync-notifications";
+import type { ConfigSyncNotice } from "./config-sync-service";
 import { LONGEST_AWAY_MS, notificationRulesAwayAfterMs } from "./notification-rule-filters";
 import type { PushNotificationStore, PushTarget, StoredPushRegistration } from "./push-notification-store";
 import type { TeamApiAgents } from "./team-api/dependencies";
@@ -83,11 +90,19 @@ type PushNotificationAgents = Pick<
   TeamApiAgents,
   "on" | "off" | "listAgents" | "readConversationPageFor" | "getRuntimeSnapshot" | "listConversationReads"
 > &
-  Pick<AgentService, "readTask" | "listTaskReads">;
+  Pick<AgentService, "readTask" | "listTaskReads"> & {
+    threadPrivateMemberId?(threadId: string): string | null;
+    taskPrivateMemberId?(agentId: string, taskId: string): string | null;
+  };
 
 interface WorkflowPushNotice {
   type: "workflow-notice";
   notice: WorkflowNotice;
+}
+
+interface ConfigSyncPushNotice {
+  type: "config-sync-notice";
+  notice: ConfigSyncNotice;
 }
 
 export interface TaskReportSource {
@@ -103,7 +118,7 @@ interface TaskReportPushNotice {
   answer: { id: string; text: string; createdAt: string };
 }
 
-type PushNotice = AgentEvent | SignInWaitNotice | WorkflowPushNotice | TaskReportPushNotice;
+type PushNotice = AgentEvent | SignInWaitNotice | WorkflowPushNotice | ConfigSyncPushNotice | TaskReportPushNotice;
 type BoardNoticeAgentEvent = Extract<AgentEvent, { type: "board-notice" }>;
 type UsageLimitReachedEvent = Extract<AgentEvent, { type: "usage-limit-reached" }>;
 
@@ -126,6 +141,8 @@ interface PushNotificationOptions {
   followUps?: Pick<AgentService["followUps"], "subscribe">;
   signInWaits?: Pick<ProviderSignInWaits, "on" | "off">;
   workflowNotices?: WorkflowNoticeSource;
+  configSyncNotices?: ConfigSyncNoticeSource;
+  ownerMemberId?(): string | null;
   taskReports?: TaskReportSource;
   workflowDetail?(workflowId: string): Effect.Effect<WorkflowPushDetail | null>;
   workflowAllows?(viewer: PushNotificationViewer, graph: WorkflowGraph, need: WorkflowPushNeed): boolean;
@@ -232,6 +249,10 @@ export class PushNotificationService {
   #stopFollowUps: (() => void) | undefined;
   readonly #workflowListener = (notice: WorkflowNotice) => {
     const received: WorkflowPushNotice = { type: "workflow-notice", notice };
+    Effect.runFork(this.#deliver(received).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+  };
+  readonly #configSyncListener = (notice: ConfigSyncNotice) => {
+    const received: ConfigSyncPushNotice = { type: "config-sync-notice", notice };
     Effect.runFork(this.#deliver(received).pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
   };
   #scope = Scope.makeUnsafe();
@@ -359,6 +380,7 @@ export class PushNotificationService {
       this.#stopFollowUps?.();
       this.#stopFollowUps = undefined;
       this.#options.workflowNotices?.off("notice", this.#workflowListener);
+      this.#options.configSyncNotices?.off("notice", this.#configSyncListener);
       this.#options.taskReports?.off("taskReportShown", this.#taskReportListener);
     }
     this.#listening = false;
@@ -394,6 +416,7 @@ export class PushNotificationService {
     if (received.type === "provider-sign-in-wait" || received.type === "mcp-sign-in-wait")
       return yield* this.#deliverSignInWait(received, only);
     if (received.type === "workflow-notice") return yield* this.#deliverWorkflowNotice(received, only);
+    if (received.type === "config-sync-notice") return yield* this.#deliverConfigSyncNotice(received, only);
     if (received.type === "usage-limit-reached") return yield* this.#deliverUsageLimit(received, only);
     if (received.type === "board-notice") return yield* this.#deliverBoardNotice(received, only);
     if (
@@ -423,6 +446,16 @@ export class PushNotificationService {
             )))
       )
         return false;
+      const privateOwner = this.#options.agents.threadPrivateMemberId
+        ? privateMemberIdForEvent(
+            event,
+            (threadId) => this.#options.agents.threadPrivateMemberId?.(threadId) ?? null,
+            this.#options.agents.taskPrivateMemberId
+              ? (agentId, taskId) => this.#options.agents.taskPrivateMemberId?.(agentId, taskId) ?? null
+              : undefined,
+          )
+        : null;
+      if (privateOwner !== null && privateOwner !== registration.stored.memberId) return false;
       return this.#reaches(registration, received, subject.agentId, {
         desktopNotifies,
         hostEvent: desktopNotifies ? event : agentEvent,
@@ -533,6 +566,41 @@ export class PushNotificationService {
       yield* this.#send(registration, sealedContent, content.body).pipe(
         Effect.forkIn(this.#scope, { startImmediately: true }),
       );
+    }
+  });
+
+  #deliverConfigSyncNotice = Effect.fn("PushNotifications.deliverConfigSyncNotice")(function* (
+    this: PushNotificationService,
+    received: ConfigSyncPushNotice,
+    only?: Registration,
+  ) {
+    const ownerId = this.#options.ownerMemberId?.() ?? null;
+    if (!ownerId || !this.#options.memberActive(ownerId)) return;
+    const now = this.#now();
+    const targets = (only ? [only] : [...this.#registrations.values()]).filter(
+      (registration) => registration.stored.memberId === ownerId,
+    );
+    for (const registration of targets) {
+      const { stored } = registration;
+      const { value, memberId } = stored;
+      if (stored.platform !== "android" && value.token === null) continue;
+      if (value.mutedUntil !== null && value.mutedUntil * 1_000 > now) continue;
+      const rules = this.#options.memberRules?.(memberId) ?? null;
+      const awayAfterMs = rules ? notificationRulesAwayAfterMs(rules) : this.#awayAfterMs;
+      if (awayAfterMs !== null && this.#options.atHostComputer(ownerId, null, awayAfterMs)) continue;
+      const level = this.#options.memberLevels?.(memberId).server ?? value.level;
+      if (!configSyncNoticeAllowed(level, false, rules, "phone", now)) continue;
+      const translate = translateFor(resolveLocale("system", value.locale));
+      const { title, body } = configSyncNoticeContent(received.notice, translate);
+      const content: PushNotificationContent = {
+        serverId: value.serverId,
+        agentId: "",
+        threadId: null,
+        kind: received.notice.kind === "recovered" ? "reply" : "failed",
+        title,
+        body,
+      };
+      yield* this.#send(registration, content, body).pipe(Effect.forkIn(this.#scope, { startImmediately: true }));
     }
   });
 
@@ -962,6 +1030,7 @@ export class PushNotificationService {
       );
     });
     this.#options.workflowNotices?.on("notice", this.#workflowListener);
+    this.#options.configSyncNotices?.on("notice", this.#configSyncListener);
     this.#options.taskReports?.on("taskReportShown", this.#taskReportListener);
     this.#listening = true;
   }

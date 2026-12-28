@@ -242,6 +242,7 @@ const agents = {
   readConversationPageFor: () => Effect.succeed(page()),
   readTask: routineThread,
   getRuntimeSnapshot: snapshot,
+  threadPrivateMemberId: () => null,
   listTaskReads: () => [],
   listConversationReads: () =>
     Object.fromEntries(

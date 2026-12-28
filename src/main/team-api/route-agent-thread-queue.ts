@@ -12,6 +12,7 @@ import {
   readJson,
   requireAgentLevel,
   requireListedAgent,
+  requireTaskReadable,
   stringArray,
   stringField,
   WEBRTC_FRAME_BODY_BUDGET,
@@ -38,7 +39,7 @@ export async function routeAgentThreadQueue(
   requireAgentLevel(context, agentId, "chat");
   if (url.pathname === AGENT_THREAD_QUEUE_ROUTES.list) {
     const threads = tasks
-      .listTasks(agentId)
+      .tasksForReader(tasks.listTasks(agentId), context.member.id)
       .tasks.flatMap((task) => (task.queue?.length ? [{ taskId: task.id, deliveries: task.queue }] : []))
       .slice(0, AGENT_THREAD_QUEUE_LIMIT)
       .map((thread) => ({
@@ -50,11 +51,13 @@ export async function routeAgentThreadQueue(
       }));
     return json(200, { agentId, threads: inFrame(agentId, threads) });
   }
+  const taskId = stringField(body, "taskId");
+  requireTaskReadable(tasks.taskPrivateMemberId(agentId, taskId), context.member.id);
   try {
     await runCauseEffect(
       agents.reorderQueue({
         agentId,
-        taskId: stringField(body, "taskId"),
+        taskId,
         deliveryIds: stringArray(body, "deliveryIds", AGENT_THREAD_QUEUE_LIMIT),
       }),
     );

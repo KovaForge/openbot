@@ -35,6 +35,10 @@ export const messages = {
   "notification.machineAlert.cpu": "{server}: CPU occupata ({percent})",
   "notification.machineAlert.body":
     "Ha superato la soglia di avviso di {level}. Vedi Impostazioni server > Archiviazione.",
+  "notification.configSync.failedTitle": "Il backup delle impostazioni richiede attenzione",
+  "notification.configSync.failedBody": "{reason} Risolvilo in Impostazioni server > Generale > Backup configurazione.",
+  "notification.configSync.recoveredTitle": "Il backup delle impostazioni funziona di nuovo",
+  "notification.configSync.recoveredBody": "Le tue impostazioni vengono di nuovo salvate su GitHub.",
   "notification.test": "Le notifiche sono attive.",
   "notification.welcome": "Quando un agente ha bisogno di te, OpenBot ti avvisa qui.",
   "notification.toast.region": "Notifiche",

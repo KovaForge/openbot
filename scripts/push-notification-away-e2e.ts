@@ -128,6 +128,7 @@ const agents = {
     throw new Error("Previews are off in this check.");
   },
   getRuntimeSnapshot: snapshot,
+  threadPrivateMemberId: () => null,
   listConversationReads: reads,
   listTaskReads: () => [],
 };

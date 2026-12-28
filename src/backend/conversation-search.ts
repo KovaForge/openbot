@@ -53,6 +53,7 @@ interface ConversationSearchInput {
   readonly limit?: number | undefined;
   readonly includeSideThreads?: boolean | undefined;
   readonly excludedAgentIds?: ReadonlySet<string> | undefined;
+  readonly readerMemberId?: string | null | undefined;
   readonly budget?: ConversationSearchBudget | undefined;
 }
 
@@ -66,6 +67,7 @@ export interface ConversationSearchDatabase {
     requestedLimit?: number,
     includeSideThreads?: boolean,
     excludedAgentIds?: ReadonlySet<string>,
+    readerMemberId?: string | null,
   ): MessageSearchPlan | null;
 }
 
@@ -132,6 +134,7 @@ function prepare(database: ConversationSearchDatabase, input: ConversationSearch
         input.limit,
         input.includeSideThreads,
         input.excludedAgentIds,
+        input.readerMemberId ?? null,
       ),
     catch: failed,
   });

@@ -603,6 +603,24 @@ export function agentIpcHandlers({
     )
       throw new Error(sourceText("error.backend.channelNotFound"));
   };
+  const canSeeLocalPrivate = (owner: string | null): boolean => owner === null || owner === host.channelActor().id;
+  const requireLocalTaskOwner = (agentId: string, taskId: string): void => {
+    if (!canSeeLocalPrivate(service.taskPrivateMemberId(agentId, taskId)))
+      throw new Error(sourceText("error.backend.threadNotFound"));
+  };
+  const canSeeLocalRequest = (requestId: string | number): boolean => {
+    const threadId = service.threadIdForRequest(requestId);
+    return threadId === undefined || canSeeLocalPrivate(service.threadPrivateMemberId(threadId));
+  };
+  const requireLocalRequestOwner = (requestId: string | number): void => {
+    if (!canSeeLocalRequest(requestId)) throw new Error(sourceText("error.backend.threadNotFound"));
+  };
+  const visibleLocalPins = (snapshot: ReturnType<typeof service.listPinnedMessages>) => ({
+    ...snapshot,
+    pins: snapshot.pins.filter(
+      (pin) => pin.taskId === null || canSeeLocalPrivate(service.taskPrivateMemberId(snapshot.agentId, pin.taskId)),
+    ),
+  });
   return {
     agent: {
       getStatus: scopedQueryHandler({
@@ -610,7 +628,7 @@ export function agentIpcHandlers({
         remote: (serverId) => runCauseEffect(readRemoteAgentStatus(remoteServers, serverId)),
       }),
       getRuntimeSnapshot: scopedQueryHandler({
-        local: () => service.getRuntimeSnapshot(),
+        local: () => service.filterRuntimeSnapshotForViewer(service.getRuntimeSnapshot(), host.channelActor().id),
         remote: async (serverId) => {
           await runCauseEffect(remoteServers.refreshRuntimeSnapshots(serverId));
           return null;
@@ -1292,7 +1310,10 @@ export function agentIpcHandlers({
         remote: (input, serverId) => saveRemoteSidebarPins(serverId, SIDEBAR_PINS_ROUTES.seed, input),
       }),
       askSideQuestion: scopedHandler(parseAskSideQuestion, {
-        local: (input) => runCauseEffect(service.askSideQuestion(input)),
+        local: (input) => {
+          if (input.taskId !== undefined) requireLocalTaskOwner(input.agentId, input.taskId);
+          return runCauseEffect(service.askSideQuestion(input));
+        },
         remote: (input, serverId) => {
           if (
             !remoteServers.supportsCapability(serverId, SIDE_QUESTION_CAPABILITY) ||
@@ -1686,8 +1707,10 @@ export function agentIpcHandlers({
         },
       }),
       deleteConversationMessage: scopedHandler(parseDeleteConversationMessage, {
-        local: (input) =>
-          runMessageDelete(service.deleteConversationMessage(input, { memberId: null, deleteAny: true })),
+        local: (input) => {
+          if (input.taskId !== undefined) requireLocalTaskOwner(input.agentId, input.taskId);
+          return runMessageDelete(service.deleteConversationMessage(input, { memberId: null, deleteAny: true }));
+        },
         remote: (input, serverId) =>
           input.taskId === undefined
             ? remoteMessageDelete(serverId, MESSAGE_DELETE_ROUTES.agent, {
@@ -1714,7 +1737,10 @@ export function agentIpcHandlers({
         },
       }),
       sendMessage: scopedHandler(parseSendMessage, {
-        local: (input) => runCauseEffect(service.sendMessage(input, host.conversationSender())),
+        local: (input) => {
+          if (input.taskId !== undefined) requireLocalTaskOwner(input.agentId, input.taskId);
+          return runCauseEffect(service.sendMessage(input, host.conversationSender()));
+        },
         remote: (input, serverId) => {
           if (remoteServers.supportsCapability(serverId, "agent-meet-v1") && meetCommand(input)) {
             if (input.taskId) throw new Error(sourceText("status.agent.meetUnavailable"));
@@ -1844,7 +1870,7 @@ export function agentIpcHandlers({
         },
       }),
       listPinnedMessages: scopedHandler(parseAgentId, {
-        local: (agentId) => service.listPinnedMessages(agentId),
+        local: (agentId) => visibleLocalPins(service.listPinnedMessages(agentId)),
         remote: (agentId, serverId) => {
           if (!remoteServers.supportsCapability(serverId, MESSAGE_PINS_CAPABILITY)) return { agentId, pins: [] };
           return runCauseEffect(
@@ -1856,7 +1882,12 @@ export function agentIpcHandlers({
         },
       }),
       setMessagePinned: scopedHandler(parseSetMessagePinned, {
-        local: (input) => runMessagePin(service.setMessagePinned(input, { kind: "person", sender: null })),
+        local: (input) => {
+          if (input.taskId !== undefined) requireLocalTaskOwner(input.agentId, input.taskId);
+          return runMessagePin(service.setMessagePinned(input, { kind: "person", sender: null })).then(
+            visibleLocalPins,
+          );
+        },
         remote: (input, serverId) => {
           if (!remoteServers.supportsCapability(serverId, MESSAGE_PINS_CAPABILITY))
             throw new Error(sourceText("error.team.messagePinsUnsupported"));
@@ -1962,7 +1993,12 @@ export function agentIpcHandlers({
         },
       }),
       readTaskPage: scopedHandler(parseReadAgentTaskPage, {
-        local: (parsed) => service.readTaskPage(parsed),
+        local: (parsed) => {
+          const owner = service.taskPrivateMemberId(parsed.agentId, parsed.taskId);
+          if (owner !== null && owner !== host.channelActor().id)
+            throw new Error(sourceText("error.backend.threadNotFound"));
+          return service.readTaskPage(parsed);
+        },
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_PAGES_CAPABILITY)) taskRemoteUnsupported();
           return runCauseEffect(
@@ -1979,7 +2015,12 @@ export function agentIpcHandlers({
         },
       }),
       readTaskAround: scopedHandler(parseReadAgentTaskAround, {
-        local: (parsed) => service.readTaskAround(parsed),
+        local: (parsed) => {
+          const owner = service.taskPrivateMemberId(parsed.agentId, parsed.taskId);
+          if (owner !== null && owner !== host.channelActor().id)
+            throw new Error(sourceText("error.backend.threadNotFound"));
+          return service.readTaskAround(parsed);
+        },
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, MESSAGE_PINS_CAPABILITY)) taskRemoteUnsupported();
           return runCauseEffect(
@@ -2023,7 +2064,12 @@ export function agentIpcHandlers({
         },
       }),
       setTaskModel: scopedHandler(parseSetThreadModel, {
-        local: (input) => service.setTaskModel(input),
+        local: (input) => {
+          const owner = service.taskPrivateMemberId(input.agentId, input.taskId);
+          if (owner !== null && owner !== host.channelActor().id)
+            throw new Error(sourceText("error.backend.threadNotFound"));
+          return service.setTaskModel(input);
+        },
         remote: (input, serverId) => {
           if (!remoteServers.supportsCapability(serverId, THREAD_MODELS_CAPABILITY)) threadModelsUnsupported();
           return runCauseEffect(
@@ -2046,7 +2092,10 @@ export function agentIpcHandlers({
         },
       }),
       branchTask: scopedHandler(parseBranchAgentTask, {
-        local: (parsed) => runCauseEffect(host.branchAgentTask(parsed)),
+        local: (parsed) => {
+          if (parsed.taskId !== null) requireLocalTaskOwner(parsed.agentId, parsed.taskId);
+          return runCauseEffect(host.branchAgentTask(parsed));
+        },
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_BRANCHES_CAPABILITY))
             throw new Error(sourceText("error.backend.branchRemoteUnsupported"));
@@ -2064,17 +2113,32 @@ export function agentIpcHandlers({
         },
       }),
       stopTask: scopedHandler(parseAgentTask, {
-        local: (parsed) => runCauseEffect(service.stopTask(parsed)),
+        local: (parsed) => {
+          requireLocalTaskOwner(parsed.agentId, parsed.taskId);
+          return runCauseEffect(service.stopTask(parsed));
+        },
         remote: (parsed, serverId) =>
           remoteTaskRequest(serverId, AGENT_TASKS_ROUTES.stop, acceptEmpty, agentTaskBody(parsed)),
       }),
       closeTask: scopedHandler(parseAgentTask, {
-        local: (parsed) => runCauseEffect(service.closeTask(parsed)),
+        local: (parsed) => {
+          requireLocalTaskOwner(parsed.agentId, parsed.taskId);
+          return runCauseEffect(service.closeTask(parsed));
+        },
         remote: (parsed, serverId) =>
           remoteTaskRequest(serverId, AGENT_TASKS_ROUTES.close, acceptEmpty, agentTaskBody(parsed)),
       }),
       archiveTasks: scopedHandler(parseArchiveAgentTasks, {
-        local: (parsed) => service.archiveTasks(parsed),
+        local: (parsed) => {
+          const actorId = host.channelActor().id;
+          return service.archiveTasks({
+            agentId: parsed.agentId,
+            taskIds: parsed.taskIds.filter((taskId) => {
+              const owner = service.taskPrivateMemberId(parsed.agentId, taskId);
+              return owner === null || owner === actorId;
+            }),
+          });
+        },
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, AGENT_THREADS_ARCHIVE_CAPABILITY)) taskRemoteUnsupported();
           return runCauseEffect(
@@ -2086,12 +2150,20 @@ export function agentIpcHandlers({
         },
       }),
       reopenTask: scopedHandler(parseAgentTask, {
-        local: (parsed) => service.reopenTask(parsed),
+        local: (parsed) => {
+          requireLocalTaskOwner(parsed.agentId, parsed.taskId);
+          return service.reopenTask(parsed);
+        },
         remote: (parsed, serverId) =>
           remoteTaskRequest(serverId, AGENT_TASKS_ROUTES.reopen, acceptEmpty, agentTaskBody(parsed)),
       }),
       renameTask: scopedHandler(parseRenameAgentTask, {
-        local: (parsed) => service.renameTask(parsed, parsed.title),
+        local: (parsed) => {
+          const owner = service.taskPrivateMemberId(parsed.agentId, parsed.taskId);
+          if (owner !== null && owner !== host.channelActor().id)
+            throw new Error(sourceText("error.backend.threadNotFound"));
+          return service.renameTask(parsed, parsed.title);
+        },
         remote: (parsed, serverId) =>
           remoteThreadRequest(serverId, AGENT_THREADS_ROUTES.rename, {
             agentId: parsed.agentId,
@@ -2100,7 +2172,12 @@ export function agentIpcHandlers({
           }),
       }),
       deleteTask: scopedHandler(parseAgentTask, {
-        local: (parsed) => runCauseEffect(service.deleteTask(parsed)),
+        local: (parsed) => {
+          const owner = service.taskPrivateMemberId(parsed.agentId, parsed.taskId);
+          if (owner !== null && owner !== host.channelActor().id)
+            throw new Error(sourceText("error.backend.threadNotFound"));
+          return runCauseEffect(service.deleteTask(parsed));
+        },
         remote: (parsed, serverId) => remoteThreadRequest(serverId, AGENT_THREADS_ROUTES.delete, agentTaskBody(parsed)),
       }),
       listTaskReads: scopedHandler(parseAgentId, {
@@ -2184,7 +2261,10 @@ export function agentIpcHandlers({
           ),
       }),
       reorderQueue: scopedHandler(parseReorderQueue, {
-        local: (parsed) => runCauseEffect(service.reorderQueue(parsed)),
+        local: (parsed) => {
+          if (parsed.taskId !== undefined) requireLocalTaskOwner(parsed.agentId, parsed.taskId);
+          return runCauseEffect(service.reorderQueue(parsed));
+        },
         remote: (parsed, serverId) => {
           if (parsed.taskId !== undefined) {
             if (!remoteServers.supportsCapability(serverId, AGENT_THREAD_QUEUE_CAPABILITY))
@@ -2276,12 +2356,16 @@ export function agentIpcHandlers({
         remote: (agentId, serverId) => remoteCompact(serverId, CONTEXT_COMPACT_ROUTES.compact, { agentId }),
       }),
       compactTaskContext: scopedHandler(parseAgentTask, {
-        local: (parsed) => runCauseEffect(service.compactTaskContext(parsed)),
+        local: (parsed) => {
+          requireLocalTaskOwner(parsed.agentId, parsed.taskId);
+          return runCauseEffect(service.compactTaskContext(parsed));
+        },
         remote: ({ agentId, taskId }, serverId) =>
           remoteCompact(serverId, CONTEXT_COMPACT_ROUTES.compactTask, { agentId, taskId }),
       }),
       respondToPrompt: scopedHandler(parsePromptResponse, {
         local: (parsed) => {
+          requireLocalRequestOwner(parsed.requestId);
           const sender = host.conversationSender();
           return runCauseEffect(service.respondToPrompt(parsed, { ...(sender ? { sender } : {}), privileged: true }));
         },
@@ -2294,7 +2378,10 @@ export function agentIpcHandlers({
           ),
       }),
       respondToApproval: scopedHandler(parseApprovalResponse, {
-        local: (parsed) => runCauseEffect(service.respondToApproval(parsed)),
+        local: (parsed) => {
+          requireLocalRequestOwner(parsed.requestId);
+          return runCauseEffect(service.respondToApproval(parsed));
+        },
         remote: (parsed, serverId) =>
           runCauseEffect(
             remoteServers.request(serverId, TEAM_API_ROUTES.respond.approval, decodeVoid, {
@@ -2305,6 +2392,7 @@ export function agentIpcHandlers({
       }),
       readPendingApproval: scopedHandler(parseReadPendingApprovalInput, {
         local: ({ agentId, requestId }) => {
+          if (!canSeeLocalRequest(requestId)) return null;
           const approval = service.pendingApproval(requestId);
           return approval?.agentId === agentId ? approval : null;
         },
@@ -2319,10 +2407,13 @@ export function agentIpcHandlers({
         },
       }),
       readMediaApproval: scopedHandler(parseReadMediaApprovalInput, {
-        local: ({ agentId, requestId }) => ({
-          media: service.pendingMediaApproval(agentId, requestId) ?? null,
-          hold: service.pendingCreditsHold(agentId, requestId, true, true) ?? null,
-        }),
+        local: ({ agentId, requestId }) =>
+          canSeeLocalRequest(requestId)
+            ? {
+                media: service.pendingMediaApproval(agentId, requestId) ?? null,
+                hold: service.pendingCreditsHold(agentId, requestId, true, true) ?? null,
+              }
+            : { media: null, hold: null },
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, MEDIA_APPROVAL_CHOICE_CAPABILITY))
             return { media: null, hold: null };
@@ -2335,7 +2426,10 @@ export function agentIpcHandlers({
         },
       }),
       respondToMediaApproval: scopedHandler(parseRespondToMediaApprovalInput, {
-        local: (parsed) => runCauseEffect(service.respondToMediaApproval(parsed)),
+        local: (parsed) => {
+          requireLocalRequestOwner(parsed.requestId);
+          return runCauseEffect(service.respondToMediaApproval(parsed));
+        },
         remote: (parsed, serverId) => {
           if (!remoteServers.supportsCapability(serverId, MEDIA_APPROVAL_CHOICE_CAPABILITY))
             throw new Error(sourceText("error.team.mediaApprovalChoiceUnsupported"));
@@ -2348,7 +2442,10 @@ export function agentIpcHandlers({
         },
       }),
       respondToCreditsHold: scopedHandler(parseRespondToCreditsHoldInput, {
-        local: (parsed) => runCauseEffect(service.respondToCreditsHold(parsed)),
+        local: (parsed) => {
+          requireLocalRequestOwner(parsed.requestId);
+          return runCauseEffect(service.respondToCreditsHold(parsed));
+        },
         remote: ({ action, ...read }, serverId) => {
           const own = action === "own";
           if (
@@ -2395,7 +2492,12 @@ export function agentIpcHandlers({
         },
       }),
       listPendingPrompts: scopedQueryHandler({
-        local: () => pendingPromptsWithinLimits(service.pendingPrompts()),
+        local: () =>
+          pendingPromptsWithinLimits(
+            service
+              .pendingPrompts()
+              .filter((prompt) => canSeeLocalPrivate(service.threadPrivateMemberId(prompt.threadId))),
+          ),
         remote: (serverId) => {
           if (!remoteServers.supportsCapability(serverId, PENDING_PROMPTS_CAPABILITY)) return [];
           return runCauseEffect(
@@ -2407,7 +2509,10 @@ export function agentIpcHandlers({
         },
       }),
       respondToBrowserSecret: scopedHandler(parseLocalBrowserSecretResponse, {
-        local: (parsed) => runCauseEffect(service.respondToBrowserSecret(parsed)),
+        local: (parsed) => {
+          requireLocalRequestOwner(parsed.requestId);
+          return runCauseEffect(service.respondToBrowserSecret(parsed));
+        },
         remote: (parsed, serverId) => {
           if (parsed.decision !== "submit" || !parsed.saveToVault)
             return runCauseEffect(
@@ -2427,7 +2532,10 @@ export function agentIpcHandlers({
         },
       }),
       respondToBrowserTakeover: scopedHandler(parseBrowserTakeoverResponse, {
-        local: (parsed) => runCauseEffect(service.respondToBrowserTakeover(parsed)),
+        local: (parsed) => {
+          requireLocalRequestOwner(parsed.requestId);
+          return runCauseEffect(service.respondToBrowserTakeover(parsed));
+        },
         remote: (parsed, serverId) =>
           runCauseEffect(
             remoteServers.request(serverId, TEAM_API_ROUTES.respond.browserTakeover, decodeVoid, {

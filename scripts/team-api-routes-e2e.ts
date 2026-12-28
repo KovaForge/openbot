@@ -3120,6 +3120,10 @@ const fakeAgents: TeamApiAgents = {
   },
   respondToBrowserSecret: (input) => Effect.sync(() => record("respondToBrowserSecret", input)),
   respondToBrowserTakeover: unused("respondToBrowserTakeover"),
+  threadIdForRequest: () => undefined,
+  threadPrivateMemberId: () => null,
+  taskPrivateMemberId: () => null,
+  canMemberReadAttachment: () => true,
 };
 
 let longThreadQueue = false;
@@ -3130,6 +3134,8 @@ const openedRoutineThreads = new Set<string>();
 const threadChats = new Map<string, ConversationSnapshot>();
 const fakeAgentTasks: TeamApiAgentTasks = {
   listAgents: () => agents,
+  taskPrivateMemberId: () => null,
+  threadPrivateMemberId: () => null,
   tasksForReader: (snapshot, readerId) => ({
     ...snapshot,
     tasks: snapshot.tasks.map((task) =>

@@ -22,5 +22,5 @@ export async function routeAgentThreadRequests(
   if (hiddenAgentIds.has(agentId)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireListedAgent(tasks, agentId);
   requireAgentLevel(context, agentId, "chat");
-  return json(200, agentThreadRequestsOf(tasks.listTasks(agentId)));
+  return json(200, agentThreadRequestsOf(tasks.tasksForReader(tasks.listTasks(agentId), context.member.id)));
 }

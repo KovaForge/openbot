@@ -23,6 +23,12 @@ export const CONFIG_SYNC_SETTLE_MS = 2 * 60_000;
 export const CONFIG_SYNC_MAX_WAIT_MS = 15 * 60_000;
 export const CONFIG_SYNC_MIN_GAP_MS = 10 * 60_000;
 export const CONFIG_SYNC_RETRY_MS = 15 * 60_000;
+export const CONFIG_SYNC_FAILURE_NOTICE_MS = 24 * 60 * 60_000;
+export const CONFIG_SYNC_FAILURE_REPEAT_MS = 24 * 60 * 60_000;
+
+export type ConfigSyncNotice =
+  | { kind: "failed"; error: ConfigSyncError; failingSince: string; notifiedAt: string }
+  | { kind: "recovered"; recoveredAt: string };
 
 interface ConfigSyncSaved extends ConfigSyncSettings {
   repositoryId: number | null;
@@ -30,6 +36,9 @@ interface ConfigSyncSaved extends ConfigSyncSettings {
   lastSyncedAt: string | null;
   lastCommit: string | null;
   fileCount: number | null;
+  failingSince: string | null;
+  lastFailureNotifiedAt: string | null;
+  failureNotified: boolean;
 }
 
 const DEFAULT_SAVED: ConfigSyncSaved = {
@@ -39,10 +48,18 @@ const DEFAULT_SAVED: ConfigSyncSaved = {
   lastSyncedAt: null,
   lastCommit: null,
   fileCount: null,
+  failingSince: null,
+  lastFailureNotifiedAt: null,
+  failureNotified: false,
 };
 
 function nullableText(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 && value.length < 200 ? value : null;
+}
+
+function nullableTimestamp(value: unknown): string | null {
+  const text = nullableText(value);
+  return text !== null && Number.isFinite(Date.parse(text)) ? text : null;
 }
 
 function decodeSaved(parsed: unknown): ConfigSyncSaved | null {
@@ -62,6 +79,9 @@ function decodeSaved(parsed: unknown): ConfigSyncSaved | null {
     lastSyncedAt: nullableText(parsed.lastSyncedAt),
     lastCommit: nullableText(parsed.lastCommit),
     fileCount: typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null,
+    failingSince: nullableTimestamp(parsed.failingSince),
+    lastFailureNotifiedAt: nullableTimestamp(parsed.lastFailureNotifiedAt),
+    failureNotified: parsed.failureNotified === true,
   };
 }
 
@@ -80,6 +100,7 @@ export interface ConfigSyncServiceOptions {
   source: ConfigSnapshotSource;
   github: ConfigSyncGitHub;
   installUrl: () => string | null;
+  onNotice?: (notice: ConfigSyncNotice) => void;
   now?: () => number;
   checkIntervalMs?: number;
 }
@@ -89,6 +110,7 @@ export class ConfigSyncService {
   readonly #source: ConfigSnapshotSource;
   readonly #github: ConfigSyncGitHub;
   readonly #installUrl: () => string | null;
+  readonly #onNotice: ((notice: ConfigSyncNotice) => void) | undefined;
   readonly #now: () => number;
   readonly #checkIntervalMs: number;
   #timer: ReturnType<typeof setInterval> | null = null;
@@ -114,6 +136,7 @@ export class ConfigSyncService {
     this.#source = options.source;
     this.#github = options.github;
     this.#installUrl = options.installUrl;
+    this.#onNotice = options.onNotice;
     this.#now = options.now ?? Date.now;
     this.#checkIntervalMs = options.checkIntervalMs ?? CONFIG_SYNC_CHECK_MS;
   }
@@ -140,7 +163,17 @@ export class ConfigSyncService {
 
   status(): ConfigSyncStatus {
     const saved = this.#store.get();
-    const { repositoryId: _id, lastHash: _hash, lastSyncedAt, lastCommit, fileCount, ...settings } = saved;
+    const {
+      repositoryId: _id,
+      lastHash: _hash,
+      lastSyncedAt,
+      lastCommit,
+      fileCount,
+      failingSince: _failingSince,
+      lastFailureNotifiedAt: _lastFailureNotifiedAt,
+      failureNotified: _failureNotified,
+      ...settings
+    } = saved;
     let state: ConfigSyncState = "idle";
     if (!saved.enabled) state = "off";
     else if (this.#syncing) state = "syncing";
@@ -176,6 +209,9 @@ export class ConfigSyncService {
         return {
           ...current,
           ...settings,
+          failingSince: null,
+          lastFailureNotifiedAt: null,
+          failureNotified: false,
           ...(retargeted
             ? { repositoryId: null, lastHash: null, lastSyncedAt: null, lastCommit: null, fileCount: null }
             : {}),
@@ -220,23 +256,26 @@ export class ConfigSyncService {
     const target = parseConfigSyncTarget(saved);
     if (!target) {
       this.#error = "invalid-target";
+      await this.#recordFailure("invalid-target", this.#now(), current);
       return;
     }
     try {
       const snapshot = await buildConfigSnapshot(this.#source);
       if (!current()) return;
+      const now = this.#now();
       if (snapshot.blocked.length > 0) {
         logger.warn("A settings file looks like it holds a secret, so nothing was uploaded.", {
           files: snapshot.blocked,
         });
         this.#error = "blocked-secret";
         this.#pendingHash = null;
+        await this.#recordFailure("blocked-secret", now, current);
         return;
       }
-      const now = this.#now();
       if (!manual && snapshot.hash === saved.lastHash) {
         this.#pendingHash = null;
         this.#error = null;
+        await this.#recordRecovery(now, current);
         return;
       }
       if (this.#pendingHash !== snapshot.hash) {
@@ -245,10 +284,18 @@ export class ConfigSyncService {
         this.#pendingSince = now;
       }
       if (!manual) {
-        if (this.#failedHash === snapshot.hash && now - this.#failedAt < CONFIG_SYNC_RETRY_MS) return;
+        if (this.#failedHash === snapshot.hash && now - this.#failedAt < CONFIG_SYNC_RETRY_MS) {
+          if (this.#error !== null && this.#error !== "blocked-secret")
+            await this.#recordFailure(this.#error, now, current);
+          return;
+        }
         const settled =
           now - this.#pendingSince >= CONFIG_SYNC_SETTLE_MS || now - this.#firstPendingSince >= CONFIG_SYNC_MAX_WAIT_MS;
-        if (!settled || now - this.#lastAttemptAt < CONFIG_SYNC_MIN_GAP_MS) return;
+        if (!settled || now - this.#lastAttemptAt < CONFIG_SYNC_MIN_GAP_MS) {
+          if (this.#error !== null && this.#error !== "blocked-secret")
+            await this.#recordFailure(this.#error, now, current);
+          return;
+        }
       }
       this.#syncing = true;
       this.#lastAttemptAt = now;
@@ -266,12 +313,15 @@ export class ConfigSyncService {
           },
         });
         if (!pushed || !current()) return;
-        const syncedAt = new Date(this.#now()).toISOString();
+        const completedAt = this.#now();
+        const syncedAt = new Date(completedAt).toISOString();
         let applied = false;
+        let wasNotified = false;
         await Effect.runPromise(
           this.#store.update((state) => {
             if (!current() || !sameTarget(parseConfigSyncTarget(state), target)) return state;
             applied = true;
+            wasNotified = state.failureNotified;
             return {
               ...state,
               repositoryId: pushed.repositoryId,
@@ -279,6 +329,9 @@ export class ConfigSyncService {
               lastSyncedAt: syncedAt,
               lastCommit: pushed.commit ?? state.lastCommit,
               fileCount: pushed.fileCount,
+              failingSince: null,
+              lastFailureNotifiedAt: null,
+              failureNotified: false,
             };
           }),
         );
@@ -286,6 +339,7 @@ export class ConfigSyncService {
         this.#error = null;
         this.#pendingHash = null;
         this.#failedHash = null;
+        if (wasNotified) this.#emitNotice({ kind: "recovered", recoveredAt: syncedAt });
         logger.info(pushed.commit ? "Settings were committed." : "Settings were already up to date.");
       } finally {
         if (current()) this.#syncing = false;
@@ -293,10 +347,65 @@ export class ConfigSyncService {
     } catch (error) {
       if (!current()) return;
       const code = error instanceof ConfigSyncFailure && isConfigSyncError(error.code) ? error.code : "failed";
+      const failedAt = this.#now();
       this.#error = code;
-      this.#failedAt = this.#now();
+      this.#failedAt = failedAt;
       this.#failedHash = this.#pendingHash;
       logger.warn("The settings upload did not finish.", { code });
+      await this.#recordFailure(code, failedAt, current);
+    }
+  }
+
+  async #recordFailure(code: ConfigSyncError, now: number, current: () => boolean): Promise<void> {
+    if (!current()) return;
+    let notice: ConfigSyncNotice | null = null;
+    await Effect.runPromise(
+      this.#store.update((state) => {
+        if (!current() || !state.enabled) return state;
+        const nowIso = new Date(now).toISOString();
+        const failingSince = state.failingSince ?? nowIso;
+        const failedMs = now - Date.parse(failingSince);
+        const sinceLastNotice =
+          state.lastFailureNotifiedAt === null
+            ? Number.POSITIVE_INFINITY
+            : now - Date.parse(state.lastFailureNotifiedAt);
+        const shouldNotify =
+          failedMs >= CONFIG_SYNC_FAILURE_NOTICE_MS && sinceLastNotice >= CONFIG_SYNC_FAILURE_REPEAT_MS;
+        if (!shouldNotify && state.failingSince !== null) return state;
+        if (shouldNotify) {
+          notice = { kind: "failed", error: code, failingSince, notifiedAt: nowIso };
+          return { ...state, failingSince, lastFailureNotifiedAt: nowIso, failureNotified: true };
+        }
+        return { ...state, failingSince };
+      }),
+    );
+    if (notice && current()) this.#emitNotice(notice);
+  }
+
+  async #recordRecovery(now: number, current: () => boolean): Promise<void> {
+    if (!current()) return;
+    let wasNotified = false;
+    let changed = false;
+    const recoveredAt = new Date(now).toISOString();
+    await Effect.runPromise(
+      this.#store.update((state) => {
+        if (!current()) return state;
+        if (state.failingSince === null && state.lastFailureNotifiedAt === null && !state.failureNotified) return state;
+        changed = true;
+        wasNotified = state.failureNotified;
+        return { ...state, failingSince: null, lastFailureNotifiedAt: null, failureNotified: false };
+      }),
+    );
+    if (changed && wasNotified && current()) this.#emitNotice({ kind: "recovered", recoveredAt });
+  }
+
+  #emitNotice(notice: ConfigSyncNotice): void {
+    try {
+      this.#onNotice?.(notice);
+    } catch (error) {
+      logger.warn("The settings backup notification could not be sent.", {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 }

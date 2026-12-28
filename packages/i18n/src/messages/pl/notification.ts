@@ -38,6 +38,11 @@ export const messages = {
   "notification.machineAlert.memory": "{server}: pamięć zajęta w {percent}",
   "notification.machineAlert.cpu": "{server}: CPU obciążony w {percent}",
   "notification.machineAlert.body": "Przekroczono poziom alertu {level}. Zobacz Ustawienia serwera > Pamięć dyskowa.",
+  "notification.configSync.failedTitle": "Kopia zapasowa ustawień wymaga uwagi",
+  "notification.configSync.failedBody":
+    "{reason} Napraw to w Ustawienia serwera > Ogólne > Kopia zapasowa konfiguracji.",
+  "notification.configSync.recoveredTitle": "Kopia zapasowa ustawień znów działa",
+  "notification.configSync.recoveredBody": "Twoje ustawienia znów są zapisywane w GitHubie.",
   "notification.test": "Powiadomienia działają.",
   "notification.welcome": "OpenBot powiadomi cię tutaj, gdy agent będzie cię potrzebować.",
   "notification.toast.region": "Powiadomienia",

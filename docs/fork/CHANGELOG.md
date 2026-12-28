@@ -22,6 +22,18 @@ Members without a display name no longer appear in chats with their full sign-in
 
 **Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained server-side privacy and member-name feature).
 
+### Notify the server owner when the settings backup stops working
+
+When the private GitHub configuration backup has failed or been blocked for more than 24 hours, OpenBot now notifies the server owner with the reason in plain words and where to fix it in Server settings. It never includes the suspected secret itself. Notices use the existing owner notifications and notification level setting, repeat at most once a day while the backup keeps failing, and send one recovery notice when the backup works again.
+
+**Status**: Merged. **Upstream PR**: No (the backup is a fork feature).
+
+### Channel requests that need your computer continue in your direct chat
+
+When you ask an agent in a channel to do something on your own computer, the channel ban stays in place so nothing private is shared there. OpenBot now carries the request straight into a private thread in your direct chat with that agent without making you copy anything. The channel shows one short line with a link only you can open, and later at most whether it finished. If your computer is offline or sharing is off, the private thread tells you once which switch to turn on and continues by itself when your computer connects for a limited time. Other members cannot read the private thread, its files, its prompts, or its status.
+
+**Status**: Merged. **Upstream PR**: Yes (self-contained privacy and handoff feature).
+
 ### Hide empty sidebar categories from members
 
 Members who are not owners or admins now receive a sidebar category only when it contains a chat they can see (directly or inside a nested category), or when they created it and it holds nothing hidden. Hidden category names, IDs, and chat IDs are omitted by the server across desktop, web, phone sync, and watch snapshots. Categories appear and disappear automatically as access changes, and member edits leave hidden categories and chats untouched.
@@ -66,6 +78,8 @@ The configuration backup stopped, uploading nothing, when an instruction held an
 | Change | Status | Upstream PR |
 | --- | --- | --- |
 | [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | Committed, not live yet | Yes |
+| [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | Merged | No |
+| [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | Merged | Yes |
 | [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | Merged | Yes |
 | [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | Merged | Maybe |
 | [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | Merged | No |

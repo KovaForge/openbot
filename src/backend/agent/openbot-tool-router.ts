@@ -798,6 +798,13 @@ export interface OpenBotToolRouterHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   showWaitLine(agentId: string, threadId: string, turnId: string, callId: string, text: string): void;
   endWaitLine(turnId: string, callId: string): void;
+  handoffChannelComputer?(
+    channelId: string,
+    agentId: string,
+    turnId: string,
+    requesters: ComputerRequesters,
+    channelHandoffPeople?: readonly string[] | null,
+  ): Effect.Effect<"moved" | "already-moved" | "ineligible">;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
@@ -1354,7 +1361,15 @@ export class OpenBotToolRouter {
               return;
             }
             const mainThreadId = this.#store.list().find((agent) => agent.id === scope.agentId)?.threadId ?? null;
+            const historyRequesters = this.#computerRequesters(this.#computerWork(scope.agentId, params.turnId));
+            const historyMember =
+              Array.isArray(historyRequesters) && historyRequesters.length === 1 ? historyRequesters[0] : null;
+            const scopePrivateOwner = this.#tasks.privateMemberIdForThread(scope.threadId);
+            const visibleHistoryMember =
+              scopePrivateOwner !== null && scopePrivateOwner === historyMember ? scopePrivateOwner : null;
             const ownsThread = (threadId: string) => {
+              const owner = this.#tasks.privateMemberIdForThread(threadId);
+              if (owner !== null && owner !== visibleHistoryMember) return false;
               const task = this.#tasks.taskForThread(threadId);
               return threadId === mainThreadId || (task !== null && this.#tasks.has(scope.agentId, task));
             };
@@ -1374,7 +1389,9 @@ export class OpenBotToolRouter {
                   ? null
                   : taskId === MAIN_CHAT_TASK_ID
                     ? mainThreadId
-                    : typeof taskId === "string" && this.#tasks.has(scope.agentId, taskId)
+                    : typeof taskId === "string" &&
+                        this.#tasks.has(scope.agentId, taskId) &&
+                        ownsThread(this.#tasks.require(scope.agentId, taskId).threadId)
                       ? this.#tasks.require(scope.agentId, taskId).threadId
                       : null;
             const browse = isHistoryBrowse(params.tool, params.arguments);
@@ -1408,9 +1425,9 @@ export class OpenBotToolRouter {
               params.arguments.cursor === undefined;
             const limit = isRecord(params.arguments) ? params.arguments.limit : undefined;
             const history = browse
-              ? this.#history.threads(scope.agentId, scope.threadId, params.arguments)
+              ? this.#history.threads(scope.agentId, scope.threadId, params.arguments, visibleHistoryMember)
               : searchAll
-                ? this.#history.searchAll(scope.agentId, scope.threadId, params.arguments)
+                ? this.#history.searchAll(scope.agentId, scope.threadId, params.arguments, visibleHistoryMember)
                 : readsOne
                   ? this.#history.call(
                       scope.agentId,
@@ -1619,27 +1636,55 @@ export class OpenBotToolRouter {
               const agent = this.#conversation.requireKnownAgent(agentId);
               const threadId = this.#conversation.publicThreadId(agentId, toolRequest.params.threadId);
               const work = this.#computerWork(agentId, toolRequest.params.turnId);
-              const result = yield* runUserComputerTool(
-                this.#clientComputer,
-                this.#computerRequesters(work),
-                { id: agentId, name: agent.name },
-                toolRequest.params.arguments,
-                this.#channels.store.channelForThread(threadId) ? "channel" : "chat",
-                this.#allSentHere(work),
-                (computerName) =>
-                  this.#hooks.showWaitLine(
-                    agentId,
-                    threadId,
-                    toolRequest.params.turnId,
-                    toolRequest.params.callId,
-                    sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
-                  ),
-              ).pipe(
-                Effect.raceFirst(requestAborted(signal)),
-                Effect.ensuring(
-                  Effect.sync(() => this.#hooks.endWaitLine(toolRequest.params.turnId, toolRequest.params.callId)),
-                ),
-              );
+              const requesters = this.#computerRequesters(work);
+              const channelId = this.#channels.store.channelForThread(threadId);
+              let handoffOutcome: "moved" | "already-moved" | "ineligible" = "ineligible";
+              if (channelId && this.#hooks.handoffChannelComputer) {
+                handoffOutcome = yield* this.#hooks.handoffChannelComputer(
+                  channelId,
+                  agentId,
+                  toolRequest.params.turnId,
+                  requesters,
+                  this.#channelHandoffPeople(work),
+                );
+              }
+              const result =
+                handoffOutcome !== "ineligible"
+                  ? {
+                      success: false,
+                      contentItems: [
+                        {
+                          type: "inputText" as const,
+                          text:
+                            handoffOutcome === "moved"
+                              ? "This request has been moved to the person's private direct chat. Reply briefly that you are continuing there. Do not repeat computer instructions or ask them to copy anything."
+                              : "This request is already continuing in the person's private direct chat. Do not repeat computer instructions or ask them to copy anything.",
+                        },
+                      ],
+                    }
+                  : yield* runUserComputerTool(
+                      this.#clientComputer,
+                      requesters,
+                      { id: agentId, name: agent.name },
+                      toolRequest.params.arguments,
+                      channelId ? "channel" : "chat",
+                      this.#allSentHere(work),
+                      (computerName) =>
+                        this.#hooks.showWaitLine(
+                          agentId,
+                          threadId,
+                          toolRequest.params.turnId,
+                          toolRequest.params.callId,
+                          sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
+                        ),
+                    ).pipe(
+                      Effect.raceFirst(requestAborted(signal)),
+                      Effect.ensuring(
+                        Effect.sync(() =>
+                          this.#hooks.endWaitLine(toolRequest.params.turnId, toolRequest.params.callId),
+                        ),
+                      ),
+                    );
               if (!signal?.aborted && client.running)
                 client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
               return;
@@ -2089,7 +2134,9 @@ export class OpenBotToolRouter {
     const parsed = archiveThreadsToolSchema.safeParse(params.arguments);
     if (!parsed.success)
       return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
-    const threads = this.#tasks.idleThreads(agentId, parsed.data.taskIds);
+    const threads = this.#tasks
+      .idleThreads(agentId, parsed.data.taskIds)
+      .filter((thread) => thread.privateMemberId === null);
     const ids = threads.map((thread) => thread.taskId);
     const notShown = parsed.data.taskIds.filter((taskId) => !ids.includes(taskId));
     const reasons = this.#tasks.whyNotArchivable(agentId, notShown);
@@ -4079,6 +4126,16 @@ export class OpenBotToolRouter {
       );
     }
 
+    const callerThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
+    const callerIsPrivateThread = this.#tasks.privateMemberIdForThread(callerThreadId) !== null;
+    if (
+      callerIsPrivateThread &&
+      (params.tool === "remember" || params.tool === "forget_memory" || params.tool === "set_memory_inclusion")
+    ) {
+      return openBotToolFailure(
+        "This private direct chat thread cannot change shared memories so personal details do not leak to other members.",
+      );
+    }
     if (AGENT_MEMORY_TOOLS.has(params.tool) && !this.#memoryEnabled(senderAgentId))
       return openBotToolFailure(
         "OpenBot memory is off for you, so this tool does not work. Use a connected memory app instead, or tell the user that they can turn on OpenBot memory in your settings.",
@@ -4101,7 +4158,6 @@ export class OpenBotToolRouter {
     );
     if (memoryResult) return memoryResult;
 
-    const callerThreadId = this.#conversation.publicThreadId(senderAgentId, params.threadId);
     const callerTaskId = this.#tasks.taskForThread(callerThreadId);
     const caller = {
       agentId: senderAgentId,
@@ -4115,7 +4171,8 @@ export class OpenBotToolRouter {
     const waitResult = this.#waits.handleTool(params, {
       agentId: senderAgentId,
       inExecutionThread:
-        caller.inExecutionThread && !(callerTaskId !== null && this.#tasks.isSideThread(senderAgentId, callerTaskId)),
+        callerIsPrivateThread ||
+        (caller.inExecutionThread && !(callerTaskId !== null && this.#tasks.isSideThread(senderAgentId, callerTaskId))),
     });
     if (waitResult?.success && params.tool === AWAIT_EVENT_TOOL) {
       const { startedAt } = this.#hooks.turnActivity(senderAgentId, params.turnId);
@@ -5306,6 +5363,22 @@ export class OpenBotToolRouter {
     if (memberId !== undefined) return [memberId];
     if (deliveries.some(({ delivery }) => this.#mailbox.isScriptDelivery(delivery.id))) return "script";
     return deliveries.length === 0 || deliveries.some((context) => this.#namesNoMember(context)) ? "unknown" : [];
+  }
+
+  #channelHandoffPeople(deliveries: readonly DeliveryContext[]): readonly string[] | null {
+    if (deliveries.length === 0) return null;
+    if (deliveries.some(({ delivery }) => delivery.sender.kind !== "user")) return null;
+    if (deliveries.some(({ delivery }) => this.#mailbox.isScriptDelivery(delivery.id))) return null;
+    if (deliveries.some((context) => this.#namesNoMember(context))) return null;
+    const ids = new Set<string>();
+    for (const { delivery } of deliveries) {
+      const people = this.#channelPeople(delivery.id);
+      if (!people) continue;
+      if (people.size > 1) return null;
+      for (const id of people) ids.add(id);
+    }
+    if (ids.size > 1) return null;
+    return [...ids];
   }
 
   #allSentHere(deliveries: readonly DeliveryContext[]): boolean {

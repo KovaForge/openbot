@@ -377,6 +377,13 @@ whether it could go upstream as a pull request). Update its status when it merge
   (15 maximum, 10 minutes between commits); an identical hash is skipped. Team API routes
   `/v1/admin/host/config-sync`, `/update` and `/sync` are owner only. State lives in
   `openbot-config-sync-v1.json`. Run `bun run test:config-sync`.
+  When a backup stays failed or blocked for more than 24 hours, the service emits a failure notice
+  to the server owner through the existing owner notification channels and level/rule settings
+  (`src/main/config-sync-notifications.ts`, `src/main/push-notifications.ts`,
+  `packages/i18n/src/messages/*/notification.ts`), with the plain reason and where to fix it
+  (never the suspected secret itself). It repeats at most once every 24 hours while failing and
+  sends one recovery notice when the backup works again. Failure timestamps (`failingSince`,
+  `lastFailureNotifiedAt`, `failureNotified`) are persisted in `openbot-config-sync-v1.json`.
 
 - Failed channel tasks (`src/backend/channel-service.ts`, `src/backend/agent-service.ts`,
   `src/backend/agent/drain-scheduler.ts`, setting "When a channel task fails" in Server settings):
@@ -631,3 +638,29 @@ whether it could go upstream as a pull request). Update its status when it merge
   prompts/history resolve the current name by member ID on read without rewriting stored messages.
   Member management screens keep showing email addresses. Tests:
   `src/main/team-api/member-display-name.test.ts` and `src/main/automation-settings.test.ts`.
+- Continue channel requests that need the requester's own computer in a private direct chat thread
+  (`src/backend/migrations/0096-private-agent-threads.ts`,
+  `src/backend/agent/channel-computer-handoff.ts`,
+  `src/backend/agent-threads/private-thread-visibility.ts`,
+  `src/backend/agent/client-computer-tools.ts`, `src/backend/agent/openbot-tool-router.ts`,
+  `src/backend/agent-service.ts`, `src/backend/channel-service.ts`,
+  `src/backend/openbot-database.ts`, `src/backend/database/storage-usage-queries.ts`,
+  `src/backend/storage-usage.ts`, `src/main/team-api-server.ts`,
+  `src/main/team-api/route-agent-threads.ts`, `src/main/team-api/route-media-approval-choice.ts`,
+  `src/main/team-api/route-message-pins.ts`, `src/main/ipc/agent-handlers.ts`,
+  `src/main/ipc/attachment-handlers.ts`, `src/main/ipc/storage-handlers.ts`,
+  `src/main/watch-relay-commands.ts`, `src/main/watch-widget-push.ts`,
+  `src/main/live-activity-push.ts`, `src/main/push-notifications.ts`):
+  The `IN_CHANNEL` ban on `user_computer` inside channels stays. When a channel task started by a
+  single person's message hits that refusal for an agent they may chat with, OpenBot continues the
+  request automatically in a private side thread (`private_member_id`, migration 96) owned by that
+  person. Non-user deliveries, scripts, reminders, routines, messaging-origin turns, multi-member
+  work, and outside-board authors never trigger it. The channel shows only one short line with a
+  link only that person can open and a detail-free done/failed note later; computer names, paths,
+  output, and files stay out of the channel. If the person's computer is offline or sharing is off,
+  one note in the private thread names the switch and waits up to a limited window to continue when
+  it connects. Private threads, their attachments (strictly matched on compound `thread-message`
+  keys), storage usage entries, waits, shared-memory mutations, pins, approvals, media/credit
+  holds, runtime snapshots (`work`, `backgroundWork`, `failedTurns`, `subagentTurns`, and uncached
+  per-viewer broadcasts), Watch commands, notifications, and local IPC handlers are scoped to the
+  owner only. E2E test: `scripts/client-computer-e2e.ts`.

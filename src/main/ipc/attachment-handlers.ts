@@ -116,8 +116,10 @@ export interface AttachmentIpcDependencies {
     | "resolveSharedFile"
     | "resolveLocalWorkspaceFile"
     | "listLocalWorkspaceDirectory"
+    | "canMemberReadAttachment"
   >;
   mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen">;
+  actorMemberId?: () => string;
   remoteServers: Pick<
     RemoteServerManager,
     | "supportsCapability"
@@ -136,10 +138,13 @@ export interface AttachmentIpcDependencies {
 export function attachmentIpcHandlers({
   service,
   mailbox,
+  actorMemberId,
   remoteServers,
   getMainWindow,
   translate,
 }: AttachmentIpcDependencies): Pick<IpcGroupHandlers, "agentAttachments" | "attachmentImports"> {
+  const canReadLocalAttachment = (attachmentId: string): boolean =>
+    !actorMemberId || service.canMemberReadAttachment(attachmentId, actorMemberId());
   async function spreadsheetFilePath(file: SpreadsheetFileTarget): Promise<string> {
     const resolved =
       file.kind === "shared"
@@ -290,6 +295,8 @@ export function attachmentIpcHandlers({
             (item) =>
               scoped.serverId === LOCAL_SERVER_ID
                 ? Effect.gen(function* () {
+                    if (!canReadLocalAttachment(item.id))
+                      return yield* archiveFailure(sourceText("error.attachment.notFound"));
                     const attachment = yield* mailbox
                       .resolveAttachment(item.id)
                       .pipe(Effect.mapError(({ cause }) => new AttachmentArchiveFailed({ cause })));
@@ -310,6 +317,7 @@ export function attachmentIpcHandlers({
           {
             mailbox,
             remoteServers,
+            canReadLocalAttachment,
             getMainWindow: () => BrowserWindow.fromWebContents(event.sender) ?? getMainWindow(),
             translate,
           },
@@ -465,15 +473,19 @@ export function attachmentIpcHandlers({
 export type OpenAttachmentDependencies = Pick<AttachmentIpcDependencies, "getMainWindow" | "translate"> & {
   mailbox: Pick<MailboxStore, "resolveAttachment" | "attachmentPathToOpen">;
   remoteServers: Pick<RemoteServerManager, "downloadAttachment">;
+  canReadLocalAttachment?: (attachmentId: string) => boolean;
 };
 
 export function openAttachmentForServer(
-  { mailbox, remoteServers, getMainWindow, translate }: OpenAttachmentDependencies,
+  { mailbox, remoteServers, canReadLocalAttachment, getMainWindow, translate }: OpenAttachmentDependencies,
   serverId: string,
   input: Omit<OpenAttachmentInput, "action"> & { action: OpenStoredFileInput["action"] },
 ): Promise<void> {
   return routeToServer<void>(serverId, {
     local: async () => {
+      if (canReadLocalAttachment && !canReadLocalAttachment(input.attachmentId)) {
+        throw new Error(sourceText("error.attachment.unavailable"));
+      }
       if (input.action !== "save" && input.action !== "download") {
         const path = await runCauseEffect(mailbox.attachmentPathToOpen(input.attachmentId));
         if (!path) throw new Error(sourceText("error.attachment.unavailable"));

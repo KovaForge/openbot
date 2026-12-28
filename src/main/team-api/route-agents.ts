@@ -159,10 +159,15 @@ export async function routeAgents(
   function requireVisible(id: string | undefined | null): void {
     if (id && hiddenAgentIds.has(id)) throw new HttpError(404, sourceText("error.team.agentNotFound"));
   }
-  function requireRequestAgent(agentId: string | undefined): void {
+  function requireRequestAgent(agentId: string | undefined, requestId?: string | number): void {
     if (agentId === undefined) return;
     if (context.agentLevel(agentId) === "none") throw new HttpError(404, sourceText("error.team.agentNotFound"));
     requireAgentLevel(context, agentId, "chat");
+    if (requestId !== undefined) {
+      const threadId = agents.threadIdForRequest(requestId);
+      const owner = threadId ? agents.threadPrivateMemberId(threadId) : null;
+      if (owner !== null && owner !== member.id) throw new HttpError(404, sourceText("error.backend.threadNotFound"));
+    }
   }
 
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.analytics) {
@@ -404,7 +409,7 @@ export async function routeAgents(
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.respond.prompt) {
     const body = await readJson(request);
     const requestId = promptRequestId(body.requestId);
-    requireRequestAgent(agents.agentIdForRequest(requestId));
+    requireRequestAgent(agents.agentIdForRequest(requestId), requestId);
     const answers = promptAnswers(body.answers);
     const sender = memberSender(member);
     const privileged = canAdministerServer(member.role);
@@ -415,7 +420,7 @@ export async function routeAgents(
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.respond.approval) {
     const body = await readJson(request);
     const requestId = promptRequestId(body.requestId);
-    requireRequestAgent(agents.agentIdForRequest(requestId));
+    requireRequestAgent(agents.agentIdForRequest(requestId), requestId);
     const decision = approvalDecision(body.decision);
     const scope = capabilities.has(APPROVAL_REQUEST_SCOPE_CAPABILITY) ? approvalScope(body.scope, decision) : undefined;
     await runCauseEffect(
@@ -430,7 +435,7 @@ export async function routeAgents(
     if (!capabilities.has("browser-secret-handoff"))
       throw new HttpError(400, sourceText("error.team.secureAuthUnsupported"));
     const input = parseBrowserSecretResponse(await readJson(request));
-    requireRequestAgent(input.agentId);
+    requireRequestAgent(input.agentId, input.requestId);
     await runCauseEffect(agents.respondToBrowserSecret(input)).catch(inactiveAsConflict);
     return empty(204);
   }
@@ -440,14 +445,14 @@ export async function routeAgents(
     if (!capabilities.has(BROWSER_SECRET_VAULT_CAPABILITY))
       throw new HttpError(400, sourceText("error.team.vaultUnsupported"));
     const input = parseBrowserSecretResponse({ ...(await readJson(request)), decision: "submit" });
-    requireRequestAgent(input.agentId);
+    requireRequestAgent(input.agentId, input.requestId);
     await runCauseEffect(agents.respondToBrowserSecret({ ...input, saveToVault: true })).catch(inactiveAsConflict);
     return json(200, {});
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.respond.browserTakeover) {
     const body = await readJson(request);
     const requestId = promptRequestId(body.requestId);
-    requireRequestAgent(agents.agentIdForRequest(requestId));
+    requireRequestAgent(agents.agentIdForRequest(requestId), requestId);
     await runCauseEffect(
       agents.respondToBrowserTakeover(
         {

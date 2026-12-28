@@ -816,6 +816,7 @@ export class ConversationQueries {
     requestedLimit = 100,
     includeSideThreads = false,
     excludedAgentIds: ReadonlySet<string> = new Set(),
+    readerMemberId: string | null = null,
   ): MessageSearchPlan | null {
     const normalized = normalizeSearchQuery(query);
     if (!normalized) return null;
@@ -829,6 +830,7 @@ export class ConversationQueries {
       includeSideThreads,
       excludedAgentIds: [...excludedAgentIds],
       useIndex: searchTermCanUseIndex(normalized) && this.isMessageSearchReady(),
+      readerMemberId,
     };
   }
 
@@ -839,6 +841,7 @@ export class ConversationQueries {
     requestedLimit = 100,
     includeSideThreads = false,
     excludedAgentIds: ReadonlySet<string> = new Set(),
+    readerMemberId: string | null = null,
   ): ConversationSearchPage {
     const plan = this.prepareMessageSearch(
       query,
@@ -847,6 +850,7 @@ export class ConversationQueries {
       requestedLimit,
       includeSideThreads,
       excludedAgentIds,
+      readerMemberId,
     );
     return plan ? runMessageSearch(this.#core.connection, plan) : emptySearchPage();
   }

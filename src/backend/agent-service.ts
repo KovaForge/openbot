@@ -331,6 +331,7 @@ import { backgroundModel, checkModel, withBackgroundEffort } from "./agent/backg
 import { BootRecovery, type DeliveryLane } from "./agent/boot-recovery";
 import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads, type PersonUploadFile } from "./agent/browser-uploads";
+import { ChannelComputerHandoff, resolveChannelHandoffRequesters } from "./agent/channel-computer-handoff";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
 import type { ClientComputer } from "./agent/client-computer-tools";
@@ -577,6 +578,11 @@ import {
 import type { AgentStore } from "./agent-store";
 import { type AgentTaskBranchFailed, AgentTasks, publicHold, type ShownTaskReport } from "./agent-tasks/agent-tasks";
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
+import {
+  canMemberSeePrivateThread,
+  filterRuntimeSnapshotForViewer,
+  privateMemberIdForEvent,
+} from "./agent-threads/private-thread-visibility";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
 import { automationRunCommand } from "./automation-command";
@@ -821,6 +827,7 @@ export interface AgentServiceOptions {
   agentFolders?: (() => AgentFolderGrants | null) | undefined;
   clientBrowser?: ClientBrowser | null;
   clientComputer?: ClientComputer | null;
+  serverId?: () => string | null;
   sentFromThisApp?: (sender: ConversationMessageSender) => boolean;
   crm?: (() => CrmHandle | null) | undefined;
   crmAgentVisibleToMembers?: ((agentId: string) => boolean) | undefined;
@@ -1105,6 +1112,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #fromChrome = new Set<string>();
   readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
+  readonly #channelComputerHandoff: ChannelComputerHandoff;
   readonly #personRole: ((personId: string) => TeamRole | null) | undefined;
   readonly #sentFromThisApp: (sender: ConversationMessageSender) => boolean;
   readonly #sentHere = new Set<string>();
@@ -1225,6 +1233,43 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       : undefined;
     this.#clientComputer = options.clientComputer ?? null;
     this.#memberDisplayName = options.memberDisplayName;
+    this.#channelComputerHandoff = new ChannelComputerHandoff({
+      clientComputer: this.#clientComputer,
+      serverId: () => options.serverId?.() ?? null,
+      personAgentLevel: (memberId, agentId) => this.channels.hooks.personAgentLevel?.(memberId, agentId) ?? "none",
+      createPrivateThread: (agentId, memberId, titleText) => {
+        const task = this.#tasks.createPrivate(agentId, memberId, titleText);
+        return { taskId: task.taskId, threadId: task.threadId };
+      },
+      startPrivateTurn: ({ agentId, taskId, text, senderMember }) =>
+        this.sendMessage({ agentId, taskId, text }, senderMember).pipe(Effect.asVoid),
+      postOfflineNote: ({ agentId, taskId, threadId, text }) => {
+        const snapshot = this.#conversation.withThreadTransaction(agentId, threadId, ({ snapshot }) => {
+          const message: ConversationMessage = {
+            id: `computer-handoff-offline-${randomUUID()}`,
+            author: "assistant",
+            text,
+            createdAt: new Date().toISOString(),
+            status: "completed",
+          };
+          snapshot.messages.push(message);
+          sortConversationMessages(snapshot.messages);
+          snapshot.revision = this.#store.database.appendConversationMessage({
+            agentId,
+            threadId,
+            activeTurnId: snapshot.activeTurnId,
+            message,
+            eventType: "thread.computer-handoff-offline",
+          });
+          return { result: structuredClone(snapshot), snapshot };
+        });
+        this.#emit({ type: "agent-task-conversation", taskId, snapshot });
+      },
+      postChannelNote: (note) => this.channels.postAgentNote(note),
+      fork: (work) => {
+        Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
+      },
+    });
     this.#personRole = options.personRole;
     this.#sentFromThisApp = options.sentFromThisApp ?? (() => false);
     this.#mcpAgentAccess = options.mcpAgentAccess;
@@ -3649,8 +3694,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         followUpResults: (agentId, messages) => this.followUps.delivered(agentId, messages),
         reminderFailed: (ref) => this.followUps.reminderFailed(ref),
         forgetRoutineSource: (sessionId) => this.#threads.forgetRoutineSource(sessionId),
-        conversationTurnEnded: (agentId, sideThreadId, counts, memoryCommitted) =>
-          this.#memoryReview.turnEnded(agentId, sideThreadId, counts, memoryCommitted),
+        conversationTurnEnded: (agentId, sideThreadId, counts, memoryCommitted) => {
+          if (sideThreadId !== null && this.#tasks.privateMemberIdForThread(sideThreadId) !== null) return Effect.void;
+          return this.#memoryReview.turnEnded(agentId, sideThreadId, counts, memoryCommitted);
+        },
         turnStopped: (agentId, taskId, turnId) =>
           this.#stoppedTurn(agentId, taskId) === turnId ||
           (taskId === null && this.#requestedNewChats.get(agentId)?.by === "self"),
@@ -4026,6 +4073,19 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         showWaitLine: (agentId, threadId, turnId, callId, text) =>
           this.#turn.showWaitLine(agentId, threadId, turnId, callId, text),
         endWaitLine: (turnId, callId) => this.#turn.endWaitLine(turnId, callId),
+        handoffChannelComputer: (channelId, agentId, turnId, requesters, channelHandoffPeople) =>
+          this.channels.computerHandoffRequest(channelId, agentId, turnId).pipe(
+            Effect.flatMap((request) =>
+              Effect.try(() =>
+                this.#channelComputerHandoff.tryHandoff(
+                  agentId,
+                  resolveChannelHandoffRequesters(requesters, channelHandoffPeople, request),
+                  request,
+                ),
+              ),
+            ),
+            Effect.catch(() => Effect.succeed("ineligible" as const)),
+          ),
         toolSucceeded: (turnId, tool, args) => this.#turn.toolSucceeded(turnId, tool, args),
         routineDeliveryBehindTurn: (agentId, turnId) => this.#turn.routineDeliveryBehindTurn(agentId, turnId),
         requestNoUpdate: (agentId, threadId, turnId, channelRun) =>
@@ -4327,6 +4387,49 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return this.#attention.agentIdForRequest(requestId);
   }
 
+  threadIdForRequest(requestId: string | number): string | undefined {
+    return this.#attention.threadIdForRequest(requestId);
+  }
+
+  canMemberReadAttachment(attachmentId: string, memberId: string): boolean {
+    return this.#store.database.canMemberReadAttachment(attachmentId, memberId);
+  }
+
+  filterRuntimeSnapshotForViewer(
+    snapshot: AgentRuntimeSnapshot,
+    viewerMemberId: string | null | undefined,
+  ): AgentRuntimeSnapshot {
+    return filterRuntimeSnapshotForViewer(
+      snapshot,
+      viewerMemberId,
+      (threadId) => this.#tasks.privateMemberIdForThread(threadId),
+      {
+        taskPrivateMemberId: (agentId, taskId) => this.#tasks.privateMemberId(agentId, taskId),
+        deliveryTaskId: (deliveryId) => this.#mailbox.taskIdForDelivery(deliveryId),
+        turnPrivateMemberId: (agentId, turnId) => {
+          const subagentThread = this.#turn.subagentThreadId(turnId);
+          if (subagentThread) {
+            const owner = this.#tasks.privateMemberIdForThread(
+              this.#conversation.publicThreadId(agentId, subagentThread),
+            );
+            if (owner !== null) return owner;
+          }
+          for (const { delivery } of [
+            ...this.#mailbox.findDeliveriesByTurn(agentId, turnId),
+            ...this.#mailbox.completedDeliveriesOfTurn(agentId, turnId),
+            ...this.#mailbox.failedDeliveriesOfTurn(agentId, turnId),
+          ]) {
+            const taskId = this.#mailbox.taskIdForDelivery(delivery.id);
+            if (!taskId) continue;
+            const owner = this.#tasks.privateMemberId(agentId, taskId);
+            if (owner !== null) return owner;
+          }
+          return null;
+        },
+      },
+    );
+  }
+
   pendingApproval(requestId: string | number): AgentApproval | undefined {
     return this.#attention.pendingApproval(requestId);
   }
@@ -4388,10 +4491,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     options?: ConversationMarkerExclusions,
   ): AttentionQueueItem[] {
     const database = this.#store.database;
+    const raw = this.#attention.pendingAttention();
+    const visible = (threadId: string) =>
+      canMemberSeePrivateThread(memberId, this.#tasks.privateMemberIdForThread(threadId));
     return buildAttentionQueue({
       agents: this.listAgents().filter((agent) => agentIds.has(agent.id)),
-      tasks: (agentId) => this.#tasks.snapshot(agentId).tasks,
-      pending: this.#attention.pendingAttention(),
+      tasks: (agentId) => this.#tasks.snapshot(agentId).tasks.filter((task) => visible(task.threadId)),
+      pending: {
+        prompts: raw.prompts.filter((item) => visible(item.threadId)),
+        approvals: raw.approvals.filter((item) => visible(item.threadId)),
+        takeovers: raw.takeovers.filter((item) => visible(item.threadId)),
+      },
       unread: (task) => this.#reader.readThread(memberId, task.threadId, options).unreadCount > 0,
       latestReply: (agentId, threadId) => database.readConversationRuntime(agentId, threadId).latestMessage,
       turnAttachments: (agentId, threadId, turnId, limit) =>
@@ -4400,7 +4510,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   getLocalAttention(agentId: string) {
-    return this.#attention.localAttention(agentId);
+    const pending = this.#attention.localAttention(agentId);
+    const publicOnly = (threadId: string | undefined) =>
+      threadId === undefined || this.#tasks.privateMemberIdForThread(threadId) === null;
+    return {
+      prompts: pending.prompts.filter((item) => publicOnly(this.#attention.threadIdForRequest(item.requestId))),
+      approvals: pending.approvals.filter((item) => publicOnly(item.threadId)),
+      browserTakeovers: pending.browserTakeovers.filter((item) =>
+        publicOnly(this.#attention.threadIdForRequest(item.requestId)),
+      ),
+    };
   }
 
   taskWaitsForPerson(agentId: string, taskId: string, turnId?: string): boolean {
@@ -10217,6 +10336,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#attention.disposePrompts();
     yield* this.#usageLimits.dispose();
     this.#drain.dispose();
+    this.#channelComputerHandoff.dispose();
     this.#queue.dispose();
     this.#planContinuation.dispose();
     this.#browser.clearControls();
@@ -10313,6 +10433,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     includeSideThreads = false,
     excludedAgentIds: ReadonlySet<string> = new Set(),
     budget?: ConversationSearchBudget,
+    readerMemberId?: string | null,
   ) {
     return this.#conversationSearch
       .messages({
@@ -10323,6 +10444,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         includeSideThreads,
         excludedAgentIds,
         budget,
+        readerMemberId: readerMemberId ?? null,
       })
       .pipe(
         Effect.map((page) => ({
@@ -10910,8 +11032,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   tasksForReader<T extends AgentTasksSnapshot | ArchivedAgentTasksPage>(snapshot: T, readerId: string): T {
-    const tasks = this.#routines.cards.threadsForReader(snapshot.tasks, readerId);
-    return tasks === snapshot.tasks ? snapshot : { ...snapshot, tasks };
+    const agentId = "agentId" in snapshot ? snapshot.agentId : undefined;
+    const withoutPrivate = snapshot.tasks.filter((task) => {
+      const owner = this.#tasks.privateMemberId(agentId ?? task.agentId, task.id);
+      return owner === null || owner === readerId;
+    });
+    const filtered = this.#routines.cards.threadsForReader(withoutPrivate, readerId);
+    return filtered.length === snapshot.tasks.length && filtered === withoutPrivate
+      ? snapshot
+      : { ...snapshot, tasks: filtered };
+  }
+
+  taskPrivateMemberId(agentId: string, taskId: string): string | null {
+    return this.#tasks.privateMemberId(agentId, taskId);
+  }
+
+  threadPrivateMemberId(threadId: string): string | null {
+    return this.#tasks.privateMemberIdForThread(threadId);
   }
 
   listArchivedTasks(input: ListArchivedAgentTasksInput): ArchivedAgentTasksPage {
@@ -10924,6 +11061,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     purpose: "chat" | "background" = "background",
     readerId?: string,
   ): ConversationSnapshot {
+    if (readerId !== undefined) this.#tasks.requireReadable(agentId, taskId, readerId);
     this.#deltas.saveAgent(agentId);
     const snapshot = structuredClone(this.#tasks.read(agentId, taskId));
     snapshot.messages = resolveConversationMessagesSenders(snapshot.messages, this.#memberDisplayName);
@@ -10940,8 +11078,15 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return snapshot;
   }
 
-  readTaskPage(input: ReadAgentTaskPageInput, exclusions: ConversationMarkerExclusions = {}): AgentTaskPage {
-    const { threadId } = this.#tasks.require(input.agentId, input.taskId);
+  readTaskPage(
+    input: ReadAgentTaskPageInput,
+    exclusions: ConversationMarkerExclusions = {},
+    readerId?: string,
+  ): AgentTaskPage {
+    const { threadId } =
+      readerId !== undefined
+        ? this.#tasks.requireReadable(input.agentId, input.taskId, readerId)
+        : this.#tasks.require(input.agentId, input.taskId);
     this.#deltas.saveAgent(input.agentId);
     const database = this.#store.database;
     const none = (hasOlder: boolean): AgentTaskPage => ({
@@ -11402,7 +11547,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     options?: ConversationMarkerExclusions,
     includeUnopened = false,
   ): AgentTaskReadState[] {
-    const open = this.#tasks.snapshot(agentId).tasks.filter((task) => task.state !== "closed");
+    const open = this.#tasks.snapshot(agentId).tasks.filter((task) => {
+      if (task.state === "closed") return false;
+      const owner = this.#tasks.privateMemberId(agentId, task.id);
+      return owner === null || owner === memberId;
+    });
     const visible = includeUnopened ? open : this.#routines.cards.threadsForReader(open, memberId);
     return visible
       .filter((task) => task.routineThreadOpened !== false)
@@ -11415,7 +11564,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     memberId: string,
     options?: ConversationMarkerExclusions,
   ): AgentTaskReadState {
-    const task = this.#tasks.require(input.agentId, input.taskId);
+    const task = this.#tasks.requireReadable(input.agentId, input.taskId, memberId);
     const previous = this.#reader.readThread(memberId, task.threadId, options).throughMessageId;
     const state = this.#reader.markThreadRead(memberId, task.threadId, input.throughMessageId, options);
     if (state.throughMessageId !== previous)
@@ -13192,10 +13341,24 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#skipStartedWelcome(event.agentId, event.threadId, event.turnId);
       this.#steerAfterTurnStart(event.agentId, event.threadId);
     }
-    if (event.type === "turn-completed") this.#sessionSettings?.turnCompleted(event.agentId);
+    if (event.type === "turn-completed") {
+      this.#sessionSettings?.turnCompleted(event.agentId);
+      if (event.status === "completed" || event.status === "failed") {
+        this.#channelComputerHandoff?.finish(event.threadId, event.status);
+      }
+    }
+    const privateOwner =
+      memberId === undefined && this.#tasks
+        ? privateMemberIdForEvent(
+            event,
+            (threadId) => this.#tasks.privateMemberIdForThread(threadId),
+            (agentId, taskId) => this.#tasks.privateMemberId(agentId, taskId),
+          )
+        : null;
+    const effectiveMemberId = memberId ?? privateOwner ?? undefined;
     const keptFromClients =
       this.channels?.event(event) || this.messaging?.event(event, this.#scope) || this.#tasks?.event(event);
-    if (!keptFromClients) this.emit("event", event, memberId);
+    if (!keptFromClients) this.emit("event", event, effectiveMemberId);
     if (
       (event.type === "turn-started" || event.type === "turn-completed") &&
       event.threadId !== null &&

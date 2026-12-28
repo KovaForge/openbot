@@ -144,6 +144,10 @@ export function eventAgents(activeTurns: AgentRuntimeSnapshot["activeTurns"] = [
     respondToCreditsHold: unused("respondToCreditsHold"),
     respondToBrowserSecret: unused("respondToBrowserSecret"),
     respondToBrowserTakeover: unused("respondToBrowserTakeover"),
+    threadIdForRequest: () => undefined,
+    threadPrivateMemberId: () => null,
+    taskPrivateMemberId: () => null,
+    canMemberReadAttachment: () => true,
   };
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
