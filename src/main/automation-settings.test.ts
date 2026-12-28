@@ -321,6 +321,15 @@ describe("server settings from the command line", () => {
     expect(audit).toEqual([]);
   });
 
+  it("prints the allowed values and context sizes without the redactor hiding them", async () => {
+    await turn(true);
+    const sizes = '[{"provider":"claude","tokens":200000}]';
+    expect(await cli("setting", "set", "contextCompactionSizes", sizes)).toMatchObject({ code: 0 });
+    const { out } = await cli("setting", "list");
+    expect(out).toContain("200000");
+    expect(out).not.toContain("[redacted");
+  });
+
   it("puts the old value back when the audit entry is not saved", async () => {
     await turn(true);
     auditFails = true;

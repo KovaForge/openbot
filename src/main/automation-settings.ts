@@ -62,7 +62,7 @@ const PREFERENCE_RULES: Record<PreferenceName, PreferenceRule> = {
   backgroundCompaction: { allowed: SWITCH },
   promptSuggestions: { allowed: SWITCH },
   contextCompactionSizes: {
-    allowed: `JSON such as [{"provider":"claude","tokens":200000}]; providers: ${CONTEXT_COMPACTION_SIZE_PROVIDERS.join(", ")}`,
+    allowed: `a JSON list of {provider, tokens} objects; providers: ${CONTEXT_COMPACTION_SIZE_PROVIDERS.join(", ")}`,
   },
   modelVisibility: { allowed: 'JSON such as [{"provider":"codex","hidden":["model-id"]}]' },
   turnLimits: { allowed: 'JSON such as {"turnLimit":4,"agentTaskLimit":null}' },
