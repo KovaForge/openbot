@@ -15,7 +15,7 @@ import type {
   SidebarLayoutSnapshot,
 } from "@openbot/contracts/ipc";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { redactSecrets } from "@openbot/logging";
+import { redactSecrets, toSecretSafeValue } from "@openbot/logging";
 import { type ConfigJson, PREFERENCE_DOCUMENTS, scrubValue, shapePreferenceDocument } from "./config-sync-preferences";
 import type { TransferServerPreferences } from "./instance-transfer-server-preferences";
 import { createRedaction } from "./instance-transfer-service";
@@ -82,9 +82,36 @@ function canonical(value: unknown): Json {
   return null;
 }
 
-function looksSecret(content: string): boolean {
-  const text = content.trimEnd();
-  return redactSecrets(text) !== text;
+// Numbers are checked as text, so that a saved key made of digits is found. `tokens` in a context
+// compaction size is a size, so it is checked under another name.
+function textForm(value: Json, parent = ""): Json {
+  if (typeof value === "number") return String(value);
+  if (Array.isArray(value)) return value.map((item) => textForm(item, parent));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => {
+      const isSize = key === "tokens" && parent === "contextCompactionSizes";
+      const name = isSize && (item === null || typeof item === "number") ? "size" : key;
+      return [name, textForm(item, key)];
+    }),
+  );
+}
+
+// A header map or a secret-named pair can hold a key that no rule knows by its look.
+const HIDDEN_PAIR_HINT =
+  /header|\b(?:name|key)\b["']?\s*[:=]\s*["'`][^"'`]*(?:token|secret|passw|api.?key|auth|cookie|credential)/iu;
+
+// Text in braces that is not JSON, such as an example in an instruction, counts only when a rule finds a
+// secret in it. Text that names a header or a secret pair also fails when the braces cannot be read.
+function hasUnreadHeaders(value: Json): boolean {
+  if (typeof value === "string") return HIDDEN_PAIR_HINT.test(value) && redactSecrets(value) !== value;
+  if (value === null || typeof value !== "object") return false;
+  return Object.values(value).some(hasUnreadHeaders);
+}
+
+function looksSecret(value: Json): boolean {
+  const checked = textForm(value);
+  return JSON.stringify(toSecretSafeValue(checked)) !== JSON.stringify(checked) || hasUnreadHeaders(checked);
 }
 
 export function canonicalJson(value: unknown): string {
@@ -351,7 +378,7 @@ export async function buildConfigSnapshot(source: ConfigSnapshotSource): Promise
     });
   const oversized = rendered.find((file) => Buffer.byteLength(file.content, "utf8") > CONFIG_SYNC_FILE_BYTES);
   if (oversized) throw new Error(`Snapshot file exceeds size limit: ${oversized.path}`);
-  const blocked = rendered.filter((file) => looksSecret(file.content)).map((file) => file.path);
+  const blocked = rendered.filter((file) => looksSecret(JSON.parse(file.content))).map((file) => file.path);
   const manifest = canonicalJson({
     format: CONFIG_SYNC_FORMAT,
     version: CONFIG_SYNC_VERSION,

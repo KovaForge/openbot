@@ -23,6 +23,13 @@ Based on upstream v0.96.9.
 - Status: Committed, not live yet.
 - Upstream PR: No (not proposed).
 
+### Settings backup no longer stops on code examples or context sizes
+
+The configuration backup stopped, uploading nothing, when an instruction held an example in curly braces (such as `{"cardId": card.id}`) or when a context compaction size was set, because that setting is named `tokens`. Both now back up. A real password, key or token, also inside braces, still stops the upload.
+
+- Status: Committed, not live yet.
+- Upstream PR: No (the backup is a fork feature).
+
 ## Summary
 
 | Change | Status | Upstream PR |
