@@ -90,6 +90,7 @@ import {
   type RemoteHostTicketHome,
   type VerifiedRemoteSessionTicket,
 } from "./central-auth-manager";
+import type { ConfigSyncNoticeSource } from "./config-sync-notifications";
 import { LiveActivityPushService, LiveActivitySendFailure } from "./live-activity-push";
 import type { LocalServerKeys } from "./local-server-child";
 import { notificationRulesQuietAgents } from "./notification-rule-filters";
@@ -311,6 +312,7 @@ interface HostServiceOptions {
   hostComputerInUse?: (event: AgentEvent | null, awayAfterMs: number) => boolean;
   signInWaits?: ConstructorParameters<typeof PushNotificationService>[0]["signInWaits"];
   workflowNotices?: WorkflowNoticeSource;
+  configSyncNotices?: ConfigSyncNoticeSource;
   taskReports?: TaskReportSource;
   awayAfterMs?: number;
   verifyRemoteSessionTicket?: (ticket: string) => Effect.Effect<VerifiedRemoteSessionTicket, RemoteWorkflowError>;
@@ -514,6 +516,8 @@ export class HostService extends EventEmitter<HostEvents> {
             agents: options.agents,
             ...(options.signInWaits === undefined ? {} : { signInWaits: options.signInWaits }),
             ...(options.workflowNotices === undefined ? {} : { workflowNotices: options.workflowNotices }),
+            ...(options.configSyncNotices === undefined ? {} : { configSyncNotices: options.configSyncNotices }),
+            ownerMemberId: () => options.store.getOwnerMemberId(),
             ...(options.agents.followUps && { followUps: options.agents.followUps }),
             ...(options.taskReports === undefined ? {} : { taskReports: options.taskReports }),
             workflowDetail: (workflowId) => this.#workflowDetail(workflowId),

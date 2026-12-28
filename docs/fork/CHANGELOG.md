@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Notify the server owner when the settings backup stops working
+
+When the private GitHub configuration backup has failed or been blocked for more than 24 hours, OpenBot now notifies the server owner with the reason in plain words and where to fix it in Server settings. It never includes the suspected secret itself. Notices use the existing owner notifications and notification level setting, repeat at most once a day while the backup keeps failing, and send one recovery notice when the backup works again.
+
+**Status**: Merged. **Upstream PR**: No (the backup is a fork feature).
+
 ### Channel requests that need your computer continue in your direct chat
 
 When you ask an agent in a channel to do something on your own computer, the channel ban stays in place so nothing private is shared there. OpenBot now carries the request straight into a private thread in your direct chat with that agent without making you copy anything. The channel shows one short line with a link only you can open, and later at most whether it finished. If your computer is offline or sharing is off, the private thread tells you once which switch to turn on and continues by itself when your computer connects for a limited time. Other members cannot read the private thread, its files, its prompts, or its status.
@@ -65,6 +71,7 @@ The configuration backup stopped, uploading nothing, when an instruction held an
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | Merged | No |
 | [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | Merged | Yes |
 | [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | Merged | Yes |
 | [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | Merged | Maybe |

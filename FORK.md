@@ -376,6 +376,13 @@ whether it could go upstream as a pull request). Update its status when it merge
   (15 maximum, 10 minutes between commits); an identical hash is skipped. Team API routes
   `/v1/admin/host/config-sync`, `/update` and `/sync` are owner only. State lives in
   `openbot-config-sync-v1.json`. Run `bun run test:config-sync`.
+  When a backup stays failed or blocked for more than 24 hours, the service emits a failure notice
+  to the server owner through the existing owner notification channels and level/rule settings
+  (`src/main/config-sync-notifications.ts`, `src/main/push-notifications.ts`,
+  `packages/i18n/src/messages/*/notification.ts`), with the plain reason and where to fix it
+  (never the suspected secret itself). It repeats at most once every 24 hours while failing and
+  sends one recovery notice when the backup works again. Failure timestamps (`failingSince`,
+  `lastFailureNotifiedAt`, `failureNotified`) are persisted in `openbot-config-sync-v1.json`.
 
 - Failed channel tasks (`src/backend/channel-service.ts`, `src/backend/agent-service.ts`,
   `src/backend/agent/drain-scheduler.ts`, setting "When a channel task fails" in Server settings):

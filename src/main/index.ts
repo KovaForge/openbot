@@ -2251,19 +2251,25 @@ if (!hasSingleInstanceLock) {
             remoteRole: developmentRemoteRole,
           })
         ) {
-          void runCauseEffect(built.centralAuthInitialization.pipe(Effect.flatMap(() => host.start(true)))).catch(
-            (error) => logger.error("Unable to republish this OpenBot:", toLogValue(error)),
-          );
+          void runCauseEffect(built.centralAuthInitialization.pipe(Effect.flatMap(() => host.start(true))))
+            .catch((error) => logger.error("Unable to republish this OpenBot:", toLogValue(error)))
+            .finally(() => built.configSync.start());
+          return;
         }
+        built.configSync.start();
       };
       if (runsAsServer) {
         if (built.serverMode) {
           const serverModeControl = built.serverMode;
           void runCauseEffect(
             built.centralAuthInitialization.pipe(Effect.flatMap(() => serverModeControl.publish(true))),
-          ).catch((error) => logger.error("Unable to publish this server:", toLogValue(error)));
+          )
+            .catch((error) => logger.error("Unable to publish this server:", toLogValue(error)))
+            .finally(() => built.configSync.start());
         } else if (hostedServer) {
           publishOnLaunch();
+        } else {
+          built.configSync.start();
         }
         if (!localServerChild) {
           startAttempts?.finished();

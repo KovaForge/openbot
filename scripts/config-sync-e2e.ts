@@ -1,14 +1,25 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AgentSummary, DEFAULT_CONFIG_SYNC_SETTINGS, type Routine, type TeamRole } from "@openbot/contracts/ipc";
+import {
+  type AgentSummary,
+  DEFAULT_CONFIG_SYNC_SETTINGS,
+  type NotificationRules,
+  type Routine,
+  type TeamRole,
+} from "@openbot/contracts/ipc";
 import { CONFIG_SYNC_CAPABILITY, CONFIG_SYNC_ROUTES } from "@openbot/contracts/team-protocol/config-sync-v1";
-import { registerSecretValue } from "@openbot/logging";
+import { translateFor } from "@openbot/i18n";
+import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
+import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@openbot/team-client/live-activity-seal";
+import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ConfigSyncGitHub } from "../src/main/config-sync-github";
+import { configSyncNoticeAllowed, configSyncNoticeContent } from "../src/main/config-sync-notifications";
 import {
   type ConfigJson,
   PREFERENCE_DOCUMENTS,
@@ -17,9 +28,17 @@ import {
   readThemeDocuments,
   resolveConfigSyncDesktopDirectory,
 } from "../src/main/config-sync-preferences";
-import { CONFIG_SYNC_MIN_GAP_MS, CONFIG_SYNC_SETTLE_MS, ConfigSyncService } from "../src/main/config-sync-service";
+import {
+  CONFIG_SYNC_FAILURE_NOTICE_MS,
+  CONFIG_SYNC_FAILURE_REPEAT_MS,
+  CONFIG_SYNC_MIN_GAP_MS,
+  CONFIG_SYNC_SETTLE_MS,
+  type ConfigSyncNotice,
+  ConfigSyncService,
+} from "../src/main/config-sync-service";
 import { buildConfigSnapshot, type ConfigSnapshotSource, INSTRUCTIONS_LIMIT } from "../src/main/config-sync-snapshot";
 import { parseConfigSyncTarget } from "../src/main/config-sync-target";
+import { type NotificationRelayRequest, PushNotificationService } from "../src/main/push-notifications";
 import { HttpError } from "../src/main/team-api/http-error";
 import { routeConfigSync } from "../src/main/team-api/route-config-sync";
 
@@ -313,13 +332,21 @@ async function main(): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "config-sync-e2e-"));
   mkdirSync(OUT, { recursive: true });
   let clock = Date.UTC(2026, 11, 19, 9, 0, 0);
-  const newService = (name: string, options?: { source?: ConfigSnapshotSource; checkIntervalMs?: number }) =>
+  const newService = (
+    name: string,
+    options?: {
+      source?: ConfigSnapshotSource;
+      checkIntervalMs?: number;
+      onNotice?: (notice: ConfigSyncNotice) => void;
+    },
+  ) =>
     new ConfigSyncService({
       path: join(directory, `${name}.json`),
       source: options?.source ?? source,
       github: new ConfigSyncGitHub({ fetch: (url, init) => fetch(url, init), token: async () => TOKEN, apiUrl }),
       installUrl: () => "https://github.com/apps/example/installations/new",
       now: () => clock,
+      ...(options?.onNotice ? { onNotice: options.onNotice } : {}),
       ...(options?.checkIntervalMs !== undefined ? { checkIntervalMs: options.checkIntervalMs } : {}),
     });
   const settings = { enabled: true, repositoryUrl: REPO_URL, folder: FOLDER, branch: "" };
@@ -987,6 +1014,7 @@ async function main(): Promise<void> {
     await check("no target repository or folder is hardcoded in the source", async () => {
       const files = [
         "src/main/config-sync-github.ts",
+        "src/main/config-sync-notifications.ts",
         "src/main/config-sync-service.ts",
         "src/main/config-sync-snapshot.ts",
         "src/main/config-sync-target.ts",
@@ -1000,6 +1028,332 @@ async function main(): Promise<void> {
         assert(!/kovaforge|\/bot-config|platforms\/openbot/u.test(text), `${file} names a fixed repository`);
       }
     });
+
+    await check(
+      "backup failure notice waits 24 hours, repeats daily, persists across restart, and notifies recovery",
+      async () => {
+        const notices: ConfigSyncNotice[] = [];
+        let fail = true;
+        const baseClock = Date.UTC(2026, 11, 20, 9, 0, 0);
+        clock = baseClock;
+        const noticeSource: ConfigSnapshotSource = {
+          ...source,
+          serverPreferences: () => ({
+            timezone: "UTC",
+            sharedInstructions: { enabled: true, aboutUser: "", rules: fail ? "ok" : "fixed" },
+            busyMessageMode: { mode: "steer" },
+          }),
+        };
+        const file = join(directory, "notice-failure.json");
+        const make = () =>
+          new ConfigSyncService({
+            path: file,
+            source: noticeSource,
+            github: new ConfigSyncGitHub({
+              fetch: (url, init) => (fail ? Promise.reject(new Error("down")) : fetch(url, init)),
+              token: async () => TOKEN,
+              apiUrl,
+            }),
+            installUrl: () => null,
+            onNotice: (notice) => notices.push(notice),
+            now: () => clock,
+          });
+        const first = make();
+        await runCauseEffect(first.load());
+        await runCauseEffect(first.update(settings));
+        await runCauseEffect(first.syncNow());
+        assert.equal(notices.length, 0);
+
+        clock = baseClock + CONFIG_SYNC_FAILURE_NOTICE_MS - 1_000;
+        await runCauseEffect(first.syncNow());
+        assert.equal(notices.length, 0);
+        first.dispose();
+
+        const restarted = make();
+        await runCauseEffect(restarted.load());
+        clock = baseClock + CONFIG_SYNC_FAILURE_NOTICE_MS;
+        await runCauseEffect(restarted.syncNow());
+        assert.equal(notices.length, 1);
+        assert.equal(notices[0]?.kind, "failed");
+        if (notices[0]?.kind === "failed") {
+          assert.equal(notices[0].error, "unreachable");
+          const rendered = configSyncNoticeContent(notices[0], translateFor("en"));
+          assert(rendered.body.includes("Server settings > General > Configuration backup"));
+        }
+
+        clock = baseClock + CONFIG_SYNC_FAILURE_NOTICE_MS + 60 * 60_000;
+        await runCauseEffect(restarted.syncNow());
+        assert.equal(notices.length, 1);
+
+        clock = baseClock + CONFIG_SYNC_FAILURE_NOTICE_MS + CONFIG_SYNC_FAILURE_REPEAT_MS;
+        await runCauseEffect(restarted.syncNow());
+        assert.equal(notices.length, 2);
+        assert.equal(notices[1]?.kind, "failed");
+
+        fail = false;
+        await runCauseEffect(restarted.syncNow());
+        assert.equal(notices.length, 3);
+        const recoveredNotice = notices[2];
+        assert(recoveredNotice?.kind === "recovered");
+        const recovered = configSyncNoticeContent(recoveredNotice, translateFor("en"));
+        assert(recovered.title.toLowerCase().includes("working again"));
+
+        await runCauseEffect(restarted.syncNow());
+        assert.equal(notices.length, 3);
+
+        fail = true;
+        clock += CONFIG_SYNC_MIN_GAP_MS;
+        await runCauseEffect(restarted.syncNow());
+        assert.equal(notices.length, 3);
+        fail = false;
+        await runCauseEffect(restarted.syncNow());
+        assert.equal(notices.length, 3);
+        restarted.dispose();
+      },
+    );
+
+    await check("blocked secret notice triggers after 24 hours without carrying the secret", async () => {
+      const notices: ConfigSyncNotice[] = [];
+      const baseClock = Date.UTC(2026, 11, 22, 9, 0, 0);
+      clock = baseClock;
+      let secretPresent = true;
+      const secretSource: ConfigSnapshotSource = {
+        ...source,
+        serverPreferences: () => ({
+          timezone: "UTC",
+          sharedInstructions: { enabled: true, aboutUser: "", rules: secretPresent ? FAKE_SECRET : "clean" },
+          busyMessageMode: { mode: "steer" },
+        }),
+      };
+      const file = join(directory, "notice-secret.json");
+      const svc = new ConfigSyncService({
+        path: file,
+        source: secretSource,
+        github: new ConfigSyncGitHub({ fetch: (url, init) => fetch(url, init), token: async () => TOKEN, apiUrl }),
+        installUrl: () => null,
+        onNotice: (notice) => notices.push(notice),
+        now: () => clock,
+      });
+      await runCauseEffect(svc.load());
+      await runCauseEffect(svc.update(settings));
+      await runCauseEffect(svc.syncNow());
+      assert.equal(svc.status().error, "blocked-secret");
+      assert.equal(notices.length, 0);
+
+      clock = baseClock + CONFIG_SYNC_FAILURE_NOTICE_MS;
+      await runCauseEffect(svc.syncNow());
+      assert.equal(notices.length, 1);
+      assert.equal(notices[0]?.kind, "failed");
+      if (notices[0]?.kind === "failed") {
+        assert.equal(notices[0].error, "blocked-secret");
+        const rendered = configSyncNoticeContent(notices[0], translateFor("en"));
+        assert(!JSON.stringify(notices).includes(FAKE_SECRET));
+        assert(!rendered.title.includes(FAKE_SECRET));
+        assert(!rendered.body.includes(FAKE_SECRET));
+        assert(!readFileSync(file, "utf8").includes(FAKE_SECRET));
+        assert(rendered.body.includes("secret"));
+        assert(rendered.body.includes("Server settings > General > Configuration backup"));
+      }
+
+      secretPresent = false;
+      await runCauseEffect(svc.syncNow());
+      assert.equal(notices.length, 2);
+      assert.equal(notices[1]?.kind, "recovered");
+      svc.dispose();
+    });
+
+    await check("turning backup off clears failure tracking without a recovery notice", async () => {
+      const notices: ConfigSyncNotice[] = [];
+      const baseClock = Date.UTC(2026, 11, 24, 9, 0, 0);
+      clock = baseClock;
+      const svc = newService("notice-disable", {
+        onNotice: (notice) => notices.push(notice),
+      });
+      github.hidden = true;
+      await runCauseEffect(svc.load());
+      await runCauseEffect(svc.update(settings));
+      await runCauseEffect(svc.syncNow());
+      clock = baseClock + CONFIG_SYNC_FAILURE_NOTICE_MS;
+      await runCauseEffect(svc.syncNow());
+      assert.equal(notices.length, 1);
+      await runCauseEffect(svc.update({ ...settings, enabled: false }));
+      assert.equal(notices.length, 1);
+      const saved = JSON.parse(readFileSync(join(directory, "notice-disable.json"), "utf8"));
+      assert.equal(saved.failingSince, null);
+      assert.equal(saved.lastFailureNotifiedAt, null);
+      assert.equal(saved.failureNotified, false);
+      github.hidden = false;
+      svc.dispose();
+    });
+
+    await check("backup notices respect owner notification level and mute state", async () => {
+      assert.equal(configSyncNoticeAllowed("all", false, null, "computer", Date.now()), true);
+      assert.equal(configSyncNoticeAllowed("needs-me", false, null, "computer", Date.now()), true);
+      assert.equal(configSyncNoticeAllowed("nothing", false, null, "computer", Date.now()), false);
+      assert.equal(configSyncNoticeAllowed("all", true, null, "computer", Date.now()), false);
+      assert.equal(configSyncNoticeAllowed(null, false, null, "phone", Date.now()), true);
+    });
+
+    await check("removing a secret before the settle window skips a stale blocked-secret notice", async () => {
+      const notices: ConfigSyncNotice[] = [];
+      const baseClock = Date.UTC(2026, 11, 25, 9, 0, 0);
+      clock = baseClock;
+      let secretPresent = true;
+      const secretSource: ConfigSnapshotSource = {
+        ...source,
+        serverPreferences: () => ({
+          timezone: "UTC",
+          sharedInstructions: { enabled: true, aboutUser: "", rules: secretPresent ? FAKE_SECRET : "clean" },
+          busyMessageMode: { mode: "steer" },
+        }),
+      };
+      const svc = new ConfigSyncService({
+        path: join(directory, "notice-secret-settle.json"),
+        source: secretSource,
+        github: new ConfigSyncGitHub({ fetch: (url, init) => fetch(url, init), token: async () => TOKEN, apiUrl }),
+        installUrl: () => null,
+        onNotice: (notice) => notices.push(notice),
+        now: () => clock,
+        checkIntervalMs: 5,
+      });
+      await runCauseEffect(svc.load());
+      await runCauseEffect(svc.update(settings));
+      await runCauseEffect(svc.syncNow());
+      assert.equal(svc.status().error, "blocked-secret");
+      secretPresent = false;
+      clock = baseClock + CONFIG_SYNC_FAILURE_NOTICE_MS;
+      svc.start();
+      await new Promise((done) => setTimeout(done, 40));
+      assert.equal(notices.length, 0);
+      svc.dispose();
+    });
+
+    await check(
+      "push delivery sends backup notices only to owner, honors mutedUntil and phoneOnlyWhenAway",
+      async () => {
+        const configSyncNotices = new EventEmitter<{ notice: [ConfigSyncNotice] }>();
+        const sent: NotificationRelayRequest[] = [];
+        let ownerRules: NotificationRules | null = null;
+        let nowMs = Date.UTC(2026, 11, 26, 10, 0, 0);
+        let atDesktop = true;
+        const phones = new PushNotificationService({
+          now: () => nowMs,
+          agents: {
+            on: () => {},
+            off: () => {},
+            listAgents: () => [],
+            getRuntimeSnapshot: () => ({
+              agents: [],
+              activeTurns: [],
+              queuedTurns: [],
+              pendingPrompts: [],
+              pendingApprovals: [],
+              pendingBrowserTakeovers: [],
+              providers: [],
+              threadModels: [],
+              channels: [],
+              work: [],
+              latestMessages: [],
+              attentionComplete: true,
+              failedTurns: [],
+            }),
+            readConversationPageFor: () => Effect.die(new Error("unused")),
+            listConversationReads: () => ({}),
+            readTask: () => {
+              throw new Error("unused");
+            },
+            listTaskReads: () => [],
+          },
+          configSyncNotices,
+          ownerMemberId: () => "owner-id",
+          store: { list: () => [], replace: () => Effect.void },
+          send: (request) =>
+            Effect.sync(() => {
+              sent.push(request);
+              return "sent" as const;
+            }),
+          hiddenAgentIds: () => new Set(),
+          memberActive: () => true,
+          lastUseElsewhere: () => null,
+          memberRules: (memberId) => (memberId === "owner-id" ? ownerRules : null),
+          atHostComputer: () => atDesktop,
+          liveActivityShows: () => false,
+          randomBytes: (size) => new Uint8Array(randomBytes(size)),
+          logger: createOpenBotLogger("config-sync-push-e2e"),
+        });
+        const secret = encodeLiveActivityBytes(randomBytes(LIVE_ACTIVITY_SECRET_BYTES));
+        const register = (sessionId: string, memberId: string, mutedUntil: number | null) => {
+          phones.register(
+            sessionId,
+            { memberId, protocol: 7, capabilities: new Set() },
+            {
+              platform: "android",
+              value: {
+                serverId: "server-1",
+                token: `token-${sessionId}`.padEnd(40, "x"),
+                secret,
+                locale: "en",
+                away: true,
+                level: "all",
+                mutedUntil,
+                preview: false,
+                sound: "default",
+              },
+            },
+          );
+        };
+        const flush = async () => {
+          await new Promise((done) => setTimeout(done, 25));
+        };
+        phones.start();
+        try {
+          register("owner-phone", "owner-id", null);
+          register("member-phone", "other-member", null);
+
+          const failingSince = new Date(nowMs - CONFIG_SYNC_FAILURE_NOTICE_MS).toISOString();
+          const notifiedAt = new Date(nowMs).toISOString();
+
+          configSyncNotices.emit("notice", { kind: "failed", error: "blocked-secret", failingSince, notifiedAt });
+          await flush();
+          assert.equal(sent.length, 0);
+
+          atDesktop = false;
+          configSyncNotices.emit("notice", { kind: "failed", error: "blocked-secret", failingSince, notifiedAt });
+          await flush();
+          assert.deepEqual(
+            sent.map((item) => item.push.sessionId),
+            ["owner-phone"],
+          );
+
+          sent.length = 0;
+          register("owner-phone", "owner-id", Math.floor(nowMs / 1_000) + 3_600);
+          configSyncNotices.emit("notice", { kind: "failed", error: "unreachable", failingSince, notifiedAt });
+          await flush();
+          assert.equal(sent.length, 0);
+
+          nowMs += 3_601 * 1_000;
+          atDesktop = true;
+          ownerRules = {
+            saved: true,
+            defaults: {
+              kinds: ["reply", "failed"],
+              phoneOnlyWhenAway: false,
+              awayAfterSeconds: 30,
+              updatedAt: nowMs,
+            },
+            exceptions: [],
+          };
+          configSyncNotices.emit("notice", { kind: "recovered", recoveredAt: new Date(nowMs).toISOString() });
+          await flush();
+          assert.deepEqual(
+            sent.map((item) => item.push.sessionId),
+            ["owner-phone"],
+          );
+        } finally {
+          await runCauseEffect(phones.dispose());
+        }
+      },
+    );
     service.dispose();
   } finally {
     server.stop(true);

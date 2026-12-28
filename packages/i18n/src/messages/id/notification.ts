@@ -29,6 +29,10 @@ export const messages = {
   "notification.machineAlert.cpu": "{server}: penggunaan CPU {percent}",
   "notification.machineAlert.body":
     "Penggunaan melebihi ambang peringatan {level}. Lihat Pengaturan server > Penyimpanan.",
+  "notification.configSync.failedTitle": "Cadangan pengaturan perlu perhatian",
+  "notification.configSync.failedBody": "{reason} Perbaiki di Pengaturan server > Umum > Cadangan konfigurasi.",
+  "notification.configSync.recoveredTitle": "Cadangan pengaturan berfungsi lagi",
+  "notification.configSync.recoveredBody": "Pengaturan Anda dicadangkan lagi ke GitHub.",
   "notification.test": "Notifikasi berfungsi.",
   "notification.welcome": "OpenBot akan memberi tahu Anda di sini saat agen memerlukan bantuan Anda.",
   "notification.toast.region": "Notifikasi",

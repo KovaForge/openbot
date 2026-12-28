@@ -315,6 +315,7 @@ import {
   pointerOnDesktop,
 } from "./computer-use-target-window";
 import { ConfigSyncGitHub } from "./config-sync-github";
+import { configSyncNoticeAllowed, configSyncNoticeContent } from "./config-sync-notifications";
 import {
   PREFERENCE_DOCUMENTS,
   readConfigSyncInstructions,
@@ -322,7 +323,7 @@ import {
   readThemeDocuments,
   resolveConfigSyncDesktopDirectory,
 } from "./config-sync-preferences";
-import { ConfigSyncService } from "./config-sync-service";
+import { type ConfigSyncNotice, ConfigSyncService } from "./config-sync-service";
 import { INSTRUCTIONS_LIMIT } from "./config-sync-snapshot";
 import {
   type ContextCompactionSizesControl,
@@ -4738,8 +4739,31 @@ export async function createApplicationServices({
     hostedServer: Boolean(hostedServer),
     localServerChild: Boolean(localServerChild),
   });
+  const configSyncNotices = new EventEmitter<{ notice: [ConfigSyncNotice] }>();
   const configSync = new ConfigSyncService({
     path: join(app.getPath("userData"), CONFIG_SYNC_PREFERENCE_FILE),
+    onNotice: (notice) => {
+      configSyncNotices.emit("notice", notice);
+      if (!desktop || !Notification.isSupported() || !notificationPreference.get().desktopNotifications) return;
+      const local = remoteServers?.list().find((server) => server.id === LOCAL_SERVER_ID);
+      const rules = notificationRules.savedRules(OWNER_NOTIFICATION_KEY);
+      if (
+        !configSyncNoticeAllowed(
+          local?.notificationLevel ?? null,
+          local?.notificationsMuted === true,
+          rules,
+          "computer",
+          Date.now(),
+        )
+      )
+        return;
+      const notification = new Notification(configSyncNoticeContent(notice, language.translate));
+      notification.on("click", () => {
+        const window = windows.getMainWindow();
+        if (window && !window.isDestroyed()) showMainWindow(window);
+      });
+      showRetainedNotification(notification);
+    },
     source: {
       serverPreferences: () => readServerPreferences(serverPreferencePort, true),
       agents: () => service.listAgents(),
@@ -4827,7 +4851,6 @@ export async function createApplicationServices({
   });
   automationSettings = () => settingsAccess;
   await runCauseEffect(configSync.load());
-  configSync.start();
   teardown.push(TEARDOWN_ORDER.configSync, "the configuration backup", () => configSync.dispose());
   const mcpHostSignIns = new McpHostSignIns({ service, browser });
   const providerSignIns = new ProviderHostSignIns({ service, browser });
@@ -5000,6 +5023,7 @@ export async function createApplicationServices({
     agents: service,
     signInWaits: service.signInWaits,
     workflowNotices,
+    configSyncNotices,
     taskReports: service,
     agentsReady: () => agentInitialization.awaitRoster(),
     events,

@@ -38,6 +38,11 @@ export const messages = {
   "notification.machineAlert.memory": "{server}: память занята на {percent}",
   "notification.machineAlert.cpu": "{server}: CPU загружен на {percent}",
   "notification.machineAlert.body": "Превышен порог оповещения {level}. См. «Настройки сервера» → «Хранилище».",
+  "notification.configSync.failedTitle": "Резервное копирование настроек требует внимания",
+  "notification.configSync.failedBody":
+    "{reason} Исправьте это в разделе Настройки сервера > Общие > Резервное копирование конфигурации.",
+  "notification.configSync.recoveredTitle": "Резервное копирование настроек снова работает",
+  "notification.configSync.recoveredBody": "Ваши настройки снова сохраняются в GitHub.",
   "notification.test": "Уведомления работают исправно.",
   "notification.welcome": "Здесь OpenBot сообщит, когда вы понадобитесь агенту.",
   "notification.toast.region": "Уведомления",

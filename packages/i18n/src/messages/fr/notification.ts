@@ -35,6 +35,11 @@ export const messages = {
   "notification.machineAlert.memory": "{server} : mémoire utilisée à {percent}",
   "notification.machineAlert.cpu": "{server} : CPU occupé à {percent}",
   "notification.machineAlert.body": "Le seuil d’alerte de {level} est dépassé. Voir Réglages du serveur > Stockage.",
+  "notification.configSync.failedTitle": "La sauvegarde des paramètres nécessite votre attention",
+  "notification.configSync.failedBody":
+    "{reason} Corrigez cela dans Paramètres du serveur > Général > Sauvegarde de la configuration.",
+  "notification.configSync.recoveredTitle": "La sauvegarde des paramètres fonctionne à nouveau",
+  "notification.configSync.recoveredBody": "Vos paramètres sont de nouveau sauvegardés sur GitHub.",
   "notification.test": "Les notifications fonctionnent.",
   "notification.welcome": "OpenBot vous préviendra ici quand un agent aura besoin de vous.",
   "notification.toast.region": "Notifications",
