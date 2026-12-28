@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Typed text no longer uses up a question by surprise
+
+While a question card was open, text typed in the chat box became the answer to its current question, and on the last question it sent the whole card. A notice above the chat box now says so before you press Enter.
+
+**Status**: Merged. **Upstream PR**: No (not proposed).
+
 ### Server settings from the command line
 
 `openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works only while an owner or admin has switched on "Command line settings" in the app; the switch is off by default. Passwords, keys, members, permissions and spending limits cannot be changed this way, and each change is in the server audit log.

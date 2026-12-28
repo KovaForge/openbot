@@ -555,3 +555,6 @@ whether it could go upstream as a pull request). Update its status when it merge
   approvals, permission choices and questions of providers that cannot receive a note still close as
   upstream does. A bar above the composer shows a card that is out of view
   (`packages/ui/src/features/conversation/WaitingCards.tsx`), and typed text then stays a message.
+- Typed text that answers a card says so (Mike, 2026-12-28). While the text in the composer would be
+  the answer to a question card, a notice above the composer says which question it answers and, on
+  the last one, that the card is sent (`ConversationComposer.tsx`).

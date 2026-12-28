@@ -679,6 +679,13 @@ export function ConversationComposer() {
     if (step.total === 1) return t("composer.send.answer");
     return step.current < step.total ? t("composer.send.nextQuestion") : t("composer.send.answers");
   };
+  const answerNotice = () => {
+    if (editingDeliveryId() || !composerHasContent()) return undefined;
+    const step = composerAnswerStep();
+    if (!step) return undefined;
+    if (step.total === 1) return t("composer.answerNotice.single");
+    return step.current < step.total ? t("composer.answerNotice.step", step) : t("composer.answerNotice.last", step);
+  };
   const shortcut = () => deviceSendShortcut(props.platform);
   const sendKeyShortcuts = () => (voicePhase() === "recording" ? undefined : sendShortcutAriaKey(shortcut()));
   const sendTitle = () =>
@@ -831,6 +838,7 @@ export function ConversationComposer() {
           <ComposerStackCard when={waitingCardView.away() && waitingCardCount()}>
             {(count) => <WaitingCardsNotice count={count()} onShow={() => void jumpToLatestMessage()} />}
           </ComposerStackCard>
+          <ComposerStackCard when={answerNotice()}>{(body) => <ComposerNotice body={body()} />}</ComposerStackCard>
           <ComposerStackCard when={providerWaitNotice()}>
             {(notice) => <ComposerNotice title={notice().title} body={notice().body} />}
           </ComposerStackCard>
