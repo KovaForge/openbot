@@ -21,7 +21,7 @@ import type { CreditAsksControl } from "../media-approval-credits-preference-sto
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel, validInput } from "./request-helpers";
+import { readJson, requireAgentLevel, requireTaskReadable, validInput } from "./request-helpers";
 
 function refusedChoice(error: unknown): never {
   if (error instanceof ForbiddenAttentionAnswer) throw new HttpError(403, error.message);
@@ -45,7 +45,13 @@ export async function routeMediaApprovalChoice(
   context: TeamApiRequestContext,
   agents: Pick<
     TeamApiAgents,
-    "pendingMediaApproval" | "respondToMediaApproval" | "pendingCreditsHold" | "respondToCreditsHold" | "listAgents"
+    | "pendingMediaApproval"
+    | "respondToMediaApproval"
+    | "pendingCreditsHold"
+    | "respondToCreditsHold"
+    | "threadIdForRequest"
+    | "threadPrivateMemberId"
+    | "listAgents"
   >,
   hiddenAgentIds: ReadonlySet<string>,
   creditAsks: Pick<CreditAsksControl, "setMuted" | "mutedFor"> | undefined,
@@ -71,6 +77,8 @@ export async function routeMediaApprovalChoice(
   if (hiddenAgentIds.has(read.agentId) || !agents.listAgents().some((agent) => agent.id === read.agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, read.agentId, "chat");
+  const requestThreadId = agents.threadIdForRequest(read.requestId);
+  if (requestThreadId) requireTaskReadable(agents.threadPrivateMemberId(requestThreadId), member.id);
   const responder = { owner: member.role === "owner", person: { id: member.id, canAdminister } };
   const ownShown = responder.owner && capabilities.has(CREDITS_HOLD_OWN_CAPABILITY);
   if (url.pathname === MEDIA_APPROVAL_CHOICE_ROUTES.read) {

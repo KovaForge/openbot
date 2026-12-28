@@ -462,6 +462,7 @@ export class HistoryTools {
     agentId: string,
     currentThreadId: string,
     args: unknown,
+    visibleMemberId: string | null = null,
   ) {
     const input = yield* toolStep(() => searchSchema.parse(args ?? {}));
     if (input.query !== undefined || input.taskId !== undefined)
@@ -505,7 +506,9 @@ export class HistoryTools {
         input.cursor === undefined ? (store.list().find((agent) => agent.id === agentId)?.threadId ?? null) : null;
       const main = mainThreadId ? entry(MAIN_CHAT_TASK_ID, mainThreadId, null) : null;
       const mainShown = main !== null && shown(main) ? main : null;
-      const records = this.#options.recentThreads(agentId, after, limit + 1, cursor?.last ?? null);
+      const records = this.#options
+        .recentThreads(agentId, after, limit + 1, cursor?.last ?? null)
+        .filter((record) => record.privateMemberId === null || record.privateMemberId === visibleMemberId);
       const page = records
         .slice(0, limit - (mainShown ? 1 : 0))
         .map((record) => ({ record, entry: entry(record.taskId, record.threadId, record) }));
@@ -619,13 +622,21 @@ export class HistoryTools {
     agentId: string,
     currentThreadId: string,
     args: unknown,
+    visibleMemberId: string | null = null,
   ) {
     const input = yield* toolStep(() => searchSchema.parse(args));
     if (input.query === undefined || input.taskId !== undefined || input.cursor !== undefined)
       throw new Error(sourceText("error.agent.historyUnavailable"));
     const after = input.after === undefined ? null : windowBound(input.after, Date.now());
     const limit = input.limit ?? 5;
-    const listed = yield* toolStep(() => this.#conversations(agentId, after, SEARCH_ALL_THREADS + 1));
+    const listed = yield* toolStep(() =>
+      this.#conversations(agentId, after, SEARCH_ALL_THREADS + 1).filter(
+        (conversation) =>
+          conversation.record === null ||
+          conversation.record.privateMemberId === null ||
+          conversation.record.privateMemberId === visibleMemberId,
+      ),
+    );
     const capped = listed.filter((conversation) => conversation.record !== null).length > SEARCH_ALL_THREADS;
     const conversations = capped ? listed.slice(0, -1) : listed;
     const ordered = [

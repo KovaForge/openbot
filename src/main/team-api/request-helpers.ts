@@ -724,3 +724,9 @@ export function pageLimit(url: URL): number {
   }
   return value;
 }
+
+export function requireTaskReadable(ownerId: string | null, memberId: string): void {
+  if (ownerId !== null && ownerId !== memberId) {
+    throw new HttpError(404, sourceText("error.backend.threadNotFound"));
+  }
+}

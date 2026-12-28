@@ -21,6 +21,7 @@ import { isOneOf } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
 import {
+  privateThreadAttachmentIds,
   type StoragePlacement,
   type StorageThread,
   type StorageThreadSize,
@@ -278,7 +279,8 @@ export class StorageUsageScanner {
         : yield* storedSync(() => storageThreads(db, input.agentId, threadId));
     const threadById = new Map(threads.map((thread) => [thread.threadId, thread]));
     const placements = yield* this.#placements(db, threadById);
-    const files = yield* this.#measureFiles(input, placements, threadById, channelFiles);
+    const hiddenAttachments = yield* storedSync(() => privateThreadAttachmentIds(db));
+    const files = yield* this.#measureFiles(input, placements, threadById, channelFiles, hiddenAttachments);
     const threadSizes = new Map<string, { messageCount: number; bytes: number }>();
     const filesOnly = input.filesOnly === true;
     for (const thread of filesOnly ? [] : threads)
@@ -418,12 +420,14 @@ export class StorageUsageScanner {
     placements: ReadonlyMap<string, StoragePlacement[]>,
     threadById: ReadonlyMap<string, StorageThread>,
     channelFiles: readonly StorageChannelFile[] | undefined,
+    hiddenAttachments: ReadonlySet<string>,
   ): Effect.fn.Return<MeasuredFile[], StoredStateFailure> {
     const channelMessage = new Map(channelFiles?.map((entry) => [entry.attachmentId, entry.messageId]));
     const seen = new Set<string>();
     const selected: Omit<MeasuredFile, "bytes" | "status" | "modifiedAt">[] = [];
     const ids = channelFiles ? channelMessage.keys() : input.scope === "conversation" ? placements.keys() : undefined;
     for (const stored of this.#sources.mailbox.listStoredFiles(ids)) {
+      if (hiddenAttachments.has(stored.attachment.id)) continue;
       if (seen.has(stored.attachment.id)) continue;
       const shown = [...(placements.get(stored.attachment.id) ?? [])].sort((left, right) =>
         left.createdAt.localeCompare(right.createdAt),

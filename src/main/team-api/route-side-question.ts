@@ -9,11 +9,11 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel, validInput } from "./request-helpers";
+import { readJson, requireAgentLevel, requireTaskReadable, validInput } from "./request-helpers";
 
 export async function routeSideQuestion(
   context: TeamApiRequestContext,
-  agents: Pick<TeamApiAgents, "askSideQuestion" | "listAgents">,
+  agents: Pick<TeamApiAgents, "askSideQuestion" | "listAgents" | "taskPrivateMemberId">,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, request, json } = context;
@@ -25,6 +25,8 @@ export async function routeSideQuestion(
   if (hiddenAgentIds.has(input.agentId) || !agents.listAgents().some((agent) => agent.id === input.agentId))
     throw new HttpError(404, sourceText("error.team.agentNotFound"));
   requireAgentLevel(context, input.agentId, "chat");
+  if (input.taskId !== undefined)
+    requireTaskReadable(agents.taskPrivateMemberId(input.agentId, input.taskId), context.member.id);
   let answer: string;
   try {
     answer = await runCauseEffect(agents.askSideQuestion(input));

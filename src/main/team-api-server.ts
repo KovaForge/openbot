@@ -7,6 +7,7 @@ import {
   type AgentAccessLevel,
   type AgentAccessRole,
   type AgentEvent,
+  type AgentRuntimeSnapshot,
   type AgentSummary,
   AnalyticsInputError,
   agentAccessRank,
@@ -634,6 +635,10 @@ import { AgentDuplicationFailed, duplicateAgentIntoLayout } from "../backend/age
 import { AgentMemorySelectionError } from "../backend/agent-memory-store";
 import { AgentHostLimitError } from "../backend/agent-store";
 import { AgentThreadLimitError } from "../backend/agent-tasks/agent-tasks";
+import {
+  canMemberSeePrivateThread,
+  filterRuntimeSnapshotForViewer,
+} from "../backend/agent-threads/private-thread-visibility";
 import { BrowserPageLoadFailure } from "../backend/browser-effects";
 import { crmChangedCustomerIds } from "../backend/crm/crm-changed-event";
 import { isDatabaseBusy } from "../backend/database/busy-database";
@@ -2992,43 +2997,65 @@ export class TeamApiServer {
           agentAccessRank(this.agentLevel(member, optional.requests.agentId)) < agentAccessRank("chat")
         )
           continue;
+        if (optional.type === "agent-task-conversation" || optional.type === "agent-task-conversation-change") {
+          const threadId = optional.snapshot.threadId;
+          const privateOwner = threadId ? (this.#options.agentTasks?.threadPrivateMemberId?.(threadId) ?? null) : null;
+          if (privateOwner !== null && privateOwner !== member.id) continue;
+        }
+        const outgoingEvent =
+          optional.type === "agent-tasks-changed" && this.#options.agentTasks
+            ? { ...optional, snapshot: this.#options.agentTasks.tasksForReader(optional.snapshot, member.id) }
+            : optional.type === "agent-thread-requests-changed" && this.#options.agentTasks
+              ? {
+                  ...optional,
+                  requests: {
+                    ...optional.requests,
+                    threads: optional.requests.threads.filter((thread) => {
+                      const owner =
+                        this.#options.agentTasks?.taskPrivateMemberId?.(optional.requests.agentId, thread.taskId) ??
+                        null;
+                      return owner === null || owner === member.id;
+                    }),
+                  },
+                }
+              : optional;
         if (
-          optional.type === "agent-tasks-changed" &&
+          outgoingEvent.type === "agent-tasks-changed" &&
           connection.capabilities.has(ROUTINE_CARDS_CAPABILITY) &&
-          this.agentLevel(member, optional.snapshot.agentId) === "view"
+          this.agentLevel(member, outgoingEvent.snapshot.agentId) === "view"
         )
-          optional.snapshot.readOnly = true;
+          outgoingEvent.snapshot = { ...outgoingEvent.snapshot, readOnly: true };
         outgoing = JSON.stringify(
-          optional.type === "hidden-agents-changed"
+          outgoingEvent.type === "hidden-agents-changed"
             ? {
-                type: optional.type,
+                type: outgoingEvent.type,
                 ...visibleSnapshot(
-                  optional,
+                  outgoingEvent,
                   this.#hiddenAgentIdsOf(agents(), protocol, connection.capabilities, member),
                 ),
               }
-            : optional.type === "agent-colors-changed"
+            : outgoingEvent.type === "agent-colors-changed"
               ? {
-                  type: optional.type,
+                  type: outgoingEvent.type,
                   ...visibleAgentColors(
-                    optional,
+                    outgoingEvent,
                     this.#hiddenAgentIdsOf(agents(), protocol, connection.capabilities, member),
                   ),
                 }
-              : optional.type === "agent-voices-changed"
+              : outgoingEvent.type === "agent-voices-changed"
                 ? {
-                    type: optional.type,
+                    type: outgoingEvent.type,
                     ...visibleAgentVoices(
-                      optional,
+                      outgoingEvent,
                       this.#hiddenAgentIdsOf(agents(), protocol, connection.capabilities, member),
                     ),
                   }
-                : optional.type === "dashboard-changed"
+                : outgoingEvent.type === "dashboard-changed"
                   ? {
-                      type: optional.type,
+                      type: outgoingEvent.type,
                       cards: this.#memberDashboardCards(agents(), protocol, connection.capabilities, member),
                     }
-                  : noticeTurnsForPeer(optional, connection.capabilities),
+                  : noticeTurnsForPeer(outgoingEvent, connection.capabilities),
         );
         if (event.type === "agent-task-conversation")
           outgoing = this.#withMessageExtensions(
@@ -3119,10 +3146,9 @@ export class TeamApiServer {
       const completionSnapshot = encodeEvent(
         {
           type: "runtime-snapshot",
-          snapshot: runtimeSnapshot(),
+          snapshot: this.#filterSnapshotForViewer(runtimeSnapshot(), connection.memberId),
         },
         encodingOptions,
-        "runtime-snapshot",
       );
       if (!completionSnapshot.value) continue;
       if (completionSnapshot.bytes > AGENT_RUNTIME_SNAPSHOT_BYTES_LIMIT) continue;
@@ -3259,7 +3285,18 @@ export class TeamApiServer {
     client.send(JSON.stringify(this.#eventFor(connection, event)), UNCOMPRESSED_EVENT_SEND);
   }
 
+  #filterSnapshotForViewer(snapshot: AgentRuntimeSnapshot, memberId: string): AgentRuntimeSnapshot {
+    return this.#options.agents.filterRuntimeSnapshotForViewer
+      ? this.#options.agents.filterRuntimeSnapshotForViewer(snapshot, memberId)
+      : filterRuntimeSnapshotForViewer(snapshot, memberId, (threadId) =>
+          this.#options.agents.threadPrivateMemberId(threadId),
+        );
+  }
+
   #eventFor(connection: EventClientState, event: AgentEvent, access?: () => EventAccess): AgentEvent {
+    if (event.type === "runtime-snapshot") {
+      return { ...event, snapshot: this.#filterSnapshotForViewer(event.snapshot, connection.memberId) };
+    }
     if (
       event.type === "workflows-changed" &&
       event.agentId !== undefined &&
@@ -3596,7 +3633,7 @@ export class TeamApiServer {
       const payload = this.#encodeProviderEvent(
         {
           type: "runtime-snapshot",
-          snapshot: this.#options.agents.getRuntimeSnapshot(),
+          snapshot: this.#filterSnapshotForViewer(this.#options.agents.getRuntimeSnapshot(), connection.memberId),
         },
         connection.capabilities,
         {},
@@ -3652,6 +3689,7 @@ export class TeamApiServer {
     const visible = new Set(listed.flatMap(({ id }) => (hidden.has(id) ? [] : [id])));
     for (const turn of agents.runningTurnSteps?.() ?? []) {
       if (!visible.has(turn.agentId)) continue;
+      if (!canMemberSeePrivateThread(connection.memberId, agents.threadPrivateMemberId(turn.threadId))) continue;
       let payload = JSON.stringify(turn);
       for (let { steps } = turn; Buffer.byteLength(payload) > EVENT_PAYLOAD_LIMIT; ) {
         steps = steps.slice(Math.ceil(steps.length / 2));

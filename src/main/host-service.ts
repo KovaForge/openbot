@@ -1697,7 +1697,6 @@ export class HostService extends EventEmitter<HostEvents> {
   }
 
   tasksForCurrentReader<T extends AgentTasksSnapshot | ArchivedAgentTasksPage>(snapshot: T): T {
-    if (!snapshot.tasks.some((task) => task.routineId)) return snapshot;
     return this.#options.agents.tasksForReader(snapshot, this.#routineThreadReader());
   }
 
@@ -1706,7 +1705,7 @@ export class HostService extends EventEmitter<HostEvents> {
       agentId,
       taskId,
       openingChat ? "chat" : "background",
-      openingChat ? this.#routineThreadReader() : undefined,
+      this.#routineThreadReader(),
     );
   }
 
@@ -1730,7 +1729,16 @@ export class HostService extends EventEmitter<HostEvents> {
     limit = 100,
     includeSideThreads = false,
   ) {
-    return this.#options.agents.searchConversationMessages(query, agentId, cursor, limit, includeSideThreads);
+    return this.#options.agents.searchConversationMessages(
+      query,
+      agentId,
+      cursor,
+      limit,
+      includeSideThreads,
+      new Set(),
+      undefined,
+      this.channelActor().id,
+    );
   }
 
   searchAgentConversationFiles(query: string, cursor?: string, limit = 50) {

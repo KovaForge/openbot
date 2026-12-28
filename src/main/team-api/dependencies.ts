@@ -251,11 +251,15 @@ type TeamApiAgentMethods = Pick<
   | "compactAgentContext"
   | "compactTaskContext"
   | "agentIdForRequest"
+  | "threadIdForRequest"
   | "pendingApproval"
   | "pendingMediaApproval"
   | "pendingCreditsHold"
   | "pendingPrompts"
   | "attentionQueue"
+  | "threadPrivateMemberId"
+  | "taskPrivateMemberId"
+  | "canMemberReadAttachment"
   | "respondToPrompt"
   | "respondToApproval"
   | "respondToMediaApproval"
@@ -265,6 +269,7 @@ type TeamApiAgentMethods = Pick<
 >;
 
 export type TeamApiAgents = TeamApiAgentMethods & {
+  filterRuntimeSnapshotForViewer?: AgentService["filterRuntimeSnapshotForViewer"];
   studioHistory?: AgentService["studioHistory"];
   runningTurnSteps?: AgentService["runningTurnSteps"];
   studioShare?: AgentService["studioShare"];
@@ -479,6 +484,8 @@ export type TeamApiAgentTasks = Pick<
   | "listAgents"
   | "listTasks"
   | "tasksForReader"
+  | "taskPrivateMemberId"
+  | "threadPrivateMemberId"
   | "listArchivedTasks"
   | "readTask"
   | "readTaskPage"

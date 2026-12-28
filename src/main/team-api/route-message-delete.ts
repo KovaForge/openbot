@@ -6,13 +6,13 @@ import { MessageDeleteRefusedError, runMessageDelete } from "../message-delete-r
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson, requireAgentLevel, stringField } from "./request-helpers";
+import { readJson, requireAgentLevel, requireTaskReadable, stringField } from "./request-helpers";
 
 const REFUSED_STATUS = { forbidden: 403, "not-found": 404, busy: 409 } as const;
 
 export async function routeMessageDelete(
   context: TeamApiRequestContext,
-  agents: Pick<TeamApiAgents, "deleteConversationMessage" | "listAgents">,
+  agents: Pick<TeamApiAgents, "deleteConversationMessage" | "listAgents" | "taskPrivateMemberId">,
   channels: Pick<ChannelService, "deleteMessage" | "store"> | undefined,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
@@ -47,14 +47,14 @@ export async function routeMessageDelete(
     if (hiddenAgentIds.has(agentId) || !agents.listAgents().some((agent) => agent.id === agentId))
       throw new HttpError(404, sourceText("error.team.agentNotFound"));
     requireAgentLevel(context, agentId, "chat");
+    const taskId = path === MESSAGE_DELETE_ROUTES.task ? stringField(body, "taskId") : undefined;
+    if (taskId !== undefined) requireTaskReadable(agents.taskPrivateMemberId(agentId, taskId), member.id);
     const deleteAny = agentAccessRank(context.agentLevel(agentId)) >= agentAccessRank("manage");
     await runMessageDelete(
-      agents.deleteConversationMessage(
-        path === MESSAGE_DELETE_ROUTES.task
-          ? { agentId, taskId: stringField(body, "taskId"), messageId }
-          : { agentId, messageId },
-        { memberId: member.id, deleteAny },
-      ),
+      agents.deleteConversationMessage(taskId !== undefined ? { agentId, taskId, messageId } : { agentId, messageId }, {
+        memberId: member.id,
+        deleteAny,
+      }),
     );
   } catch (error) {
     if (error instanceof MessageDeleteRefusedError) throw new HttpError(REFUSED_STATUS[error.reason], error.message);

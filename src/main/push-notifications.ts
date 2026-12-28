@@ -61,6 +61,7 @@ import type { McpSignInWait, ProviderSignInWait, ProviderSignInWaits } from "../
 import { isNoUpdateAnswer } from "../backend/agent/routine-quiet-runs";
 import type { AgentService } from "../backend/agent-service";
 import type { ShownTaskReport } from "../backend/agent-tasks/agent-tasks";
+import { privateMemberIdForEvent } from "../backend/agent-threads/private-thread-visibility";
 import type { FollowUpPost } from "../backend/follow-ups/service";
 import type { WorkflowNotice } from "../backend/workflows/workflows";
 import { LONGEST_AWAY_MS, notificationRulesAwayAfterMs } from "./notification-rule-filters";
@@ -83,7 +84,10 @@ type PushNotificationAgents = Pick<
   TeamApiAgents,
   "on" | "off" | "listAgents" | "readConversationPageFor" | "getRuntimeSnapshot" | "listConversationReads"
 > &
-  Pick<AgentService, "readTask" | "listTaskReads">;
+  Pick<AgentService, "readTask" | "listTaskReads"> & {
+    threadPrivateMemberId?(threadId: string): string | null;
+    taskPrivateMemberId?(agentId: string, taskId: string): string | null;
+  };
 
 interface WorkflowPushNotice {
   type: "workflow-notice";
@@ -423,6 +427,16 @@ export class PushNotificationService {
             )))
       )
         return false;
+      const privateOwner = this.#options.agents.threadPrivateMemberId
+        ? privateMemberIdForEvent(
+            event,
+            (threadId) => this.#options.agents.threadPrivateMemberId?.(threadId) ?? null,
+            this.#options.agents.taskPrivateMemberId
+              ? (agentId, taskId) => this.#options.agents.taskPrivateMemberId?.(agentId, taskId) ?? null
+              : undefined,
+          )
+        : null;
+      if (privateOwner !== null && privateOwner !== registration.stored.memberId) return false;
       return this.#reaches(registration, received, subject.agentId, {
         desktopNotifies,
         hostEvent: desktopNotifies ? event : agentEvent,

@@ -2,6 +2,10 @@ import type { ChannelSummary, TeamMemberSummary, TeamRole } from "@openbot/contr
 import type { WatchPushEnvironment } from "@openbot/contracts/watch-protocol";
 import { toLogValue } from "@openbot/logging";
 import { Effect, Exit, Schema, Scope } from "effect";
+import {
+  canMemberSeePrivateThread,
+  filterRuntimeSnapshotForViewer,
+} from "../backend/agent-threads/private-thread-visibility";
 import type { TeamApiAgents } from "./team-api/dependencies";
 import { WATCH_READ_OPTIONS, type WatchRelayMember } from "./watch-relay-commands";
 
@@ -27,7 +31,14 @@ export type WatchPushKind = WatchPushTarget["kind"];
 
 type WatchWidgetPushAgents = Pick<
   TeamApiAgents,
-  "on" | "off" | "listAgents" | "getRuntimeSnapshot" | "pendingPrompts" | "listConversationReads"
+  | "on"
+  | "off"
+  | "listAgents"
+  | "getRuntimeSnapshot"
+  | "pendingPrompts"
+  | "listConversationReads"
+  | "threadPrivateMemberId"
+  | "filterRuntimeSnapshotForViewer"
 >;
 
 export interface WatchWidgetPushOptions {
@@ -182,8 +193,14 @@ export class WatchWidgetPushService {
   #view(member: WatchMember): Map<string, AgentView> {
     const { agents } = this.#options;
     const hidden = this.#options.hiddenAgentIds({ id: member.id, role: member.role });
-    const runtime = agents.getRuntimeSnapshot();
-    const prompts = agents.pendingPrompts();
+    const runtime = agents.filterRuntimeSnapshotForViewer
+      ? agents.filterRuntimeSnapshotForViewer(agents.getRuntimeSnapshot(), member.id)
+      : filterRuntimeSnapshotForViewer(agents.getRuntimeSnapshot(), member.id, (threadId) =>
+          agents.threadPrivateMemberId(threadId),
+        );
+    const prompts = agents
+      .pendingPrompts()
+      .filter((item) => canMemberSeePrivateThread(member.id, agents.threadPrivateMemberId(item.threadId)));
     const reads = agents.listConversationReads(member.id, WATCH_READ_OPTIONS);
     const view = new Map<string, AgentView>();
     for (const agent of agents.listAgents()) {

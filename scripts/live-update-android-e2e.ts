@@ -125,6 +125,7 @@ const pushAgents = {
   on: (event: "event", listener: (event: AgentEvent) => void) => events.on(event, listener),
   off: (event: "event", listener: (event: AgentEvent) => void) => events.off(event, listener),
   listAgents: () => [],
+  threadPrivateMemberId: () => null,
   getRuntimeSnapshot: snapshot,
   listConversationReads: () => ({
     [FIXTURE_AGENT]: working

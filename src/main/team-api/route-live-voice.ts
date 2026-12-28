@@ -28,7 +28,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents, TeamApiLiveVoice } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { memberSender, readJson, requireAgentLevel, validInput } from "./request-helpers";
+import { memberSender, readJson, requireAgentLevel, requireTaskReadable, validInput } from "./request-helpers";
 
 export class TeamLiveVoiceSessions {
   readonly #owners = new Map<
@@ -89,7 +89,7 @@ function isUserStartFailure(message: string): boolean {
 
 export interface LiveVoiceRouteOptions {
   liveVoice: TeamApiLiveVoice | undefined;
-  agents: Pick<TeamApiAgents, "listAgents">;
+  agents: Pick<TeamApiAgents, "listAgents" | "taskPrivateMemberId">;
   hiddenAgentIds: ReadonlySet<string>;
   sessions: TeamLiveVoiceSessions;
   hasEventConnection(teamSessionId: string, memberId: string): boolean;
@@ -136,6 +136,8 @@ export async function routeLiveVoice(
   if (input.taskId !== undefined && !capabilities.has(LIVE_VOICE_THREADS_CAPABILITY))
     throw new HttpError(400, sourceText("error.team.liveVoiceUnsupported"));
   requireVoiceChat(context, options, input.agentId);
+  if (input.taskId !== undefined)
+    requireTaskReadable(options.agents.taskPrivateMemberId(input.agentId, input.taskId), member.id);
   if (!options.hasEventConnection(sessionId, member.id))
     throw new HttpError(409, sourceText("error.voice.live.disconnected"));
   let session: VoiceLiveSession;

@@ -5,13 +5,14 @@ import {
   pendingPromptsWithinLimits,
 } from "@openbot/contracts/team-protocol/pending-prompts-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { canMemberSeePrivateThread } from "../../backend/agent-threads/private-thread-visibility";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 
 export async function routePendingPrompts(
   context: TeamApiRequestContext,
-  agents: Pick<TeamApiAgents, "pendingPrompts" | "listAgents">,
+  agents: Pick<TeamApiAgents, "pendingPrompts" | "listAgents" | "threadPrivateMemberId">,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {
   const { method, url, capabilities, json } = context;
@@ -25,7 +26,13 @@ export async function routePendingPrompts(
       .filter((agentId) => !hiddenAgentIds.has(agentId) && agentAccessRank(context.agentLevel(agentId)) > 0),
   );
   const prompts = pendingPromptsWithinLimits(
-    agents.pendingPrompts().filter((prompt) => shownAgentIds.has(prompt.agentId)),
+    agents
+      .pendingPrompts()
+      .filter(
+        (prompt) =>
+          shownAgentIds.has(prompt.agentId) &&
+          canMemberSeePrivateThread(context.member.id, agents.threadPrivateMemberId(prompt.threadId)),
+      ),
   );
   return json(200, { prompts });
 }

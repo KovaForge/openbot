@@ -31,7 +31,9 @@ export function storageThreads(db: DatabaseSync, agentId?: string, threadId?: st
        (SELECT side.title FROM projection_agent_threads AS side WHERE side.thread_id = projection_threads.thread_id),
        title
      ) AS title FROM projection_threads
-     WHERE thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts) ${agentFilter} ${threadFilter}
+     WHERE thread_id NOT IN (SELECT thread_id FROM projection_channel_contexts)
+       AND thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE private_member_id IS NOT NULL)
+       ${agentFilter} ${threadFilter}
      ORDER BY thread_id`,
   );
   return databaseRows(statement.all(...[agentId, threadId].filter((value) => value !== undefined))).map((row) => ({
@@ -107,4 +109,26 @@ export function storagePlacement(row: DynamicRecord): StoragePlacement | null {
     messageId,
     createdAt: requiredStringColumn(row, "created_at"),
   };
+}
+
+export function privateThreadAttachmentIds(db: DatabaseSync): Set<string> {
+  const rows = databaseRows(
+    db
+      .prepare(
+        `SELECT attachment.attachment_id, attachment.owner_id, attachment.created_at
+         FROM projection_attachments attachment
+         INNER JOIN projection_agent_threads side
+           ON attachment.owner_kind = 'thread-message'
+          AND instr(attachment.owner_id, ':') > 1
+          AND side.thread_id = substr(attachment.owner_id, 1, instr(attachment.owner_id, ':') - 1)
+          AND side.private_member_id IS NOT NULL`,
+      )
+      .all(),
+  );
+  const hidden = new Set<string>();
+  for (const row of rows) {
+    const placement = storagePlacement(row);
+    if (placement) hidden.add(placement.attachmentId);
+  }
+  return hidden;
 }

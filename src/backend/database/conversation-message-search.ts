@@ -35,6 +35,7 @@ export interface MessageSearchPlan {
   readonly includeSideThreads: boolean;
   readonly excludedAgentIds: readonly string[];
   readonly useIndex: boolean;
+  readonly readerMemberId?: string | null;
 }
 
 export function emptySearchPage(): ConversationSearchPage {
@@ -99,6 +100,9 @@ export function runMessageSearch(
     ...(terms.length > 1 ? [`%${escapeLike(longestTerm)}%`, pattern] : [pattern]),
   ];
   const exclusion = agentExclusion(plan.excludedAgentIds);
+  const privateFilter = plan.readerMemberId
+    ? "AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE private_member_id IS NOT NULL AND private_member_id != ?)"
+    : "AND message.thread_id NOT IN (SELECT thread_id FROM projection_agent_threads WHERE private_member_id IS NOT NULL)";
   const filter = `${plan.agentId ? "AND thread.agent_id = ?" : ""} ${exclusion.sql}`;
   const liveCheck = options.checkLive
     ? `(message.rowid % ${SEARCH_LIVE_CHECK_EVERY_ROWS} != 0 OR ${SEARCH_LIVE_FUNCTION}(message.rowid)) AND `
@@ -106,6 +110,7 @@ export function runMessageSearch(
   const parameters = [
     ...textParameters,
     NEXT_STEP_NOTICE,
+    ...(plan.includeSideThreads && plan.readerMemberId ? [plan.readerMemberId] : []),
     ...(plan.agentId ? [plan.agentId] : []),
     ...exclusion.parameters,
   ];
@@ -132,7 +137,7 @@ export function runMessageSearch(
                AND COALESCE(message.item_type, '') NOT LIKE '${DASHBOARD_PAGE_EVENT_ITEM_TYPE_PREFIX}%'
                AND COALESCE(message.item_type, '') NOT LIKE '${CUSTOM_WIDGET_EVENT_ITEM_TYPE_PREFIX}%'
                AND json_extract(message.message_json, '$.routine') IS NULL
-               ${plan.includeSideThreads ? ARCHIVED_SIDE_THREAD_EXCLUSION : SIDE_THREAD_EXCLUSION}
+               ${plan.includeSideThreads ? `${ARCHIVED_SIDE_THREAD_EXCLUSION}\n               ${privateFilter}` : SIDE_THREAD_EXCLUSION}
                ${filter}
            )
            SELECT counted.count, page.agent_id, message.message_json,

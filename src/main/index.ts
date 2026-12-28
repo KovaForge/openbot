@@ -1440,6 +1440,7 @@ async function registerIpcHandlers({
     ...attachmentIpcHandlers({
       service,
       mailbox,
+      actorMemberId: () => host.channelActor().id,
       remoteServers,
       getMainWindow: getDialogParent,
       translate: language.translate,
@@ -1457,6 +1458,7 @@ async function registerIpcHandlers({
       getMainWindow: getDialogParent,
       translate: language.translate,
       agents: () => service.listAgents(),
+      canReadLocalAttachment: (attachmentId) => service.canMemberReadAttachment(attachmentId, host.channelActor().id),
       openPath: (path) => shell.openPath(path),
     }),
     ...agentIpcHandlers({
@@ -2039,16 +2041,31 @@ if (!hasSingleInstanceLock) {
       });
       const refreshesProvidersOnAuthError = serverMode !== null || hostedServer !== null;
       let webhookAgentIds = new Set(service.listAgents().map((agent) => agent.id));
-      const onAgentEvent = (event: AgentEvent): void => {
+      const onAgentEvent = (event: AgentEvent, memberId?: string): void => {
+        if (memberId !== undefined && memberId !== host.channelActor().id) return;
         trace.observeAgentEvent(event);
         if (runsAsServer) {
           built.analytics.handleAgentEvent(event);
         } else {
+          const actorId = host.channelActor().id;
           forwardAgentEvent(
             "local",
             event.type === "agent-tasks-changed"
               ? { ...event, snapshot: host.tasksForCurrentReader(event.snapshot) }
-              : event,
+              : event.type === "runtime-snapshot"
+                ? { ...event, snapshot: service.filterRuntimeSnapshotForViewer(event.snapshot, actorId) }
+                : event.type === "agent-thread-requests-changed"
+                  ? {
+                      ...event,
+                      requests: {
+                        ...event.requests,
+                        threads: event.requests.threads.filter((thread) => {
+                          const owner = service.taskPrivateMemberId(event.requests.agentId, thread.taskId);
+                          return owner === null || owner === actorId;
+                        }),
+                      },
+                    }
+                  : event,
           );
         }
         switch (event.type) {

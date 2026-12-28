@@ -210,6 +210,7 @@ class FixtureHost {
         off: (event, listener) => this.events.off(event, listener),
         listAgents: () => [],
         getRuntimeSnapshot: () => this.snapshot(agents),
+        threadPrivateMemberId: () => null,
         listConversationReads: () =>
           Object.fromEntries(
             agents.map((id) => [id, { unreadCount: 0, firstUnreadMessageId: null, throughMessageId: null }]),

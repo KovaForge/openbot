@@ -28,6 +28,7 @@ export interface FileRouteDependencies {
     | "resolveSharedFile"
     | "resolveWorkspaceFile"
     | "resolveLocalWorkspaceFile"
+    | "canMemberReadAttachment"
   >;
   mailbox: TeamApiMailbox;
   attachmentPreviews?: TeamApiAttachmentPreviews | undefined;
@@ -67,6 +68,8 @@ export async function routeFiles(
       return empty(204);
     }
     if (method === "GET") {
+      if (!agents.canMemberReadAttachment(attachmentId, member.id))
+        throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
       const range = readAttachmentRange(url.searchParams);
       if (range === "invalid") throw new HttpError(400, "The attachment range is invalid.");
       const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
@@ -87,6 +90,8 @@ export async function routeFiles(
   const previewMatch = url.pathname.match(/^\/v1\/attachments\/([^/]+)\/preview$/);
   if (previewMatch && method === "GET" && attachmentPreviews) {
     const attachmentId = pathIdentifier(previewMatch[1], "attachmentId");
+    if (!agents.canMemberReadAttachment(attachmentId, member.id))
+      throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
     const attachment = await runCauseEffect(mailbox.resolveAttachment(attachmentId));
     if (!attachment) throw new HttpError(404, sourceText("error.team.attachmentNotFound"));
     if (!attachment.mimeType.startsWith("image/")) throw new HttpError(415, "The attachment is not an image.");

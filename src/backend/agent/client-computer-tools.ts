@@ -45,6 +45,7 @@ export type ComputerRequesters = readonly string[] | "unknown" | "script" | null
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
   lostComputers(memberId: string): readonly LostClientComputer[];
+  onComputerOnline?(listener: (memberId: string) => void): () => void;
   call(
     memberId: string,
     computerId: string,
@@ -53,7 +54,7 @@ export interface ClientComputer {
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed>;
 }
 
-const SHARING_STEPS =
+export const SHARING_STEPS =
   "in the OpenBot desktop app on that computer, open the server that runs you, then Server settings > General > Your computer, and make sure that Share this computer with agents is on. The desktop app and this server must be version 0.90.0 or later. The web app and the phone app do not have this switch.";
 
 const NOT_REACHABLE_NOW = "This server cannot reach a computer of the person who sent this message now.";

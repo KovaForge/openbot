@@ -3310,6 +3310,7 @@ export async function createApplicationServices({
     agentFolders: () => agentFolders,
     clientBrowser,
     clientComputer,
+    serverId: () => teamStore.getIdentity()?.serverId ?? null,
     crm: () => crmHandle,
     email: () => emailHandle,
     emailLinks: () => {

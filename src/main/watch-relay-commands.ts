@@ -26,6 +26,10 @@ import { TEAM_ABSENT_CAPABILITIES_HEADER, TEAM_PROTOCOL_V10 } from "@openbot/con
 import type { WatchCommand, WatchErrorCode, WatchResult, WatchSnapshot } from "@openbot/contracts/watch-protocol";
 import { localizeSourceText } from "@openbot/i18n/mobile";
 import { Effect, Option, Result, Schema } from "effect";
+import {
+  canMemberSeePrivateThread,
+  filterRuntimeSnapshotForViewer,
+} from "../backend/agent-threads/private-thread-visibility";
 import type { TeamApiAgents } from "./team-api/dependencies";
 import { seesChannel, withVisiblePreview } from "./team-api/route-channels";
 import { buildHostWatchSnapshot, type WatchText, watchAvatarName, watchTextFor } from "./watch-relay-snapshot";
@@ -63,6 +67,8 @@ export interface WatchRelayTeamApi {
     | "listConversationReads"
     | "readConversationPageFor"
     | "resolveAvatar"
+    | "threadPrivateMemberId"
+    | "filterRuntimeSnapshotForViewer"
   >;
   layout(member: WatchRelayMember): SidebarLayoutSnapshot | null;
   listChannels(memberId: string, hiddenAgentIds: ReadonlySet<string>): ChannelSummary[];
@@ -153,12 +159,27 @@ export class WatchRelayCommands {
     this.#now = options.now ?? Date.now;
   }
 
+  #filteredRuntime(memberId: string) {
+    const { agents } = this.#api;
+    return agents.filterRuntimeSnapshotForViewer
+      ? agents.filterRuntimeSnapshotForViewer(agents.getRuntimeSnapshot(), memberId)
+      : filterRuntimeSnapshotForViewer(agents.getRuntimeSnapshot(), memberId, (threadId) =>
+          agents.threadPrivateMemberId(threadId),
+        );
+  }
+
   snapshot(member: WatchRelayMember, context: WatchRelayContext, text: WatchText): WatchSnapshot {
     const access = { id: member.id, role: member.role };
     const hidden = this.#api.hiddenAgentIds(access);
     const visible = (agentId: string) => !hidden.has(agentId);
     const { agents } = this.#api;
-    const runtime = agents.getRuntimeSnapshot();
+    const runtime = this.#filteredRuntime(member.id);
+    const prompts = agents
+      .pendingPrompts()
+      .filter(
+        (item) =>
+          visible(item.agentId) && canMemberSeePrivateThread(member.id, agents.threadPrivateMemberId(item.threadId)),
+      );
     return buildHostWatchSnapshot({
       hostId: context.hostId,
       serverName: this.#api.serverName() ?? context.hostId,
@@ -176,8 +197,14 @@ export class WatchRelayCommands {
         pendingApprovals: runtime.pendingApprovals.filter((item) => visible(item.agentId)),
         pendingBrowserTakeovers: runtime.pendingBrowserTakeovers.filter((item) => visible(item.agentId)),
       },
-      prompts: agents.pendingPrompts().filter((item) => visible(item.agentId)),
-      wholeApproval: (requestId) => agents.pendingApproval(requestId),
+      prompts,
+      wholeApproval: (requestId) => {
+        const approval = agents.pendingApproval(requestId);
+        if (!approval) return undefined;
+        return canMemberSeePrivateThread(member.id, agents.threadPrivateMemberId(approval.threadId))
+          ? approval
+          : undefined;
+      },
       reads: Object.fromEntries(
         Object.entries(agents.listConversationReads(member.id, WATCH_READ_OPTIONS)).filter(([agentId]) =>
           visible(agentId),
@@ -242,9 +269,9 @@ export class WatchRelayCommands {
       }
       case "approve":
       case "deny": {
-        const approval = this.#api.agents
-          .getRuntimeSnapshot()
-          .pendingApprovals.find((item) => item.agentId === agentId && String(item.requestId) === command.requestId);
+        const approval = this.#filteredRuntime(member.id).pendingApprovals.find(
+          (item) => item.agentId === agentId && String(item.requestId) === command.requestId,
+        );
         if (!approval) return failure("inactive", t("mobile.watch.error.inactive"));
         if (
           command.type === "approve" &&
@@ -260,7 +287,12 @@ export class WatchRelayCommands {
       case "answer": {
         const prompt = this.#api.agents
           .pendingPrompts()
-          .find((item) => item.agentId === agentId && String(item.requestId) === command.requestId);
+          .find(
+            (item) =>
+              item.agentId === agentId &&
+              String(item.requestId) === command.requestId &&
+              canMemberSeePrivateThread(member.id, this.#api.agents.threadPrivateMemberId(item.threadId)),
+          );
         if (!prompt) return failure("inactive", t("mobile.watch.error.inactive"));
         const answerable = new Set(
           prompt.questions.filter((question) => !question.isSecret).map((question) => question.id),
@@ -297,7 +329,7 @@ export class WatchRelayCommands {
     member: WatchRelayMember,
   ) {
     const hidden = this.#api.hiddenAgentIds({ id: member.id, role: member.role });
-    const runtime = this.#api.agents.getRuntimeSnapshot();
+    const runtime = this.#filteredRuntime(member.id);
     const streaming = new Set(runtime.activeTurns.map((turn) => turn.agentId));
     const clipped = runtime.latestMessages.filter(
       (item) =>

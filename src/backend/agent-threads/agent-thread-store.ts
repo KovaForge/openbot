@@ -49,6 +49,7 @@ export interface AgentThreadRecord {
   branch: AgentThreadBranch | null;
   routineId: string | null;
   workflowId: string | null;
+  privateMemberId: string | null;
 }
 
 interface AgentThreadBranch {
@@ -75,6 +76,7 @@ export interface AgentThreadInput {
   titleSource: Exclude<AgentThreadTitleSource, "user">;
   routineId?: string;
   workflowId?: string;
+  privateMemberId?: string;
   archived?: boolean;
   listed?: boolean;
 }
@@ -403,12 +405,18 @@ export class AgentThreadStore {
             .get(input.threadId),
         );
         if (!last) throw new Error("A branch needs at least one message.");
+        const sourceRow = databaseRow(
+          db
+            .prepare("SELECT private_member_id FROM projection_agent_threads WHERE thread_id = ?")
+            .get(input.sourceThreadId),
+        );
+        const privateMemberId = sourceRow ? optionalStringColumn(sourceRow, "private_member_id") : null;
         db.prepare(
           `INSERT INTO projection_agent_threads
              (thread_id, agent_id, legacy_task_id, origin, title, title_source, outcome, error, created_at,
               updated_at, archived_at, last_event_sequence, branch_source_thread_id, branch_source_message_id,
-              branch_through_message_id)
-           VALUES (?, ?, NULL, 'user', ?, 'auto', NULL, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+              branch_through_message_id, private_member_id)
+           VALUES (?, ?, NULL, 'user', ?, 'auto', NULL, NULL, ?, ?, NULL, ?, ?, ?, ?, ?)`,
         ).run(
           input.threadId,
           input.agentId,
@@ -419,6 +427,7 @@ export class AgentThreadStore {
           input.sourceThreadId,
           input.sourceMessageId,
           requiredStringColumn(last, "message_id"),
+          privateMemberId,
         );
         return { threadId: input.threadId };
       },
@@ -454,8 +463,8 @@ export class AgentThreadStore {
         db.prepare(
           `INSERT INTO projection_agent_threads
              (thread_id, agent_id, legacy_task_id, origin, title, title_source, outcome, error, created_at,
-              updated_at, archived_at, last_event_sequence, routine_id, workflow_id)
-           VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)`,
+              updated_at, archived_at, last_event_sequence, routine_id, workflow_id, private_member_id)
+           VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           threadId,
           input.agentId,
@@ -468,6 +477,7 @@ export class AgentThreadStore {
           sequence,
           input.routineId ?? null,
           input.workflowId ?? null,
+          input.privateMemberId ?? null,
         );
         return input.routineId && !input.listed ? HIDDEN_ROUTINE_THREAD : null;
       },
@@ -705,5 +715,6 @@ function decodeThread(row: DynamicRecord): AgentThreadRecord {
         : null,
     routineId: optionalStringColumn(row, "routine_id"),
     workflowId: optionalStringColumn(row, "workflow_id"),
+    privateMemberId: optionalStringColumn(row, "private_member_id"),
   };
 }

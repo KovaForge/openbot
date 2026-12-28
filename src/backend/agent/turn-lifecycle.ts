@@ -1032,6 +1032,10 @@ export class TurnLifecycle {
     return turns;
   }
 
+  subagentThreadId(turnId: string): string | undefined {
+    return this.#subagentThreads.get(turnId);
+  }
+
   backgroundWork(agentIds: ReadonlySet<string>): Array<{ agentId: string; taskId: string | null; since: number }> {
     const work: Array<{ agentId: string; taskId: string | null; since: number }> = [];
     for (const [threadId, { agentId, since }] of this.#waitingThreads) {

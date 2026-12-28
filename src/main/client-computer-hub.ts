@@ -64,6 +64,7 @@ export class ClientComputerHub implements ClientComputer {
   readonly #lost = new Map<string, LostPresence>();
   readonly #pending = new Map<string, Pending>();
   readonly #deliver = new Set<Deliver>();
+  readonly #onlineListeners = new Set<(memberId: string) => void>();
   readonly #timing: ClientComputerHubTiming;
   readonly #agentColor: (agentId: string) => string | null;
   #order = 0;
@@ -81,6 +82,7 @@ export class ClientComputerHub implements ClientComputer {
   }
 
   setPresence(memberId: string, sessionId: string, presence: ClientComputerPresence): void {
+    const hadOnline = presence.sharing && this.computers(memberId).length > 0;
     const current = this.#presence.get(sessionId);
     if (!presence.sharing || (current && current.memberId !== memberId)) this.sessionEnded(sessionId);
     if (!presence.sharing) return;
@@ -96,6 +98,13 @@ export class ClientComputerHub implements ClientComputer {
       expiry,
       reconnecting: kept?.reconnecting ?? null,
     });
+    if (!hadOnline) {
+      for (const listener of this.#onlineListeners) {
+        try {
+          listener(memberId);
+        } catch {}
+      }
+    }
   }
 
   connectionLost(sessionId: string): void {
@@ -213,12 +222,18 @@ export class ClientComputerHub implements ClientComputer {
     return () => this.#deliver.delete(deliver);
   }
 
+  onComputerOnline(listener: (memberId: string) => void): () => void {
+    this.#onlineListeners.add(listener);
+    return () => this.#onlineListeners.delete(listener);
+  }
+
   dispose(): void {
     for (const sessionId of [...this.#presence.keys()]) this.sessionEnded(sessionId);
     for (const [id, pending] of this.#pending) pending.answer(refused(id, "not-shared"));
     this.#pending.clear();
     this.#lost.clear();
     this.#deliver.clear();
+    this.#onlineListeners.clear();
   }
 
   #noteLost({ memberId, computer }: Presence): void {

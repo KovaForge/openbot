@@ -1,21 +1,48 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import {
+  AGENT_THREAD_REPLIES_CAPABILITY,
+  AGENT_THREAD_REPLIES_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-thread-replies-v1";
 import type { ClientComputerAccess } from "@openbot/contracts/team-protocol/client-computer-v1";
 import {
   CLIENT_COMPUTER_ROUTES,
   decodeClientComputerAnswer,
   decodeClientComputerPresence,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
+import {
+  MEDIA_APPROVAL_CHOICE_CAPABILITY,
+  MEDIA_APPROVAL_CHOICE_ROUTES,
+} from "@openbot/contracts/team-protocol/media-approval-choice-v1";
 import { Effect, Fiber } from "effect";
+import {
+  ChannelComputerHandoff,
+  type ChannelComputerHandoffRequest,
+  resolveChannelHandoffRequesters,
+} from "../src/backend/agent/channel-computer-handoff";
 import { runUserComputerTool, userComputerTurnNote } from "../src/backend/agent/client-computer-tools";
+import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
+import {
+  filterRuntimeSnapshotForViewer,
+  privateMemberIdForEvent,
+} from "../src/backend/agent-threads/private-thread-visibility";
+import { privateThreadAttachmentIds, storageThreads } from "../src/backend/database/storage-usage-queries";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
 import {
   type ClientComputerApproval,
   type ClientComputerApprovalRequest,
   ClientComputerClient,
 } from "../src/main/client-computer-client";
 import { ClientComputerHub } from "../src/main/client-computer-hub";
+import { HttpError } from "../src/main/team-api/http-error";
+import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
+import { routeAgentThreadReplies } from "../src/main/team-api/route-agent-threads";
+import { routeMediaApprovalChoice } from "../src/main/team-api/route-media-approval-choice";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "client-computer-e2e");
@@ -659,6 +686,677 @@ async function main() {
         !hub.lostComputers(MEMBER_ID).some(({ name }) => name === machine.name),
       { computers: hub.computers(MEMBER_ID), lost: hub.lostComputers(MEMBER_ID) },
     );
+
+    const channelNotes: { operationId: string; channelId: string; agentId: string; text: string }[] = [];
+    const privateThreads = new Map<string, { agentId: string; memberId: string; title: string }>();
+    const startedTurns: { agentId: string; taskId: string; threadId: string; text: string; senderId: string }[] = [];
+    const offlineNotes: { agentId: string; threadId: string; text: string }[] = [];
+    let handoffClock = Date.UTC(2026, 11, 28, 10, 0, 0);
+    let nextPrivate = 0;
+    const levels = new Map<string, "none" | "view" | "chat" | "manage">([[`${MEMBER_ID}:${AGENT.id}`, "chat"]]);
+    const handoff = new ChannelComputerHandoff({
+      clientComputer: hub,
+      serverId: () => SERVER_ID,
+      personAgentLevel: (memberId, agentId) => levels.get(`${memberId}:${agentId}`) ?? "none",
+      createPrivateThread: (agentId, memberId, title) => {
+        nextPrivate += 1;
+        const taskId = `private-task-${nextPrivate}`;
+        const threadId = `private-thread-${nextPrivate}`;
+        privateThreads.set(threadId, { agentId, memberId, title });
+        return { taskId, threadId };
+      },
+      startPrivateTurn: ({ agentId, taskId, threadId, text: body, senderMember }) =>
+        Effect.sync(() => {
+          startedTurns.push({ agentId, taskId, threadId, text: body, senderId: senderMember.id });
+        }),
+      postOfflineNote: (note) => {
+        offlineNotes.push(note);
+      },
+      postChannelNote: (note) =>
+        Effect.sync(() => {
+          channelNotes.push(note);
+        }),
+      fork: (work) => {
+        Effect.runSync(work);
+      },
+      now: () => handoffClock,
+      waitMs: 60_000,
+    });
+    const baseRequest: ChannelComputerHandoffRequest = {
+      channelId: "channel-games",
+      channelTaskId: "channel-task-normal",
+      memberId: MEMBER_ID,
+      senderMember: { id: MEMBER_ID, name: "Bob" },
+      text: "Please start my game on my laptop",
+    };
+
+    const moved = handoff.tryHandoff(AGENT.id, [MEMBER_ID], baseRequest);
+    const duplicateHandoff = handoff.tryHandoff(AGENT.id, [MEMBER_ID], baseRequest);
+    handoff.finish("private-thread-1", "completed");
+    handoff.finish("private-thread-1", "completed");
+    const firstNote = channelNotes[0]?.text ?? "";
+    const doneNote = channelNotes[1]?.text ?? "";
+    const normalOk =
+      moved === "moved" &&
+      duplicateHandoff === "already-moved" &&
+      startedTurns.length === 1 &&
+      startedTurns[0]?.text === baseRequest.text &&
+      startedTurns[0]?.senderId === MEMBER_ID &&
+      channelNotes.length === 2 &&
+      firstNote.includes(`openbot://chat/${SERVER_ID}/${AGENT.id}?thread=private-task-1`) &&
+      !firstNote.includes(machine.name) &&
+      !firstNote.includes(home) &&
+      doneNote === "Done in your direct chat.";
+    check(
+      "normal channel handoff moves verbatim request once to a private thread with a scoped link and posts only done without details",
+      normalOk,
+      { moved, duplicateHandoff, channelNotes, startedTurns },
+    );
+
+    const otherMemberHandoff = handoff.tryHandoff(AGENT.id, ["member-eve"], {
+      ...baseRequest,
+      channelTaskId: "channel-task-other-member",
+    });
+    const noChatAccess = handoff.tryHandoff(AGENT.id, ["member-view-only"], {
+      ...baseRequest,
+      channelTaskId: "channel-task-view-only",
+      memberId: "member-view-only",
+      senderMember: { id: "member-view-only", name: "Viewer" },
+    });
+    const agentStarted = handoff.tryHandoff(AGENT.id, null, {
+      ...baseRequest,
+      channelTaskId: "channel-task-agent",
+    });
+    const unknownStarted = handoff.tryHandoff(AGENT.id, "unknown", {
+      ...baseRequest,
+      channelTaskId: "channel-task-unknown",
+    });
+    const scriptStarted = handoff.tryHandoff(AGENT.id, "script", {
+      ...baseRequest,
+      channelTaskId: "channel-task-script",
+    });
+    check(
+      "another member, view-only access, agent-started, unknown, and script tasks cannot trigger a handoff",
+      otherMemberHandoff === "ineligible" &&
+        noChatAccess === "ineligible" &&
+        agentStarted === "ineligible" &&
+        unknownStarted === "ineligible" &&
+        scriptStarted === "ineligible" &&
+        privateThreads.size === 1 &&
+        channelNotes.length === 2,
+      { otherMemberHandoff, noChatAccess, agentStarted, unknownStarted, scriptStarted },
+    );
+
+    const channelRefusal = await Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER_ID], AGENT, { action: "run", command: "echo secret" }, "channel"),
+    );
+    check(
+      "the ban on using computers directly inside channels stays in force",
+      !channelRefusal.success && text(channelRefusal).includes("does not work in a channel"),
+      { channelRefusal },
+    );
+
+    const offlineMember = "member-carol";
+    levels.set(`${offlineMember}:${AGENT.id}`, "chat");
+    const offlineMoved = handoff.tryHandoff(AGENT.id, [offlineMember], {
+      channelId: "channel-games",
+      channelTaskId: "channel-task-offline",
+      memberId: offlineMember,
+      senderMember: { id: offlineMember, name: "Carol" },
+      text: "Check my laptop files",
+    });
+    const offlineRepeat = handoff.tryHandoff(AGENT.id, [offlineMember], {
+      channelId: "channel-games",
+      channelTaskId: "channel-task-offline",
+      memberId: offlineMember,
+      senderMember: { id: offlineMember, name: "Carol" },
+      text: "Check my laptop files",
+    });
+    const beforeConnectTurns = startedTurns.length;
+    const offlineText = offlineNotes[0]?.text ?? "";
+    hub.setPresence(offlineMember, "session-carol-desktop", {
+      sharing: true,
+      computer: {
+        id: "machine-carol-laptop",
+        name: "carol-laptop",
+        platform: "darwin",
+        home: "/Users/carol",
+        shell: "/bin/zsh",
+        access: "ask",
+        computerUse: true,
+      },
+    });
+    hub.sessionEnded("session-carol-desktop");
+    const afterConnectTurns = startedTurns.length;
+    const channelLeak = channelNotes.some(
+      (note) =>
+        note.text.includes("carol-laptop") ||
+        note.text.includes("/Users/carol") ||
+        note.text.includes("Check my laptop files") ||
+        note.text.includes("echo secret"),
+    );
+    check(
+      "with sharing off, the handoff posts the switch once in direct chat, continues automatically once the computer connects, and leaks nothing to the channel",
+      offlineMoved === "moved" &&
+        offlineRepeat === "already-moved" &&
+        offlineNotes.length === 1 &&
+        offlineText.includes("Server settings > General > Your computer") &&
+        offlineText.includes("Share this computer with agents") &&
+        afterConnectTurns === beforeConnectTurns + 1 &&
+        startedTurns[afterConnectTurns - 1]?.senderId === offlineMember &&
+        handoff.waitingCount() === 0 &&
+        !channelLeak,
+      { offlineMoved, offlineRepeat, offlineNotes, beforeConnectTurns, afterConnectTurns, channelLeak },
+    );
+
+    handoffClock += 1_000;
+    const expiringMember = "member-dave";
+    levels.set(`${expiringMember}:${AGENT.id}`, "chat");
+    handoff.tryHandoff(AGENT.id, [expiringMember], {
+      channelId: "channel-games",
+      channelTaskId: "channel-task-expired",
+      memberId: expiringMember,
+      senderMember: { id: expiringMember, name: "Dave" },
+      text: "Open app on my PC",
+    });
+    handoffClock += 120_000;
+    const turnsBeforeLateConnect = startedTurns.length;
+    hub.setPresence(expiringMember, "session-dave-desktop", {
+      sharing: true,
+      computer: {
+        id: "machine-dave-pc",
+        name: "dave-pc",
+        platform: "win32",
+        home: "C:\\Users\\dave",
+        shell: "pwsh",
+        access: "ask",
+        computerUse: true,
+      },
+    });
+    check(
+      "an offline handoff stops waiting after its time limit and posts only that it could not finish",
+      startedTurns.length === turnsBeforeLateConnect &&
+        handoff.waitingCount() === 0 &&
+        channelNotes.at(-1)?.text === "Could not finish in your direct chat.",
+      { turnsBeforeLateConnect, turnsAfter: startedTurns.length, lastNote: channelNotes.at(-1) },
+    );
+
+    const revokedMember = "member-eve";
+    levels.set(`${revokedMember}:${AGENT.id}`, "chat");
+    handoff.tryHandoff(AGENT.id, [revokedMember], {
+      channelId: "channel-games",
+      channelTaskId: "channel-task-revoked",
+      memberId: revokedMember,
+      senderMember: { id: revokedMember, name: "Eve" },
+      text: "Check my game folder",
+    });
+    const turnsBeforeRevokedConnect = startedTurns.length;
+    levels.set(`${revokedMember}:${AGENT.id}`, "view");
+    hub.setPresence(revokedMember, "session-eve-desktop", {
+      sharing: true,
+      computer: {
+        id: "machine-eve-pc",
+        name: "eve-pc",
+        platform: "linux",
+        home: "/home/eve",
+        shell: "bash",
+        access: "ask",
+        computerUse: true,
+      },
+    });
+    check(
+      "an offline handoff does not start on reconnect if the member lost chat access",
+      startedTurns.length === turnsBeforeRevokedConnect &&
+        handoff.waitingCount() === 0 &&
+        channelNotes.at(-1)?.text === "Could not finish in your direct chat.",
+      { turnsBeforeRevokedConnect, turnsAfter: startedTurns.length, lastNote: channelNotes.at(-1) },
+    );
+
+    const privateThreadId = "thread-private-owner";
+    const publicThreadId = "thread-public-shared";
+    const ownerOf = (threadId: string) => (threadId === privateThreadId ? "member-owner" : null);
+    const turnCompletedOwner = privateMemberIdForEvent(
+      {
+        type: "thread-turn-completed",
+        taskId: "task-private",
+        routine: false,
+        turn: {
+          type: "turn-completed",
+          agentId: AGENT.id,
+          threadId: privateThreadId,
+          turnId: "turn-1",
+          status: "completed",
+        },
+      },
+      ownerOf,
+    );
+    const approvalEventOwner = privateMemberIdForEvent(
+      {
+        type: "approval",
+        approval: {
+          requestId: "a1",
+          agentId: AGENT.id,
+          threadId: privateThreadId,
+          turnId: "turn-1",
+          kind: "command",
+          command: "ls /secret",
+          cwd: null,
+          reason: null,
+          grantRoot: null,
+          permissions: null,
+        },
+      },
+      ownerOf,
+    );
+    const takeoverEventOwner = privateMemberIdForEvent(
+      {
+        type: "browser-takeover-requested",
+        request: {
+          requestId: "t1",
+          agentId: AGENT.id,
+          threadId: privateThreadId,
+          turnId: "turn-1",
+          tabId: "tab-1",
+          reason: "sign-in-blocked",
+        },
+      },
+      ownerOf,
+    );
+    const snapshotOwnership = {
+      taskPrivateMemberId: (_agentId: string, taskId: string) => (taskId === "task-private" ? "member-owner" : null),
+      deliveryTaskId: (deliveryId: string) => (deliveryId === "del-private" ? "task-private" : "task-public"),
+      turnPrivateMemberId: (_agentId: string, turnId: string) => (turnId === "turn-private" ? "member-owner" : null),
+    };
+    const filteredOther = filterRuntimeSnapshotForViewer(
+      {
+        agents: [],
+        activeTurns: [
+          { agentId: AGENT.id, threadId: privateThreadId, turnId: "turn-1" },
+          { agentId: AGENT.id, threadId: publicThreadId, turnId: "turn-2" },
+        ],
+        work: [
+          {
+            id: "del-private",
+            agentId: AGENT.id,
+            turnId: "turn-private",
+            status: "running",
+            text: "secret prompt",
+            error: null,
+          },
+          {
+            id: "del-public",
+            agentId: AGENT.id,
+            turnId: "turn-public",
+            status: "running",
+            text: "public prompt",
+            error: null,
+          },
+        ],
+        latestMessages: [],
+        attentionComplete: true,
+        pendingPrompts: [
+          { requestId: "p1", agentId: AGENT.id, threadId: privateThreadId, turnId: "turn-1", questions: [] },
+          { requestId: "p2", agentId: AGENT.id, threadId: publicThreadId, turnId: "turn-2", questions: [] },
+        ],
+        pendingApprovals: [
+          {
+            requestId: "a1",
+            agentId: AGENT.id,
+            threadId: privateThreadId,
+            turnId: "turn-1",
+            kind: "command",
+            command: "ls /secret",
+            cwd: null,
+            reason: null,
+            grantRoot: null,
+            permissions: null,
+            truncated: false,
+          },
+        ],
+        pendingBrowserTakeovers: [],
+        failedTurns: [
+          { agentId: AGENT.id, turnId: "turn-private" },
+          { agentId: AGENT.id, turnId: "turn-public" },
+        ],
+        subagentTurns: [
+          { agentId: AGENT.id, turnId: "turn-private" },
+          { agentId: AGENT.id, turnId: "turn-public" },
+        ],
+        backgroundWork: [
+          { agentId: AGENT.id, taskId: "task-private", since: 1 },
+          { agentId: AGENT.id, taskId: "task-public", since: 2 },
+        ],
+      },
+      "member-other",
+      ownerOf,
+      snapshotOwnership,
+    );
+    const filteredOwner = filterRuntimeSnapshotForViewer(
+      {
+        agents: [],
+        activeTurns: [{ agentId: AGENT.id, threadId: privateThreadId, turnId: "turn-1" }],
+        work: [
+          {
+            id: "del-private",
+            agentId: AGENT.id,
+            turnId: "turn-private",
+            status: "running",
+            text: "secret prompt",
+            error: null,
+          },
+        ],
+        latestMessages: [],
+        attentionComplete: true,
+        pendingPrompts: [],
+        pendingApprovals: [],
+        pendingBrowserTakeovers: [],
+        failedTurns: [{ agentId: AGENT.id, turnId: "turn-private" }],
+        subagentTurns: [{ agentId: AGENT.id, turnId: "turn-private" }],
+        backgroundWork: [{ agentId: AGENT.id, taskId: "task-private", since: 1 }],
+      },
+      "member-owner",
+      ownerOf,
+      snapshotOwnership,
+    );
+    check(
+      "event and runtime snapshot helpers scope nested events, work, backgroundWork, failedTurns, and subagentTurns to the owner",
+      turnCompletedOwner === "member-owner" &&
+        approvalEventOwner === "member-owner" &&
+        takeoverEventOwner === "member-owner" &&
+        filteredOther.activeTurns.length === 1 &&
+        filteredOther.activeTurns[0]?.threadId === publicThreadId &&
+        filteredOther.work.length === 1 &&
+        filteredOther.work[0]?.id === "del-public" &&
+        filteredOther.pendingPrompts.length === 1 &&
+        filteredOther.pendingPrompts[0]?.requestId === "p2" &&
+        filteredOther.pendingApprovals.length === 0 &&
+        filteredOther.failedTurns.length === 1 &&
+        filteredOther.failedTurns[0]?.turnId === "turn-public" &&
+        filteredOther.subagentTurns?.length === 1 &&
+        filteredOther.subagentTurns[0]?.turnId === "turn-public" &&
+        filteredOther.backgroundWork?.length === 1 &&
+        filteredOther.backgroundWork[0]?.taskId === "task-public" &&
+        filteredOwner.activeTurns.length === 1 &&
+        filteredOwner.work.length === 1 &&
+        filteredOwner.backgroundWork?.length === 1,
+      { turnCompletedOwner, approvalEventOwner, takeoverEventOwner, filteredOther, filteredOwner },
+    );
+
+    const dbRoot = await mkdtemp(join(tmpdir(), "openbot-private-thread-e2e-"));
+    const db = new OpenBotDatabase(dbRoot);
+    try {
+      await runCauseEffect(db.initialize());
+      const store = new AgentThreadStore(db);
+      const created = store.create({
+        agentId: AGENT.id,
+        origin: "user",
+        title: "Private laptop launch",
+        titleSource: "auto",
+        privateMemberId: "member-owner",
+      });
+      const messageAt = "2026-12-28T02:00:00.000Z";
+      const messageJson = JSON.stringify({
+        id: "msg-priv-1",
+        author: "user",
+        text: "secret-private-needle launch game",
+        createdAt: messageAt,
+        status: "completed",
+      });
+      db.connection
+        .prepare(
+          `INSERT INTO projection_thread_messages
+             (thread_id, message_id, ordinal, author, status, item_type, created_at, message_json, last_event_sequence)
+           VALUES (?, 'msg-priv-1', 1, 'user', 'completed', NULL, ?, ?, 1)`,
+        )
+        .run(created.threadId, messageAt, messageJson);
+      db.connection
+        .prepare(
+          `INSERT INTO projection_attachments
+             (attachment_id, owner_kind, owner_id, name, path, metadata_json, created_at, last_event_sequence)
+           VALUES (?, 'thread-message', ?, 'private-shot.png', '/tmp/private-shot.png', '{}', ?, 1),
+                  ('att-priv-1', 'draft', 'draft-1', 'private-shot.png', '/tmp/private-shot.png', '{}', ?, 2)`,
+        )
+        .run(`${created.threadId}:msg-priv-1:att-priv-1`, `${created.threadId}:msg-priv-1`, messageAt, messageAt);
+      const branched = store.branch({
+        threadId: "thread-private-branch",
+        agentId: AGENT.id,
+        title: "Branch of private",
+        sourceThreadId: created.threadId,
+        sourceMessageId: "msg-priv-1",
+        requestId: "req-branch-priv",
+        messages: [
+          {
+            id: "msg-priv-1",
+            author: "user",
+            text: "secret-private-needle launch game",
+            createdAt: messageAt,
+            status: "completed",
+          },
+        ],
+      });
+      const ownerSearch = db.searchConversationMessages(
+        "secret-private-needle",
+        AGENT.id,
+        undefined,
+        20,
+        true,
+        new Set(),
+        "member-owner",
+      );
+      const otherSearch = db.searchConversationMessages(
+        "secret-private-needle",
+        AGENT.id,
+        undefined,
+        20,
+        true,
+        new Set(),
+        "member-other",
+      );
+      const omittedSearch = db.searchConversationMessages("secret-private-needle", AGENT.id, undefined, 20, true);
+      const listedStorage = storageThreads(db.connection, AGENT.id);
+      const hiddenAttachments = privateThreadAttachmentIds(db.connection);
+      const ownerCanRead = db.canMemberReadAttachment("att-priv-1", "member-owner");
+      const otherCanRead = db.canMemberReadAttachment("att-priv-1", "member-other");
+      check(
+        "SQLite private threads keep branch ownership, hide search/storage/attachments (compound key + decoy draft row) from others, and allow the owner",
+        branched.privateMemberId === "member-owner" &&
+          ownerSearch.total >= 1 &&
+          otherSearch.total === 0 &&
+          omittedSearch.total === 0 &&
+          listedStorage.every((row) => row.threadId !== created.threadId && row.threadId !== branched.threadId) &&
+          hiddenAttachments.has("att-priv-1") &&
+          ownerCanRead &&
+          !otherCanRead,
+        {
+          branchedOwner: branched.privateMemberId,
+          ownerTotal: ownerSearch.total,
+          otherTotal: otherSearch.total,
+          omittedTotal: omittedSearch.total,
+          listedStorageIds: listedStorage.map((row) => row.threadId),
+          hiddenAttachmentIds: [...hiddenAttachments],
+          ownerCanRead,
+          otherCanRead,
+        },
+      );
+    } finally {
+      db.close();
+      await rm(dbRoot, { recursive: true, force: true });
+    }
+    const callRouteWithJson = async (
+      path: string,
+      capabilities: string[],
+      body: Record<string, string | readonly string[]>,
+      run: (context: TeamApiRequestContext) => Promise<unknown>,
+    ): Promise<number> => {
+      let caughtStatus = 200;
+      const server = createServer((req, res) => {
+        const context: TeamApiRequestContext = {
+          request: req,
+          response: res,
+          method: req.method ?? "POST",
+          url: new URL(`http://127.0.0.1${req.url ?? path}`),
+          protocol: 2,
+          capabilities: new Set(capabilities),
+          member: {
+            id: "member-other",
+            username: "other",
+            email: "other@example.com",
+            name: "Other",
+            role: "member",
+            createdAt: "2026-12-28T00:00:00.000Z",
+            disabled: false,
+          },
+          token: "tok-test",
+          sessionId: "sess-test",
+          sessionExpiresAt: "2027-01-01T00:00:00.000Z",
+          fromChrome: false,
+          sentMessage: () => undefined,
+          agentLevel: () => "chat",
+          json: (status) => {
+            caughtStatus = status;
+            return "handled";
+          },
+          empty: (status) => {
+            caughtStatus = status;
+            return "handled";
+          },
+        };
+        run(context)
+          .catch((error: unknown) => {
+            caughtStatus = error instanceof HttpError ? error.status : 500;
+          })
+          .finally(() => {
+            res.writeHead(caughtStatus);
+            res.end();
+          });
+      });
+      await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen));
+      try {
+        const address = server.address();
+        const port = address && typeof address === "object" ? (address satisfies AddressInfo).port : 0;
+        await fetch(`http://127.0.0.1:${port}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+      } finally {
+        await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+      }
+      return caughtStatus;
+    };
+    const replyStatus = await callRouteWithJson(
+      AGENT_THREAD_REPLIES_ROUTES.send,
+      [AGENT_THREAD_REPLIES_CAPABILITY],
+      {
+        agentId: AGENT.id,
+        taskId: "task-private",
+        text: "injected",
+        attachmentDraftIds: [],
+        replyToMessageId: "msg-1",
+      },
+      (context) =>
+        routeAgentThreadReplies(
+          context,
+          {
+            listAgents: () => [
+              {
+                id: AGENT.id,
+                name: AGENT.name,
+                title: "",
+                description: "",
+                provider: "codex",
+                workspacePath: home,
+                threadId: publicThreadId,
+                model: "test-model",
+                reasoningEffort: "medium",
+                notifications: true,
+                preview: "",
+                updatedAt: "2026-12-28T00:00:00.000Z",
+                avatarSeed: AGENT.id,
+                avatarHue: 0,
+                avatarUrl: null,
+              },
+            ],
+            taskPrivateMemberId: (_agentId, taskId) => (taskId === "task-private" ? "member-owner" : null),
+            sendMessage: () => Effect.die(new Error("must not send")),
+          },
+          new Set(),
+        ),
+    );
+    const mediaStatus = await callRouteWithJson(
+      MEDIA_APPROVAL_CHOICE_ROUTES.read,
+      [MEDIA_APPROVAL_CHOICE_CAPABILITY],
+      { agentId: AGENT.id, requestId: "req-private" },
+      (context) =>
+        routeMediaApprovalChoice(
+          context,
+          {
+            listAgents: () => [
+              {
+                id: AGENT.id,
+                name: AGENT.name,
+                title: "",
+                description: "",
+                provider: "codex",
+                workspacePath: home,
+                threadId: publicThreadId,
+                model: "test-model",
+                reasoningEffort: "medium",
+                notifications: true,
+                preview: "",
+                updatedAt: "2026-12-28T00:00:00.000Z",
+                avatarSeed: AGENT.id,
+                avatarHue: 0,
+                avatarUrl: null,
+              },
+            ],
+            threadIdForRequest: (requestId) => (requestId === "req-private" ? privateThreadId : undefined),
+            threadPrivateMemberId: ownerOf,
+            pendingMediaApproval: () => {
+              throw new Error("must not read");
+            },
+            pendingCreditsHold: () => {
+              throw new Error("must not read");
+            },
+            respondToMediaApproval: () => Effect.die(new Error("must not respond")),
+            respondToCreditsHold: () => Effect.die(new Error("must not respond")),
+          },
+          new Set(),
+          undefined,
+        ),
+    );
+    const channelDeliveryRequest: ChannelComputerHandoffRequest = {
+      channelId: "ch-live",
+      channelTaskId: "task-live",
+      memberId: MEMBER_ID,
+      senderMember: { id: MEMBER_ID, name: "Bob" },
+      text: "open my game",
+    };
+    const resolvedEmptyPeople = resolveChannelHandoffRequesters([], [], channelDeliveryRequest);
+    const resolvedSamePerson = resolveChannelHandoffRequesters([], [MEMBER_ID], channelDeliveryRequest);
+    const resolvedOtherPerson = resolveChannelHandoffRequesters([], ["member-other"], channelDeliveryRequest);
+    const resolvedNullPeople = resolveChannelHandoffRequesters([], null, channelDeliveryRequest);
+    const resolvedScript = resolveChannelHandoffRequesters("script", [], channelDeliveryRequest);
+    check(
+      "resolveChannelHandoffRequesters handles real channel deliveries without senderMember and blocks mixed/null/script",
+      Array.isArray(resolvedEmptyPeople) &&
+        resolvedEmptyPeople[0] === MEMBER_ID &&
+        Array.isArray(resolvedSamePerson) &&
+        resolvedSamePerson[0] === MEMBER_ID &&
+        resolvedOtherPerson === null &&
+        Array.isArray(resolvedNullPeople) &&
+        resolvedNullPeople.length === 0 &&
+        resolvedScript === "script",
+      { resolvedEmptyPeople, resolvedSamePerson, resolvedOtherPerson, resolvedNullPeople, resolvedScript },
+    );
+
+    check(
+      "routeAgentThreadReplies and routeMediaApprovalChoice return 404 to non-owners of private threads",
+      replyStatus === 404 && mediaStatus === 404,
+      { replyStatus, mediaStatus },
+    );
+
+    handoff.dispose();
   } finally {
     client.dispose();
     second.dispose();
