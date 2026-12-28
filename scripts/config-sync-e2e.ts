@@ -4,8 +4,9 @@ import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "nod
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { type AgentSummary, DEFAULT_CONFIG_SYNC_SETTINGS, type TeamRole } from "@openbot/contracts/ipc";
+import { type AgentSummary, DEFAULT_CONFIG_SYNC_SETTINGS, type Routine, type TeamRole } from "@openbot/contracts/ipc";
 import { CONFIG_SYNC_CAPABILITY, CONFIG_SYNC_ROUTES } from "@openbot/contracts/team-protocol/config-sync-v1";
+import { registerSecretValue } from "@openbot/logging";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { ConfigSyncGitHub } from "../src/main/config-sync-github";
 import {
@@ -241,6 +242,25 @@ const documents: Record<string, ConfigJson> = {
   },
   "provider-use": { version: 1, off: ["codex"], nested: { apiKey: "dropped-key", keep: true } },
   appearance: { version: 1, theme: "dark" },
+};
+
+const routineFixture: Routine = {
+  id: "routine-one",
+  agentId: "agent-one",
+  name: "Check",
+  instruction: "Check the board.",
+  active: true,
+  timezone: "Australia/Perth",
+  trigger: {
+    id: "trigger-one",
+    routineId: "routine-one",
+    schedule: { kind: "daily", time: "09:00" },
+    nextRunAt: "2026-12-20T01:00:00.000Z",
+    createdAt: "2026-12-19T00:00:00.000Z",
+    updatedAt: "2026-12-19T00:00:00.000Z",
+  },
+  createdAt: "2026-12-19T00:00:00.000Z",
+  updatedAt: "2026-12-19T00:00:00.000Z",
 };
 
 const richSource: ConfigSnapshotSource = {
@@ -737,6 +757,63 @@ async function main(): Promise<void> {
       const agent = built.files.find((file) => file.path === "agents/agent-one.json");
       assert(agent && !agent.content.includes(FAKE_SECRET));
       assert.equal(JSON.parse(agent.content).instructionsOmitted, "secret-like");
+    });
+
+    await check("code in braces and token counts are not secrets, but secrets beside them still are", async () => {
+      const example = 'Then call board_update with {"cardId": card.id, "startAt": null}.';
+      const withText = (rules: string): ConfigSnapshotSource => ({
+        ...richSource,
+        serverPreferences: () => ({ sharedInstructions: { enabled: true, aboutUser: "", rules } }),
+        routines: () => [{ ...routineFixture, instruction: rules }],
+        agentInstructions: async () => rules,
+      });
+      const clean = await buildConfigSnapshot({
+        ...withText(example),
+        serverPreferences: () => ({ contextCompactionSizes: [{ provider: "claude", tokens: null }] }),
+      });
+      assert.deepEqual(clean.blocked, []);
+      const agent = clean.files.find((file) => file.path === "agents/agent-one.json");
+      assert(agent);
+      assert.equal(JSON.parse(agent.content).instructions, example);
+      const sized = await buildConfigSnapshot({
+        ...source,
+        serverPreferences: () => ({ contextCompactionSizes: [{ provider: "claude", tokens: 200_000 }] }),
+      });
+      assert.deepEqual(sized.blocked, []);
+      for (const hidden of [
+        `${example} Use ${FAKE_SECRET}.`,
+        `Send {"cardId": card.id, "password": "not-a-real-one"}`,
+        `Send {"name": "apiKey", "value": "not-a-real-one", "id": card.id}`,
+        `Send {"headers": {"X-Auth": "not-a-real-one"}, "id": card.id}`,
+        `Send {"url": url, headers: {"X-Auth": "not-a-real-one"}}`,
+        `Send {"id": card.id, name: "apiKey", value: "not-a-real-one"}`,
+      ]) {
+        const built = await buildConfigSnapshot(withText(hidden));
+        assert.deepEqual(built.blocked, ["agents/agent-one.json", "server-preferences.json"], hidden);
+      }
+      const worded = await buildConfigSnapshot({
+        ...source,
+        serverPreferences: () =>
+          JSON.parse('{"contextCompactionSizes":[{"provider":"claude","tokens":"not-a-real-one"}]}'),
+      });
+      assert.deepEqual(worded.blocked, ["server-preferences.json"]);
+    });
+
+    await check("a saved key made of digits is found where it is a number", async () => {
+      const digits = 7_301_945_862_014;
+      registerSecretValue(String(digits));
+      for (const preferences of [
+        `{"contextCompactionSizes":[{"provider":"claude","tokens":${digits}}]}`,
+        `{"turnLimits":{"turnLimit":${digits},"agentTaskLimit":null}}`,
+      ]) {
+        const built = await buildConfigSnapshot({ ...source, serverPreferences: () => JSON.parse(preferences) });
+        assert.deepEqual(built.blocked, ["server-preferences.json"]);
+      }
+      const elsewhere = await buildConfigSnapshot({
+        ...source,
+        serverPreferences: () => JSON.parse('{"agentDefaults":{"tokens":5}}'),
+      });
+      assert.deepEqual(elsewhere.blocked, ["server-preferences.json"]);
     });
 
     await check("a result that arrives after the target changed never updates or writes the new target", async () => {
