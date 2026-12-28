@@ -223,13 +223,21 @@ export class AutomationSettings {
         allowed();
         await apply(allowed);
       } catch (error) {
-        const saved = !(error instanceof HttpError) && isDeepStrictEqual(this.#entry(entry.name).read(), to);
+        const saved = !(error instanceof HttpError) && this.#holds(entry, to);
         await finish(saved ? "applied" : "failed").catch(() => undefined);
         throw error;
       }
       await finish("applied").catch(() => undefined);
       return { name: entry.name, previous, value: this.#entry(entry.name).read() };
     });
+  }
+
+  #holds(entry: Entry, value: unknown): boolean {
+    try {
+      return isDeepStrictEqual(entry.read(), value);
+    } catch {
+      return false;
+    }
   }
 
   #inTurn<T>(work: () => Promise<T>): Promise<T> {

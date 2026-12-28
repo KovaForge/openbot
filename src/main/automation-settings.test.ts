@@ -367,6 +367,30 @@ describe("server settings from the command line", () => {
     ]);
   });
 
+  it("marks the entry failed and keeps the error when the setting is gone after a failed change", async () => {
+    let gone = false;
+    const base = sources();
+    const access = new AutomationSettings({
+      ...base,
+      channels: () => (gone ? [] : base.channels()),
+      setMixedModelFamilies: async () => {
+        gone = true;
+        throw new Error("channel deleted");
+      },
+    });
+    let outcome = "requested";
+    const change = access.set(
+      "mixedModels:channel-1",
+      "off",
+      async () => async (next) => {
+        outcome = next;
+      },
+      () => {},
+    );
+    await expect(change).rejects.toThrow("channel deleted");
+    expect(outcome).toBe("failed");
+  });
+
   it("does not let turnLimits change the task recovery, and only counts hidden models", async () => {
     await turn(true);
     const limits = '{"turnLimit":4,"agentTaskLimit":null,"channelTaskRecovery":"ask"}';
