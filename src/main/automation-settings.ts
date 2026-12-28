@@ -29,7 +29,6 @@ type PreferenceName = keyof TransferServerPreferencePort;
 type PreferenceRule =
   | {
       allowed: string;
-      /** The one key of the stored object, so that `set <name> steer` works. */
       field?: string;
       fromText?: (text: string) => string[];
     }

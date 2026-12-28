@@ -38,7 +38,6 @@ export type ServerAuditChange =
       from: AgentAccessLevel;
       to: AgentAccessLevel;
     }
-  /** A server setting that somebody changed with `openbot-cli`. */
   | { kind: "cli-setting"; setting: string; from: string; to: string; outcome: CliSettingOutcome };
 
 export type ServerAuditCategory = "members" | "roles" | "agents" | "settings";

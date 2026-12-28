@@ -3684,7 +3684,6 @@ export async function createApplicationServices({
     clearAgentContext: service.clearAgentContext.bind(service),
     settings: {
       enabled: () => cliSettings.get().enabled,
-      // Built on the first request: the preference list is made further down.
       access: () => automationSettings(),
       audit: async ({ setting, from, to }) => {
         const serverId = teamStore.getIdentity()?.serverId ?? "local";
@@ -4806,7 +4805,6 @@ export async function createApplicationServices({
     installUrl: () => githubConnector.pages().installUrl,
   });
   const settingsAccess = new AutomationSettings({
-    // The import saves the memory limit without the reload that the app does.
     preferences: { ...serverPreferencePort, memoryLimit: agentMemoryLimitSetting },
     freeReset: freeResetMode,
     agents: () => service.listAgents(),

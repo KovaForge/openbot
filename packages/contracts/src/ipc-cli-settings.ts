@@ -1,6 +1,5 @@
 import { isBoolean, isDynamicRecord } from "./runtime-values";
 
-/** Whether `openbot-cli` may read and change server settings. Off until an owner or admin turns it on. */
 export interface CliSettingsAccess {
   enabled: boolean;
 }

@@ -211,7 +211,6 @@ export class AutomationServer {
     );
   }
 
-  /** Called when the switch goes off, so the old token fails before the next sync runs. */
   revokeSettingsToken(): void {
     this.#settingsToken = Buffer.alloc(0);
   }
@@ -233,7 +232,6 @@ export class AutomationServer {
     logger.info(`The automation server listens on port ${this.#port}.`);
   }).bind(this);
 
-  // The Local scripts and Board tokens exist only while an agent has Local scripts on.
   readonly #syncAgentTokens = Effect.fn("AutomationServer.syncAgentTokens")(function* (
     this: AutomationServer,
     agents: boolean,
@@ -310,7 +308,6 @@ export class AutomationServer {
       const { authorization } = request.headers;
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
       const path = url.pathname;
-      // Server settings have their own token: Local scripts and Board tokens do not open them.
       if (matchesToken(authorization, this.#settingsToken)) return await this.#settingsRequest(request, response, path);
       const full = matchesToken(authorization, this.#token);
       if (!full && !matchesToken(authorization, this.#boardToken))

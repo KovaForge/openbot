@@ -5,7 +5,6 @@ export const AUTOMATION_TOKEN_FILE = "token";
 export const AUTOMATION_HEADERS_FILE = "headers";
 export const AUTOMATION_BOARD_TOKEN_FILE = "board-token";
 export const AUTOMATION_BOARD_HEADERS_FILE = "board-headers";
-/** Opens only the server settings routes. It exists only while the owner allows settings from the command line. */
 export const AUTOMATION_SETTINGS_TOKEN_FILE = "settings-token";
 
 export function automationRoot(userDataPath: string): string {

@@ -45,7 +45,6 @@ const CREATE_TIMEOUT_MS = 120_000;
 
 /** @typedef {{id:string, name:string}} Agent */
 /** @typedef {Agent & {status?:string, turnStartedAt?:string|null, queuedMessages?:number}} ListedAgent */
-/** @typedef {{token:string,url:string,tokenFile?:string}} Connection */
 /** @typedef {Map<string, true|string>} Options */
 /** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,earlierAnswers?:string[],state?:string}} Delivery */
 
@@ -69,7 +68,6 @@ function settingsDirectory() {
   }
 }
 
-/** @param {string} [tokenFile] @returns {Promise<Connection>} */
 async function connection(tokenFile = "token") {
   const folder = process.env.OPENBOT_AUTOMATION_DIR || join(settingsDirectory(), "OpenBot", "automation");
   try {
@@ -109,7 +107,6 @@ async function request(target, method, path, body, timeout = 30000) {
         : `HTTP ${reply.status}`
       : `OpenBot does not answer at ${target.url}.`;
     if (reply && reply.status !== 401) {
-      // 403 on an agent means it is out of reach. On a setting it is a refusal.
       const outOfReach = reply.status === 403 && !path.startsWith("/v1/settings");
       throw new CliError(message, outOfReach ? EXIT.unreachable : EXIT.failed);
     }
@@ -500,26 +497,22 @@ async function routineCommand(rest, flags) {
   };
 }
 
-/** @typedef {{name:string, value:unknown, allowed:string, writable:boolean, note?:string}} Setting */
-
-/** @param {Setting} setting */
 function settingLine({ name, value, allowed, writable }) {
   return `${name}\t${writable ? "can change" : "read only"}\t${JSON.stringify(value)}\t${allowed}`;
 }
 
-/**
- * @param {string[]} rest
- * @returns {Promise<{ result: any, exitCode: number, text: string }>}
- */
 async function settingCommand(rest) {
   const [action, name, value] = rest;
-  const sizes = { list: 1, get: 2, set: 3, "backup-now": 1 };
-  if (!action || !Object.hasOwn(sizes, action) || rest.length !== sizes[/** @type {keyof typeof sizes} */ (action)])
-    throw new CliError(USAGE, EXIT.usage);
+  const sizes = new Map([
+    ["list", 1],
+    ["get", 2],
+    ["set", 3],
+    ["backup-now", 1],
+  ]);
+  if (!action || rest.length !== sizes.get(action)) throw new CliError(USAGE, EXIT.usage);
   const input = action === "set" ? await textOrStdin(value) : undefined;
   const target = await connection("settings-token");
   if (action === "list") {
-    /** @type {{ settings: Setting[] }} */
     const { settings } = await request(target, "GET", "/v1/settings");
     return { result: { settings }, exitCode: EXIT.done, text: settings.map(settingLine).join("\n") };
   }
@@ -534,7 +527,6 @@ async function settingCommand(rest) {
   }
   const path = `/v1/settings/${encodeURIComponent(name)}`;
   if (action === "get") {
-    /** @type {Setting} */
     const setting = await request(target, "GET", path);
     const lines = [
       `${setting.name}: ${JSON.stringify(setting.value)}`,

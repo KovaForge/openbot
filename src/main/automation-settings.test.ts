@@ -162,7 +162,6 @@ beforeEach(async () => {
   const access = new AutomationSettings(sources());
   server = new AutomationServer({
     root,
-    // One agent with Local scripts on by default, so the server and its token exist either way.
     listAgents: () => [
       {
         id: "agent-ada",
@@ -271,7 +270,6 @@ describe("server settings from the command line", () => {
     expect(await call("settings-token", "/v1/agents")).toBe(403);
     const token = await readFile(join(root, "settings-token"), "utf8");
     const url = await readFile(join(root, "url"), "utf8");
-    // The switch is off before the server removes the token file.
     enabled = false;
     expect(await call("settings-token", "/v1/settings/atomicCommits", "other")).toBe(403);
     await turn(false);

@@ -3,10 +3,6 @@ import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { type PreferenceFileFailure, PreferenceStore } from "./preference-file";
 
-/**
- * The server switch for `openbot-cli setting`. It is not a server preference on purpose: an import, a
- * configuration backup or the CLI itself cannot turn it on.
- */
 export class CliSettingsPreferenceStore {
   readonly #store: PreferenceStore<CliSettingsAccess>;
   readonly #listeners = new Set<() => void>();

@@ -255,7 +255,6 @@ export interface PreparedPreference {
   save: Effect.Effect<unknown, unknown>;
 }
 
-/** One preference, checked by the same parser as an import. Nothing is saved until `save` runs. */
 export function preparePreference(
   port: TransferServerPreferencePort,
   name: keyof TransferServerPreferencePort,
