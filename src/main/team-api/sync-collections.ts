@@ -72,7 +72,7 @@ export interface TeamSyncSources {
   hiddenAgents(): Pick<TeamApiHiddenAgents, "listHiddenAgents"> | undefined;
   sidebarPins(): Pick<TeamApiSidebarPins, "snapshot"> | undefined;
   notificationLevels(): Pick<TeamApiAgentNotificationLevels, "snapshot"> | undefined;
-  sidebarLayout(): Pick<TeamApiSidebarLayout, "getSnapshot">;
+  sidebarLayout(viewer: TeamSyncViewer): Pick<TeamApiSidebarLayout, "getSnapshot">;
   workflows(): Pick<TeamApiWorkflows, "listWithGraphs" | "get"> | undefined;
   crm(): Pick<TeamApiCrm, "customers" | "customersByIds"> | undefined;
   response(viewer: TeamSyncViewer, method: string, path: string, value: object): unknown;
@@ -254,7 +254,7 @@ export function teamSyncCollections(sources: TeamSyncSources): SyncHostCollectio
     {
       name: SIDEBAR_LAYOUT_SYNC_COLLECTION.name,
       read(viewer) {
-        const value = sources.sidebarLayout().getSnapshot();
+        const value = sources.sidebarLayout(viewer).getSnapshot();
         const body = viewer.capabilities.has(SIDEBAR_FOLDERS_CAPABILITY)
           ? encode(viewer, "POST", SIDEBAR_FOLDERS_ROUTES.read, value)
           : encode(viewer, "GET", TEAM_API_ROUTES.sidebarLayout.state, value);

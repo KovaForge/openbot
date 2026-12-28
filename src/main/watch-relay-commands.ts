@@ -64,7 +64,7 @@ export interface WatchRelayTeamApi {
     | "readConversationPageFor"
     | "resolveAvatar"
   >;
-  layout(): SidebarLayoutSnapshot | null;
+  layout(member: WatchRelayMember): SidebarLayoutSnapshot | null;
   listChannels(memberId: string, hiddenAgentIds: ReadonlySet<string>): ChannelSummary[];
   latestChannelPreview(channelId: string, hiddenAgentIds: ReadonlySet<string>): ChannelPreview | null;
   pins(memberId: string, hidden: ReadonlySet<string>): readonly SidebarPin[];
@@ -184,7 +184,7 @@ export class WatchRelayCommands {
         ),
       ),
       pins: this.#api.pins(member.id, hidden),
-      layout: this.#api.layout(),
+      layout: this.#api.layout(member),
       channels: this.#visibleChannels(member),
       avatar: (agentId) => this.#avatarName(agentId),
       text,

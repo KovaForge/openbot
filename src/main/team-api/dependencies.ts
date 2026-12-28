@@ -731,7 +731,7 @@ export interface TeamApiAttachmentPreviews {
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,
-  "getSnapshot" | "mutate" | "removeAgent" | "placeDuplicateAfter" | "withProfileAssignment"
+  "getSnapshot" | "sectionsCreatedBy" | "mutate" | "removeAgent" | "placeDuplicateAfter" | "withProfileAssignment"
 > & {
   on: (event: "changed", listener: (layout: SidebarLayoutSnapshot) => void) => void;
   off: (event: "changed", listener: (layout: SidebarLayoutSnapshot) => void) => void;

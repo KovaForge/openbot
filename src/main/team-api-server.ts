@@ -29,6 +29,7 @@ import {
   type TeamMemberSummary,
   type TeamPresenceSnapshot,
   type TeamRealtimeEvent,
+  type TeamRole,
   WORKFLOW_BUILDER_AGENT_ID,
   withoutWorkflowBuilder,
 } from "@openbot/contracts/ipc";
@@ -664,6 +665,12 @@ import type {
 import { seesEveryMailbox, singleMailboxSync } from "./team-api/email-single-mailbox";
 import { HttpError } from "./team-api/http-error";
 import {
+  type SidebarChats,
+  type SidebarLayoutForMember,
+  sidebarForAdmin,
+  sidebarForMember,
+} from "./team-api/member-sidebar";
+import {
   clientHiddenAgentIds,
   hiddenAgentView,
   isPeerHiddenProvider,
@@ -751,7 +758,7 @@ import { routeCacheExpiryCompaction } from "./team-api/route-cache-expiry-compac
 import { memberSeesBoardChannel, routeChannelBoard } from "./team-api/route-channel-board";
 import { routeChannelFolders } from "./team-api/route-channel-folders";
 import { routeChannelThreads } from "./team-api/route-channel-threads";
-import { routeChannels, visiblePeerChannels } from "./team-api/route-channels";
+import { routeChannels, seesChannel, visiblePeerChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
 import { routeChannelCompactAvailability, routeChatHistory } from "./team-api/route-chat-history";
 import { routeClaudeCompactWindow } from "./team-api/route-claude-compact-window";
@@ -1060,7 +1067,7 @@ export class TeamApiServer {
         hiddenAgents: () => this.#options.hiddenAgents,
         sidebarPins: () => this.#options.sidebarPins,
         notificationLevels: () => this.#options.agentNotificationLevels,
-        sidebarLayout: () => this.#options.sidebarLayout,
+        sidebarLayout: (viewer) => this.#sidebarFor(viewer.member, () => viewer.hiddenAgentIds),
         workflows: () => this.#options.workflows,
         crm: () => this.#options.crm,
         response: (viewer, method, path, value) => this.#syncResponse(viewer, method, path, value),
@@ -1120,6 +1127,7 @@ export class TeamApiServer {
   readonly #countedMessages = new Set<string>();
   #agentListener: ((event: AgentEvent, memberId?: string) => void) | null = null;
   #sidebarLayoutListener: ((layout: SidebarLayoutSnapshot) => void) | null = null;
+  readonly #sidebarChannelShapes = new Map<string, string>();
   #stopAgentAccessListener: (() => void) | null = null;
   #stopMachineAlertListener: (() => void) | null = null;
   #stopLiveVoiceListener: (() => void) | null = null;
@@ -1174,7 +1182,10 @@ export class TeamApiServer {
       serverName: () => store.getIdentity()?.serverName ?? null,
       serverAppearance: () => store.getIdentity()?.appearance ?? null,
       agents,
-      layout: () => this.#options.sidebarLayout.getSnapshot(),
+      layout: (member) =>
+        this.#sidebarFor(member, () =>
+          this.hiddenAgentIds(TEAM_PROTOCOL_V10, TEAM_WATCH_CAPABILITIES, member),
+        ).getSnapshot(),
       listChannels: (memberId, hiddenAgentIds) =>
         this.#options.channels?.store.list(memberId, false, hiddenAgentIds) ?? [],
       latestChannelPreview: (channelId, hiddenAgentIds) =>
@@ -2040,8 +2051,8 @@ export class TeamApiServer {
         "handled"
       )
         return;
-      if ((await routeSidebarFolders(context, this.#options.sidebarLayout, this.#options.agents, hidden)) === "handled")
-        return;
+      const sidebar = this.#sidebarFor(context.member, () => hidden);
+      if ((await routeSidebarFolders(context, sidebar, this.#options.agents, hidden)) === "handled") return;
       if (
         (await routeLibraryFolders(
           context,
@@ -2426,7 +2437,9 @@ export class TeamApiServer {
       channels: this.#options.channels,
       agents: this.#options.agents,
       skills: this.#options.skills,
-      sidebarLayout: this.#options.sidebarLayout,
+      sidebarLayout: this.#sidebarFor(context.member, () =>
+        this.hiddenAgentIds(context.protocol, context.capabilities, context.member),
+      ),
       libraryFolders: this.#options.libraryFolders,
       dashboard: this.#options.dashboard,
       dashboardPages: this.#options.dashboardPages,
@@ -2500,6 +2513,56 @@ export class TeamApiServer {
       if (entry.resetAt <= now) this.#rateLimits.delete(key);
     }
     this.#nextRateLimitSweepAt = now + RATE_LIMIT_SWEEP_MS;
+  }
+
+  #sidebarFor(
+    member: { readonly id: string; readonly role: TeamRole | null },
+    hiddenAgentIds: () => ReadonlySet<string>,
+  ): SidebarLayoutForMember {
+    if (canAdministerServer(member.role)) return sidebarForAdmin(this.#options.sidebarLayout);
+    return sidebarForMember(this.#options.sidebarLayout, member.id, () => this.#sidebarChats(hiddenAgentIds()));
+  }
+
+  #sidebarChats(hidden: ReadonlySet<string>): SidebarChats {
+    const existing = this.#options.agents.sidebarChatIds();
+    const off = new Set(this.#options.hiddenAgents?.listHiddenAgents().agents.map((agent) => agent.agentId));
+    const visible = new Set<string>();
+    const listed = new Set<string>();
+    const store = this.#options.channels?.store;
+    for (const id of existing) {
+      const channel = store?.exists(id) ? store.get(id) : null;
+      if (channel ? !seesChannel(channel.members, hidden) : hidden.has(id)) continue;
+      visible.add(id);
+      if (channel ? !channel.archived : !off.has(id)) listed.add(id);
+    }
+    return { existing, visible, listed };
+  }
+
+  #resendSidebarAfter(event: AgentEvent): void {
+    if (event.type === "channels-changed") {
+      const layout = this.#options.sidebarLayout.getSnapshot();
+      const store = this.#options.channels?.store;
+      if (!(event.channelId in layout.agentAssignments)) {
+        this.#sidebarChannelShapes.delete(event.channelId);
+        return;
+      }
+      const channel = store?.exists(event.channelId) ? store.get(event.channelId) : null;
+      if (!channel) {
+        this.#sidebarChannelShapes.delete(event.channelId);
+      } else {
+        const shape = JSON.stringify([channel.archived, channel.members.map((member) => member.agentId).sort()]);
+        if (this.#sidebarChannelShapes.get(event.channelId) === shape) return;
+        this.#sidebarChannelShapes.set(event.channelId, shape);
+      }
+    } else if (event.type !== "hidden-agents-changed") return;
+    this.#resendSidebar();
+  }
+
+  #resendSidebar(): void {
+    this.#broadcastAgentEventToClients({
+      type: "sidebar-layout-changed",
+      layout: this.#options.sidebarLayout.getSnapshot(),
+    });
   }
 
   #peerView(
@@ -2610,6 +2673,7 @@ export class TeamApiServer {
   #broadcastAgentEvent(event: AgentEvent, memberId?: string): void {
     if (event.type !== "conversation") {
       this.#broadcastAgentEventToClients(event, "all", memberId);
+      this.#resendSidebarAfter(event);
       if (event.type === "agents-changed") {
         this.#broadcastAgentColors();
         this.#broadcastAgentVoices();
@@ -3202,6 +3266,13 @@ export class TeamApiServer {
       (!access || access().blocked.has(event.agentId))
     )
       return { type: event.type, workflowId: event.workflowId };
+    if (event.type === "sidebar-layout-changed") {
+      const member = access ? access().member : this.#connectionMember(connection);
+      if (canAdministerServer(member.role)) return event;
+      const protocol = eventProtocol(connection.capabilities);
+      const sidebar = this.#sidebarFor(member, () => this.hiddenAgentIds(protocol, connection.capabilities, member));
+      return { type: event.type, layout: sidebar.view(event.layout) };
+    }
     if (event.type === "email-sync-changed" && !seesEveryMailbox(connection.capabilities))
       return { ...event, accounts: singleMailboxSync(event.accounts, this.#options.email?.defaultAccountId() ?? null) };
     if (event.type === "usage-changed") {
@@ -4210,6 +4281,7 @@ export class TeamApiServer {
       type: "agents-changed",
       agents: withoutWorkflowBuilder(this.#options.agents.listAgents()),
     });
+    this.#resendSidebar();
     this.#workflowPresence.recheck();
     for (const [client, connection] of this.#eventClients)
       if (connection.capabilities.has("agent-runtime-snapshots")) this.#sendRuntimeSnapshot(client, connection, false);
@@ -4817,6 +4889,7 @@ function forgetOldestOverLimit(values: Set<string>, limit: number): void {
 
 function unavailableSidebarLayout(): TeamApiSidebarLayout {
   return {
+    sectionsCreatedBy: () => new Set(),
     getSnapshot: () => ({
       revision: 0,
       sections: [],

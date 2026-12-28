@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Hide empty sidebar categories from members
+
+Members who are not owners or admins now receive a sidebar category only when it contains a chat they can see (directly or inside a nested category), or when they created it and it holds nothing hidden. Hidden category names, IDs, and chat IDs are omitted by the server across desktop, web, phone sync, and watch snapshots. Categories appear and disappear automatically as access changes, and member edits leave hidden categories and chats untouched.
+
+**Status**: Merged. **Upstream PR**: Yes (self-contained server-side privacy fix).
+
 ### Typed text no longer uses up a question by surprise
 
 While a question card was open, text typed in the chat box became the answer to its current question, and on the last question it sent the whole card. A notice above the chat box now says so before you press Enter.
@@ -53,6 +59,7 @@ The configuration backup stopped, uploading nothing, when an instruction held an
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | Merged | Yes |
 | [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | Merged | Maybe |
 | [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | Merged | No |
 | [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | In review | Maybe |

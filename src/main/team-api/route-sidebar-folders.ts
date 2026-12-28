@@ -5,14 +5,15 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { parseSidebarFolderAction } from "../ipc/agent-inputs";
-import type { TeamApiAgents, TeamApiSidebarLayout } from "./dependencies";
+import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
+import type { SidebarLayoutForMember } from "./member-sidebar";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson } from "./request-helpers";
 
 export async function routeSidebarFolders(
   context: TeamApiRequestContext,
-  sidebarLayout: Pick<TeamApiSidebarLayout, "getSnapshot" | "mutate">,
+  sidebarLayout: Pick<SidebarLayoutForMember, "getSnapshot" | "mutate">,
   agents: Pick<TeamApiAgents, "sidebarChatIds">,
   hiddenAgentIds: ReadonlySet<string>,
 ): Promise<RouteOutcome> {

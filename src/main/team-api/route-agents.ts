@@ -66,9 +66,9 @@ import type {
   TeamApiDashboardPages,
   TeamApiLibraryFolders,
   TeamApiOptions,
-  TeamApiSidebarLayout,
 } from "./dependencies";
 import { HttpError } from "./http-error";
+import type { SidebarLayoutForMember } from "./member-sidebar";
 import { isPeerHiddenProvider } from "./provider-visibility";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
@@ -98,7 +98,7 @@ import { searchPageWithinFrame } from "./route-thread-message-search";
 export interface AgentRouteDependencies {
   agents: TeamApiAgents;
   skills?: TeamApiOptions["skills"];
-  sidebarLayout: Pick<TeamApiSidebarLayout, "getSnapshot" | "mutate" | "removeAgent" | "withProfileAssignment">;
+  sidebarLayout: SidebarLayoutForMember;
   libraryFolders?: Pick<TeamApiLibraryFolders, "removeAgent"> | undefined;
   dashboard?: Pick<TeamApiDashboard, "removeAgent"> | undefined;
   dashboardPages?: Pick<TeamApiDashboardPages, "removeAgent"> | undefined;
@@ -206,7 +206,9 @@ export async function routeAgents(
     }
     const input = parseSaveAgentProfile(body);
     if (input.agentId !== undefined) requireAgentLevel(context, input.agentId, "manage");
-    return json(200, await runCauseEffect(agents.saveProfile(input, sidebarLayout, memberSender(member))));
+    if (input.draft.sectionId !== null) sidebarLayout.requireSection(input.draft.sectionId);
+    const saved = await runCauseEffect(agents.saveProfile(input, sidebarLayout, memberSender(member)));
+    return json(200, { ...saved, layout: sidebarLayout.view(saved.layout) });
   }
   if (method === "GET" && url.pathname === TEAM_API_ROUTES.messages.search) {
     const query = url.searchParams.get("q") ?? "";
@@ -341,7 +343,8 @@ export async function routeAgents(
     }
     if (method === "POST" && action === "duplicate") {
       const body = await readJson(request);
-      return json(201, await runCauseEffect(duplicateAgent(agentId, stringField(body, "operationId"))));
+      const duplicated = await runCauseEffect(duplicateAgent(agentId, stringField(body, "operationId")));
+      return json(201, { ...duplicated, layout: sidebarLayout.view(duplicated.layout) });
     }
     if (method === "DELETE" && !action) {
       if (!canAdministerServer(member.role))

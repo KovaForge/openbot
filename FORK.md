@@ -560,3 +560,16 @@ whether it could go upstream as a pull request). Update its status when it merge
 - Typed text that answers a card says so (Mike, 2026-12-28). While the text in the composer would be
   the answer to a question card, a notice above the composer says which question it answers and, on
   the last one, that the card is sent (`ConversationComposer.tsx`).
+- Hide empty sidebar categories per member (`src/main/team-api/member-sidebar.ts`,
+  `src/backend/sidebar-layout-store.ts`, `src/main/team-api-server.ts`,
+  `src/main/team-api/route-sidebar-folders.ts`, `src/main/team-api/route-agents.ts`,
+  `src/main/team-api/sync-collections.ts`, `src/main/watch-relay-commands.ts`):
+  Non-admin members receive a sidebar category only when the sidebar lists a visible agent or channel
+  in it or nested beneath it, or when the member created it and it holds no hidden chat (creator IDs
+  are stored in an optional `creators` map in `sidebar-layout.json` version 2 and never leave the
+  host). Filtering runs on the server for folder reads, folder and legacy action replies, legacy
+  layout reads, profile save/duplicate replies, sync (`sidebar-layout.v1`), `sidebar-folders-changed`
+  and `sidebar-layout-changed` events, and watch relay snapshots. Access changes, hidden-agent changes,
+  and assigned channel membership or archive changes resend the layout. Member mutations are checked
+  and translated (`move` steps, `nest`, `assign`, `move-agent`, `delete`) against the full layout so
+  hidden categories and chats stay intact. E2E test: `scripts/member-sidebar-e2e.ts`.

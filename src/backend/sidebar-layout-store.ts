@@ -24,7 +24,11 @@ import { writeFileAtomically } from "./atomic-json-file";
 import { StoredStateFailure, storedIO, storedSync } from "./stored-state-effects";
 import { readVersionedJsonFile, type VersionedJsonFormat } from "./versioned-json-store";
 
-interface StoredSidebarLayout extends SidebarLayoutSnapshot {
+type SectionCreators = Readonly<Record<string, string>>;
+
+type LoadedSidebarLayout = SidebarLayoutSnapshot & { creators?: SectionCreators };
+
+interface StoredSidebarLayout extends LoadedSidebarLayout {
   version: 2;
 }
 
@@ -44,7 +48,7 @@ const DEFAULT_LAYOUT: SidebarLayoutSnapshot = {
   agentOrder: [],
 };
 
-const SIDEBAR_LAYOUT_FORMAT: VersionedJsonFormat<SidebarLayoutSnapshot> = {
+const SIDEBAR_LAYOUT_FORMAT: VersionedJsonFormat<LoadedSidebarLayout> = {
   current: 2,
   keepLastGood: true,
   releases: {
@@ -54,7 +58,7 @@ const SIDEBAR_LAYOUT_FORMAT: VersionedJsonFormat<SidebarLayoutSnapshot> = {
     },
     2: (file) => {
       if (!isStoredSidebarLayout(file)) throw new Error("Invalid sidebar layout state.");
-      return snapshotFromStored(file);
+      return { ...snapshotFromStored(file), creators: storedCreators(file) };
     },
   },
 };
@@ -63,6 +67,7 @@ export class SidebarLayoutStore extends EventEmitter<SidebarLayoutStoreEvents> {
   readonly #path: string;
   #writePath: string;
   #layout = structuredClone(DEFAULT_LAYOUT);
+  #creators: SectionCreators = {};
   readonly #operationQueue = Semaphore.makeUnsafe(1);
 
   constructor(path: string) {
@@ -76,7 +81,9 @@ export class SidebarLayoutStore extends EventEmitter<SidebarLayoutStoreEvents> {
       yield* storedIO(() => mkdir(dirname(this.#path), { recursive: true, mode: 0o700 }));
       const loaded = yield* readVersionedJsonFile(this.#path, SIDEBAR_LAYOUT_FORMAT);
       this.#writePath = loaded.writePath;
-      const layout = loaded.value ?? structuredClone(DEFAULT_LAYOUT);
+      const value: LoadedSidebarLayout = loaded.value ?? structuredClone(DEFAULT_LAYOUT);
+      const { creators = {}, ...layout } = value;
+      this.#creators = creators;
       this.#layout =
         loaded.state === "damaged" || loaded.state === "missing" || loaded.state === "restored"
           ? { ...layout, revision: Math.max(layout.revision, yield* Clock.currentTimeMillis) }
@@ -88,15 +95,29 @@ export class SidebarLayoutStore extends EventEmitter<SidebarLayoutStoreEvents> {
     return structuredClone(this.#layout);
   }
 
+  sectionsCreatedBy(memberId: string): Set<string> {
+    return new Set(Object.keys(this.#creators).filter((sectionId) => this.#creators[sectionId] === memberId));
+  }
+
   mutate(
     action: SidebarLayoutAction,
     agentIds: ReadonlySet<string>,
+    member?: { memberId: string; permit: (current: SidebarLayoutSnapshot) => SidebarLayoutAction },
   ): Effect.Effect<SidebarLayoutSnapshot, StoredStateFailure> {
     return this.#enqueue(
       Effect.gen({ self: this }, function* () {
-        const next = yield* storedSync(() => applySidebarLayoutAction(this.#layout, action, agentIds));
+        const next = yield* storedSync(() =>
+          applySidebarLayoutAction(this.#layout, member ? member.permit(this.getSnapshot()) : action, agentIds),
+        );
         if (next === this.#layout) return this.getSnapshot();
-        yield* this.#commit(next);
+        const creators = Object.fromEntries(
+          Object.entries(this.#creators).filter(([sectionId]) => next.sections.some(({ id }) => id === sectionId)),
+        );
+        if (member && action.type === "create") {
+          const known = new Set(this.#layout.sections.map(({ id }) => id));
+          for (const { id } of next.sections) if (!known.has(id)) creators[id] = member.memberId;
+        }
+        yield* this.#commit(next, creators);
         return this.getSnapshot();
       }),
     );
@@ -223,12 +244,22 @@ export class SidebarLayoutStore extends EventEmitter<SidebarLayoutStoreEvents> {
     return this.#operationQueue.withPermit(operation.pipe(Effect.uninterruptible));
   }
 
-  #commit = Effect.fn("SidebarLayout.commit")(function* (this: SidebarLayoutStore, next: SidebarLayoutSnapshot) {
-    const stored: StoredSidebarLayout = { version: 2, ...next };
+  #commit = Effect.fn("SidebarLayout.commit")(function* (
+    this: SidebarLayoutStore,
+    next: SidebarLayoutSnapshot,
+    creators?: SectionCreators,
+  ) {
+    const kept = creators ?? this.#creators;
+    const stored: StoredSidebarLayout = {
+      version: 2,
+      ...next,
+      ...(Object.keys(kept).length === 0 ? {} : { creators: kept }),
+    };
     yield* writeFileAtomically(this.#writePath, `${JSON.stringify(stored)}\n`).pipe(
       Effect.mapError(({ cause }) => new StoredStateFailure({ cause })),
     );
     this.#layout = next;
+    this.#creators = kept;
     this.emit("changed", this.getSnapshot());
   });
 }
@@ -503,6 +534,12 @@ function snapshotFromStored(stored: StoredSidebarLayout): SidebarLayoutSnapshot 
     agentAssignments: { ...stored.agentAssignments },
     agentOrder: [...stored.agentOrder],
   });
+}
+
+function storedCreators({ creators }: StoredSidebarLayout): SectionCreators {
+  return isDynamicRecord(creators)
+    ? Object.fromEntries(Object.entries(creators).filter((entry): entry is [string, string] => isString(entry[1])))
+    : {};
 }
 
 function snapshotFromLegacyStored(stored: LegacyStoredSidebarLayout): Omit<SidebarLayoutSnapshot, "agentOrder"> {
