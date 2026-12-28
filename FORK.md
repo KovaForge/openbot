@@ -745,3 +745,17 @@ whether it could go upstream as a pull request). Update its status when it merge
   blocks the next call and cancels in-flight continued calls immediately, and usage entries record
   `via` without command output. Tests: `src/backend/agent/computer-requester-origin.test.ts`,
   `src/main/team-computers.test.ts`, and `scripts/client-computer-e2e.ts`.
+- Persistent 7-day queue for offline channel computer handoffs
+  (`src/backend/agent/channel-computer-handoff.ts`,
+  `src/backend/agent/channel-computer-handoff.test.ts`, `src/backend/agent-service.ts`,
+  `scripts/client-computer-e2e.ts`):
+  Stores waiting and started channel computer handoffs in `openbot-channel-computer-handoffs-v1.json`
+  (mode `0o600`, atomic writes via `writeJsonFileAtomically` and `readVersionedJsonFile`, bounded
+  counts and field lengths, rejecting tampered `senderMember.id` mismatches). Extends
+  `COMPUTER_HANDOFF_WAIT_MS` from 30 minutes to 7 days and updates the offline note wording. Restores
+  waiting requests across restarts, re-checks chat access at the moment the computer reconnects,
+  runs multiple waiting requests one after another in FIFO order sent, starts each request once
+  only (even across reconnect flaps or restarts after starting), persists completed keys to block
+  duplicate retries, and posts expiry notices in both the private thread and the channel note when
+  a request expires. Tests: `src/backend/agent/channel-computer-handoff.test.ts` and
+  `scripts/client-computer-e2e.ts`.

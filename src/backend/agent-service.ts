@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   AGENT_PROVIDERS,
   agentProviderDescriptor,
@@ -331,7 +331,12 @@ import { backgroundModel, checkModel, withBackgroundEffort } from "./agent/backg
 import { BootRecovery, type DeliveryLane } from "./agent/boot-recovery";
 import type { AgentBrowserProfiles } from "./agent/browser-profile-tool";
 import { BrowserUploads, type PersonUploadFile } from "./agent/browser-uploads";
-import { ChannelComputerHandoff, resolveChannelHandoffRequesters } from "./agent/channel-computer-handoff";
+import {
+  CHANNEL_COMPUTER_HANDOFF_FILE,
+  ChannelComputerHandoff,
+  createChannelComputerHandoffFileStore,
+  resolveChannelHandoffRequesters,
+} from "./agent/channel-computer-handoff";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
 import type { AccessibleClientComputer, ClientComputer } from "./agent/client-computer-tools";
@@ -1243,28 +1248,13 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       },
       startPrivateTurn: ({ agentId, taskId, text, senderMember }) =>
         this.sendMessage({ agentId, taskId, text }, senderMember).pipe(Effect.asVoid),
-      postOfflineNote: ({ agentId, taskId, threadId, text }) => {
-        const snapshot = this.#conversation.withThreadTransaction(agentId, threadId, ({ snapshot }) => {
-          const message: ConversationMessage = {
-            id: `computer-handoff-offline-${randomUUID()}`,
-            author: "assistant",
-            text,
-            createdAt: new Date().toISOString(),
-            status: "completed",
-          };
-          snapshot.messages.push(message);
-          sortConversationMessages(snapshot.messages);
-          snapshot.revision = this.#store.database.appendConversationMessage({
-            agentId,
-            threadId,
-            activeTurnId: snapshot.activeTurnId,
-            message,
-            eventType: "thread.computer-handoff-offline",
-          });
-          return { result: structuredClone(snapshot), snapshot };
-        });
-        this.#emit({ type: "agent-task-conversation", taskId, snapshot });
-      },
+      postOfflineNote: ({ agentId, taskId, threadId, text }) =>
+        this.#postHandoffThreadNote(agentId, taskId, threadId, text, "offline"),
+      postExpiredNote: ({ agentId, taskId, threadId, text }) =>
+        this.#postHandoffThreadNote(agentId, taskId, threadId, text, "expired"),
+      store: createChannelComputerHandoffFileStore(
+        join(dirname(options.store.database.path), CHANNEL_COMPUTER_HANDOFF_FILE),
+      ),
       postChannelNote: (note) => this.channels.postAgentNote(note),
       fork: (work) => {
         Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
@@ -9512,6 +9502,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ),
       );
     yield* this.board.reconcileAll().pipe(toLifecycleFailed("reconcile board"));
+    yield* this.#channelComputerHandoff.restore();
     yield* lifecycleStep("arm routines", () => {
       this.#routineReports.restore();
       this.#boardNotices.start();
@@ -10217,6 +10208,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     return new Set(this.listAgents().flatMap(({ id }) => (working.has(id) ? [id] : [])));
   }
 
+  #postHandoffThreadNote(
+    agentId: string,
+    taskId: string,
+    threadId: string,
+    text: string,
+    kind: "offline" | "expired",
+  ): void {
+    const snapshot = this.#conversation.withThreadTransaction(agentId, threadId, ({ snapshot }) => {
+      const message: ConversationMessage = {
+        id: `computer-handoff-${kind}-${randomUUID()}`,
+        author: "assistant",
+        text,
+        createdAt: new Date().toISOString(),
+        status: "completed",
+      };
+      snapshot.messages.push(message);
+      sortConversationMessages(snapshot.messages);
+      snapshot.revision = this.#store.database.appendConversationMessage({
+        agentId,
+        threadId,
+        activeTurnId: snapshot.activeTurnId,
+        message,
+        eventType: `thread.computer-handoff-${kind}`,
+      });
+      return { result: structuredClone(snapshot), snapshot };
+    });
+    this.#emit({ type: "agent-task-conversation", taskId, snapshot });
+  }
+
   #announceWorkingAgents(clientsMissedStart: boolean): void {
     if (this.#stopping) return;
     const working = this.#workingAgentIds();
@@ -10336,6 +10356,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#attention.disposePrompts();
     yield* this.#usageLimits.dispose();
     this.#drain.dispose();
+    yield* this.#channelComputerHandoff.flush();
     this.#channelComputerHandoff.dispose();
     this.#queue.dispose();
     this.#planContinuation.dispose();
@@ -13346,9 +13367,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
     if (event.type === "turn-completed") {
       this.#sessionSettings?.turnCompleted(event.agentId);
-      if (event.status === "completed" || event.status === "failed") {
-        this.#channelComputerHandoff?.finish(event.threadId, event.status);
-      }
+      this.#channelComputerHandoff?.finish(event.threadId, event.status === "completed" ? "completed" : "failed");
     }
     const privateOwner =
       memberId === undefined && this.#tasks

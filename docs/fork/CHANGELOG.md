@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Channel computer requests survive restarts for 7 days
+
+When you ask an agent in a channel to use your computer while it is offline or not shared, OpenBot now keeps the waiting request across server restarts for up to 7 days (instead of losing it on restart or after 30 minutes). When your computer comes back online, OpenBot checks again that you can still chat with the agent and runs each waiting request once, one after another, in the order sent. If a request expires after 7 days, OpenBot posts a clear notice in both your private thread and the channel note.
+
+**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained handoff persistence fix).
+
 ### Keep working on your computer after wakes
 
 On the **Computers** page, the person who shares a computer can now pick named agents under **Keep working on my request** (off by default). Allowed agents can keep using that person's own computer when woken by a teammate reply, a wait, a routine run started from their direct request, or a background job that belongs to their request. Unproven origins, external webhooks, unnamed agents, mixed people, and channels are still refused. Private handoff threads from channels get the same continuation support. Removing an agent takes effect at once and stops running continued commands. Recent activity now labels each wake mode without recording command text or output.

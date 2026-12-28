@@ -20,11 +20,21 @@ import {
 } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
 import { Effect, Fiber } from "effect";
 import {
+  CHANNEL_COMPUTER_HANDOFF_FILE,
   ChannelComputerHandoff,
   type ChannelComputerHandoffRequest,
+  COMPUTER_HANDOFF_WAIT_MS,
+  createChannelComputerHandoffFileStore,
+  expiredChannelNote,
+  expiredComputerNote,
   resolveChannelHandoffRequesters,
 } from "../src/backend/agent/channel-computer-handoff";
 import { runUserComputerTool, userComputerTurnNote } from "../src/backend/agent/client-computer-tools";
+import {
+  type ComputerOriginDelivery,
+  type ComputerOriginPorts,
+  resolveComputerRequesterOrigin,
+} from "../src/backend/agent/computer-requester-origin";
 import { AgentThreadStore } from "../src/backend/agent-threads/agent-thread-store";
 import {
   filterRuntimeSnapshotForViewer,
@@ -39,10 +49,12 @@ import {
   ClientComputerClient,
 } from "../src/main/client-computer-client";
 import { ClientComputerHub } from "../src/main/client-computer-hub";
+import { CLIENT_COMPUTER_POLICY_FILE, ClientComputerPolicyStore } from "../src/main/client-computer-policy-store";
 import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
 import { routeAgentThreadReplies } from "../src/main/team-api/route-agent-threads";
 import { routeMediaApprovalChoice } from "../src/main/team-api/route-media-approval-choice";
+import { openFixture } from "./routine-scheduler-fixture";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "client-computer-e2e");
@@ -691,6 +703,7 @@ async function main() {
     const privateThreads = new Map<string, { agentId: string; memberId: string; title: string }>();
     const startedTurns: { agentId: string; taskId: string; threadId: string; text: string; senderId: string }[] = [];
     const offlineNotes: { agentId: string; threadId: string; text: string }[] = [];
+    const expiredNotes: { agentId: string; threadId: string; text: string }[] = [];
     let handoffClock = Date.UTC(2026, 11, 28, 10, 0, 0);
     let nextPrivate = 0;
     const levels = new Map<string, "none" | "view" | "chat" | "manage">([[`${MEMBER_ID}:${AGENT.id}`, "chat"]]);
@@ -711,6 +724,9 @@ async function main() {
         }),
       postOfflineNote: (note) => {
         offlineNotes.push(note);
+      },
+      postExpiredNote: (note) => {
+        expiredNotes.push(note);
       },
       postChannelNote: (note) =>
         Effect.sync(() => {
@@ -836,12 +852,14 @@ async function main() {
         note.text.includes("echo secret"),
     );
     check(
-      "with sharing off, the handoff posts the switch once in direct chat, continues automatically once the computer connects, and leaks nothing to the channel",
+      "with sharing off, the handoff posts the switch once in direct chat with a 7-day note, continues automatically once the computer connects, and leaks nothing to the channel",
       offlineMoved === "moved" &&
         offlineRepeat === "already-moved" &&
         offlineNotes.length === 1 &&
         offlineText.includes("Server settings > General > Your computer") &&
         offlineText.includes("Share this computer with agents") &&
+        offlineText.includes("7 days") &&
+        !offlineText.includes("30 minutes") &&
         afterConnectTurns === beforeConnectTurns + 1 &&
         startedTurns[afterConnectTurns - 1]?.senderId === offlineMember &&
         handoff.waitingCount() === 0 &&
@@ -874,11 +892,17 @@ async function main() {
       },
     });
     check(
-      "an offline handoff stops waiting after its time limit and posts only that it could not finish",
+      "an offline handoff stops waiting after its time limit and posts an expiry note in both the private thread and the channel",
       startedTurns.length === turnsBeforeLateConnect &&
         handoff.waitingCount() === 0 &&
-        channelNotes.at(-1)?.text === "Could not finish in your direct chat.",
-      { turnsBeforeLateConnect, turnsAfter: startedTurns.length, lastNote: channelNotes.at(-1) },
+        expiredNotes.at(-1)?.text === expiredComputerNote() &&
+        channelNotes.at(-1)?.text === expiredChannelNote(),
+      {
+        turnsBeforeLateConnect,
+        turnsAfter: startedTurns.length,
+        lastExpiredNote: expiredNotes.at(-1),
+        lastNote: channelNotes.at(-1),
+      },
     );
 
     const revokedMember = "member-eve";
@@ -1355,6 +1379,473 @@ async function main() {
       replyStatus === 404 && mediaStatus === 404,
       { replyStatus, mediaStatus },
     );
+
+    const policyDir = await mkdtemp(join(tmpdir(), "openbot-client-computer-policy-"));
+    const policyStore = new ClientComputerPolicyStore(join(policyDir, CLIENT_COMPUTER_POLICY_FILE));
+    const OWNER_ID = "member-owner";
+    const ADMIN_ID = "member-admin";
+    const OTHER_MEMBER_ID = "member-eve";
+    const policyHub = new ClientComputerHub(
+      { presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 15_000 },
+      () => null,
+      undefined,
+      {
+        serverOwnerMemberId: () => OWNER_ID,
+        memberName: (id) =>
+          id === MEMBER_ID ? "Lionel" : id === OWNER_ID ? "Mike" : id === ADMIN_ID ? "Admin" : "Eve",
+        isActiveMember: (id) => [MEMBER_ID, OWNER_ID, ADMIN_ID, OTHER_MEMBER_ID].includes(id),
+        canUseSharedComputer: (ownerMemberId, computerId) => policyStore.shareWithOwner(ownerMemberId, computerId),
+        canContinueWithAgent: (ownerMemberId, computerId, agentId) =>
+          policyStore.canContinueWithAgent(ownerMemberId, computerId, agentId),
+        recordUsage: (entry) => {
+          policyStore.recordUsage(entry);
+        },
+      },
+    );
+    const lionelHome = await mkdtemp(join(tmpdir(), "openbot-client-computer-lionel-"));
+    let lionelDialogs = 0;
+    const lionelClient = new ClientComputerClient(
+      {
+        computerId: () => "machine-lionel-laptop",
+        computerName: () => "omarchy-laptop",
+        renameComputer: () => Effect.void,
+        sharedServerIds: () => [SERVER_ID],
+        computerUseHost: () => false,
+        access: () => "ask",
+        serverName: () => "Team VPS",
+        post: (_serverId, route, body) =>
+          Effect.try({
+            try: () => {
+              const wire = JSON.parse(JSON.stringify(body));
+              if (route === CLIENT_COMPUTER_ROUTES.presence) {
+                policyHub.setPresence(MEMBER_ID, "session-lionel", decodeClientComputerPresence(wire));
+              } else {
+                policyHub.resolve(MEMBER_ID, "session-lionel", decodeClientComputerAnswer(wire));
+              }
+            },
+            catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+          }),
+      },
+      {
+        approve: (_request, signal) => {
+          lionelDialogs += 1;
+          return new Promise((resolveAnswer) => {
+            if (signal.aborted) {
+              resolveAnswer("deny");
+              return;
+            }
+            const timer = setTimeout(() => resolveAnswer("allow"), 50);
+            signal.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(timer);
+                resolveAnswer("deny");
+              },
+              { once: true },
+            );
+          });
+        },
+        screenshot: () => Effect.succeed({ base64: PIXEL, width: 100, height: 100 }),
+        imageFile: async () => null,
+        open: async () => undefined,
+      },
+      { platform: process.platform, home: lionelHome, shell: process.env.SHELL, environment: process.env },
+    );
+    policyHub.subscribe((memberId, sessionId, event) => {
+      if (memberId !== MEMBER_ID || sessionId !== "session-lionel") return false;
+      lionelClient.receive(SERVER_ID, event);
+      return true;
+    });
+    try {
+      lionelClient.reconcile();
+      await until(() => policyHub.computers(MEMBER_ID).length === 1);
+
+      const ownerOff = await Effect.runPromise(
+        runUserComputerTool(policyHub, [OWNER_ID], AGENT, { action: "list_machines" }),
+      );
+      const adminOff = await Effect.runPromise(
+        runUserComputerTool(policyHub, [ADMIN_ID], AGENT, { action: "list_machines" }),
+      );
+      const otherOff = await Effect.runPromise(
+        runUserComputerTool(policyHub, [OTHER_MEMBER_ID], AGENT, { action: "list_machines" }),
+      );
+      check(
+        "with shareWithOwner off, server owner, admin, and other members cannot reach Lionel's laptop",
+        !ownerOff.success && !adminOff.success && !otherOff.success,
+        { ownerOff, adminOff, otherOff },
+      );
+
+      policyStore.setShareWithOwner(MEMBER_ID, "machine-lionel-laptop", true);
+      const ownerPublishOrigin = resolveComputerRequesterOrigin(
+        AGENT.id,
+        "t-owner-publish",
+        [{ delivery: { id: "d-owner-publish", messageId: "m-owner-publish", sender: { kind: "user" } } }],
+        {
+          deliveryById: () => null,
+          deliveriesOfTurn: () => [],
+          senderMemberId: (id) => (id === "m-owner-publish" ? OWNER_ID : undefined),
+          requesterIds: () => [],
+          isReminderDelivery: () => false,
+          isScriptDelivery: () => false,
+          hasMessagingOrigin: () => false,
+          answersRequestOf: () => false,
+          turnBehindMessage: () => null,
+          wokenWaits: () => [],
+          routineRunSource: () => null,
+          routineOriginMemberId: () => null,
+          requestsBehindSelfStartedTurn: () => [],
+        },
+      );
+      const ownerPublishReqs = ownerPublishOrigin.kind === "person" ? [ownerPublishOrigin.memberId] : null;
+      const ownerPublishRun = await Effect.runPromise(
+        runUserComputerTool(
+          policyHub,
+          ownerPublishReqs,
+          AGENT,
+          { action: "run", command: "echo published-by-owner-approval" },
+          "chat",
+          false,
+          () => undefined,
+          ownerPublishOrigin.kind === "person" ? ownerPublishOrigin.wakeKind : "direct",
+        ),
+      );
+      const ownerList = await Effect.runPromise(
+        runUserComputerTool(policyHub, [OWNER_ID], AGENT, { action: "list_machines" }),
+      );
+      const ownerNote = userComputerTurnNote(policyHub.accessibleComputers(OWNER_ID));
+      const ownerRun = await Effect.runPromise(
+        runUserComputerTool(policyHub, [OWNER_ID], AGENT, { action: "run", command: "echo owner-secret-output" }),
+      );
+      const adminOn = await Effect.runPromise(
+        runUserComputerTool(policyHub, [ADMIN_ID], AGENT, { action: "list_machines" }),
+      );
+      const otherOn = await Effect.runPromise(
+        runUserComputerTool(policyHub, [OTHER_MEMBER_ID], AGENT, { action: "list_machines" }),
+      );
+      const usage = policyStore.recentUsage(MEMBER_ID, "machine-lionel-laptop");
+      check(
+        "with shareWithOwner on, server owner sees the computer labelled by owner, can approve in direct chat, asks on screen, records usage without output, and refuses admins and other members",
+        ownerPublishOrigin.kind === "person" &&
+          ownerPublishOrigin.memberId === OWNER_ID &&
+          ownerPublishRun.success &&
+          text(ownerPublishRun).includes("published-by-owner-approval") &&
+          ownerList.success &&
+          text(ownerList).includes("shared with you by Lionel") &&
+          ownerNote.includes("shared with you by Lionel") &&
+          ownerRun.success &&
+          text(ownerRun).includes("owner-secret-output") &&
+          lionelDialogs >= 2 &&
+          !adminOn.success &&
+          !otherOn.success &&
+          usage.length === 2 &&
+          usage[0]?.requesterMemberId === OWNER_ID &&
+          usage[0]?.agentId === AGENT.id &&
+          usage[0]?.via === "owner" &&
+          !JSON.stringify(usage).includes("owner-secret-output") &&
+          !JSON.stringify(usage).includes("published-by-owner-approval"),
+        { ownerPublishOrigin, ownerPublishRun, ownerList, ownerNote, ownerRun, lionelDialogs, adminOn, otherOn, usage },
+      );
+
+      policyStore.setShareWithOwner(MEMBER_ID, "machine-lionel-laptop", false);
+      const ownerAfterOff = await Effect.runPromise(
+        runUserComputerTool(policyHub, [OWNER_ID], AGENT, { action: "list_machines" }),
+      );
+      check(
+        "turning shareWithOwner off blocks the next call at once",
+        !ownerAfterOff.success && policyHub.accessibleComputers(OWNER_ID).length === 0,
+        { ownerAfterOff },
+      );
+
+      policyStore.setShareWithOwner(MEMBER_ID, "machine-lionel-laptop", true);
+      const dialogsBeforeRevoke = lionelDialogs;
+      const inflight = runUserComputerTool(policyHub, [OWNER_ID], AGENT, {
+        action: "run",
+        command: "sleep 30",
+      });
+      const inflightFiber = Effect.runFork(inflight);
+      const dialogOpened = await until(() => lionelDialogs > dialogsBeforeRevoke);
+      policyStore.setShareWithOwner(MEMBER_ID, "machine-lionel-laptop", false);
+      policyHub.revokeAccess(MEMBER_ID, "machine-lionel-laptop", (pending) => pending.requesterMemberId !== MEMBER_ID);
+      const inflightResult = await Effect.runPromise(Fiber.join(inflightFiber));
+      check(
+        "turning shareWithOwner off cancels an in-flight owner call immediately",
+        dialogOpened && !inflightResult.success,
+        { dialogOpened, inflightResult },
+      );
+
+      const userDel: ComputerOriginDelivery = {
+        delivery: { id: "d-lionel-req", messageId: "m-lionel-req", sender: { kind: "user" } },
+      };
+      const otherDel: ComputerOriginDelivery = {
+        delivery: { id: "d-other-req", messageId: "m-other-req", sender: { kind: "user" } },
+      };
+      const replyDel: ComputerOriginDelivery = {
+        delivery: { id: "d-reply", messageId: "m-reply", sender: { kind: "agent", agentId: OTHER_AGENT.id } },
+      };
+      const waitDel: ComputerOriginDelivery = {
+        delivery: {
+          id: "d-wait",
+          messageId: "m-wait",
+          sender: {
+            kind: "routine",
+            routineId: "r-1",
+            routineName: "Build",
+            runId: "run-1",
+            scheduledFor: "2026-12-28T00:02:00.000Z",
+          },
+        },
+      };
+      const originPorts: ComputerOriginPorts = {
+        deliveryById: (id) => (id === "d-lionel-req" ? userDel : id === "d-other-req" ? otherDel : null),
+        deliveriesOfTurn: (_a, t) => (t === "t-lionel" ? [userDel] : t === "t-other" ? [otherDel] : []),
+        senderMemberId: (m) => (m === "m-lionel-req" ? MEMBER_ID : m === "m-other-req" ? OTHER_MEMBER_ID : undefined),
+        requesterIds: () => [],
+        isReminderDelivery: () => false,
+        isScriptDelivery: () => false,
+        hasMessagingOrigin: () => false,
+        answersRequestOf: (a, m) => a === AGENT.id && m === "m-reply",
+        turnBehindMessage: (_a, m) => (m === "m-reply" ? "t-lionel" : null),
+        wokenWaits: (id) => (id === "d-wait" ? [{ id: "w-1", requestMessageId: "d-lionel-req" }] : []),
+        routineRunSource: () => "scheduled",
+        routineOriginMemberId: () => null,
+        requestsBehindSelfStartedTurn: (_a, t) => (t === "t-bg" ? [userDel] : []),
+      };
+      const runOrigin = (
+        turnId: string,
+        deliveries: readonly (typeof userDel)[],
+        agent = AGENT,
+        privateMemberId: string | null = null,
+      ) => {
+        const origin = resolveComputerRequesterOrigin(agent.id, turnId, deliveries, originPorts, privateMemberId);
+        const reqs =
+          origin.kind === "person"
+            ? [origin.memberId]
+            : origin.kind === "script"
+              ? "script"
+              : origin.kind === "unknown"
+                ? "unknown"
+                : null;
+        const via = origin.kind === "person" ? origin.wakeKind : "direct";
+        return Effect.runPromise(
+          runUserComputerTool(policyHub, reqs, agent, { action: "list_machines" }, "chat", false, () => undefined, via),
+        );
+      };
+
+      const offReply = await runOrigin("t-reply", [replyDel]);
+      const offWait = await runOrigin("t-wait", [waitDel]);
+      const offBg = await runOrigin("t-bg", []);
+      check(
+        "with continueAgentIds off, teammate reply, wait, and background wakes are refused",
+        !offReply.success && !offWait.success && !offBg.success,
+        { offReply, offWait, offBg },
+      );
+
+      policyStore.setPolicy(MEMBER_ID, "machine-lionel-laptop", false, [AGENT.id]);
+      const onReply = await runOrigin("t-reply", [replyDel]);
+      const onWait = await runOrigin("t-wait", [waitDel]);
+      const onBg = await runOrigin("t-bg", []);
+      const onPrivateHandoffWake = await runOrigin("t-wait", [waitDel], AGENT, MEMBER_ID);
+      const unnamedAgent = await runOrigin("t-reply", [replyDel], OTHER_AGENT);
+      const unknownOrigin = await runOrigin("t-unknown-bg", []);
+      const mixedPeople = await runOrigin("t-mixed", [userDel, otherDel]);
+      const wrongPrivateOwner = await runOrigin("t-wait", [waitDel], AGENT, OTHER_MEMBER_ID);
+      check(
+        "with continueAgentIds on for Ada, reply, wait, background, and private handoff wakes work while unnamed agents, unknown origin, mixed people, and wrong private owner are refused",
+        onReply.success &&
+          onWait.success &&
+          onBg.success &&
+          onPrivateHandoffWake.success &&
+          !unnamedAgent.success &&
+          !unknownOrigin.success &&
+          !mixedPeople.success &&
+          !wrongPrivateOwner.success,
+        {
+          onReply,
+          onWait,
+          onBg,
+          onPrivateHandoffWake,
+          unnamedAgent,
+          unknownOrigin,
+          mixedPeople,
+          wrongPrivateOwner,
+        },
+      );
+
+      policyStore.setPolicy(MEMBER_ID, "machine-lionel-laptop", false, []);
+      const afterContinueOff = await runOrigin("t-reply", [replyDel]);
+      check("turning continueAgentIds off blocks the next woken call at once", !afterContinueOff.success, {
+        afterContinueOff,
+      });
+
+      const persistDir = await mkdtemp(join(tmpdir(), "openbot-handoff-persist-"));
+      try {
+        const persistFile = join(persistDir, CHANNEL_COMPUTER_HANDOFF_FILE);
+        let pClock = Date.UTC(2026, 11, 28, 12, 0, 0);
+        const pStarted: { taskId: string; text: string; senderId: string }[] = [];
+        const pOffline: string[] = [];
+        const pExpired: string[] = [];
+        const pChannel: { operationId: string; text: string }[] = [];
+        const pLevels = new Map<string, "none" | "view" | "chat" | "manage">([[`${MEMBER_ID}:${AGENT.id}`, "chat"]]);
+        let pSeq = 0;
+        const makePersistHandoff = () =>
+          new ChannelComputerHandoff({
+            clientComputer: policyHub,
+            serverId: () => SERVER_ID,
+            personAgentLevel: (m, a) => pLevels.get(`${m}:${a}`) ?? "none",
+            createPrivateThread: () => {
+              pSeq += 1;
+              return { taskId: `p-task-${pSeq}`, threadId: `p-thread-${pSeq}` };
+            },
+            startPrivateTurn: ({ taskId, text: body, senderMember }) =>
+              Effect.sync(() => {
+                pStarted.push({ taskId, text: body, senderId: senderMember.id });
+              }),
+            postOfflineNote: (n) => {
+              pOffline.push(n.text);
+            },
+            postExpiredNote: (n) => {
+              pExpired.push(n.text);
+            },
+            postChannelNote: (n) =>
+              Effect.sync(() => {
+                pChannel.push({ operationId: n.operationId, text: n.text });
+              }),
+            fork: (work) => {
+              Effect.runFork(work);
+            },
+            store: createChannelComputerHandoffFileStore(persistFile),
+            now: () => pClock,
+          });
+        policyHub.sessionEnded("session-lionel");
+        const h1 = makePersistHandoff();
+        await Effect.runPromise(h1.restore());
+        h1.tryHandoff(AGENT.id, [MEMBER_ID], {
+          channelId: "ch-persist",
+          channelTaskId: "ct-p1",
+          memberId: MEMBER_ID,
+          senderMember: { id: MEMBER_ID, name: "Lionel" },
+          text: "First offline request",
+        });
+        h1.tryHandoff(AGENT.id, [MEMBER_ID], {
+          channelId: "ch-persist",
+          channelTaskId: "ct-p2",
+          memberId: MEMBER_ID,
+          senderMember: { id: MEMBER_ID, name: "Lionel" },
+          text: "Second offline request",
+        });
+        await Effect.runPromise(h1.flush());
+        h1.dispose();
+
+        pClock += COMPUTER_HANDOFF_WAIT_MS - 60_000;
+        const h2 = makePersistHandoff();
+        await Effect.runPromise(h2.restore());
+        policyHub.setPresence(MEMBER_ID, "session-lionel-back", {
+          sharing: true,
+          computer: {
+            id: "machine-lionel-laptop",
+            name: "omarchy-laptop",
+            platform: "linux",
+            home: lionelHome,
+            shell: "/bin/bash",
+            access: "ask",
+            computerUse: true,
+          },
+        });
+        await Effect.runPromise(h2.flush());
+        const onlyFirstStarted = pStarted.length === 1 && pStarted[0]?.text === "First offline request";
+        h2.finish("p-thread-1", "completed");
+        await Effect.runPromise(h2.flush());
+        const secondStartedNext = pStarted.length === 2 && pStarted[1]?.text === "Second offline request";
+        h2.dispose();
+        check(
+          "persisted offline handoffs survive a restart near 7 days and run sequentially in order sent",
+          onlyFirstStarted &&
+            secondStartedNext &&
+            pOffline.every((n) => n.includes("7 days") && !n.includes("30 minutes")),
+          { pStarted, pOffline, pChannel },
+        );
+      } finally {
+        await rm(persistDir, { recursive: true, force: true });
+      }
+    } finally {
+      lionelClient.dispose();
+      policyHub.dispose();
+      await rm(lionelHome, { recursive: true, force: true });
+      await rm(policyDir, { recursive: true, force: true });
+    }
+
+    const fixtureRoot = await mkdtemp(join(tmpdir(), "openbot-routine-origin-"));
+    const fixture = await openFixture(fixtureRoot);
+    try {
+      const routine = fixture.runs.create({
+        agentId: fixture.agentId,
+        name: "Build watch",
+        instruction: "Continue the build check.",
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+      });
+      const webhookRun = fixture.runs.createRun(
+        { id: routine.id, agentId: fixture.agentId, name: routine.name, instruction: routine.instruction },
+        null,
+        "webhook",
+        new Date().toISOString(),
+      );
+      const webhookWake = await Effect.runPromise(
+        fixture.mailbox.enqueue({
+          sender: {
+            kind: "routine",
+            routineId: routine.id,
+            routineName: routine.name,
+            runId: webhookRun.id,
+            scheduledFor: new Date().toISOString(),
+          },
+          recipientAgentIds: [fixture.agentId],
+          text: "External webhook payload",
+          draftIds: [],
+          replyToMessageId: null,
+        }),
+      );
+      const webhookWakeId = webhookWake.deliveries[0]?.id ?? "";
+      const webhookBlocked =
+        webhookWakeId.length > 0 &&
+        fixture.scheduler.runSourceForDelivery(webhookWakeId) === "webhook" &&
+        fixture.scheduler.originMemberIdForDelivery(webhookWakeId) === null;
+
+      const scriptNamed = await Effect.runPromise(
+        fixture.scheduler.runWithPayload({
+          agentId: fixture.agentId,
+          routineId: routine.id,
+          payload: "build done",
+          source: "script",
+          waitId: "wait-explicit-1",
+        }),
+      );
+      const scriptUnnamed = await Effect.runPromise(
+        fixture.scheduler.runWithPayload({
+          agentId: fixture.agentId,
+          routineId: routine.id,
+          payload: "untargeted event",
+          source: "script",
+        }),
+      );
+      const scriptNamedId = scriptNamed.deliveryId ?? "";
+      const scriptUnnamedId = scriptUnnamed.deliveryId ?? "";
+      const scriptChecks =
+        scriptNamedId.length > 0 &&
+        scriptUnnamedId.length > 0 &&
+        fixture.scheduler.explicitWaitIdForScriptDelivery(scriptNamedId) === "wait-explicit-1" &&
+        fixture.scheduler.explicitWaitIdForScriptDelivery(scriptUnnamedId) === null;
+
+      check(
+        "webhook wait wakes resolve as webhook and script wait wakes require an explicit waitId",
+        webhookBlocked && scriptChecks,
+        { webhookWakeId, scriptNamedId, scriptUnnamedId },
+      );
+    } finally {
+      fixture.close();
+      await rm(fixtureRoot, { recursive: true, force: true });
+    }
 
     handoff.dispose();
   } finally {
