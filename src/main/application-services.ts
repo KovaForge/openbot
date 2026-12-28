@@ -245,7 +245,7 @@ import { ApprovalAutomation, readApprovalAutomation } from "./approval-automatio
 import { AtomicCommitsPreferenceStore } from "./atomic-commits-preference-store";
 import { AttachmentPreviews } from "./attachment-previews";
 import { AutomationServer } from "./automation-server";
-import { AutomationSettings, mixedModelFamiliesCommand } from "./automation-settings";
+import { AutomationSettings, setMixedModelFamilies } from "./automation-settings";
 import { automationTeammateCreator } from "./automation-teammate";
 import {
   type BackgroundCompactionControl,
@@ -3711,7 +3711,10 @@ export async function createApplicationServices({
     if (event.type === "agents-changed") Effect.runFork(automation.requestSync());
   });
   teardown.push(TEARDOWN_ORDER.automation, "the automation server", () => Effect.runPromise(automation.stop()));
-  cliSettings.onChange(() => Effect.runFork(automation.requestSync()));
+  cliSettings.onChange(() => {
+    if (!cliSettings.get().enabled) automation.revokeSettingsToken();
+    Effect.runFork(automation.requestSync());
+  });
   const stopHandoff = (agentId: string, deliveryId: string) => {
     const found = lookupDelivery(deliveryId);
     if (
@@ -4814,8 +4817,7 @@ export async function createApplicationServices({
         return [{ id: channel.id, name, requireMixedModelFamilies: channelRequiresMixedModelFamilies(channel) }];
       }),
     setMixedModelFamilies: async (channelId, required) => {
-      const command = mixedModelFamiliesCommand(service.channels.store.get(channelId), required);
-      await runCauseEffect(service.channels.command(command, host.channelActor()));
+      await runCauseEffect(setMixedModelFamilies(service.channels, channelId, required, host.channelActor()));
     },
     backup: {
       status: () => configSync.status(),

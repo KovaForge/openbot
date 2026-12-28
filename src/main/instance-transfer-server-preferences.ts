@@ -156,34 +156,39 @@ function parseHiddenModels(value: unknown): HiddenModels {
 
 function savers(
   port: TransferServerPreferencePort,
-): Record<keyof TransferServerPreferencePort, (value: unknown) => Effect.Effect<unknown, unknown>> {
+): Record<
+  keyof TransferServerPreferencePort,
+  (value: unknown) => Effect.Effect<PreparedPreference, PreferenceValueRefused>
+> {
   return {
-    timezone: (value) => save(port.timezone, parseTimezone, value),
-    personality: (value) => save(port.personality, parseServerPersonality, value),
-    sharedInstructions: (value) => save(port.sharedInstructions, parseServerSharedInstructions, value),
-    atomicCommits: (value) => save(port.atomicCommits, parseAtomicCommitSettings, value),
-    busyMessageMode: (value) => save(port.busyMessageMode, parseBusyMessageModePreference, value),
-    agentDefaults: (value) => save(port.agentDefaults, parseAgentDefaults, value),
-    memoryLimit: (value) => save(port.memoryLimit, parseAgentMemoryLimitPreference, value),
-    skillLimit: (value) => save(port.skillLimit, parseAgentSkillLimitPreference, value),
-    memoryReview: (value) => save(port.memoryReview, parseMemoryReviewPreference, value),
-    skillLearning: (value) => save(port.skillLearning, parseSkillLearning, value),
-    promptCacheTtl: (value) => save(port.promptCacheTtl, parsePromptCacheTtl, value),
-    ownerNotificationLevel: (value) => save(port.ownerNotificationLevel, parseNotificationLevel, value),
-    browsingMemory: (value) => save(port.browsingMemory, parseBrowsingMemory, value),
-    claudeUserSetup: (value) => save(port.claudeUserSetup, parseBoolean, value),
-    cacheExpiryCompaction: (value) => save(port.cacheExpiryCompaction, parseBoolean, value),
-    backgroundCompaction: (value) => save(port.backgroundCompaction, parseBoolean, value),
-    appStudio: (value) => save(port.appStudio, parseBoolean, value),
-    promptSuggestions: (value) => save(port.promptSuggestions, parseBoolean, value),
-    mediaApprovalCredits: (value) => save(port.mediaApprovalCredits, parseMediaApprovalCredits, value),
+    timezone: (value) => prepare(port.timezone, parseTimezone, value),
+    personality: (value) => prepare(port.personality, parseServerPersonality, value),
+    sharedInstructions: (value) => prepare(port.sharedInstructions, parseServerSharedInstructions, value),
+    atomicCommits: (value) => prepare(port.atomicCommits, parseAtomicCommitSettings, value),
+    busyMessageMode: (value) => prepare(port.busyMessageMode, parseBusyMessageModePreference, value),
+    agentDefaults: (value) => prepare(port.agentDefaults, parseAgentDefaults, value),
+    memoryLimit: (value) => prepare(port.memoryLimit, parseAgentMemoryLimitPreference, value),
+    skillLimit: (value) => prepare(port.skillLimit, parseAgentSkillLimitPreference, value),
+    memoryReview: (value) => prepare(port.memoryReview, parseMemoryReviewPreference, value),
+    skillLearning: (value) => prepare(port.skillLearning, parseSkillLearning, value),
+    promptCacheTtl: (value) => prepare(port.promptCacheTtl, parsePromptCacheTtl, value),
+    ownerNotificationLevel: (value) => prepare(port.ownerNotificationLevel, parseNotificationLevel, value),
+    browsingMemory: (value) => prepare(port.browsingMemory, parseBrowsingMemory, value),
+    claudeUserSetup: (value) => prepare(port.claudeUserSetup, parseBoolean, value),
+    cacheExpiryCompaction: (value) => prepare(port.cacheExpiryCompaction, parseBoolean, value),
+    backgroundCompaction: (value) => prepare(port.backgroundCompaction, parseBoolean, value),
+    appStudio: (value) => prepare(port.appStudio, parseBoolean, value),
+    promptSuggestions: (value) => prepare(port.promptSuggestions, parseBoolean, value),
+    mediaApprovalCredits: (value) => prepare(port.mediaApprovalCredits, parseMediaApprovalCredits, value),
     claudeCompactWindow: (value) =>
-      value === null ? Effect.void : save(port.claudeCompactWindow, parseCompactWindow, value),
-    contextCompactionSizes: (value) => save(port.contextCompactionSizes, parseContextCompactionSizes, value),
-    machineAlerts: (value) => save(port.machineAlerts, parseMachineAlerts, value),
-    modelVisibility: (value) => save(port.modelVisibility, parseHiddenModels, value),
-    turnLimits: (value) => save(port.turnLimits, parseHostTurnLimitsInput, value),
-    googleAppsUsage: (value) => save(port.googleAppsUsage, parseGoogleAppsUsage, value),
+      value === null
+        ? Effect.succeed({ value, save: Effect.void })
+        : prepare(port.claudeCompactWindow, parseCompactWindow, value),
+    contextCompactionSizes: (value) => prepare(port.contextCompactionSizes, parseContextCompactionSizes, value),
+    machineAlerts: (value) => prepare(port.machineAlerts, parseMachineAlerts, value),
+    modelVisibility: (value) => prepare(port.modelVisibility, parseHiddenModels, value),
+    turnLimits: (value) => prepare(port.turnLimits, parseHostTurnLimitsInput, value),
+    googleAppsUsage: (value) => prepare(port.googleAppsUsage, parseGoogleAppsUsage, value),
   };
 }
 
@@ -227,6 +232,7 @@ export const applyServerPreferences = Effect.fn("InstanceTransfer.applyServerPre
   for (const [key, saveValue] of Object.entries(savers(port))) {
     if (!(key in preferences) || (key === "ownerNotificationLevel" && !owner)) continue;
     yield* saveValue(preferences[key]).pipe(
+      Effect.flatMap((prepared) => prepared.save),
       Effect.catch(() =>
         Effect.sync(() => {
           skipped += 1;
@@ -244,8 +250,13 @@ export class PreferenceValueRefused extends Error {
   }
 }
 
-/** One preference, checked by the same parser as an import. */
-export function savePreference(
+export interface PreparedPreference {
+  value: unknown;
+  save: Effect.Effect<unknown, unknown>;
+}
+
+/** One preference, checked by the same parser as an import. Nothing is saved until `save` runs. */
+export function preparePreference(
   port: TransferServerPreferencePort,
   name: keyof TransferServerPreferencePort,
   value: unknown,
@@ -257,8 +268,8 @@ export function readServerPreference(port: TransferServerPreferencePort, name: k
   return port[name].get();
 }
 
-function save<T>(preference: Preference<T>, parse: (value: unknown) => T, value: unknown) {
+function prepare<T>(preference: Preference<T>, parse: (value: unknown) => T, value: unknown) {
   return Effect.try({ try: () => parse(value), catch: (cause) => new PreferenceValueRefused(cause) }).pipe(
-    Effect.flatMap((parsed) => preference.set(parsed)),
+    Effect.map((parsed) => ({ value: parsed, save: Effect.suspend(() => preference.set(parsed)) })),
   );
 }

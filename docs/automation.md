@@ -109,19 +109,24 @@ to read the value from standard input. A switch takes `on` or `off`. A list or o
 Only the settings in `src/main/automation-settings.ts` exist here. The command line can change:
 `atomicCommits`, `timezone`, `busyMessageMode`, `memoryLimit`, `skillLimit`, `memoryReview`,
 `skillLearning`, `promptCacheTtl`, `ownerNotificationLevel`, `cacheExpiryCompaction`,
-`backgroundCompaction`, `promptSuggestions`, `contextCompactionSizes`, `modelVisibility`,
+`backgroundCompaction`, `promptSuggestions`, `contextCompactionSizes`,
 `turnLimits`, `channelTaskRecovery`, `mixedModels:<channel>` and the three
 `freeResetMode.<option>` settings. It can run the configuration backup.
 
 It cannot change, and never has a setting for, passwords, keys, sign-ins, members, permissions, agent
 access, Local scripts, its own switch, spending or credit limits, the backup repository, the server
 key, or removing the server. Text that goes into every agent's prompt is read-only; of the shared
-instructions only the size is shown. Each change is in the server audit log. At most 60 changes are
+instructions only the size is shown, and of hidden models only the counts. At most 60 changes are
 accepted in an hour.
+
+Each change is in the server audit log. The entry is saved before the change, so a change never happens
+without one. If the change then fails, a second entry says what the setting holds. A `set` that does not
+change the value writes no entry. The switch and the token are checked again just before the change.
 
 While the switch is on, `<userData>/automation/settings-token` holds its token. **Any program that
 runs as your OS user can read that file, agents with access to your files included.** Turn the switch
-off when you do not need it. A new token is made each time it goes on and at each start.
+off when you do not need it. A new token is made each time it goes on and at each start. The settings
+switch alone does not make the Local scripts or Board tokens.
 
 ## Turn it on
 

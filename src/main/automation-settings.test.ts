@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { NO_GOOGLE_APP_CALLS } from "@openbot/contracts/google-apps-usage";
 import {
   type ConfigSyncStatus,
@@ -15,8 +17,13 @@ import {
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ChannelImages } from "../backend/channel-images";
+import { ChannelService } from "../backend/channel-service";
+import { runCauseEffect } from "../backend/effect-boundary";
+import { MailboxStore } from "../backend/mailbox-store";
+import { OpenBotDatabase } from "../backend/openbot-database";
 import { AutomationServer } from "./automation-server";
-import { AutomationSettings, type AutomationSettingsSources } from "./automation-settings";
+import { AutomationSettings, type AutomationSettingsSources, setMixedModelFamilies } from "./automation-settings";
 import type { TransferServerPreferencePort } from "./instance-transfer-server-preferences";
 
 const CLI = resolve(import.meta.dirname, "../../resources/cli/openbot-cli.mjs");
@@ -83,6 +90,7 @@ let root: string;
 let server: AutomationServer;
 let enabled: boolean;
 let port: TransferServerPreferencePort;
+let agentsOn: boolean;
 let audit: { setting: string; from: string; to: string }[];
 let auditFails: boolean;
 let mixed: boolean;
@@ -145,6 +153,7 @@ function sources(): AutomationSettingsSources {
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "openbot-cli-settings-"));
   enabled = false;
+  agentsOn = true;
   port = preferencePort();
   audit = [];
   auditFails = false;
@@ -153,12 +162,12 @@ beforeEach(async () => {
   const access = new AutomationSettings(sources());
   server = new AutomationServer({
     root,
-    // One agent with Local scripts on, so the server and the Local scripts token exist either way.
+    // One agent with Local scripts on by default, so the server and its token exist either way.
     listAgents: () => [
       {
         id: "agent-ada",
         name: "Ada",
-        allowAutomation: true,
+        allowAutomation: agentsOn,
         provider: "claude",
         model: "claude-sonnet-5-5",
         reasoningEffort: "medium",
@@ -330,11 +339,63 @@ describe("server settings from the command line", () => {
     expect(out).not.toContain("[redacted");
   });
 
-  it("puts the old value back when the audit entry is not saved", async () => {
+  it("changes nothing when the audit entry is not saved", async () => {
     await turn(true);
     auditFails = true;
-    expect((await cli("setting", "set", "atomicCommits", "other")).code).toBe(1);
+    for (const [name, value] of [
+      ["atomicCommits", "other"],
+      ["contextCompactionSizes", '[{"provider":"codex","tokens":200000}]'],
+    ] as const)
+      expect((await cli("setting", "set", name, value)).code, name).toBe(1);
     expect(owners()).toEqual(["example-org"]);
+    expect(port.contextCompactionSizes.get()).toEqual([]);
+  });
+
+  it("does not let turnLimits change the task recovery, and only counts hidden models", async () => {
+    await turn(true);
+    const limits = '{"turnLimit":4,"agentTaskLimit":null,"channelTaskRecovery":"ask"}';
+    expect((await cli("setting", "set", "turnLimits", limits)).code).toBe(1);
+    const hide = port.modelVisibility.set([{ provider: "codex", hidden: ["opaque-model-text"] }]);
+    await runCauseEffect(hide.pipe(Effect.mapError((cause) => ({ cause }))));
+    const { out } = await cli("setting", "list");
+    expect(out).toContain('"hiddenModels":1');
+    expect(out).not.toContain("opaque-model-text");
+    expect((await cli("setting", "set", "modelVisibility", "[]")).code).toBe(1);
+    expect(audit).toEqual([]);
+  });
+
+  it("refuses a change whose body arrives after the switch went off", async () => {
+    await turn(true);
+    const [url, token] = await Promise.all(["url", "settings-token"].map((name) => readFile(join(root, name), "utf8")));
+    const body = JSON.stringify({ value: "other" });
+    const pending = httpRequest(`${url?.trim()}/v1/settings/atomicCommits`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token?.trim()}`,
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+      },
+    });
+    const status = new Promise<number | undefined>((done, fail) => {
+      pending.on("response", (response) => done(response.resume().statusCode));
+      pending.on("error", fail);
+    });
+    pending.write(body.slice(0, 5));
+    await setTimeout(100);
+    enabled = false;
+    server.revokeSettingsToken();
+    pending.end(body.slice(5));
+    expect(await status).toBe(403);
+    expect(owners()).toEqual(["example-org"]);
+    expect(audit).toEqual([]);
+  });
+
+  it("writes no Local scripts or Board token when only the settings switch is on", async () => {
+    agentsOn = false;
+    await turn(true);
+    expect(existsSync(join(root, "settings-token"))).toBe(true);
+    for (const name of ["token", "headers", "board-token", "board-headers"])
+      expect(existsSync(join(root, name)), name).toBe(false);
   });
 
   it("does not print shared instructions, the backup repository or the alert member", async () => {
@@ -343,5 +404,50 @@ describe("server settings from the command line", () => {
     expect(list.code).toBe(0);
     for (const hidden of ["door code", "private-repo", "m-1"]) expect(list.out).not.toContain(hidden);
     expect((await cli("setting", "get", "sharedInstructions")).out).toContain('"rulesCharacters":21');
+  });
+});
+
+describe("mixed model families from the command line", () => {
+  it("keeps a member change that ran first", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "openbot-cli-channel-"));
+    const database = new OpenBotDatabase(folder);
+    await Effect.runPromise(database.initialize());
+    const actor = { id: "owner", name: "Owner" };
+    const channels = new ChannelService(
+      database,
+      new MailboxStore(folder, folder, database),
+      new ChannelImages(folder),
+      {
+        agents: () => [],
+        generate: unused,
+        schedule: () => {},
+        interrupt: () => Effect.void,
+        busy: () => false,
+        localActor: () => actor,
+        changed: () => {},
+        error: () => {},
+      },
+    );
+    try {
+      const draft = { name: "Dev", title: "", instructions: "", members: [], leadAgentId: null };
+      await runCauseEffect(
+        channels
+          .command({ type: "save", operationId: "one", channelId: "dev", draft }, actor)
+          .pipe(Effect.mapError((cause) => ({ cause }))),
+      );
+      const edit = channels.command(
+        { type: "save", operationId: "two", channelId: "dev", update: true, draft: { ...draft, instructions: "new" } },
+        actor,
+      );
+      const toggle = setMixedModelFamilies(channels, "dev", false, actor);
+      await runCauseEffect(
+        Effect.all([edit, toggle], { concurrency: "unbounded" }).pipe(Effect.mapError((cause) => ({ cause }))),
+      );
+      expect(channels.store.get("dev")).toMatchObject({ instructions: "new", requireMixedModelFamilies: false });
+    } finally {
+      await Effect.runPromise(channels.stop());
+      database.close();
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 });

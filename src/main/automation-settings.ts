@@ -3,6 +3,7 @@
  * without a `write` cannot be changed, and a name that is not here does not exist.
  */
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   CHANNEL_TASK_RECOVERY_MODES,
   type Channel,
@@ -17,11 +18,12 @@ import {
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
+import type { ChannelActor, ChannelService } from "../backend/channel-service";
 import { runCauseEffect } from "../backend/effect-boundary";
 import {
   PreferenceValueRefused,
+  preparePreference,
   readServerPreference,
-  savePreference,
   type TransferServerPreferencePort,
 } from "./instance-transfer-server-preferences";
 import { HttpError } from "./team-api/http-error";
@@ -64,7 +66,16 @@ const PREFERENCE_RULES: Record<PreferenceName, PreferenceRule> = {
   contextCompactionSizes: {
     allowed: `a JSON list of {provider, tokens} objects; providers: ${CONTEXT_COMPACTION_SIZE_PROVIDERS.join(", ")}`,
   },
-  modelVisibility: { allowed: 'JSON such as [{"provider":"codex","hidden":["model-id"]}]' },
+  modelVisibility: {
+    readOnly: "Read-only: model IDs are free text, so only counts are shown. Hide models in the app.",
+    show: (value) => {
+      const providers: unknown[] = Array.isArray(value) ? value : [];
+      const hidden = providers.map((entry) =>
+        isDynamicRecord(entry) && Array.isArray(entry.hidden) ? entry.hidden.length : 0,
+      );
+      return { providers: providers.length, hiddenModels: hidden.reduce((total, count) => total + count, 0) };
+    },
+  },
   turnLimits: { allowed: 'JSON such as {"turnLimit":4,"agentTaskLimit":null}' },
   personality: { readOnly: PROMPT_TEXT },
   sharedInstructions: {
@@ -128,15 +139,25 @@ interface Entry {
   allowed: string;
   note?: string;
   read(): unknown;
-  write?: (text: string) => Promise<void>;
+  /** Checks the text without saving anything. */
+  prepare?: (text: string) => Promise<Prepared>;
+}
+
+interface Prepared {
+  to: unknown;
+  apply(): Promise<void>;
 }
 
 /** The save command of a channel with only "Require mixed model families" changed. */
-export function mixedModelFamiliesCommand(channel: Channel, requireMixedModelFamilies: boolean): ChannelCommand {
+export function mixedModelFamiliesCommand(
+  channel: Channel,
+  requireMixedModelFamilies: boolean,
+  operationId: string = randomUUID(),
+) {
   const { id, name, title, instructions, members, leadAgentId, isolated, browser, icon } = channel;
   return {
     type: "save",
-    operationId: randomUUID(),
+    operationId,
     channelId: id,
     update: true,
     draft: {
@@ -150,11 +171,31 @@ export function mixedModelFamiliesCommand(channel: Channel, requireMixedModelFam
       ...(browser === undefined ? {} : { browser }),
       ...(icon === undefined ? {} : { icon }),
     },
-  };
+  } satisfies ChannelCommand;
+}
+
+/** Changes only the flag, built from the channel as it is when its turn comes. */
+export function setMixedModelFamilies(
+  channels: ChannelService,
+  channelId: string,
+  required: boolean,
+  actor: ChannelActor,
+) {
+  const command = mixedModelFamiliesCommand(channels.store.get(channelId), required);
+  // Built again inside the channel lock, so an edit that ran first is kept.
+  const latest = () => mixedModelFamiliesCommand(channels.store.get(channelId), required, command.operationId);
+  return channels.command(command, actor, latest);
+}
+
+export interface SettingChange {
+  setting: string;
+  from: unknown;
+  to: unknown;
 }
 
 export class AutomationSettings {
   readonly #sources: AutomationSettingsSources;
+  #last: Promise<unknown> = Promise.resolve();
 
   constructor(sources: AutomationSettingsSources) {
     this.#sources = sources;
@@ -169,37 +210,54 @@ export class AutomationSettings {
   }
 
   /**
-   * Saves a value and reports it through `record`. When the record fails, the old value comes back, so no
-   * change stays without its audit entry.
+   * Saves a value. The audit entry is saved first, so no change happens without one. Changes run one at a
+   * time, and `allowed` throws when the switch went off while the request waited.
    */
-  async set(
+  set(
     name: string,
     text: string,
-    record: (change: { setting: string; from: unknown; to: unknown }) => Promise<void>,
+    record: (change: SettingChange) => Promise<void>,
+    allowed: () => void,
   ): Promise<{ name: string; previous: unknown; value: unknown }> {
-    const entry = this.#entry(name);
-    if (!entry.write) throw new HttpError(403, `${entry.name} cannot be changed here. ${entry.note ?? ""}`.trim());
-    const previous = entry.read();
-    await entry.write(text);
-    const value = this.#entry(entry.name).read();
-    try {
-      await record({ setting: entry.name, from: previous, to: value });
-    } catch (error) {
-      await entry.write(JSON.stringify(previous));
-      throw error;
-    }
-    return { name: entry.name, previous, value };
+    return this.#inTurn(async () => {
+      const entry = this.#entry(name);
+      if (!entry.prepare) throw new HttpError(403, `${entry.name} cannot be changed here. ${entry.note ?? ""}`.trim());
+      allowed();
+      const { to, apply } = await entry.prepare(text);
+      const previous = entry.read();
+      if (isDeepStrictEqual(previous, to)) return { name: entry.name, previous, value: previous };
+      await record({ setting: entry.name, from: previous, to });
+      try {
+        allowed();
+        await apply();
+      } catch (error) {
+        // The first entry says what was asked. This one says what the setting holds now.
+        await record({ setting: entry.name, from: to, to: this.#entry(entry.name).read() });
+        throw error;
+      }
+      return { name: entry.name, previous, value: this.#entry(entry.name).read() };
+    });
+  }
+
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.#last.then(work);
+    this.#last = result.catch(() => undefined);
+    return result;
   }
 
   backupStatus() {
     return backupSummary(this.#sources.backup.status());
   }
 
-  async backUpNow(record: () => Promise<void>) {
-    if (!this.#sources.backup.status().settings.enabled)
-      throw new HttpError(409, "The configuration backup is off. Turn it on in the app.");
-    await record();
-    return backupSummary(await this.#sources.backup.syncNow());
+  backUpNow(record: () => Promise<void>, allowed: () => void) {
+    return this.#inTurn(async () => {
+      allowed();
+      if (!this.#sources.backup.status().settings.enabled)
+        throw new HttpError(409, "The configuration backup is off. Turn it on in the app.");
+      await record();
+      allowed();
+      return backupSummary(await this.#sources.backup.syncNow());
+    });
   }
 
   #entry(reference: string): Entry {
@@ -232,11 +290,18 @@ export class AutomationSettings {
     const saveFreeReset = async (change: Partial<FreeResetModeSettings>) => {
       await runCauseEffect(freeReset.update({ ...freeResetSettings(), ...change }));
     };
+    const prepared = <T>(to: T, apply: (value: T) => Promise<unknown>): Prepared => ({
+      to,
+      apply: async () => {
+        await apply(to);
+      },
+    });
     const freeResetSwitch = (key: "overrideMixedModelFamilies" | "autoScheduleCrossModelReview"): Entry => ({
       name: `freeResetMode.${key}`,
       allowed: SWITCH,
       read: () => freeResetSettings()[key],
-      write: (text) => saveFreeReset({ [key]: switchValue(`freeResetMode.${key}`, text) }),
+      prepare: async (text) =>
+        prepared(switchValue(`freeResetMode.${key}`, text), (value) => saveFreeReset({ [key]: value })),
     });
     return [
       {
@@ -254,17 +319,20 @@ export class AutomationSettings {
         name: "freeResetMode.excludedAgentIds",
         allowed: "agent IDs or names, separated by commas; an empty value removes all",
         read: () => freeResetSettings().excludedAgentIds,
-        write: (text) => saveFreeReset({ excludedAgentIds: this.#agentIds(text) }),
+        prepare: async (text) =>
+          prepared(this.#agentIds(text), (excludedAgentIds) => saveFreeReset({ excludedAgentIds })),
       },
       {
         name: "channelTaskRecovery",
         allowed: CHANNEL_TASK_RECOVERY_MODES.join(" | "),
         read: () => turnLimits.channelTaskRecovery(),
-        write: async (text) => {
+        prepare: async (text) => {
           const mode = parsed(text);
           if (!isChannelTaskRecovery(mode))
             throw refused("channelTaskRecovery", CHANNEL_TASK_RECOVERY_MODES.join(" | "));
-          await runCauseEffect(turnLimits.set({ ...turnLimits.get(), channelTaskRecovery: mode }));
+          return prepared(mode, (channelTaskRecovery) =>
+            runCauseEffect(turnLimits.set({ ...turnLimits.get(), channelTaskRecovery })),
+          );
         },
       },
       {
@@ -279,8 +347,10 @@ export class AutomationSettings {
           allowed: SWITCH,
           note: `Require mixed model families in ${channel.name}`,
           read: () => channels().find((candidate) => candidate.id === channel.id)?.requireMixedModelFamilies,
-          write: (text) =>
-            this.#sources.setMixedModelFamilies(channel.id, switchValue(`mixedModels:${channel.id}`, text)),
+          prepare: async (text) =>
+            prepared(switchValue(`mixedModels:${channel.id}`, text), (required) =>
+              this.#sources.setMixedModelFamilies(channel.id, required),
+            ),
         }),
       ),
     ];
@@ -303,8 +373,8 @@ export class AutomationSettings {
   }
 }
 
-function shown({ name, read, allowed, write, note }: Entry): AutomationSetting {
-  return { name, value: read(), allowed, writable: write !== undefined, ...(note ? { note } : {}) };
+function shown({ name, read, allowed, prepare, note }: Entry): AutomationSetting {
+  return { name, value: read(), allowed, writable: prepare !== undefined, ...(note ? { note } : {}) };
 }
 
 function preferenceEntry(port: TransferServerPreferencePort, name: PreferenceName, rule: PreferenceRule): Entry {
@@ -320,10 +390,21 @@ function preferenceEntry(port: TransferServerPreferencePort, name: PreferenceNam
     name,
     allowed: rule.allowed,
     read: current,
-    write: async (text) => {
+    prepare: async (text) => {
+      const value = preferenceValue(name, rule, text);
       try {
-        const save = savePreference(port, name, preferenceValue(name, rule, text));
-        await runCauseEffect(save.pipe(Effect.mapError((cause) => ({ cause }))));
+        const prepare = preparePreference(port, name, value);
+        const prepared = await runCauseEffect(prepare.pipe(Effect.mapError((cause) => ({ cause }))));
+        return {
+          to: prepared.value,
+          apply: () =>
+            runCauseEffect(
+              prepared.save.pipe(
+                Effect.asVoid,
+                Effect.mapError((cause) => ({ cause })),
+              ),
+            ),
+        };
       } catch (error) {
         if (error instanceof PreferenceValueRefused) throw refused(name, rule.allowed);
         throw error;
@@ -341,8 +422,15 @@ function preferenceValue(
   if (rule.allowed === SWITCH) return switchValue(name, text);
   if (rule.fromText && isString(value)) value = rule.fromText(value);
   if (name === "contextCompactionSizes") requireKnownProviders(value, rule.allowed);
+  // The parser also takes channelTaskRecovery, which has its own setting and audit entry.
+  if (name === "turnLimits") requireTurnLimitKeys(value, rule.allowed);
   if (rule.field === undefined) return value;
   return isDynamicRecord(value) && rule.field in value ? value : ({ [rule.field]: value } satisfies DynamicRecord);
+}
+
+function requireTurnLimitKeys(value: unknown, allowed: string): void {
+  if (!isDynamicRecord(value) || Object.keys(value).some((key) => key !== "turnLimit" && key !== "agentTaskLimit"))
+    throw refused("turnLimits", allowed);
 }
 
 // The parser drops an unknown provider without a word, so the change would look saved.

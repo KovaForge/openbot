@@ -70,6 +70,12 @@ const logger = createOpenBotLogger("automation");
 
 const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
+const AGENT_TOKEN_FILES = [
+  AUTOMATION_TOKEN_FILE,
+  AUTOMATION_HEADERS_FILE,
+  AUTOMATION_BOARD_TOKEN_FILE,
+  AUTOMATION_BOARD_HEADERS_FILE,
+];
 const SETTINGS_PATH = /^\/v1\/settings(?:\/([^/]+))?$/;
 const BACKUP_RUN_PATH = "/v1/settings-backup/run";
 const SETTING_CHANGES_PER_HOUR = 60;
@@ -169,12 +175,15 @@ export class AutomationServer {
   readonly sync = Effect.fn("AutomationServer.sync")(function* (this: AutomationServer) {
     yield* this.#step(
       Effect.suspend(() => {
-        const wanted =
-          !this.#stopped &&
-          (this.#options.settings?.enabled() === true ||
-            this.#options.listAgents().some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults())));
+        const agents = this.#options
+          .listAgents()
+          .some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()));
+        const wanted = !this.#stopped && (agents || this.#options.settings?.enabled() === true);
         if (!wanted) return this.#close();
-        return Effect.andThen(this.#server ? Effect.void : this.#start(), this.#syncSettingsToken());
+        return Effect.andThen(
+          this.#server ? Effect.void : this.#start(),
+          Effect.andThen(this.#syncAgentTokens(agents), this.#syncSettingsToken()),
+        );
       }),
     );
   }).bind(this);
@@ -204,31 +213,55 @@ export class AutomationServer {
     );
   }
 
+  /** Called when the switch goes off, so the old token fails before the next sync runs. */
+  revokeSettingsToken(): void {
+    this.#settingsToken = Buffer.alloc(0);
+  }
+
   readonly #start = Effect.fn("AutomationServer.start")(function* (this: AutomationServer) {
-    const token = randomBytes(32).toString("base64url");
-    const boardToken = randomBytes(32).toString("base64url");
-    registerSecretValue(token);
-    registerSecretValue(boardToken);
     const server = createServer((request, response) => void this.#handle(request, response));
     const port = yield* automationIO(() =>
       listenLoopback(server, () => new Error("Unable to bind the automation server.")),
     );
     this.#server = server;
     this.#port = port;
-    this.#token = Buffer.from(token);
-    this.#boardToken = Buffer.from(boardToken);
     this.#filesClean = false;
     const { root } = this.#options;
     yield* Effect.gen(function* () {
       yield* automationIO(() => mkdir(root, { recursive: true, mode: 0o700 }));
       if (process.platform !== "win32") yield* automationIO(() => chmod(root, 0o700));
+      yield* writeAutomationFile(join(root, AUTOMATION_URL_FILE), `http://127.0.0.1:${port}`);
+    }).pipe(Effect.catch((error) => Effect.andThen(this.#close(), Effect.fail(error))));
+    logger.info(`The automation server listens on port ${this.#port}.`);
+  }).bind(this);
+
+  // The Local scripts and Board tokens exist only while an agent has Local scripts on.
+  readonly #syncAgentTokens = Effect.fn("AutomationServer.syncAgentTokens")(function* (
+    this: AutomationServer,
+    agents: boolean,
+  ) {
+    if (!this.#server) return;
+    const { root } = this.#options;
+    if (!agents) {
+      this.#token = Buffer.alloc(0);
+      this.#boardToken = Buffer.alloc(0);
+      this.#runs.clear();
+      yield* automationIO(() => Promise.all(AGENT_TOKEN_FILES.map((name) => rm(join(root, name), { force: true }))));
+      return;
+    }
+    if (this.#token.length > 0) return;
+    const token = randomBytes(32).toString("base64url");
+    const boardToken = randomBytes(32).toString("base64url");
+    registerSecretValue(token);
+    registerSecretValue(boardToken);
+    this.#token = Buffer.from(token);
+    this.#boardToken = Buffer.from(boardToken);
+    yield* Effect.gen(function* () {
       yield* writeAutomationFile(join(root, AUTOMATION_TOKEN_FILE), token);
       yield* writeAutomationFile(join(root, AUTOMATION_HEADERS_FILE), `Authorization: Bearer ${token}\n`);
       yield* writeAutomationFile(join(root, AUTOMATION_BOARD_TOKEN_FILE), boardToken);
       yield* writeAutomationFile(join(root, AUTOMATION_BOARD_HEADERS_FILE), `Authorization: Bearer ${boardToken}\n`);
-      yield* writeAutomationFile(join(root, AUTOMATION_URL_FILE), `http://127.0.0.1:${port}`);
     }).pipe(Effect.catch((error) => Effect.andThen(this.#close(), Effect.fail(error))));
-    logger.info(`The automation server listens on port ${this.#port}.`);
   }).bind(this);
 
   readonly #syncSettingsToken = Effect.fn("AutomationServer.syncSettingsToken")(function* (this: AutomationServer) {
@@ -257,14 +290,9 @@ export class AutomationServer {
     const { root } = this.#options;
     yield* automationIO(() =>
       Promise.all(
-        [
-          AUTOMATION_URL_FILE,
-          AUTOMATION_TOKEN_FILE,
-          AUTOMATION_HEADERS_FILE,
-          AUTOMATION_BOARD_TOKEN_FILE,
-          AUTOMATION_BOARD_HEADERS_FILE,
-          AUTOMATION_SETTINGS_TOKEN_FILE,
-        ].map((name) => rm(join(root, name), { force: true })),
+        [AUTOMATION_URL_FILE, ...AGENT_TOKEN_FILES, AUTOMATION_SETTINGS_TOKEN_FILE].map((name) =>
+          rm(join(root, name), { force: true }),
+        ),
       ),
     );
     this.#filesClean = true;
@@ -334,7 +362,11 @@ export class AutomationServer {
 
   async #settingsRequest(request: IncomingMessage, response: ServerResponse, path: string): Promise<void> {
     const settings = this.#options.settings;
-    // Checked again here: the switch can go off before the token file is gone.
+    // Run again at the point of action: the switch can go off while a request sends its body or waits.
+    const allowed = () => {
+      if (!settings?.enabled() || !matchesToken(request.headers.authorization, this.#settingsToken))
+        throw new HttpError(403, "Server settings from the command line are off.");
+    };
     if (!settings?.enabled()) return send(response, 403, { error: "Server settings from the command line are off." });
     if (path === BACKUP_RUN_PATH) {
       if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
@@ -342,7 +374,7 @@ export class AutomationServer {
       this.#takeSettingSlot();
       const status = await settings
         .access()
-        .backUpNow(() => settings.audit({ setting: "configBackup", from: "", to: "back up now" }));
+        .backUpNow(() => settings.audit({ setting: "configBackup", from: "", to: "back up now" }), allowed);
       logger.info("A command line request ran the configuration backup.");
       return send(response, 200, status);
     }
@@ -363,8 +395,11 @@ export class AutomationServer {
     this.#takeSettingSlot();
     const change = await settings
       .access()
-      .set(name, value, ({ setting, from, to }) =>
-        settings.audit({ setting, from: auditText(from), to: auditText(to) }),
+      .set(
+        name,
+        value,
+        ({ setting, from, to }) => settings.audit({ setting, from: auditText(from), to: auditText(to) }),
+        allowed,
       );
     logger.info(`A command line request changed the server setting ${change.name}.`);
     send(response, 200, change);
