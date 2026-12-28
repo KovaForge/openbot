@@ -1144,7 +1144,7 @@ export const messages = defineMessages("server", {
   "server.cliSettings.title": "Command line settings",
   "server.cliSettings.enabled": "Let openbot-cli read and change server settings",
   "server.cliSettings.description":
-    "Any program that runs as the user of the computer of this server can use this while it is on. It can read member names and change them. Passwords, keys, member roles, invites, removals and access, permissions and spending limits stay out of reach. Each change is in the audit log.",
+    "On by default. Any program that runs as the user of the computer of this server can use this while it is on. Turn it off here if you do not want that. It can read member names and change them. Passwords, keys, member roles, invites, removals and access, permissions and spending limits stay out of reach. Each change is in the audit log.",
   "server.cliSettings.loadFailed": "Could not load the command line setting.",
   "server.atomicCommits.title": "Atomic commits",
   "server.atomicCommits.owners": "GitHub owners",

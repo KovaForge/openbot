@@ -42,7 +42,7 @@ On 28 December a task ended after "I'm taking over ...", and nothing continued i
 
 ### Server settings from the command line
 
-`openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works only while an owner or admin has switched on "Command line settings" in the app; the switch is off by default. Passwords, keys, member roles, invites, removals and access, permissions and spending limits cannot be changed this way, and each change is in the server audit log.
+`openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works while "Command line settings" is on in the app; the switch is on by default (an owner or admin can turn it off in Server settings > General, and it stays off if the saved setting file cannot be read). Passwords, keys, member roles, invites, removals and access, permissions and spending limits cannot be changed this way, and each change is in the server audit log.
 
 - Status: Committed, not live yet.
 - Upstream PR: No (not proposed).

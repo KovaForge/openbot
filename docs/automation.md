@@ -90,9 +90,10 @@ For a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
 
 ## Server settings
 
-`openbot-cli setting` reads and changes server settings. It is separate from Local scripts and off by
-default. An owner or admin turns it on in the app: **Server settings > General > Command line
-settings**. Local scripts and the Board token do not open these routes.
+`openbot-cli setting` reads and changes server settings. It is separate from Local scripts and on by
+default. An owner or admin can turn it off in the app: **Server settings > General > Command line
+settings**. If the saved setting file cannot be read, it stays off. Local scripts and the Board
+token do not open these routes.
 
 ```sh
 run_openbot_cli setting list
@@ -145,7 +146,7 @@ The switch and the token are checked again just before the change.
 
 While the switch is on, `<userData>/automation/settings-token` holds its token. **Any program that
 runs as your OS user can read that file, agents with access to your files included.** Turn the switch
-off when you do not need it. A new token is made each time it goes on and at each start. The settings
+off if you do not need it. A new token is made each time it goes on and at each start. The settings
 switch alone does not make the Local scripts or Board tokens.
 
 ## Turn it on

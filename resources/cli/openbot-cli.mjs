@@ -33,7 +33,7 @@ const USAGE = `Usage:
 <agent> is an agent ID or an agent name. Only agents with Local scripts on are found.
 <member> is a member ID or a unique member name. Pass "" as <name> to clear the server name.
 A task, an instruction or a setting value of "-" is read from standard input.
-"setting" and "member" need the server switch "Command line settings", which an owner or admin turns on in the app.
+"setting" and "member" need the server switch "Command line settings" (on by default; an owner or admin can turn it off in Server settings > General).
 "agent create" makes a teammate of <agent>: it gets the agent's model, account and access limits.
 A schedule is JSON, for example '{"kind":"daily","time":"09:00"}' or '{"kind":"custom","expression":"0 9 * * 1-5"}'.
 

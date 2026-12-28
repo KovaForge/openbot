@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -55,16 +55,44 @@ async function loadStore(path: string): Promise<CliSettingsPreferenceStore> {
 }
 
 describe("command line settings switch", () => {
-  it("is off by default and stays on after a restart", async () => {
+  it("is on by default for a new server and preserves a saved off across a restart", async () => {
     const path = join(makeTempDir(), "settings.json");
     const store = await loadStore(path);
-    expect(store.get()).toEqual({ enabled: false });
+    expect(store.get()).toEqual({ enabled: true });
+    await Effect.runPromise(store.set({ enabled: false }));
+    expect((await loadStore(path)).get()).toEqual({ enabled: false });
     await Effect.runPromise(store.set({ enabled: true }));
     expect((await loadStore(path)).get()).toEqual({ enabled: true });
   });
 
-  it("lets only an owner or admin with the capability turn it on", async () => {
+  it("is on for an existing server without a saved enabled value", async () => {
+    const path = join(makeTempDir(), "settings.json");
+    writeFileSync(path, JSON.stringify({ version: 1 }));
+    expect((await loadStore(path)).get()).toEqual({ enabled: true });
+  });
+
+  it("stays off when the saved value is unreadable or invalid", async () => {
+    const dir = makeTempDir();
+    const corrupt = join(dir, "corrupt.json");
+    writeFileSync(corrupt, "{not json");
+    expect((await loadStore(corrupt)).get()).toEqual({ enabled: false });
+
+    const wrongVersion = join(dir, "wrong-version.json");
+    writeFileSync(wrongVersion, JSON.stringify({ version: 2, enabled: true }));
+    expect((await loadStore(wrongVersion)).get()).toEqual({ enabled: false });
+
+    const badValue = join(dir, "bad-value.json");
+    writeFileSync(badValue, JSON.stringify({ version: 1, enabled: "yes" }));
+    expect((await loadStore(badValue)).get()).toEqual({ enabled: false });
+
+    const unreadable = join(dir, "unreadable.json");
+    mkdirSync(unreadable);
+    expect((await loadStore(unreadable)).get()).toEqual({ enabled: false });
+  });
+
+  it("lets only an owner or admin with the capability change it", async () => {
     const store = await loadStore(join(makeTempDir(), "settings.json"));
+    await Effect.runPromise(store.set({ enabled: false }));
     const call = async (
       pathname: string,
       options: { role?: "owner" | "admin" | "member"; capabilities?: string[]; body?: unknown } = {},

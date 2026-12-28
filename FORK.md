@@ -350,8 +350,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   `src/main/cli-settings-preference-store.ts`, `src/main/team-api/route-cli-settings.ts`,
   `packages/contracts/src/team-protocol/cli-settings-v1.ts`,
   `src/renderer/src/features/servers/ServerCliSettingsSetting.tsx`, `resources/cli/openbot-cli.mjs`): an
-  allow-list behind its own server switch (off by default, capability `cli-settings-v1`) and its own
-  token. Left out on purpose: `boardNotifications` (kept by each computer's app, not by the server; Board
+  allow-list behind its own server switch (on by default, stays off if the saved file cannot be read,
+  capability `cli-settings-v1`) and its own token. Left out on purpose: `boardNotifications` (kept by
+  each computer's app, not by the server; Board
   notices and Board auto-scheduling have no server setting), GitHub "Post as" and Mobile Connect
   (sign-in), Team reporting lines (per agent), and everything that `docs/automation.md` lists as never
   changed. `src/main/automation-settings.test.ts` checks it.
