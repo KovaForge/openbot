@@ -672,6 +672,9 @@ export const messages = {
   "settings.profile.account.title": "Akun",
   "settings.profile.email.title": "Email",
   "settings.profile.email.description": "Digunakan untuk masuk ke OpenBot.",
+  "settings.profile.serverName.title": "Nama di server ini",
+  "settings.profile.serverName.description": "Admin telah mengatur cara nama Anda tampil di {server}.",
+  "settings.profile.serverName.thisServer": "server ini",
   "settings.profile.deletion.title": "Hapus akun",
   "settings.profile.deletion.description":
     "OpenBot menghapus akun Anda {days} hari setelah Anda mengonfirmasi. Anda dapat membatalkannya sebelum itu.",

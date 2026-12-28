@@ -668,6 +668,9 @@ export const messages = {
   "settings.profile.account.title": "アカウント",
   "settings.profile.email.title": "メールアドレス",
   "settings.profile.email.description": "OpenBot へのサインインに使います。",
+  "settings.profile.serverName.title": "このサーバーでの名前",
+  "settings.profile.serverName.description": "管理者が {server} でのあなたの表示名を設定しました。",
+  "settings.profile.serverName.thisServer": "このサーバー",
   "settings.profile.deletion.title": "アカウントを削除",
   "settings.profile.deletion.description":
     "確認から {days} 日後に OpenBot がアカウントを削除します。それまではキャンセルできます。",

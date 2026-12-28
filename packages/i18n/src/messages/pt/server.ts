@@ -603,6 +603,13 @@ export const messages = {
   "server.members.makeMemberTitle": "Tornar {name} membro?",
   "server.members.roleChangeDescription":
     "{name} pode ser desconectado deste servidor e precisará se conectar de novo.",
+  "server.members.setName": "Definir nome",
+  "server.members.setNameTitle": "Definir nome no servidor para {name}",
+  "server.members.setNameDescription":
+    "Este nome aparece apenas neste servidor e não é substituído quando a conta sincroniza.",
+  "server.members.displayNameLabel": "Nome neste servidor",
+  "server.members.displayNamePlaceholder": "Deixe em branco para usar o nome da conta",
+  "server.members.clearName": "Limpar nome",
   "server.roles.everyone": "Todos",
   "server.roles.allMembers": "Todos os membros",
   "server.roles.create": "Criar função",
@@ -633,6 +640,9 @@ export const messages = {
   "server.roles.deleteRole": "Excluir função",
   "server.roles.noRoleAgents": "Esta função não dá acesso a nenhum agente.",
   "server.roles.noEveryoneAgents": "Todos os agentes têm o acesso padrão.",
+  "server.audit.memberNameSet": "Nome no servidor de {member} definido como {to}",
+  "server.audit.memberNameChanged": "Nome no servidor de {member} alterado: {change}",
+  "server.audit.memberNameCleared": "Nome no servidor de {member} removido (era {from})",
   "server.agentAccess.level.none": "Sem acesso",
   "server.agentAccess.level.view": "Pode ver",
   "server.agentAccess.level.chat": "Pode conversar",

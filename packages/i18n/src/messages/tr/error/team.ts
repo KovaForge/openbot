@@ -32,6 +32,11 @@ export const messages = {
   "error.team.loginIncorrect": "Kullanıcı adı veya parola hatalı.",
   "error.team.currentPasswordIncorrect": "Geçerli parola hatalı.",
   "error.team.memberNotFound": "Böyle bir ekip üyesi yok.",
+  "error.team.memberNameUnsupported": "Bu bağlantı bir üyenin sunucu adını ayarlamayı desteklemiyor.",
+  "error.team.memberNameInvalid":
+    "E-posta adresi olmayan, gizli biçimlendirme karakteri içermeyen, harf veya rakam içeren bir ad kullan.",
+  "error.team.memberNameTooShort": "Ad en az {min} karakter olmalı.",
+  "error.team.memberNameTooLong": "Ad en fazla {max} karakter olmalı.",
   "error.team.directMessageSelf": "Kendinizle doğrudan mesaj açamazsınız.",
   "error.team.directRecipientUnavailable": "Bu ekip üyesi kullanılamıyor.",
   "error.team.ownerCannotChange": "Sahip hesabında değişiklik yapılamaz.",
@@ -191,6 +196,9 @@ export const messages = {
   "error.team.providerEnvironmentUnsupported": "Bu bağlantı sağlayıcı değişkenlerini desteklemiyor.",
   "error.team.modelVisibilityUnsupported": "Bu bağlantı model listesini desteklemiyor.",
   "error.team.providerDefaultUnsupported": "Bu bağlantı varsayılan sağlayıcıyı desteklemiyor.",
+  "error.team.computersUnsupported": "Bu bağlantı Bilgisayarlar sayfasını desteklemiyor.",
+  "error.team.computerPolicyNotFound":
+    "Bir bilgisayarın paylaşım seçeneklerini yalnızca onu paylaşan kişi değiştirebilir.",
   "error.team.attachmentNameRequired": "Güvenli bir ek adı gerekiyor.",
   "error.team.attachmentNotFound": "Böyle bir ek yok.",
   "error.team.sharedFileTooLarge": "Paylaşılan dosya 100 MB sınırından büyük.",

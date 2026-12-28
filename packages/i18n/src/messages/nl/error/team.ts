@@ -32,6 +32,12 @@ export const messages = {
   "error.team.loginIncorrect": "De gebruikersnaam of het wachtwoord is onjuist.",
   "error.team.currentPasswordIncorrect": "Het huidige wachtwoord is onjuist.",
   "error.team.memberNotFound": "Teamlid niet gevonden.",
+  "error.team.memberNameUnsupported":
+    "Een servernaam voor een lid instellen wordt door deze verbinding niet ondersteund.",
+  "error.team.memberNameInvalid":
+    "Gebruik een naam met een letter of cijfer, geen e-mailadres en geen verborgen opmaaktekens.",
+  "error.team.memberNameTooShort": "Naam moet minstens {min} tekens lang zijn.",
+  "error.team.memberNameTooLong": "Naam mag maximaal {max} tekens lang zijn.",
   "error.team.directMessageSelf": "Je kunt geen direct bericht met jezelf openen.",
   "error.team.directRecipientUnavailable": "Dit teamlid is niet beschikbaar.",
   "error.team.ownerCannotChange": "Het account van de eigenaar kan niet worden gewijzigd.",
@@ -199,6 +205,8 @@ export const messages = {
   "error.team.agentAccessUnsupported": "Deze verbinding ondersteunt geen rollen.",
   "error.team.agentAccessStale": "Iemand heeft de rollen gewijzigd. Open ze opnieuw en breng je wijziging aan.",
   "error.team.serverAuditUnsupported": "Deze verbinding ondersteunt het auditlog niet.",
+  "error.team.computersUnsupported": "Computers wordt door deze verbinding niet ondersteund.",
+  "error.team.computerPolicyNotFound": "Alleen degene die een computer deelt kan de deelopties wijzigen.",
   "error.team.agentViewOnly": "Je kunt deze agent alleen bekijken.",
   "error.team.agentManageDenied": "Je kunt deze agent niet wijzigen.",
   "error.team.attachmentNameRequired": "Een veilige naam voor de bijlage is verplicht.",

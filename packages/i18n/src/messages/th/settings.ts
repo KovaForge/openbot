@@ -634,6 +634,9 @@ export const messages = {
   "settings.profile.account.title": "บัญชี",
   "settings.profile.email.title": "อีเมล",
   "settings.profile.email.description": "ใช้สำหรับลงชื่อเข้าใช้ OpenBot",
+  "settings.profile.serverName.title": "ชื่อบนเซิร์ฟเวอร์นี้",
+  "settings.profile.serverName.description": "ผู้ดูแลระบบกำหนดวิธีแสดงชื่อของคุณบน {server}",
+  "settings.profile.serverName.thisServer": "เซิร์ฟเวอร์นี้",
   "settings.profile.deletion.title": "ลบบัญชี",
   "settings.profile.deletion.description": "OpenBot จะลบบัญชีของคุณ {days} วันหลังจากที่คุณยืนยัน คุณยกเลิกได้จนถึงตอนนั้น",
   "settings.profile.deletion.paidPlans": {

@@ -602,6 +602,13 @@ export const messages = {
   "server.members.makeMemberTitle": "Rendere {name} un membro?",
   "server.members.roleChangeDescription":
     "{name} potrebbe essere scollegato da questo server e dovrà poi ricollegarsi.",
+  "server.members.setName": "Imposta nome",
+  "server.members.setNameTitle": "Imposta nome server per {name}",
+  "server.members.setNameDescription":
+    "Questo nome viene mostrato solo su questo server e non viene sostituito quando l'account si sincronizza.",
+  "server.members.displayNameLabel": "Nome su questo server",
+  "server.members.displayNamePlaceholder": "Lascia vuoto per usare il nome dell'account",
+  "server.members.clearName": "Rimuovi nome",
   "server.roles.everyone": "Tutti",
   "server.roles.allMembers": "Tutti i membri",
   "server.roles.create": "Crea ruolo",
@@ -632,6 +639,9 @@ export const messages = {
   "server.roles.deleteRole": "Elimina ruolo",
   "server.roles.noRoleAgents": "Questo ruolo non dà accesso a nessun agente.",
   "server.roles.noEveryoneAgents": "Tutti gli agenti hanno l’accesso predefinito.",
+  "server.audit.memberNameSet": "Nome sul server di {member} impostato su {to}",
+  "server.audit.memberNameChanged": "Nome sul server di {member} modificato: {change}",
+  "server.audit.memberNameCleared": "Nome sul server di {member} rimosso (era {from})",
   "server.agentAccess.level.none": "Nessun accesso",
   "server.agentAccess.level.view": "Può vedere",
   "server.agentAccess.level.chat": "Può chattare",

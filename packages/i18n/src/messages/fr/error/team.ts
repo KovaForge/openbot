@@ -34,6 +34,11 @@ export const messages = {
   "error.team.loginIncorrect": "Le nom d’utilisateur ou le mot de passe est incorrect.",
   "error.team.currentPasswordIncorrect": "Le mot de passe actuel est incorrect.",
   "error.team.memberNotFound": "Membre de l’équipe introuvable.",
+  "error.team.memberNameUnsupported": "Cette connexion ne permet pas de définir le nom d'un membre sur le serveur.",
+  "error.team.memberNameInvalid":
+    "Utilisez un nom contenant une lettre ou un chiffre, pas une adresse e-mail, sans caractère de mise en forme invisible.",
+  "error.team.memberNameTooShort": "Le nom doit contenir au moins {min} caractères.",
+  "error.team.memberNameTooLong": "Le nom ne doit pas dépasser {max} caractères.",
   "error.team.directMessageSelf": "Vous ne pouvez pas ouvrir de message privé avec vous-même.",
   "error.team.directRecipientUnavailable": "Ce membre de l’équipe n’est pas disponible.",
   "error.team.ownerCannotChange": "Le compte propriétaire ne peut pas être modifié.",
@@ -225,6 +230,9 @@ export const messages = {
   "error.team.providerEnvironmentUnsupported": "Cette connexion ne prend pas en charge les variables de fournisseur.",
   "error.team.modelVisibilityUnsupported": "Cette connexion ne prend pas en charge la liste des modèles.",
   "error.team.providerDefaultUnsupported": "Cette connexion ne prend pas en charge le fournisseur par défaut.",
+  "error.team.computersUnsupported": "La page Ordinateurs n'est pas prise en charge par cette connexion.",
+  "error.team.computerPolicyNotFound":
+    "Seule la personne qui partage un ordinateur peut modifier ses options de partage.",
   "error.team.attachmentNameRequired": "Un nom de pièce jointe sûr est requis.",
   "error.team.attachmentNotFound": "Pièce jointe introuvable.",
   "error.team.sharedFileTooLarge": "Le fichier partagé dépasse la limite de 100 Mo.",

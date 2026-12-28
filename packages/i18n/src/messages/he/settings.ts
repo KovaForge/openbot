@@ -686,6 +686,9 @@ export const messages = {
   "settings.profile.account.title": "חשבון",
   "settings.profile.email.title": "אימייל",
   "settings.profile.email.description": "משמש להתחברות ל-OpenBot.",
+  "settings.profile.serverName.title": "שם בשרת הזה",
+  "settings.profile.serverName.description": "מנהל הגדיר כיצד השם שלך מופיע ב-{server}.",
+  "settings.profile.serverName.thisServer": "שרת זה",
   "settings.profile.deletion.title": "מחיקת החשבון",
   "settings.profile.deletion.description":
     "OpenBot מוחק את החשבון שלך {days} ימים אחרי האישור. עד אז אפשר לבטל את המחיקה.",

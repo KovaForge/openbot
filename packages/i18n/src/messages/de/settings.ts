@@ -690,6 +690,9 @@ export const messages = {
   "settings.profile.account.title": "Konto",
   "settings.profile.email.title": "E-Mail",
   "settings.profile.email.description": "Wird zur Anmeldung bei OpenBot verwendet.",
+  "settings.profile.serverName.title": "Name auf diesem Server",
+  "settings.profile.serverName.description": "Ein Admin hat festgelegt, wie dein Name auf {server} angezeigt wird.",
+  "settings.profile.serverName.thisServer": "diesem Server",
   "settings.profile.deletion.title": "Konto löschen",
   "settings.profile.deletion.description":
     "OpenBot löscht dein Konto {days} Tage nach deiner Bestätigung. Bis dahin kannst du die Löschung abbrechen.",

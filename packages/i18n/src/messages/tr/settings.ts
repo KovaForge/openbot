@@ -673,6 +673,9 @@ export const messages = {
   "settings.profile.account.title": "Hesap bilgileri",
   "settings.profile.email.title": "E-posta adresi",
   "settings.profile.email.description": "OpenBot'a giriş yaparken kullanılır.",
+  "settings.profile.serverName.title": "Bu sunucudaki ad",
+  "settings.profile.serverName.description": "Bir yönetici adının {server} üzerinde nasıl görüneceğini belirledi.",
+  "settings.profile.serverName.thisServer": "bu sunucu",
   "settings.profile.deletion.title": "Hesabı sil",
   "settings.profile.deletion.description":
     "OpenBot, siz onayladıktan {days} gün sonra hesabınızı siler. O zamana kadar iptal edebilirsiniz.",

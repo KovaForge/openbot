@@ -618,6 +618,13 @@ export const messages = {
   "server.members.makeMemberTitle": "Сделать {name} участником?",
   "server.members.roleChangeDescription":
     "{name} может быть отключён от этого сервера, и тогда нужно будет подключиться снова.",
+  "server.members.setName": "Задать имя",
+  "server.members.setNameTitle": "Задать имя на сервере для {name}",
+  "server.members.setNameDescription":
+    "Это имя видно только на этом сервере и не заменяется при синхронизации аккаунта.",
+  "server.members.displayNameLabel": "Имя на этом сервере",
+  "server.members.displayNamePlaceholder": "Оставьте пустым, чтобы использовать имя аккаунта",
+  "server.members.clearName": "Сбросить имя",
   "server.roles.everyone": "Все",
   "server.roles.allMembers": "Все участники",
   "server.roles.create": "Создать роль",
@@ -663,6 +670,9 @@ export const messages = {
   "server.roles.deleteRole": "Удалить роль",
   "server.roles.noRoleAgents": "Эта роль не даёт доступа ни к одному агенту.",
   "server.roles.noEveryoneAgents": "У всех агентов доступ по умолчанию.",
+  "server.audit.memberNameSet": "Для {member} задано имя на сервере: {to}",
+  "server.audit.memberNameChanged": "Имя на сервере для {member} изменено: {change}",
+  "server.audit.memberNameCleared": "Имя на сервере для {member} сброшено (было: {from})",
   "server.agentAccess.level.none": "Нет доступа",
   "server.agentAccess.level.view": "Просмотр",
   "server.agentAccess.level.chat": "Чат",

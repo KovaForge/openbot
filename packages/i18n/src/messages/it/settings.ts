@@ -707,6 +707,9 @@ export const messages = {
   "settings.profile.account.title": "Account",
   "settings.profile.email.title": "Email",
   "settings.profile.email.description": "Serve per accedere a OpenBot.",
+  "settings.profile.serverName.title": "Nome su questo server",
+  "settings.profile.serverName.description": "Un amministratore ha impostato come appare il tuo nome su {server}.",
+  "settings.profile.serverName.thisServer": "questo server",
   "settings.profile.deletion.title": "Elimina account",
   "settings.profile.deletion.description":
     "OpenBot elimina il tuo account {days} giorni dopo la conferma. Fino ad allora puoi annullare l'eliminazione.",

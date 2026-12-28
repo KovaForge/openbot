@@ -32,6 +32,11 @@ export const messages = {
   "error.team.loginIncorrect": "El nombre de usuario o la contraseña son incorrectos.",
   "error.team.currentPasswordIncorrect": "La contraseña actual es incorrecta.",
   "error.team.memberNotFound": "No se encontró el miembro del equipo.",
+  "error.team.memberNameUnsupported": "Esta conexión no admite definir un nombre de servidor para miembros.",
+  "error.team.memberNameInvalid":
+    "Usa un nombre con una letra o un número, no un correo electrónico ni caracteres de formato ocultos.",
+  "error.team.memberNameTooShort": "El nombre debe tener al menos {min} caracteres.",
+  "error.team.memberNameTooLong": "El nombre debe tener {max} caracteres o menos.",
   "error.team.directMessageSelf": "No puedes abrir un mensaje directo contigo mismo.",
   "error.team.directRecipientUnavailable": "Este miembro del equipo no está disponible.",
   "error.team.ownerCannotChange": "La cuenta del propietario no se puede cambiar.",
@@ -199,6 +204,9 @@ export const messages = {
   "error.team.providerEnvironmentUnsupported": "Esta conexión no admite variables de proveedor.",
   "error.team.modelVisibilityUnsupported": "Esta conexión no admite la lista de modelos.",
   "error.team.providerDefaultUnsupported": "Esta conexión no admite el proveedor predeterminado.",
+  "error.team.computersUnsupported": "Esta conexión no admite Equipos.",
+  "error.team.computerPolicyNotFound":
+    "Solo la persona que comparte un equipo puede cambiar sus opciones de uso compartido.",
   "error.team.attachmentNameRequired": "Se requiere un nombre seguro para el archivo adjunto.",
   "error.team.attachmentNotFound": "No se encontró el archivo adjunto.",
   "error.team.sharedFileTooLarge": "El archivo compartido supera el límite de 100 MB.",

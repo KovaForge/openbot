@@ -657,6 +657,9 @@ export const messages = {
   "settings.profile.account.title": "계정",
   "settings.profile.email.title": "이메일",
   "settings.profile.email.description": "OpenBot에 로그인할 때 사용해요.",
+  "settings.profile.serverName.title": "이 서버에서의 이름",
+  "settings.profile.serverName.description": "관리자가 {server}에 표시될 이름을 설정했어요.",
+  "settings.profile.serverName.thisServer": "이 서버",
   "settings.profile.deletion.title": "계정 삭제",
   "settings.profile.deletion.description":
     "확인 후 {days}일이 지나면 OpenBot이 계정을 삭제해요. 그전까지는 취소할 수 있어요.",

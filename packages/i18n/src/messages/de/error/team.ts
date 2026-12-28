@@ -35,6 +35,12 @@ export const messages = {
   "error.team.loginIncorrect": "Der Benutzername oder das Passwort ist falsch.",
   "error.team.currentPasswordIncorrect": "Das aktuelle Passwort ist falsch.",
   "error.team.memberNotFound": "Teammitglied nicht gefunden.",
+  "error.team.memberNameUnsupported":
+    "Das Festlegen eines Servernamens für Mitglieder wird von dieser Verbindung nicht unterstützt.",
+  "error.team.memberNameInvalid":
+    "Verwende einen Namen mit einem Buchstaben oder einer Zahl, keine E-Mail-Adresse und keine versteckten Formatierungszeichen.",
+  "error.team.memberNameTooShort": "Der Name muss mindestens {min} Zeichen lang sein.",
+  "error.team.memberNameTooLong": "Der Name darf höchstens {max} Zeichen lang sein.",
   "error.team.directMessageSelf": "Du kannst keine Direktnachricht mit dir selbst öffnen.",
   "error.team.directRecipientUnavailable": "Dieses Teammitglied ist nicht verfügbar.",
   "error.team.ownerCannotChange": "Das Eigentümerkonto kann nicht geändert werden.",
@@ -208,6 +214,9 @@ export const messages = {
   "error.team.providerEnvironmentUnsupported": "Diese Verbindung unterstützt keine Anbietervariablen.",
   "error.team.modelVisibilityUnsupported": "Diese Verbindung unterstützt die Modellliste nicht.",
   "error.team.providerDefaultUnsupported": "Diese Verbindung unterstützt den Standardanbieter nicht.",
+  "error.team.computersUnsupported": "Computer wird von dieser Verbindung nicht unterstützt.",
+  "error.team.computerPolicyNotFound":
+    "Nur die Person, die einen Computer freigibt, kann dessen Freigabeoptionen ändern.",
   "error.team.attachmentNameRequired": "Ein sicherer Anhangsname ist erforderlich.",
   "error.team.attachmentNotFound": "Anhang nicht gefunden.",
   "error.team.sharedFileTooLarge": "Die geteilte Datei überschreitet die Grenze von 100 MB.",
