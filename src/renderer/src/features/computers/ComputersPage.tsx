@@ -1,4 +1,4 @@
-import { LOCAL_SERVER_ID, type TeamComputersView } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID, type SetComputerSharingPolicyInput, type TeamComputersView } from "@openbot/contracts/ipc";
 import { Button } from "@openbot/ui";
 import { ComputersPanel } from "@openbot/ui/features/computers/ComputersPanel";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
@@ -12,6 +12,7 @@ export function ComputersPage(props: { serverId: string; hostName: string; onBac
   const { openServerSettings } = useServerSettings();
   const [view, setView] = createSignal<TeamComputersView | null>(null);
   const [loading, setLoading] = createSignal(false);
+  const [policyBusy, setPolicyBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const headerFrame = createPageHeaderFrame();
   let generation = 0;
@@ -30,6 +31,22 @@ export function ComputersPage(props: { serverId: string; hostName: string; onBac
         if (current !== generation) return;
         setError(errorMessage(cause, t("computers.page.loadFailed")));
         setLoading(false);
+      },
+    );
+  }
+
+  function updatePolicy(input: SetComputerSharingPolicyInput) {
+    const serverId = props.serverId;
+    setPolicyBusy(true);
+    setError(null);
+    window.openbot.agent.setComputerSharingPolicy(input, serverId).then(
+      () => {
+        setPolicyBusy(false);
+        load(serverId);
+      },
+      (cause: unknown) => {
+        setPolicyBusy(false);
+        setError(errorMessage(cause, t("computers.page.loadFailed")));
       },
     );
   }
@@ -62,6 +79,8 @@ export function ComputersPage(props: { serverId: string; hostName: string; onBac
           loading={loading()}
           error={error()}
           onRetry={() => load(props.serverId)}
+          policyBusy={policyBusy()}
+          onUpdatePolicy={view()?.canEditPolicy ? updatePolicy : undefined}
           onOpenSharingSettings={
             props.serverId !== LOCAL_SERVER_ID
               ? (trigger) => openServerSettings(props.serverId, trigger, "general")

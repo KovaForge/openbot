@@ -1,11 +1,14 @@
 import type {
+  SetComputerSharingPolicyInput,
+  TeamComputerAgentOption,
   TeamComputerPlatform,
   TeamComputersSnapshot,
+  TeamComputerUsageEntry,
   TeamNetworkDevice,
   TeamServerComputer,
   TeamSharedComputer,
 } from "@openbot/contracts/team-protocol/team-computers-v1";
-import { Button, Cpu, Laptop, Monitor, Server, Smartphone } from "@openbot/ui";
+import { Button, Cpu, Laptop, Monitor, Server, Smartphone, Switch } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { Dynamic } from "@solidjs/web";
 import { For, Show } from "solid-js";
@@ -54,9 +57,156 @@ function StatusRow(props: { online: boolean; label: string }) {
   );
 }
 
+function formatActivityTime(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime()) || parsed.getUTCFullYear() <= 1) return value;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(parsed);
+}
+
+function viaLabelKey(via: TeamComputerUsageEntry["via"]) {
+  switch (via) {
+    case "owner":
+      return "computers.activity.viaOwner";
+    case "teammate-reply":
+      return "computers.activity.viaTeammateReply";
+    case "wait":
+      return "computers.activity.viaWait";
+    case "routine":
+      return "computers.activity.viaRoutine";
+    case "background":
+      return "computers.activity.viaBackground";
+    default:
+      return "computers.activity.viaDirect";
+  }
+}
+
+function ComputerOwnerControls(props: {
+  computerId: string;
+  shareWithOwner: boolean | undefined;
+  continueAgentIds: string[] | undefined;
+  availableAgents: TeamComputerAgentOption[] | undefined;
+  recentUsage: TeamComputerUsageEntry[] | undefined;
+  busy: boolean;
+  onUpdatePolicy?: ((input: SetComputerSharingPolicyInput) => void) | undefined;
+}) {
+  const { t } = useText();
+  const hasContinue = () => props.continueAgentIds !== undefined && props.availableAgents !== undefined;
+  const toggleAgent = (agentId: string, enabled: boolean) => {
+    const update = props.onUpdatePolicy;
+    if (!update) return;
+    const current = props.continueAgentIds ?? [];
+    const next = enabled ? [...new Set([...current, agentId])] : current.filter((id) => id !== agentId);
+    update({
+      computerId: props.computerId,
+      shareWithOwner: props.shareWithOwner === true,
+      continueAgentIds: next,
+    });
+  };
+  return (
+    <Show when={props.shareWithOwner !== undefined || hasContinue() || props.recentUsage !== undefined}>
+      <div class="computers-owner-section">
+        <Show when={props.shareWithOwner !== undefined && props.onUpdatePolicy}>
+          {(update) => {
+            const labelId = `computers-share-owner-${props.computerId}`;
+            return (
+              <div class="computers-policy-row">
+                <div class="computers-policy-copy">
+                  <span id={labelId} class="computers-policy-title">
+                    {t("computers.policy.shareWithOwner")}
+                  </span>
+                  <span class="computers-policy-hint">{t("computers.policy.shareWithOwnerDescription")}</span>
+                </div>
+                <Switch
+                  checked={props.shareWithOwner === true}
+                  disabled={props.busy}
+                  aria-labelledby={labelId}
+                  onChange={(shareWithOwner) =>
+                    update()({
+                      computerId: props.computerId,
+                      shareWithOwner,
+                      ...(props.continueAgentIds === undefined ? {} : { continueAgentIds: props.continueAgentIds }),
+                    })
+                  }
+                />
+              </div>
+            );
+          }}
+        </Show>
+        <Show when={hasContinue() && props.onUpdatePolicy}>
+          <div class="computers-continue-section">
+            <div class="computers-policy-copy">
+              <span class="computers-policy-title">{t("computers.policy.continueTitle")}</span>
+              <span class="computers-policy-hint">{t("computers.policy.continueDescription")}</span>
+            </div>
+            <Show
+              when={(props.availableAgents?.length ?? 0) > 0}
+              fallback={<p class="computers-activity-empty">{t("computers.policy.continueEmpty")}</p>}
+            >
+              <ul class="computers-agent-list">
+                <For each={props.availableAgents ?? []}>
+                  {(agent) => {
+                    const labelId = `computers-continue-${props.computerId}-${agent.id}`;
+                    const checked = () => props.continueAgentIds?.includes(agent.id) === true;
+                    return (
+                      <li class="computers-agent-row">
+                        <span id={labelId} class="computers-agent-name">
+                          {agent.name}
+                        </span>
+                        <Switch
+                          checked={checked()}
+                          disabled={props.busy}
+                          aria-labelledby={labelId}
+                          onChange={(enabled) => toggleAgent(agent.id, enabled)}
+                        />
+                      </li>
+                    );
+                  }}
+                </For>
+              </ul>
+            </Show>
+          </div>
+        </Show>
+        <Show when={props.recentUsage}>
+          {(entries) => (
+            <div class="computers-activity">
+              <span class="computers-activity-title">{t("computers.activity.title")}</span>
+              <Show
+                when={entries().length > 0}
+                fallback={<p class="computers-activity-empty">{t("computers.activity.empty")}</p>}
+              >
+                <ul class="computers-activity-list">
+                  <For each={entries()}>
+                    {(entry) => (
+                      <li class="computers-activity-item">
+                        <span class="computers-activity-who">
+                          {entry.requesterName || entry.requesterMemberId} · {entry.agentName || entry.agentId} ·{" "}
+                          {entry.action} ({t(viaLabelKey(entry.via))})
+                        </span>
+                        <time class="computers-activity-time" datetime={entry.at}>
+                          {formatActivityTime(entry.at)}
+                        </time>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            </div>
+          )}
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
 function SharedComputerCard(props: {
   computer: TeamSharedComputer;
+  availableAgents: TeamComputerAgentOption[] | undefined;
   isCurrent: boolean;
+  policyBusy: boolean;
+  onUpdatePolicy?: ((input: SetComputerSharingPolicyInput) => void) | undefined;
   onOpenSharingSettings?: ((trigger: HTMLElement) => void) | undefined;
 }) {
   const { t } = useText();
@@ -105,6 +255,17 @@ function SharedComputerCard(props: {
           )}
         </Show>
       </dl>
+      <Show when={props.computer.isOwn}>
+        <ComputerOwnerControls
+          computerId={props.computer.id}
+          shareWithOwner={props.computer.shareWithOwner}
+          continueAgentIds={props.computer.continueAgentIds}
+          availableAgents={props.availableAgents}
+          recentUsage={props.computer.recentUsage}
+          busy={props.policyBusy}
+          onUpdatePolicy={props.onUpdatePolicy}
+        />
+      </Show>
       <Show when={props.isCurrent && props.onOpenSharingSettings}>
         {(openSettings) => (
           <div class="computers-card-actions">
@@ -120,7 +281,10 @@ function SharedComputerCard(props: {
 
 function ServerComputerCard(props: {
   server: TeamServerComputer;
+  availableAgents: TeamComputerAgentOption[] | undefined;
   isCurrent: boolean;
+  policyBusy: boolean;
+  onUpdatePolicy?: ((input: SetComputerSharingPolicyInput) => void) | undefined;
   onOpenSharingSettings?: ((trigger: HTMLElement) => void) | undefined;
 }) {
   const { t } = useText();
@@ -188,6 +352,19 @@ function ServerComputerCard(props: {
           )}
         </Show>
       </dl>
+      <Show when={props.server.isOwn && props.server.sharedComputerId}>
+        {(computerId) => (
+          <ComputerOwnerControls
+            computerId={computerId()}
+            shareWithOwner={props.server.shareWithOwner}
+            continueAgentIds={props.server.continueAgentIds}
+            availableAgents={props.availableAgents}
+            recentUsage={props.server.recentUsage}
+            busy={props.policyBusy}
+            onUpdatePolicy={props.onUpdatePolicy}
+          />
+        )}
+      </Show>
       <Show when={props.isCurrent && props.onOpenSharingSettings}>
         {(openSettings) => (
           <div class="computers-card-actions">
@@ -254,6 +431,8 @@ export interface ComputersPanelProps {
   loading: boolean;
   error: string | null;
   onRetry: () => void;
+  policyBusy?: boolean;
+  onUpdatePolicy?: ((input: SetComputerSharingPolicyInput) => void) | undefined;
   onOpenSharingSettings?: ((trigger: HTMLElement) => void) | undefined;
 }
 
@@ -321,9 +500,12 @@ export function ComputersPanel(props: ComputersPanelProps) {
                       {(computer) => (
                         <SharedComputerCard
                           computer={computer}
+                          availableAgents={snapshot().availableAgents}
                           isCurrent={Boolean(
                             props.currentComputerId && computer.isOwn && computer.id === props.currentComputerId,
                           )}
+                          policyBusy={props.policyBusy === true}
+                          onUpdatePolicy={props.onUpdatePolicy}
                           onOpenSharingSettings={props.onOpenSharingSettings}
                         />
                       )}
@@ -341,7 +523,10 @@ export function ComputersPanel(props: ComputersPanelProps) {
                 <div class="computers-grid">
                   <ServerComputerCard
                     server={snapshot().server}
+                    availableAgents={snapshot().availableAgents}
                     isCurrent={serverIsCurrent()}
+                    policyBusy={props.policyBusy === true}
+                    onUpdatePolicy={props.onUpdatePolicy}
                     onOpenSharingSettings={props.onOpenSharingSettings}
                   />
                 </div>

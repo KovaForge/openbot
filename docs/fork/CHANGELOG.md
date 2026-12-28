@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Opt-in sharing of your computer with the server owner
+
+On the **Computers** page, the person who shares a computer now has an off-by-default switch, **Allow server owner to use this computer**. When on, the computer appears in the server owner's own direct chats (clearly labelled with whose computer it is), and never for admins or other members. Computers set to ask before each action still ask on their own screen. Only the computer's owner can change the switch or see its **Recent activity** list (person, agent, action, and time, with no command text or output). Turning the switch off takes effect at once and stops running owner commands. The server stores and enforces the switch, so the laptop itself needs no app update to run or approve commands (only to display the switch in the desktop app; the web client gets it right away).
+
+**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained server-side sharing policy).
+
 ### Computers page in the sidebar
 
 A new read-only **Computers** page opens in one click from the sidebar on desktop and in the web client. It shows three groups: Shared with agents, This server, and Other devices on our network. Shared computers stay listed as offline after they disconnect or the server restarts, and the card for your own computer links straight to its sharing setting. The server decides who sees what: the owner sees everyone's shared computers and Tailscale network devices; members and non-owner admins see only their own shared computers and never the network group. Your own cards say "Shared by you", other members show their admin-set server name (never a full email address), and a client running on the server itself merges into the single server card.

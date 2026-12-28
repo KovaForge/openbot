@@ -1,8 +1,11 @@
 import { isEmailAddress } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import {
+  type SetComputerSharingPolicyInput,
   TEAM_COMPUTERS_LIMITS,
+  type TeamComputerAgentOption,
   type TeamComputersSnapshot,
+  type TeamComputerUsageEntry,
   type TeamServerComputer,
   type TeamServerComputerPlatform,
   type TeamSharedComputer,
@@ -23,6 +26,20 @@ export interface TeamComputersMember {
   username: string;
 }
 
+export interface TeamComputersPolicyHooks {
+  shareWithOwner(ownerMemberId: string, computerId: string): boolean;
+  continueAgentIds?(ownerMemberId: string, computerId: string): string[];
+  availableAgents?(memberId: string): TeamComputerAgentOption[];
+  setShareWithOwner(ownerMemberId: string, computerId: string, shareWithOwner: boolean): void;
+  setPolicy?(
+    ownerMemberId: string,
+    computerId: string,
+    shareWithOwner: boolean,
+    continueAgentIds?: readonly string[],
+  ): void;
+  recentUsage(ownerMemberId: string, computerId: string): TeamComputerUsageEntry[];
+}
+
 export interface TeamComputersDependencies {
   onlineComputers(): { memberId: string; computer: ClientComputerInfo; machineHash?: string | null }[];
   seenComputers(): SeenClientComputer[];
@@ -32,6 +49,7 @@ export interface TeamComputersDependencies {
   serverComputerId(): string | null;
   serverMachineHash?(): string | null | Promise<string | null>;
   readTailscale(): Promise<ParsedTailscaleStatus | null>;
+  policy?: TeamComputersPolicyHooks;
 }
 
 function serverPlatformFor(platform: NodeJS.Platform): TeamServerComputerPlatform {
@@ -80,6 +98,31 @@ export class TeamComputersService {
     this.#deps = deps;
   }
 
+  hasComputer(memberId: string, computerId: string): boolean {
+    if (this.#deps.onlineComputers().some((entry) => entry.memberId === memberId && entry.computer.id === computerId))
+      return true;
+    return this.#deps.seenComputers().some((entry) => entry.memberId === memberId && entry.computerId === computerId);
+  }
+
+  setPolicy(viewer: TeamComputersViewer, input: SetComputerSharingPolicyInput): boolean {
+    if (!this.#deps.policy || !this.hasComputer(viewer.memberId, input.computerId)) return false;
+    if (this.#deps.policy.setPolicy) {
+      const allowedAgents = this.#deps.policy.availableAgents
+        ? new Set(this.#deps.policy.availableAgents(viewer.memberId).map((agent) => agent.id))
+        : null;
+      const filteredAgents =
+        input.continueAgentIds === undefined
+          ? undefined
+          : allowedAgents
+            ? input.continueAgentIds.filter((id) => allowedAgents.has(id))
+            : input.continueAgentIds;
+      this.#deps.policy.setPolicy(viewer.memberId, input.computerId, input.shareWithOwner, filteredAgents);
+      return true;
+    }
+    this.#deps.policy.setShareWithOwner(viewer.memberId, input.computerId, input.shareWithOwner);
+    return true;
+  }
+
   async read(viewer: TeamComputersViewer): Promise<TeamComputersSnapshot> {
     const members = new Map(this.#deps.listMembers().map((member) => [member.id, member]));
     const serverComputerId = this.#deps.serverComputerId();
@@ -105,6 +148,15 @@ export class TeamComputersService {
           access: computer.access,
           isOwn,
           ...(isOwn ? { computerUse: computer.computerUse === true } : {}),
+          ...(isOwn && this.#deps.policy
+            ? {
+                ...(viewer.isOwner ? {} : { shareWithOwner: this.#deps.policy.shareWithOwner(memberId, computer.id) }),
+                ...(this.#deps.policy.continueAgentIds
+                  ? { continueAgentIds: this.#deps.policy.continueAgentIds(memberId, computer.id) }
+                  : {}),
+                recentUsage: this.#deps.policy.recentUsage(memberId, computer.id),
+              }
+            : {}),
         },
       });
     }
@@ -131,6 +183,17 @@ export class TeamComputersService {
           access: seen.access,
           isOwn,
           ...(isOwn && typeof seen.computerUse === "boolean" ? { computerUse: seen.computerUse } : {}),
+          ...(isOwn && this.#deps.policy
+            ? {
+                ...(viewer.isOwner
+                  ? {}
+                  : { shareWithOwner: this.#deps.policy.shareWithOwner(seen.memberId, seen.computerId) }),
+                ...(this.#deps.policy.continueAgentIds
+                  ? { continueAgentIds: this.#deps.policy.continueAgentIds(seen.memberId, seen.computerId) }
+                  : {}),
+                recentUsage: this.#deps.policy.recentUsage(seen.memberId, seen.computerId),
+              }
+            : {}),
         },
       });
     }
@@ -168,6 +231,11 @@ export class TeamComputersService {
       server.access = mergedServer.access;
       server.isOwn = mergedServer.isOwn;
       if (mergedServer.isOwn && mergedServer.computerUse !== undefined) server.computerUse = mergedServer.computerUse;
+      if (mergedServer.isOwn && mergedServer.shareWithOwner !== undefined)
+        server.shareWithOwner = mergedServer.shareWithOwner;
+      if (mergedServer.isOwn && mergedServer.continueAgentIds !== undefined)
+        server.continueAgentIds = mergedServer.continueAgentIds;
+      if (mergedServer.isOwn && mergedServer.recentUsage !== undefined) server.recentUsage = mergedServer.recentUsage;
     }
 
     shared.sort((left, right) => {
@@ -177,12 +245,19 @@ export class TeamComputersService {
     });
 
     const trimmedShared = shared.slice(0, TEAM_COMPUTERS_LIMITS.shared);
-    if (!viewer.isOwner || !tailscale || tailscale.peers.length === 0) {
-      return { server, shared: trimmedShared };
-    }
-    return {
+    const availableAgents = this.#deps.policy?.availableAgents
+      ? this.#deps.policy.availableAgents(viewer.memberId).slice(0, TEAM_COMPUTERS_LIMITS.continueAgents)
+      : undefined;
+    const base = {
       server,
       shared: trimmedShared,
+      ...(availableAgents ? { availableAgents } : {}),
+    };
+    if (!viewer.isOwner || !tailscale || tailscale.peers.length === 0) {
+      return base;
+    }
+    return {
+      ...base,
       network: tailscale.peers.slice(0, TEAM_COMPUTERS_LIMITS.network),
     };
   }

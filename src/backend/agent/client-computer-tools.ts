@@ -9,6 +9,7 @@ import {
   clientComputerNeedsComputerUse,
   decodeClientComputerCommand,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
+import type { TeamComputerUseVia } from "@openbot/contracts/team-protocol/team-computers-v1";
 import { redactText } from "@openbot/logging";
 import { Effect, Schema } from "effect";
 import { type DynamicToolResult, isRecord } from "../protocol";
@@ -40,10 +41,19 @@ export interface LostClientComputer {
   lostAt: number;
 }
 
+export interface AccessibleClientComputer {
+  ownerMemberId: string;
+  ownerName: string;
+  isOwn: boolean;
+  computer: ClientComputerInfo;
+}
+
 export type ComputerRequesters = readonly string[] | "unknown" | "script" | null;
 
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
+  accessibleComputers?(memberId: string): readonly AccessibleClientComputer[];
+  canContinueWithAgent?(ownerMemberId: string, computerId: string, agentId: string): boolean;
   lostComputers(memberId: string): readonly LostClientComputer[];
   onComputerOnline?(listener: (memberId: string) => void): () => void;
   call(
@@ -51,6 +61,14 @@ export interface ClientComputer {
     computerId: string,
     agent: { id: string; name: string },
     command: ClientComputerCommand,
+  ): Effect.Effect<ClientComputerResult, ClientComputerFailed>;
+  callAs?(
+    requesterMemberId: string,
+    ownerMemberId: string,
+    computerId: string,
+    agent: { id: string; name: string },
+    command: ClientComputerCommand,
+    via: TeamComputerUseVia,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed>;
 }
 
@@ -79,6 +97,9 @@ const SCRIPT_REQUESTER =
 
 const NOT_PERSON_TURN =
   "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
+
+const NOT_CONTINUED =
+  "This turn was woken by a teammate reply, wait, routine, or background job, and this agent is not allowed to keep using the person's computer after a wake. Sharing is not the cause. The person can allow this agent under Keep working on my request on the Computers page, or send their request again in a direct message. Do not try another way to reach their computer.";
 
 const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because all members read it. Ask the person to send this request to you in your direct chat, where you can use the computer that they share. Do not try another way to reach their computer.`;
 
@@ -188,10 +209,23 @@ const VISIBLE_TEXT = "Text must not hold NUL or invisible format characters, suc
 
 const PLATFORM_NAMES = { darwin: "macOS", win32: "Windows", linux: "Linux" } as const;
 
-function describedComputer(computer: ClientComputerInfo): string {
+function toAccessible(entry: ClientComputerInfo | AccessibleClientComputer, memberId = ""): AccessibleClientComputer {
+  return "computer" in entry ? entry : { ownerMemberId: memberId, ownerName: "", isOwn: true, computer: entry };
+}
+
+function ownerLabel(entry: AccessibleClientComputer): string {
+  return entry.isOwn
+    ? ""
+    : entry.ownerName
+      ? `shared with you by ${entry.ownerName}, `
+      : "shared with you by another member, ";
+}
+
+function describedAccessibleComputer(entry: AccessibleClientComputer): string {
+  const { computer } = entry;
   const access = computer.access === "full" ? "full access" : "asks the person before each action";
   const computerUse = computer.computerUse ? ", Computer Use" : "";
-  return `"${computer.name}" (${PLATFORM_NAMES[computer.platform]}, home folder ${computer.home}, shell ${computer.shell}, ${access}${computerUse})`;
+  return `"${computer.name}" (${ownerLabel(entry)}${PLATFORM_NAMES[computer.platform]}, home folder ${computer.home}, shell ${computer.shell}, ${access}${computerUse})`;
 }
 
 function sameName(left: string, right: string): boolean {
@@ -199,28 +233,35 @@ function sameName(left: string, right: string): boolean {
   return normal(left) === normal(right);
 }
 
-function computerNames(computers: readonly ClientComputerInfo[]): string {
-  return computers.map((computer) => `"${computer.name}"`).join(", ");
+function computerNames(computers: readonly AccessibleClientComputer[]): string {
+  return computers
+    .map((entry) =>
+      entry.isOwn ? `"${entry.computer.name}"` : `"${entry.computer.name}" (${entry.ownerName || "shared"})`,
+    )
+    .join(", ");
 }
 
-function chosenComputer(computers: readonly ClientComputerInfo[], machine: unknown): ClientComputerInfo | string {
+function chosenComputer(
+  computers: readonly AccessibleClientComputer[],
+  machine: unknown,
+): AccessibleClientComputer | string {
   const wanted = optionalText(machine)?.trim();
   if (!wanted) {
     const [only] = computers;
     if (only && computers.length === 1) return only;
-    return `The person shares ${computers.length} computers: ${computerNames(computers)}. Give machine: the name of the computer to use.`;
+    return `You can reach ${computers.length} computers: ${computerNames(computers)}. Give machine: the name of the computer to use.`;
   }
-  const exact = computers.filter((computer) => computer.id === wanted);
-  const named = exact.length ? exact : computers.filter((computer) => sameName(computer.name, wanted));
+  const exact = computers.filter((entry) => entry.computer.id === wanted);
+  const named = exact.length ? exact : computers.filter((entry) => sameName(entry.computer.name, wanted));
   const [match] = named;
   if (match && named.length === 1) return match;
   if (named.length > 1)
-    return `More than one shared computer has the name "${wanted}". Give machine as one of these ids: ${named.map((computer) => computer.id).join(", ")}.`;
+    return `More than one shared computer has the name "${wanted}". Give machine as one of these ids: ${named.map((entry) => entry.computer.id).join(", ")}.`;
   return `No shared computer has the name "${wanted}". The shared computers are ${computerNames(computers)}.`;
 }
 
-function machinesText(computers: readonly ClientComputerInfo[]): string {
-  return computers.map((computer) => `${describedComputer(computer)}, id ${computer.id}`).join("\n");
+function machinesText(computers: readonly AccessibleClientComputer[]): string {
+  return computers.map((entry) => `${describedAccessibleComputer(entry)}, id ${entry.computer.id}`).join("\n");
 }
 
 function userComputerCommand(args: unknown): ClientComputerCommand | string {
@@ -249,17 +290,23 @@ function resultItems(result: ClientComputerResult): DynamicToolResult["contentIt
 }
 
 function renameCheck(
-  computers: readonly ClientComputerInfo[],
-  target: ClientComputerInfo,
+  computers: readonly AccessibleClientComputer[],
+  target: AccessibleClientComputer,
   name: string,
 ): DynamicToolResult | null {
-  if (target.name === name)
+  if (target.computer.name === name)
     return {
       success: true,
       contentItems: [{ type: "inputText", text: `The computer already has the name "${name}".` }],
     };
-  const taken = computers.find((computer) => computer.id !== target.id && sameName(computer.name, name));
-  if (taken) return failure(`Another shared computer already has the name "${taken.name}". Choose a different name.`);
+  const taken = computers.find(
+    (entry) =>
+      entry.ownerMemberId === target.ownerMemberId &&
+      entry.computer.id !== target.computer.id &&
+      sameName(entry.computer.name, name),
+  );
+  if (taken)
+    return failure(`Another shared computer already has the name "${taken.computer.name}". Choose a different name.`);
   return null;
 }
 
@@ -275,21 +322,28 @@ function computerUseMissing(computer: ClientComputerInfo): string {
   return `Computer Use is not available on "${computer.name}". The person must update OpenBot on that computer and set up Computer Use there. You can still use the other actions.`;
 }
 
-export function userComputerTurnNote(computers: readonly ClientComputerInfo[]): string {
-  const list = computers.map(describedComputer).join("; ");
+export function userComputerTurnNote(computers: readonly (ClientComputerInfo | AccessibleClientComputer)[]): string {
+  const entries = computers.map((entry) => toAccessible(entry));
+  const own = entries.filter((entry) => entry.isOwn);
+  const sharedByOthers = entries.filter((entry) => !entry.isOwn);
+  const list = entries.map(describedAccessibleComputer).join("; ");
   const shared =
-    computers.length === 1
-      ? `The person who sent this message shares their own computer with you: ${list}.`
-      : `The person who sent this message shares ${computers.length} of their own computers with you: ${list}. Give machine (the computer's name) in each call.`;
+    sharedByOthers.length === 0
+      ? own.length === 1
+        ? `The person who sent this message shares their own computer with you: ${list}.`
+        : `The person who sent this message shares ${own.length} of their own computers with you: ${list}. Give machine (the computer's name) in each call.`
+      : entries.length === 1
+        ? `A computer is shared with the person who sent this message: ${list}.`
+        : `The person who sent this message can reach ${entries.length} computers (note whose each one is): ${list}. Give machine (the computer's name) in each call.`;
   return [
     shared,
     `To use it, call openbot.tool_call with tool "openbot.${USER_COMPUTER_TOOL}" and an action: run (a shell command), read_file, write_file, list_directory, open (a URL or a file in the person's apps), screenshot, list_machines, or rename_machine (with name) when the person asks to rename a computer.`,
     "Your own shell, files and browser are on the server, not on these computers. Use user_computer when the person asks about their computer, its files, apps or browser. A denied action is final.",
-    ...(computers.some((computer) => computer.computerUse) ? [COMPUTER_USE_NOTE] : []),
-    ...(computers.some((computer) => computer.computerUse && computer.platform === "win32")
+    ...(entries.some((entry) => entry.computer.computerUse) ? [COMPUTER_USE_NOTE] : []),
+    ...(entries.some((entry) => entry.computer.computerUse && entry.computer.platform === "win32")
       ? [WINDOWS_COVERED_BROWSER_NOTE]
       : []),
-    ...(computers.some((computer) => computer.computerUse && computer.platform === "darwin")
+    ...(entries.some((entry) => entry.computer.computerUse && entry.computer.platform === "darwin")
       ? [`For Computer Use on a Mac: ${MACOS_UNRESOLVED_WINDOW_RULE}`]
       : []),
   ].join(" ");
@@ -309,6 +363,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   place: "chat" | "channel" = "chat",
   sentHere = false,
   waiting: (computerName: string) => void = () => undefined,
+  wakeVia: Exclude<TeamComputerUseVia, "owner"> = "direct",
 ) {
   if (place === "channel") return failure(IN_CHANNEL);
   if (!computer) return failure(notReachable(null, undefined));
@@ -316,8 +371,25 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (requesters === "script") return failure(SCRIPT_REQUESTER);
   if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
   const [memberId] = requesters;
-  const computers = memberId === undefined ? [] : computer.computers(memberId);
+  const continued = wakeVia !== "direct";
+  const allComputers =
+    memberId === undefined
+      ? []
+      : computer.accessibleComputers
+        ? computer.accessibleComputers(memberId)
+        : computer.computers(memberId).map((info) => toAccessible(info, memberId));
+  const computers = continued
+    ? allComputers.filter(
+        (entry) =>
+          entry.isOwn && computer.canContinueWithAgent?.(entry.ownerMemberId, entry.computer.id, agent.id) === true,
+      )
+    : allComputers;
   const namesComputer = isRecord(args) && optionalText(args.machine) !== null;
+  if (continued && computers.length === 0) {
+    const ownOnline = memberId === undefined ? 0 : computer.computers(memberId).length;
+    if (ownOnline > 0) return failure(NOT_CONTINUED);
+    return failure(notReachable(computer, memberId));
+  }
   if (sentHere && computers.length === 0 && !namesComputer) return failure(SENT_HERE);
   if (memberId === undefined || computers.length === 0) return failure(notReachable(computer, memberId));
   if (isRecord(args) && args.action === "list_machines")
@@ -326,22 +398,30 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (isString(command)) return failure(command);
   const target = chosenComputer(computers, isRecord(args) ? args.machine : undefined);
   if (isString(target)) return failure(target);
-  if (clientComputerNeedsComputerUse(command) && !target.computerUse) return failure(computerUseMissing(target));
+  if (clientComputerNeedsComputerUse(command) && !target.computer.computerUse)
+    return failure(computerUseMissing(target.computer));
   if (command.kind === "rename") {
     const renamed = renameCheck(computers, target, command.name);
     if (renamed) return renamed;
   }
-  const waitLine = canAsk(target, command)
-    ? Effect.sync(() => waiting(target.name)).pipe(Effect.delay(WAIT_LINE_DELAY_MS), Effect.andThen(Effect.never))
+  const waitLine = canAsk(target.computer, command)
+    ? Effect.sync(() => waiting(target.computer.name)).pipe(
+        Effect.delay(WAIT_LINE_DELAY_MS),
+        Effect.andThen(Effect.never),
+      )
     : Effect.never;
-  return yield* computer.call(memberId, target.id, agent, command).pipe(
+  const via: TeamComputerUseVia = continued ? wakeVia : target.isOwn ? "direct" : "owner";
+  const invoke = computer.callAs
+    ? computer.callAs(memberId, target.ownerMemberId, target.computer.id, agent, command, via)
+    : computer.call(target.ownerMemberId, target.computer.id, agent, command);
+  return yield* invoke.pipe(
     Effect.raceFirst(waitLine),
     Effect.map((result): DynamicToolResult => {
       const items = resultItems(result);
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
     Effect.catchTag("ClientComputerFailed", (error) =>
-      Effect.succeed(failure(failureText(error, computer, memberId, target.name))),
+      Effect.succeed(failure(failureText(error, computer, target.ownerMemberId, target.computer.name))),
     ),
   );
 });

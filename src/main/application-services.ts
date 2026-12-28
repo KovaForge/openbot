@@ -303,6 +303,7 @@ import { CliSettingsPreferenceStore } from "./cli-settings-preference-store";
 import { ClientBrowserHub } from "./client-browser-hub";
 import { electronComputerDevice, encodeComputerUseImage } from "./client-computer-device";
 import { ClientComputerHub } from "./client-computer-hub";
+import { CLIENT_COMPUTER_POLICY_FILE, ClientComputerPolicyStore } from "./client-computer-policy-store";
 import { CLIENT_COMPUTER_SEEN_FILE, ClientComputerSeenStore } from "./client-computer-seen-store";
 import { RemoteComputerUse } from "./client-computer-use";
 import { createComputerIdle } from "./computer-idle";
@@ -2060,6 +2061,12 @@ export async function createApplicationServices({
     return hash;
   });
   const clientComputerSeen = new ClientComputerSeenStore(join(workspaceData, CLIENT_COMPUTER_SEEN_FILE));
+  const clientComputerPolicy = new ClientComputerPolicyStore(join(workspaceData, CLIENT_COMPUTER_POLICY_FILE));
+  const memberDisplayNameForId = (memberId: string): string => {
+    if (!teamStore.configured) return memberId;
+    const member = teamStore.listMembers().find((entry) => entry.id === memberId);
+    return member ? memberDisplayName(member) : memberId;
+  };
   const clientComputer = new ClientComputerHub(
     undefined,
     (agentId) => computerUseHighlightAgent(store.get(agentId)).agent?.color ?? null,
@@ -2067,10 +2074,31 @@ export async function createApplicationServices({
       const isServerMachine = machineHashesMatch(event.machineHash, currentMachineHash);
       if (clientComputerSeen.record({ ...event, isServerMachine })) Effect.runFork(clientComputerSeen.persist());
     },
+    {
+      serverOwnerMemberId: () => (teamStore.configured ? teamStore.getOwnerMemberId() : null),
+      memberName: memberDisplayNameForId,
+      isActiveMember: (memberId) =>
+        teamStore.configured
+          ? teamStore.listMembers().some((member) => member.id === memberId && !member.disabled)
+          : false,
+      canUseSharedComputer: (ownerMemberId, computerId) =>
+        clientComputerPolicy.shareWithOwner(ownerMemberId, computerId),
+      canContinueWithAgent: (ownerMemberId, computerId, agentId) =>
+        clientComputerPolicy.canContinueWithAgent(ownerMemberId, computerId, agentId) &&
+        (!teamStore.configured ||
+          agentAccessRank(host.channelPersonAgentLevel(ownerMemberId, agentId)) >= agentAccessRank("chat")),
+      recordUsage: (entry) => {
+        clientComputerPolicy.recordUsage(entry);
+        Effect.runFork(clientComputerPolicy.persist());
+      },
+    },
   );
+  let stopComputerAgentAccessWatch: (() => void) | null = null;
   teardown.push(TEARDOWN_ORDER.clientComputer, "the shared computers of members", async () => {
+    stopComputerAgentAccessWatch?.();
     clientComputer.dispose();
     await runCauseEffect(clientComputerSeen.persist());
+    await runCauseEffect(clientComputerPolicy.persist());
   });
   const teamComputers = new TeamComputersService({
     onlineComputers: () => clientComputer.allComputers(),
@@ -2081,6 +2109,49 @@ export async function createApplicationServices({
     serverComputerId: () => remoteServers?.computerId() ?? null,
     serverMachineHash: () => machineHashReady,
     readTailscale: () => readTailscaleStatus(),
+    policy: {
+      shareWithOwner: (ownerMemberId, computerId) => clientComputerPolicy.shareWithOwner(ownerMemberId, computerId),
+      continueAgentIds: (ownerMemberId, computerId) => clientComputerPolicy.continueAgentIds(ownerMemberId, computerId),
+      availableAgents: (memberId) => {
+        const agents = store.list();
+        if (!teamStore.configured) return agents.map((agent) => ({ id: agent.id, name: agent.name }));
+        const member = teamStore.listMembers().find((entry) => entry.id === memberId && !entry.disabled);
+        if (!member) return [];
+        return agents
+          .filter(
+            (agent) => agentAccessRank(host.channelPersonAgentLevel(member.id, agent.id)) >= agentAccessRank("chat"),
+          )
+          .map((agent) => ({ id: agent.id, name: agent.name }));
+      },
+      setShareWithOwner: (ownerMemberId, computerId, shareWithOwner) => {
+        const changed = clientComputerPolicy.setShareWithOwner(ownerMemberId, computerId, shareWithOwner);
+        if (changed) {
+          Effect.runFork(clientComputerPolicy.persist());
+          if (!shareWithOwner) {
+            clientComputer.revokeAccess(
+              ownerMemberId,
+              computerId,
+              (pending) => pending.requesterMemberId !== ownerMemberId,
+            );
+          }
+        }
+      },
+      setPolicy: (ownerMemberId, computerId, shareWithOwner, continueAgentIds) => {
+        const change = clientComputerPolicy.setPolicy(ownerMemberId, computerId, shareWithOwner, continueAgentIds);
+        if (change.shareRevoked || change.removedAgentIds.length > 0) {
+          Effect.runFork(clientComputerPolicy.persist());
+          clientComputer.revokeAccess(ownerMemberId, computerId, (pending) => {
+            if (change.shareRevoked && pending.requesterMemberId !== ownerMemberId) return true;
+            return (
+              pending.via !== "direct" && pending.via !== "owner" && change.removedAgentIds.includes(pending.agentId)
+            );
+          });
+        } else {
+          Effect.runFork(clientComputerPolicy.persist());
+        }
+      },
+      recentUsage: (ownerMemberId, computerId) => clientComputerPolicy.recentUsage(ownerMemberId, computerId),
+    },
   });
   let tellAgentOfStoppedProgram: ((program: LeftProgram) => void) | null = null;
   const hostMemory =
@@ -2284,6 +2355,15 @@ export async function createApplicationServices({
         serverAuditNames(teamStore.configured ? teamStore.listMembers() : [], service.listAgents()),
       ),
   });
+  stopComputerAgentAccessWatch = agentAccess.subscribe(() => {
+    if (!teamStore.configured) return;
+    clientComputer.revokeMatching(
+      (pending) =>
+        pending.via !== "direct" &&
+        pending.via !== "owner" &&
+        agentAccessRank(host.channelPersonAgentLevel(pending.ownerMemberId, pending.agentId)) < agentAccessRank("chat"),
+    );
+  });
   const mcpServerOwners = new McpServerOwnersStore(join(app.getPath("userData"), MCP_SERVER_OWNERS_FILE));
   const mcpAccessStore = new McpAccessStore(join(app.getPath("userData"), MCP_ACCESS_FILE));
   const serverTimezone = new ServerTimezonePreferenceStore(
@@ -2406,6 +2486,7 @@ export async function createApplicationServices({
       skillLearning.load(),
       serverAudit.load(),
       clientComputerSeen.load(),
+      clientComputerPolicy.load(),
       mcpServerOwners.load(),
       serverTimezone.load(),
       hostSignalHome.load(),

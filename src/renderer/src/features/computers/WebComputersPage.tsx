@@ -1,4 +1,4 @@
-import type { TeamComputersSnapshot } from "@openbot/contracts/ipc";
+import type { SetComputerSharingPolicyInput, TeamComputersSnapshot } from "@openbot/contracts/ipc";
 import { Button } from "@openbot/ui";
 import { ComputersPanel } from "@openbot/ui/features/computers/ComputersPanel";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
@@ -9,11 +9,13 @@ export function WebComputersPage(props: {
   serverId: string;
   hostName: string;
   load: (serverId: string) => Promise<TeamComputersSnapshot>;
+  updatePolicy?: ((serverId: string, input: SetComputerSharingPolicyInput) => Promise<void>) | undefined;
   onBack: () => void;
 }) {
   const { t, errorMessage } = useText();
   const [snapshot, setSnapshot] = createSignal<TeamComputersSnapshot | null>(null);
   const [loading, setLoading] = createSignal(false);
+  const [policyBusy, setPolicyBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   let generation = 0;
 
@@ -31,6 +33,24 @@ export function WebComputersPage(props: {
         if (current !== generation) return;
         setError(errorMessage(cause, t("computers.page.loadFailed")));
         setLoading(false);
+      },
+    );
+  }
+
+  function handleUpdatePolicy(input: SetComputerSharingPolicyInput) {
+    const update = props.updatePolicy;
+    if (!update) return;
+    const serverId = props.serverId;
+    setPolicyBusy(true);
+    setError(null);
+    update(serverId, input).then(
+      () => {
+        setPolicyBusy(false);
+        fetchComputers(serverId);
+      },
+      (cause: unknown) => {
+        setPolicyBusy(false);
+        setError(errorMessage(cause, t("computers.page.loadFailed")));
       },
     );
   }
@@ -68,6 +88,8 @@ export function WebComputersPage(props: {
           loading={loading()}
           error={error()}
           onRetry={() => fetchComputers(props.serverId)}
+          policyBusy={policyBusy()}
+          onUpdatePolicy={props.updatePolicy ? handleUpdatePolicy : undefined}
         />
       </div>
     </section>

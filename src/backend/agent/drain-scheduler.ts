@@ -57,6 +57,7 @@ import type { StoredStateFailure } from "../stored-state-effects";
 import { WindowsBlockedStartError } from "../windows-file-block";
 import { TimeoutError } from "../with-timeout";
 import { type automaticApiReference, referenceBlock } from "./api-reference";
+import type { AccessibleClientComputer } from "./client-computer-tools";
 import type { ContextCompaction } from "./context-compaction";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
@@ -155,7 +156,7 @@ export interface TurnInputHooks {
   fromChrome(deliveryId: string): boolean;
   appChrome(agentId: string, threadId: string | null, deliveries: readonly DeliveryContext[]): boolean;
   sendsVoiceAudio(provider: string): boolean;
-  sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[];
+  sharedComputers(memberId: string | undefined): readonly (ClientComputerInfo | AccessibleClientComputer)[];
   senderRole(memberId: string | undefined): TeamRole | null;
   closedQuestions(deliveryId: string): readonly string[];
   openCards(threadId: string | null): readonly string[];

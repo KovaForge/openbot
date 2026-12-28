@@ -1930,6 +1930,7 @@ const openbotApi: OpenBotDesktopApi = {
       setBrowserComputerSharing: decodeVoid,
       getComputerAccess: decodeOptionalComputerAccessSetting,
       getComputers: decodeTeamComputersView,
+      setComputerSharingPolicy: decodeVoid,
       setComputerAccess: decodeVoid,
       listBrowserTabProfiles: decodeBrowserTabProfiles,
       updateAgentAdminSettings: decodeAgentAdminSettings,

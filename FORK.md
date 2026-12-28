@@ -695,3 +695,30 @@ whether it could go upstream as a pull request). Update its status when it merge
   persisted (`isServerMachine: true` only). Shared-by labels prefer the admin-set
   `serverDisplayName`, skip full email addresses, and render `Shared by you` on the viewer's own
   cards. Tests: `src/main/team-computers.test.ts` (10 tests).
+- Opt-in share a computer with the server owner (`src/main/client-computer-policy-store.ts`,
+  `packages/contracts/src/team-protocol/team-computers-v1.ts`,
+  `packages/contracts/src/team-protocol/current.ts`, `packages/contracts/src/ipc-computers.ts`,
+  `packages/contracts/src/ipc-endpoints.ts`, `packages/i18n/src/messages/en/computers.ts`,
+  `packages/i18n/src/messages/en/error/team.ts`,
+  `packages/ui/src/features/computers/ComputersPanel.tsx`,
+  `packages/ui/src/features/computers/computers.css`,
+  `src/backend/agent/client-computer-tools.ts`, `src/backend/agent/delivery-content.ts`,
+  `src/backend/agent/drain-scheduler.ts`, `src/backend/agent-service.ts`,
+  `src/main/client-computer-hub.ts`, `src/main/team-computers-service.ts`,
+  `src/main/team-api/route-team-computers.ts`, `src/main/team-api-server.ts`,
+  `src/main/team-api/dependencies.ts`, `src/main/ipc/agent-admin-handlers.ts`,
+  `src/main/application-services.ts`, `src/preload/index.ts`,
+  `src/renderer/src/features/computers/ComputersPage.tsx`,
+  `src/renderer/src/features/computers/WebComputersPage.tsx`,
+  `src/renderer/src/features/web-client/WebWorkspace.tsx`,
+  `src/renderer/src/preview/mock-openbot.ts`):
+  Adds a host-side, off-by-default `shareWithOwner` toggle per shared computer (stored in
+  `openbot-computer-sharing-v1.json`, capability `team-computer-sharing-policy-v1` in slot 11 of
+  `kovaforge-caps-*`, route `POST /v1/team/computers/policy`). Only the member who owns the
+  computer can change it or view its recent activity. When on, the computer appears for the server
+  owner's own direct-chat messages (never admins or other members), clearly labelled with its
+  owner's name. `ask` mode still prompts on the computer's own screen. Turning it off blocks the
+  next call and cancels in-flight owner calls immediately. Recent usage records requester, agent,
+  action kind, mode, and timestamp on the owner's card without command text, arguments, paths, or
+  output. Execution on the laptop needs no desktop app update. Tests:
+  `src/main/team-computers.test.ts` and `scripts/client-computer-e2e.ts`.

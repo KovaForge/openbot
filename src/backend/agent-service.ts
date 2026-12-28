@@ -334,7 +334,7 @@ import { BrowserUploads, type PersonUploadFile } from "./agent/browser-uploads";
 import { ChannelComputerHandoff, resolveChannelHandoffRequesters } from "./agent/channel-computer-handoff";
 import type { ChatVisualPreviewHost } from "./agent/chat-visual-preview";
 import type { ClientBrowser } from "./agent/client-browser-tools";
-import type { ClientComputer } from "./agent/client-computer-tools";
+import type { AccessibleClientComputer, ClientComputer } from "./agent/client-computer-tools";
 import { CodexIdleSessions } from "./agent/codex-idle-sessions";
 import type { SetCommitCoAuthor } from "./agent/commit-co-author-tool";
 import {
@@ -13102,8 +13102,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
-  #sharedComputers(memberId: string | undefined): readonly ClientComputerInfo[] {
-    return memberId === undefined ? [] : (this.#clientComputer?.computers(memberId) ?? []);
+  #sharedComputers(memberId: string | undefined): readonly (ClientComputerInfo | AccessibleClientComputer)[] {
+    if (memberId === undefined || !this.#clientComputer) return [];
+    return this.#clientComputer.accessibleComputers
+      ? this.#clientComputer.accessibleComputers(memberId)
+      : this.#clientComputer.computers(memberId);
   }
 
   #senderRole(memberId: string | undefined): TeamRole | null {

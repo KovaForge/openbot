@@ -232,6 +232,114 @@
   color: var(--openbot-danger-text);
 }
 
+.computers-owner-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding-top: var(--openbot-space-2);
+  border-top: 1px solid var(--openbot-border);
+}
+
+.computers-policy-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+}
+
+.computers-policy-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.computers-policy-title {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium, 500);
+}
+
+.computers-policy-hint {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs, 0.75rem);
+}
+
+.computers-activity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+}
+
+.computers-activity-title {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs, 0.75rem);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.computers-activity-empty {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs, 0.75rem);
+}
+
+.computers-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.computers-activity-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--openbot-space-1) var(--openbot-space-2);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-xs, 0.75rem);
+}
+
+.computers-activity-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.computers-activity-time {
+  color: var(--openbot-text-muted);
+  white-space: nowrap;
+}
+
+.computers-continue-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+}
+
+.computers-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.computers-agent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.computers-agent-name {
+  min-width: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  overflow-wrap: anywhere;
+}
+
 @container computers (max-width: 440px) {
   .computers-grid {
     grid-template-columns: minmax(0, 1fr);

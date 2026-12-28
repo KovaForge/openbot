@@ -99,7 +99,12 @@ import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/cur
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { SKILL_LIBRARY_CAPABILITY, SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
 import { SKILLS_ADMIN_CAPABILITY, SKILLS_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/skills-admin-v1";
-import { TEAM_COMPUTERS_CAPABILITY, TEAM_COMPUTERS_ROUTES } from "@openbot/contracts/team-protocol/team-computers-v1";
+import {
+  decodeSetComputerSharingPolicyInput,
+  TEAM_COMPUTER_SHARING_POLICY_CAPABILITY,
+  TEAM_COMPUTERS_CAPABILITY,
+  TEAM_COMPUTERS_ROUTES,
+} from "@openbot/contracts/team-protocol/team-computers-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { AgentAdminSettingsService } from "../agent-admin-settings";
@@ -157,7 +162,7 @@ interface AgentAdminIpcDependencies {
   marketplaceAgents: Pick<AgentMarketplaceService, "install">;
   agentTemplates: Pick<AgentTemplateService, "install" | "preview" | "publish" | "unpublish">;
   remoteServers: AgentAdminRemoteServers & { computerId(): string };
-  teamComputers: Pick<TeamComputersService, "read">;
+  teamComputers: Pick<TeamComputersService, "read" | "setPolicy">;
   localOwnerMemberId: () => string;
 }
 
@@ -394,6 +399,7 @@ export function agentAdminIpcHandlers({
         local: async () => ({
           snapshot: await teamComputers.read({ memberId: localOwnerMemberId(), isOwner: true }),
           currentComputerId: remoteServers.computerId(),
+          canEditPolicy: true,
         }),
         remote: async (serverId) => {
           if (!remoteServers.supportsCapability(serverId, TEAM_COMPUTERS_CAPABILITY))
@@ -404,7 +410,27 @@ export function agentAdminIpcHandlers({
               body: {},
             }),
           );
-          return { snapshot, currentComputerId: remoteServers.computerId() };
+          return {
+            snapshot,
+            currentComputerId: remoteServers.computerId(),
+            canEditPolicy: remoteServers.supportsCapability(serverId, TEAM_COMPUTER_SHARING_POLICY_CAPABILITY),
+          };
+        },
+      }),
+      setComputerSharingPolicy: scopedHandler(decodeSetComputerSharingPolicyInput, {
+        local: (input) => {
+          const ok = teamComputers.setPolicy({ memberId: localOwnerMemberId(), isOwner: true }, input);
+          if (!ok) throw new Error(sourceText("error.team.computerPolicyNotFound"));
+        },
+        remote: async (input, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, TEAM_COMPUTER_SHARING_POLICY_CAPABILITY))
+            throw new Error(sourceText("error.team.computersUnsupported"));
+          await runCauseEffect(
+            remoteServers.request(serverId, TEAM_COMPUTERS_ROUTES.setPolicy, () => undefined, {
+              method: "POST",
+              body: input,
+            }),
+          );
         },
       }),
       setComputerAccess: scopedHandler(decodeComputerAccessSetting, {

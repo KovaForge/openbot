@@ -38,4 +38,19 @@ export const messages = defineMessages("computers", {
   "computers.action.sharingSettings": "Sharing settings",
   "computers.empty.title": "No shared computers yet",
   "computers.empty.description": "Share this computer in Server settings to let agents use it with your permission.",
+  "computers.policy.shareWithOwner": "Allow server owner to use this computer",
+  "computers.policy.shareWithOwnerDescription":
+    "Off by default. Only the server owner gains access in their own direct chats, not admins or other members.",
+  "computers.policy.continueTitle": "Keep working on my request",
+  "computers.policy.continueDescription":
+    "Allow selected agents to keep using this computer after a teammate reply, wait, routine, or background job tied to your request.",
+  "computers.policy.continueEmpty": "No agents available.",
+  "computers.activity.title": "Recent activity",
+  "computers.activity.empty": "No activity yet.",
+  "computers.activity.viaDirect": "direct",
+  "computers.activity.viaOwner": "server owner",
+  "computers.activity.viaTeammateReply": "teammate reply",
+  "computers.activity.viaWait": "wait",
+  "computers.activity.viaRoutine": "routine",
+  "computers.activity.viaBackground": "background job",
 });

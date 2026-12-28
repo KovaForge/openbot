@@ -17,6 +17,7 @@ import {
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import {
   decodeTeamComputersSnapshot,
+  TEAM_COMPUTER_SHARING_POLICY_CAPABILITY,
   TEAM_COMPUTERS_CAPABILITY,
   TEAM_COMPUTERS_ROUTES,
 } from "@openbot/contracts/team-protocol/team-computers-v1";
@@ -25,6 +26,7 @@ import { readTeamCapabilitiesV10 } from "@openbot/contracts/team-protocol/v10";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ClientComputerHub } from "./client-computer-hub";
+import { CLIENT_COMPUTER_POLICY_FILE, ClientComputerPolicyStore } from "./client-computer-policy-store";
 import {
   CLIENT_COMPUTER_SEEN_FILE,
   CLIENT_COMPUTER_SEEN_LIMIT,
@@ -68,20 +70,22 @@ function fakeContext(
   role: "owner" | "admin" | "member",
   memberId: string,
   capabilities: readonly string[] = [TEAM_COMPUTERS_CAPABILITY],
+  route: string = TEAM_COMPUTERS_ROUTES.read,
+  payload: object = {},
 ): { context: TeamApiRequestContext; response: () => { status: number; body: object | null } } {
   let result: { status: number; body: object | null } = { status: 0, body: null };
   const request = new IncomingMessage(new Socket());
   request.method = "POST";
-  request.url = TEAM_COMPUTERS_ROUTES.read;
+  request.url = route;
   request.headers = { "content-type": "application/json" };
-  request.push(Buffer.from("{}"));
+  request.push(Buffer.from(JSON.stringify(payload)));
   request.push(null);
   const response = new ServerResponse(request);
   const context: TeamApiRequestContext = {
     request,
     response,
     method: "POST",
-    url: new URL(`http://local${TEAM_COMPUTERS_ROUTES.read}`),
+    url: new URL(`http://local${route}`),
     protocol: 9,
     capabilities: new Set(capabilities),
     member: {
@@ -626,6 +630,176 @@ describe("TeamComputersService access rules and restart persistence", () => {
     const ownerSnap = await service.read({ memberId: "owner-1", isOwner: true });
     expect(ownerSnap.shared.find((item) => item.id === "c-renamed")?.memberName).toBe("Jasmine D");
     expect(ownerSnap.shared.find((item) => item.id === "c-email")?.memberName).toBe("");
+    hub.dispose();
+  });
+
+  it("gates shareWithOwner strictly to the computer owner and the server owner and records usage without output", async () => {
+    const dir = await makeTempDir();
+    const policyFile = join(dir, CLIENT_COMPUTER_POLICY_FILE);
+    const policy = new ClientComputerPolicyStore(policyFile);
+    await Effect.runPromise(policy.load());
+    const hub = new ClientComputerHub(undefined, undefined, undefined, {
+      serverOwnerMemberId: () => "owner-1",
+      memberName: (id) => (id === "owner-1" ? "Mike" : id === "member-1" ? "Lionel" : "Other"),
+      isActiveMember: (id) => id === "owner-1" || id === "member-1" || id === "admin-1" || id === "member-2",
+      canUseSharedComputer: (ownerMemberId, computerId) => policy.shareWithOwner(ownerMemberId, computerId),
+      recordUsage: (entry) => {
+        policy.recordUsage(entry);
+      },
+    });
+    hub.setPresence("member-1", "s-lionel", {
+      sharing: true,
+      computer: computerInfo({ id: "comp-lionel", name: "omarchy-laptop", platform: "linux", access: "ask" }),
+    });
+    const service = new TeamComputersService({
+      onlineComputers: () => hub.allComputers(),
+      seenComputers: () => [],
+      listMembers: () => [
+        { id: "owner-1", name: "Mike", username: "mike" },
+        { id: "member-1", name: "Lionel", username: "lionel" },
+        { id: "admin-1", name: "Admin", username: "admin" },
+        { id: "member-2", name: "Other", username: "other" },
+      ],
+      serverName: () => "omarchy",
+      serverPlatform: () => "linux",
+      serverComputerId: () => "server-id",
+      readTailscale: async () => null,
+      policy: {
+        shareWithOwner: (ownerMemberId, computerId) => policy.shareWithOwner(ownerMemberId, computerId),
+        setShareWithOwner: (ownerMemberId, computerId, shareWithOwner) => {
+          policy.setShareWithOwner(ownerMemberId, computerId, shareWithOwner);
+          if (!shareWithOwner) {
+            hub.revokeAccess(ownerMemberId, computerId, (pending) => pending.requesterMemberId !== ownerMemberId);
+          }
+        },
+        recentUsage: (ownerMemberId, computerId) => policy.recentUsage(ownerMemberId, computerId),
+      },
+    });
+
+    expect(hub.accessibleComputers("owner-1")).toEqual([]);
+    expect(hub.accessibleComputers("admin-1")).toEqual([]);
+    expect(hub.accessibleComputers("member-2")).toEqual([]);
+    expect(
+      service.setPolicy({ memberId: "owner-1", isOwner: true }, { computerId: "comp-lionel", shareWithOwner: true }),
+    ).toBe(false);
+    expect(
+      service.setPolicy({ memberId: "admin-1", isOwner: false }, { computerId: "comp-lionel", shareWithOwner: true }),
+    ).toBe(false);
+    expect(
+      service.setPolicy({ memberId: "member-1", isOwner: false }, { computerId: "comp-lionel", shareWithOwner: true }),
+    ).toBe(true);
+
+    const ownerAccessible = hub.accessibleComputers("owner-1");
+    expect(ownerAccessible).toHaveLength(1);
+    expect(ownerAccessible[0]?.ownerName).toBe("Lionel");
+    expect(ownerAccessible[0]?.isOwn).toBe(false);
+    expect(hub.accessibleComputers("admin-1")).toEqual([]);
+    expect(hub.accessibleComputers("member-2")).toEqual([]);
+
+    const ownerView = await service.read({ memberId: "owner-1", isOwner: true });
+    expect(ownerView.shared[0]?.shareWithOwner).toBeUndefined();
+    expect(ownerView.shared[0]?.recentUsage).toBeUndefined();
+
+    const lionelView = await service.read({ memberId: "member-1", isOwner: false });
+    expect(lionelView.shared[0]?.shareWithOwner).toBe(true);
+    expect(lionelView.shared[0]?.recentUsage).toEqual([]);
+
+    await Effect.runPromise(policy.persist());
+    const reloaded = new ClientComputerPolicyStore(policyFile);
+    await Effect.runPromise(reloaded.load());
+    expect(reloaded.shareWithOwner("member-1", "comp-lionel")).toBe(true);
+
+    const policyCtx = fakeContext(
+      "member",
+      "member-1",
+      [TEAM_COMPUTERS_CAPABILITY, TEAM_COMPUTER_SHARING_POLICY_CAPABILITY],
+      TEAM_COMPUTERS_ROUTES.setPolicy,
+      { computerId: "comp-lionel", shareWithOwner: false },
+    );
+    const outcome = await routeTeamComputers(policyCtx.context, service);
+    expect(outcome).toBe("handled");
+    expect(policyCtx.response().status).toBe(200);
+    expect(hub.accessibleComputers("owner-1")).toEqual([]);
+    hub.dispose();
+  });
+
+  it("filters continueAgentIds to agents the member may chat with and revokes access immediately", async () => {
+    const dir = await makeTempDir();
+    const policy = new ClientComputerPolicyStore(join(dir, CLIENT_COMPUTER_POLICY_FILE));
+    const hub = new ClientComputerHub(undefined, undefined, undefined, {
+      serverOwnerMemberId: () => "owner-1",
+      memberName: () => "Lionel",
+      isActiveMember: (id) => id === "member-1",
+      canUseSharedComputer: (ownerMemberId, computerId) => policy.shareWithOwner(ownerMemberId, computerId),
+      canContinueWithAgent: (ownerMemberId, computerId, agentId) =>
+        policy.canContinueWithAgent(ownerMemberId, computerId, agentId),
+      recordUsage: (entry) => {
+        policy.recordUsage(entry);
+      },
+    });
+    hub.setPresence("member-1", "s-lionel", {
+      sharing: true,
+      computer: computerInfo({ id: "comp-lionel", name: "omarchy-laptop", platform: "linux", access: "ask" }),
+    });
+    const service = new TeamComputersService({
+      onlineComputers: () => hub.allComputers(),
+      seenComputers: () => [],
+      listMembers: () => [{ id: "member-1", name: "Lionel", username: "lionel" }],
+      serverName: () => "omarchy",
+      serverPlatform: () => "linux",
+      serverComputerId: () => "server-id",
+      readTailscale: async () => null,
+      policy: {
+        shareWithOwner: (ownerMemberId, computerId) => policy.shareWithOwner(ownerMemberId, computerId),
+        continueAgentIds: (ownerMemberId, computerId) => policy.continueAgentIds(ownerMemberId, computerId),
+        availableAgents: () => [{ id: "agent-lion", name: "l4mb0lion" }],
+        setShareWithOwner: (ownerMemberId, computerId, shareWithOwner) => {
+          policy.setShareWithOwner(ownerMemberId, computerId, shareWithOwner);
+        },
+        setPolicy: (ownerMemberId, computerId, shareWithOwner, continueAgentIds) => {
+          policy.setPolicy(ownerMemberId, computerId, shareWithOwner, continueAgentIds);
+        },
+        recentUsage: (ownerMemberId, computerId) => policy.recentUsage(ownerMemberId, computerId),
+      },
+    });
+
+    expect(
+      service.setPolicy(
+        { memberId: "member-1", isOwner: false },
+        { computerId: "comp-lionel", shareWithOwner: false, continueAgentIds: ["agent-lion", "agent-hidden"] },
+      ),
+    ).toBe(true);
+    expect(hub.canContinueWithAgent("member-1", "comp-lionel", "agent-lion")).toBe(true);
+    expect(hub.canContinueWithAgent("member-1", "comp-lionel", "agent-hidden")).toBe(false);
+    const snap = await service.read({ memberId: "member-1", isOwner: false });
+    expect(snap.availableAgents).toEqual([{ id: "agent-lion", name: "l4mb0lion" }]);
+    expect(snap.shared[0]?.continueAgentIds).toEqual(["agent-lion"]);
+    const ownerSnap = await service.read({ memberId: "owner-1", isOwner: true });
+    expect(ownerSnap.shared[0]?.continueAgentIds).toBeUndefined();
+
+    const sent: unknown[] = [];
+    hub.subscribe((_memberId, _sessionId, event) => {
+      sent.push(event);
+      return true;
+    });
+    const pendingCall = Effect.runPromise(
+      hub
+        .callAs(
+          "member-1",
+          "member-1",
+          "comp-lionel",
+          { id: "agent-lion", name: "l4mb0lion" },
+          { kind: "read_file", path: "/tmp/file.txt" },
+          "wait",
+        )
+        .pipe(Effect.flip),
+    );
+    await Promise.resolve();
+    hub.revokeMatching(
+      (pending) => pending.via !== "direct" && pending.via !== "owner" && pending.agentId === "agent-lion",
+    );
+    await expect(pendingCall).resolves.toMatchObject({ code: "not-shared" });
+    expect(sent.some((event) => typeof event === "object" && event !== null && "cancel" in event)).toBe(true);
     hub.dispose();
   });
 });

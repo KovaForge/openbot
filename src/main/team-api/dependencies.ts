@@ -875,7 +875,7 @@ export interface TeamApiWatchRelay {
 
 export type TeamApiAgentAccess = Pick<AgentAccessStore, "copyAgent" | "get" | "levels" | "set" | "subscribe">;
 export type TeamApiServerAudit = Pick<ServerAuditStore, "read">;
-export type TeamApiComputers = Pick<TeamComputersService, "read">;
+export type TeamApiComputers = Pick<TeamComputersService, "read"> & Partial<Pick<TeamComputersService, "setPolicy">>;
 
 export interface TeamApiOptions {
   onMemberUse?: ((memberId: string, client: TeamClientUseKind | undefined) => void) | undefined;

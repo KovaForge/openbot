@@ -31,7 +31,7 @@ import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
 import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { OPEN_CHROME_PANEL } from "./client-browser-tools";
-import { userComputerTurnNote } from "./client-computer-tools";
+import { type AccessibleClientComputer, userComputerTurnNote } from "./client-computer-tools";
 import { deliveryObservations } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
 import { promptCallLines } from "./live-voice-lines";
@@ -160,7 +160,7 @@ export interface DeliveryPromptSources {
   appChrome?: boolean;
   sendsVoiceAudio?: boolean;
   provider?: AgentProviderId;
-  sharedComputers?: readonly ClientComputerInfo[];
+  sharedComputers?: readonly (ClientComputerInfo | AccessibleClientComputer)[];
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];

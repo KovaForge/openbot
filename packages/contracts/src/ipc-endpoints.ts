@@ -373,7 +373,7 @@ import type {
 } from "./ipc-chat-channels";
 import type { ClaudeUserSetupSetting } from "./ipc-claude-user-setup";
 import type { CliSettingsAccess } from "./ipc-cli-settings";
-import type { TeamComputersView } from "./ipc-computers";
+import type { SetComputerSharingPolicyInput, TeamComputersView } from "./ipc-computers";
 import type { ConfigSyncSettings, ConfigSyncStatus } from "./ipc-config-sync";
 import type { ContextCompactionSizes, ContextCompactionSizeUpdate } from "./ipc-context-compaction-sizes";
 import type {
@@ -2518,6 +2518,9 @@ export const IPC_ENDPOINTS = {
     ),
     getComputerAccess: scopedQuery<ComputerAccessSetting | null, "required">()("agent:admin:get-computer-access"),
     getComputers: scopedQuery<TeamComputersView, "required">()("agent:admin:get-computers"),
+    setComputerSharingPolicy: scopedRequest<SetComputerSharingPolicyInput, void, "required">()(
+      "agent:admin:set-computer-sharing-policy",
+    ),
     setComputerAccess: scopedRequest<ComputerAccessSetting, void, "required">()("agent:admin:set-computer-access"),
     listBrowserTabProfiles: scopedQuery<BrowserTabProfile[]>()("agent:admin:list-browser-tab-profiles"),
     getAgentAdminSettings: scopedRequest<string, AgentAdminSettings>()("agent:admin:get-settings"),

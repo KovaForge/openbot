@@ -14,12 +14,15 @@ import {
   clientComputerNeedsComputerUse,
   clientComputerWaitMs,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
+import type { TeamComputerUseVia } from "@openbot/contracts/team-protocol/team-computers-v1";
 import { Effect } from "effect";
 import {
+  type AccessibleClientComputer,
   type ClientComputer,
   ClientComputerFailed,
   type LostClientComputer,
 } from "../backend/agent/client-computer-tools";
+import type { ClientComputerUsageInput } from "./client-computer-policy-store";
 
 type Deliver = (memberId: string, sessionId: string, event: ClientComputerEvent) => boolean;
 
@@ -33,10 +36,25 @@ interface Presence {
 }
 
 interface Pending {
-  memberId: string;
+  ownerMemberId: string;
+  computerId: string;
+  requesterMemberId: string;
+  agentId: string;
+  agentName: string;
+  action: string;
+  via: TeamComputerUseVia;
   sessionId: string;
   undelivered: ClientComputerCommandEvent | null;
   answer: (answer: ClientComputerAnswer) => void;
+}
+
+export interface ClientComputerAccessPolicy {
+  serverOwnerMemberId(): string | null;
+  memberName(memberId: string): string;
+  isActiveMember(memberId: string): boolean;
+  canUseSharedComputer(ownerMemberId: string, computerId: string, requesterMemberId: string): boolean;
+  canContinueWithAgent?(ownerMemberId: string, computerId: string, agentId: string): boolean;
+  recordUsage(input: ClientComputerUsageInput): void;
 }
 
 const RECONNECT_WAIT_MS = 10_000;
@@ -77,6 +95,7 @@ export class ClientComputerHub implements ClientComputer {
   readonly #timing: ClientComputerHubTiming;
   readonly #agentColor: (agentId: string) => string | null;
   readonly #onSeen: ClientComputerSeenListener | undefined;
+  #policy: ClientComputerAccessPolicy | null = null;
   #order = 0;
 
   constructor(
@@ -87,10 +106,16 @@ export class ClientComputerHub implements ClientComputer {
     },
     agentColor: (agentId: string) => string | null = () => null,
     onSeen?: ClientComputerSeenListener,
+    policy?: ClientComputerAccessPolicy,
   ) {
     this.#timing = timing;
     this.#agentColor = agentColor;
     this.#onSeen = onSeen;
+    this.#policy = policy ?? null;
+  }
+
+  setPolicy(policy: ClientComputerAccessPolicy | null): void {
+    this.#policy = policy;
   }
 
   setPresence(memberId: string, sessionId: string, presence: ClientComputerPresence): void {
@@ -139,8 +164,19 @@ export class ClientComputerHub implements ClientComputer {
         pending.sessionId === sessionId &&
         pending.undelivered &&
         this.#send(memberId, sessionId, pending.undelivered)
-      )
+      ) {
         pending.undelivered = null;
+        this.#policy?.recordUsage({
+          ownerMemberId: pending.ownerMemberId,
+          computerId: pending.computerId,
+          requesterMemberId: pending.requesterMemberId,
+          requesterName: this.#policy.memberName(pending.requesterMemberId),
+          agentId: pending.agentId,
+          agentName: pending.agentName,
+          action: pending.action,
+          via: pending.via,
+        });
+      }
   }
 
   sessionEnded(sessionId: string): void {
@@ -164,6 +200,39 @@ export class ClientComputerHub implements ClientComputer {
 
   computers(memberId: string): ClientComputerInfo[] {
     return this.#sessions(memberId).map(({ presence }) => presence.computer);
+  }
+
+  canContinueWithAgent(ownerMemberId: string, computerId: string, agentId: string): boolean {
+    const policy = this.#policy;
+    if (!policy?.canContinueWithAgent || !policy.isActiveMember(ownerMemberId)) return false;
+    return policy.canContinueWithAgent(ownerMemberId, computerId, agentId);
+  }
+
+  accessibleComputers(requesterMemberId: string): AccessibleClientComputer[] {
+    const own = this.#sessions(requesterMemberId).map(
+      ({ presence }): AccessibleClientComputer => ({
+        ownerMemberId: requesterMemberId,
+        ownerName: "",
+        isOwn: true,
+        computer: presence.computer,
+      }),
+    );
+    const policy = this.#policy;
+    const ownerId = policy?.serverOwnerMemberId() ?? null;
+    if (!policy || ownerId === null || requesterMemberId !== ownerId) return own;
+    const shared: AccessibleClientComputer[] = [];
+    for (const { memberId, computer } of this.allComputers()) {
+      if (memberId === requesterMemberId) continue;
+      if (!policy.isActiveMember(memberId)) continue;
+      if (!policy.canUseSharedComputer(memberId, computer.id, requesterMemberId)) continue;
+      shared.push({
+        ownerMemberId: memberId,
+        ownerName: policy.memberName(memberId),
+        isOwn: false,
+        computer,
+      });
+    }
+    return [...own, ...shared];
   }
 
   allComputers(): { memberId: string; computer: ClientComputerInfo; machineHash: string | null }[] {
@@ -191,8 +260,42 @@ export class ClientComputerHub implements ClientComputer {
     agent: { id: string; name: string },
     command: ClientComputerCommand,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
+    return this.callAs(memberId, memberId, computerId, agent, command, "direct");
+  }
+
+  callAs(
+    requesterMemberId: string,
+    ownerMemberId: string,
+    computerId: string,
+    agent: { id: string; name: string },
+    command: ClientComputerCommand,
+    via: TeamComputerUseVia,
+  ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
     return Effect.suspend(() => {
-      const current = this.#sessions(memberId).find(({ presence }) => presence.computer.id === computerId);
+      const policy = this.#policy;
+      const continued = via !== "direct" && via !== "owner";
+      if (continued) {
+        if (
+          ownerMemberId !== requesterMemberId ||
+          !policy?.canContinueWithAgent ||
+          !policy.isActiveMember(ownerMemberId) ||
+          !policy.canContinueWithAgent(ownerMemberId, computerId, agent.id)
+        ) {
+          return Effect.fail(new ClientComputerFailed({ code: "not-shared", message: "" }));
+        }
+      } else if (ownerMemberId !== requesterMemberId) {
+        const ownerId = policy?.serverOwnerMemberId() ?? null;
+        if (
+          !policy ||
+          ownerId === null ||
+          requesterMemberId !== ownerId ||
+          !policy.isActiveMember(ownerMemberId) ||
+          !policy.canUseSharedComputer(ownerMemberId, computerId, requesterMemberId)
+        ) {
+          return Effect.fail(new ClientComputerFailed({ code: "not-shared", message: "" }));
+        }
+      }
+      const current = this.#sessions(ownerMemberId).find(({ presence }) => presence.computer.id === computerId);
       if (!current) return Effect.fail(new ClientComputerFailed({ code: "not-shared", message: "" }));
       if (clientComputerNeedsComputerUse(command) && current.presence.computer.computerUse !== true)
         return Effect.fail(new ClientComputerFailed({ code: "not-shared", message: "" }));
@@ -205,15 +308,34 @@ export class ClientComputerHub implements ClientComputer {
         command,
       };
       const { sessionId } = current;
+      const recordedVia: TeamComputerUseVia = ownerMemberId === requesterMemberId ? via : "owner";
       return Effect.callback<ClientComputerAnswer>((resume) => {
         const pending: Pending = {
-          memberId,
+          ownerMemberId,
+          computerId,
+          requesterMemberId,
+          agentId: agent.id,
+          agentName: agent.name,
+          action: command.kind,
+          via: recordedVia,
           sessionId,
           undelivered: null,
           answer: (answer) => resume(Effect.succeed(answer)),
         };
         this.#pending.set(event.id, pending);
-        if (this.#send(memberId, sessionId, event)) return;
+        if (this.#send(ownerMemberId, sessionId, event)) {
+          policy?.recordUsage({
+            ownerMemberId,
+            computerId,
+            requesterMemberId,
+            requesterName: policy.memberName(requesterMemberId),
+            agentId: agent.id,
+            agentName: agent.name,
+            action: command.kind,
+            via: recordedVia,
+          });
+          return;
+        }
         if (this.#presence.get(sessionId)?.reconnecting) {
           pending.undelivered = event;
           return;
@@ -229,16 +351,46 @@ export class ClientComputerHub implements ClientComputer {
         Effect.ensuring(Effect.sync(() => this.#pending.delete(event.id))),
         Effect.flatMap((answer) => {
           if (!answer.ok) return Effect.fail(new ClientComputerFailed({ code: answer.code, message: answer.error }));
-          if (command.kind === "rename") this.#renamed(sessionId, memberId, command.name);
+          if (command.kind === "rename") this.#renamed(sessionId, ownerMemberId, command.name);
           return Effect.succeed(answer.result);
         }),
       );
     });
   }
 
+  revokeAccess(
+    ownerMemberId: string,
+    computerId: string,
+    shouldCancel: (entry: { requesterMemberId: string; agentId: string; via: TeamComputerUseVia }) => boolean,
+  ): void {
+    this.revokeMatching(
+      (pending) =>
+        pending.ownerMemberId === ownerMemberId && pending.computerId === computerId && shouldCancel(pending),
+    );
+  }
+
+  revokeMatching(
+    shouldCancel: (entry: {
+      ownerMemberId: string;
+      computerId: string;
+      requesterMemberId: string;
+      agentId: string;
+      via: TeamComputerUseVia;
+    }) => boolean,
+  ): void {
+    for (const [id, pending] of [...this.#pending]) {
+      if (!shouldCancel(pending)) continue;
+      this.#pending.delete(id);
+      if (!pending.undelivered) {
+        this.#send(pending.ownerMemberId, pending.sessionId, { type: CLIENT_COMPUTER_EVENT, id, cancel: true });
+      }
+      pending.answer(refused(id, "not-shared"));
+    }
+  }
+
   resolve(memberId: string, sessionId: string, answer: ClientComputerAnswer): boolean {
     const pending = this.#pending.get(answer.id);
-    if (!pending || pending.memberId !== memberId || pending.sessionId !== sessionId) return false;
+    if (!pending || pending.ownerMemberId !== memberId || pending.sessionId !== sessionId) return false;
     this.#pending.delete(answer.id);
     pending.answer(answer);
     return true;
@@ -281,7 +433,7 @@ export class ClientComputerHub implements ClientComputer {
     if (!pending) return;
     this.#pending.delete(id);
     if (!pending.undelivered)
-      this.#send(pending.memberId, pending.sessionId, { type: CLIENT_COMPUTER_EVENT, id, cancel: true });
+      this.#send(pending.ownerMemberId, pending.sessionId, { type: CLIENT_COMPUTER_EVENT, id, cancel: true });
   }
 
   #send(memberId: string, sessionId: string, event: ClientComputerEvent): boolean {
