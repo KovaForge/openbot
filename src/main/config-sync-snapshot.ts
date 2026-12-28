@@ -82,10 +82,16 @@ function canonical(value: unknown): Json {
   return null;
 }
 
-// Numbers are checked as text, so that a saved key made of digits is found. `tokens` in a context
-// compaction size is a size, so it is checked under another name.
+const LIMIT_NUMBER = String.raw`(?:\d{1,3}(?:[_,]\d{3}){1,2}|\d{1,8})[km]?`;
+const TOKEN_LIMIT_NAME = new RegExp(
+  "((?:max|min|budget|context|input|output|completion|prompt|total|thinking|reasoning)[_-]?(?:(?:input|output|completion|prompt|context|thinking|new)[_-]?)?)token(s|[_-]?(?:limit|budget))" +
+    String.raw`(?=["'\x60]?[ \t]*[:=][ \t]*(?:(["'\x60])${LIMIT_NUMBER}\3|${LIMIT_NUMBER}(?=$|[\s,;)}\]]|\.(?:\s|$)|["'\x60](?:$|[\s,;.:)}\]]))))`,
+  "giu",
+);
+
 function textForm(value: Json, parent = ""): Json {
   if (typeof value === "number") return String(value);
+  if (typeof value === "string") return value.replace(TOKEN_LIMIT_NAME, "$1size$2");
   if (Array.isArray(value)) return value.map((item) => textForm(item, parent));
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(
@@ -97,12 +103,9 @@ function textForm(value: Json, parent = ""): Json {
   );
 }
 
-// A header map or a secret-named pair can hold a key that no rule knows by its look.
 const HIDDEN_PAIR_HINT =
   /header|\b(?:name|key)\b["']?\s*[:=]\s*["'`][^"'`]*(?:token|secret|passw|api.?key|auth|cookie|credential)/iu;
 
-// Text in braces that is not JSON, such as an example in an instruction, counts only when a rule finds a
-// secret in it. Text that names a header or a secret pair also fails when the braces cannot be read.
 function hasUnreadHeaders(value: Json): boolean {
   if (typeof value === "string") return HIDDEN_PAIR_HINT.test(value) && redactSecrets(value) !== value;
   if (value === null || typeof value !== "object") return false;

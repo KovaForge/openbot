@@ -354,7 +354,7 @@ whether it could go upstream as a pull request). Update its status when it merge
   sidebar, workflows, and allowlisted policy and owner desktop preference files in
   `config-sync-preferences.ts`, scrubbed of secret-named keys, volatile timestamps and every member but
   `owner`) with no timestamps, refuses any file in which `toSecretSafeValue` finds a secret (`tokens` in a context compaction size is a size, numbers are checked as
-  text, and text in braces that is not JSON counts only when a rule finds a secret in it or it names a header
+  text, a plain number after a token limit name such as `max_tokens` is not a secret, and text in braces that is not JSON counts only when a rule finds a secret in it or it names a header
   or a secret pair), and pushes through the
   GitHub REST Git Data API with the GitHub connector's token (`repositoryTokens`). It requires
   `private: true` and `visibility: "private"`, pins the repository id before the first write and keeps it
