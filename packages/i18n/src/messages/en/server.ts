@@ -757,6 +757,8 @@ export const messages = defineMessages("server", {
   "server.audit.filterAgents": "Agent access",
   "server.audit.filterSettings": "Settings",
   "server.audit.cliSetting": "Changed {setting} with the command line: {from} to {to}",
+  "server.audit.cliSettingRequested": "Command line change requested for {setting}: {from} to {to}",
+  "server.audit.cliSettingFailed": "Command line change failed for {setting}: {from} to {to}",
   "server.audit.search": "Search changes",
   "server.audit.empty": "No changes yet.",
   "server.audit.noMatch": "No change matches.",

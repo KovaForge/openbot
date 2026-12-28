@@ -60,7 +60,7 @@ import { causeHelpers, runCauseEffect } from "../backend/effect-boundary";
 import { AgentInstructionsRefusedError } from "./agent-instructions-files";
 import { type AutomationBoard, type BoardChannel, isBoardPath, routeAutomationBoard } from "./automation-board";
 import { BODY_LIMIT_BYTES, decodePathPart, readJson, responseValue, send } from "./automation-http";
-import type { AutomationSettings } from "./automation-settings";
+import type { AutomationSettings, FinishAudit } from "./automation-settings";
 import { parseCreateRoutine, parseUpdateRoutine } from "./ipc/agent-inputs";
 import { listenLoopback } from "./listen-loopback";
 import { HttpError } from "./team-api/http-error";
@@ -146,11 +146,9 @@ export interface AutomationServerOptions {
     channels: () => readonly (BoardChannel & { agentIds: readonly string[] })[];
   };
   settings?: {
-    /** The owner's server switch. Off by default. */
     enabled: () => boolean;
     access: () => AutomationSettings;
-    /** Rejects when the entry is not saved. */
-    audit: (change: { setting: string; from: string; to: string }) => Promise<void>;
+    audit: (change: { setting: string; from: string; to: string }) => Promise<FinishAudit>;
   };
 }
 
@@ -362,7 +360,6 @@ export class AutomationServer {
 
   async #settingsRequest(request: IncomingMessage, response: ServerResponse, path: string): Promise<void> {
     const settings = this.#options.settings;
-    // Run again at the point of action: the switch can go off while a request sends its body or waits.
     const allowed = () => {
       if (!settings?.enabled() || !matchesToken(request.headers.authorization, this.#settingsToken))
         throw new HttpError(403, "Server settings from the command line are off.");

@@ -3686,12 +3686,14 @@ export async function createApplicationServices({
       enabled: () => cliSettings.get().enabled,
       // Built on the first request: the preference list is made further down.
       access: () => automationSettings(),
-      audit: ({ setting, from, to }) =>
-        runCauseEffect(
-          serverAudit.recordOrFail(teamStore.getIdentity()?.serverId ?? "local", null, [
-            { change: { kind: "cli-setting", setting, from, to } },
-          ]),
-        ),
+      audit: async ({ setting, from, to }) => {
+        const serverId = teamStore.getIdentity()?.serverId ?? "local";
+        const change = { kind: "cli-setting", setting, from, to } as const;
+        const [id = ""] = await runCauseEffect(
+          serverAudit.recordOrFail(serverId, null, [{ change: { ...change, outcome: "requested" } }]),
+        );
+        return (outcome) => runCauseEffect(serverAudit.replace(serverId, id, { ...change, outcome }));
+      },
     },
     board: {
       channels: () =>
@@ -4816,8 +4818,8 @@ export async function createApplicationServices({
         const name = channel.name.trim() || channel.title.trim() || channel.id;
         return [{ id: channel.id, name, requireMixedModelFamilies: channelRequiresMixedModelFamilies(channel) }];
       }),
-    setMixedModelFamilies: async (channelId, required) => {
-      await runCauseEffect(setMixedModelFamilies(service.channels, channelId, required, host.channelActor()));
+    setMixedModelFamilies: async (channelId, required, allowed) => {
+      await runCauseEffect(setMixedModelFamilies(service.channels, channelId, required, host.channelActor(), allowed));
     },
     backup: {
       status: () => configSync.status(),

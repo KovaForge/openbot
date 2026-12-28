@@ -119,8 +119,9 @@ key, or removing the server. Text that goes into every agent's prompt is read-on
 instructions only the size is shown, and of hidden models only the counts. At most 60 changes are
 accepted in an hour.
 
-Each change is in the server audit log. The entry is saved before the change, so a change never happens
-without one. If the change then fails, a second entry says what the setting holds. A `set` that does not
+Each change is one entry in the server audit log. The entry is saved as "requested" before the change, so
+a change never happens without one. It then becomes "applied" or "failed". If that second save fails, the
+entry stays "requested". A `set` that does not
 change the value writes no entry. The switch and the token are checked again just before the change.
 
 While the switch is on, `<userData>/automation/settings-token` holds its token. **Any program that

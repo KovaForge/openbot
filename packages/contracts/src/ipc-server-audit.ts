@@ -12,6 +12,9 @@ const NAME_LIMIT = 200;
 const TIME_LIMIT = 40;
 const SETTING_TEXT_LIMIT = 500;
 
+export const CLI_SETTING_OUTCOMES = ["requested", "applied", "failed"] as const;
+export type CliSettingOutcome = (typeof CLI_SETTING_OUTCOMES)[number];
+
 export const SERVER_AUDIT_MEMBER_ROLES = ["admin", "member"] as const;
 export type ServerAuditMemberRole = (typeof SERVER_AUDIT_MEMBER_ROLES)[number];
 
@@ -36,7 +39,7 @@ export type ServerAuditChange =
       to: AgentAccessLevel;
     }
   /** A server setting that somebody changed with `openbot-cli`. */
-  | { kind: "cli-setting"; setting: string; from: string; to: string };
+  | { kind: "cli-setting"; setting: string; from: string; to: string; outcome: CliSettingOutcome };
 
 export type ServerAuditCategory = "members" | "roles" | "agents" | "settings";
 
@@ -130,9 +133,10 @@ function decodeChange(value: unknown): ServerAuditChange | null {
       if (
         isBoundedString(value.setting, NAME_LIMIT) &&
         isBoundedString(value.from, SETTING_TEXT_LIMIT) &&
-        isBoundedString(value.to, SETTING_TEXT_LIMIT)
+        isBoundedString(value.to, SETTING_TEXT_LIMIT) &&
+        isOneOf(CLI_SETTING_OUTCOMES, value.outcome)
       )
-        return { kind: value.kind, setting: value.setting, from: value.from, to: value.to };
+        return { kind: value.kind, setting: value.setting, from: value.from, to: value.to, outcome: value.outcome };
       break;
     default:
       if (typeof value.kind === "string") return null;

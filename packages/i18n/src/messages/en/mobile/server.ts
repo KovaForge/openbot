@@ -2289,6 +2289,8 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.audit.roleMemberRemoved": "Removed {member} from {role}",
   "mobile.server.audit.agentLevel": "{agent} for {role}: {change}",
   "mobile.server.audit.cliSetting": "Changed {setting} with the command line: {change}",
+  "mobile.server.audit.cliSettingRequested": "Command line change requested for {setting}: {change}",
+  "mobile.server.audit.cliSettingFailed": "Command line change failed for {setting}: {change}",
   "mobile.server.settings.importAgents": "Import agents",
   "mobile.server.import.unsupported": "Update OpenBot on this server to import agents here.",
   "mobile.server.import.unavailable": "Connect to this server to import agents.",

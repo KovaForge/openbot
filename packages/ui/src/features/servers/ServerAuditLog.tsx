@@ -109,9 +109,15 @@ function changeLine(entry: ServerAuditEntry, t: AppTranslate, show: (value: Valu
         }),
       });
     case "cli-setting":
-      return t("server.audit.cliSetting", { setting: change.setting, from: change.from, to: change.to });
+      return t(CLI_SETTING_KEYS[change.outcome], { setting: change.setting, from: change.from, to: change.to });
   }
 }
+
+const CLI_SETTING_KEYS = {
+  requested: "server.audit.cliSettingRequested",
+  applied: "server.audit.cliSetting",
+  failed: "server.audit.cliSettingFailed",
+} as const;
 
 type Tone = "success" | "danger" | "accent";
 

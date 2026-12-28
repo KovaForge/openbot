@@ -91,7 +91,7 @@ let server: AutomationServer;
 let enabled: boolean;
 let port: TransferServerPreferencePort;
 let agentsOn: boolean;
-let audit: { setting: string; from: string; to: string }[];
+let audit: { setting: string; from: string; to: string; outcome: string }[];
 let auditFails: boolean;
 let mixed: boolean;
 let backups: number;
@@ -199,7 +199,11 @@ beforeEach(async () => {
       access: () => access,
       audit: async (change) => {
         if (auditFails) throw new Error("disk full");
-        audit.push(change);
+        const entry = { ...change, outcome: "requested" };
+        audit.push(entry);
+        return async (outcome) => {
+          entry.outcome = outcome;
+        };
       },
     },
   });
@@ -286,7 +290,12 @@ describe("server settings from the command line", () => {
     });
     expect(owners()).toEqual(["McoreD", "ShareX"]);
     expect(audit).toEqual([
-      { setting: "atomicCommits", from: '{"owners":["example-org"]}', to: '{"owners":["McoreD","ShareX"]}' },
+      {
+        setting: "atomicCommits",
+        from: '{"owners":["example-org"]}',
+        to: '{"owners":["McoreD","ShareX"]}',
+        outcome: "applied",
+      },
     ]);
     expect((await cli("setting", "set", "mixedModels:dev", "off")).code).toBe(0);
     expect(mixed).toBe(false);
@@ -349,6 +358,15 @@ describe("server settings from the command line", () => {
       expect((await cli("setting", "set", name, value)).code, name).toBe(1);
     expect(owners()).toEqual(["example-org"]);
     expect(port.contextCompactionSizes.get()).toEqual([]);
+  });
+
+  it("keeps one audit entry, marked failed, when the change does not apply", async () => {
+    await turn(true);
+    port.busyMessageMode.set = () => Effect.die(new Error("no space"));
+    expect((await cli("setting", "set", "busyMessageMode", "queue")).code).toBe(1);
+    expect(audit).toEqual([
+      { setting: "busyMessageMode", from: '{"mode":"steer"}', to: '{"mode":"queue"}', outcome: "failed" },
+    ]);
   });
 
   it("does not let turnLimits change the task recovery, and only counts hidden models", async () => {
@@ -444,6 +462,14 @@ describe("mixed model families from the command line", () => {
         Effect.all([edit, toggle], { concurrency: "unbounded" }).pipe(Effect.mapError((cause) => ({ cause }))),
       );
       expect(channels.store.get("dev")).toMatchObject({ instructions: "new", requireMixedModelFamilies: false });
+      let on = true;
+      const late = setMixedModelFamilies(channels, "dev", true, actor, () => {
+        if (!on) throw new Error("switched off");
+      });
+      const queued = runCauseEffect(late);
+      on = false;
+      await expect(queued).rejects.toThrow("switched off");
+      expect(channels.store.get("dev")).toMatchObject({ requireMixedModelFamilies: false });
     } finally {
       await Effect.runPromise(channels.stop());
       database.close();

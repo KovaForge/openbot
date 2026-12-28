@@ -77,7 +77,7 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
           change: step(level(change.from), level(change.to)),
         });
       case "cli-setting":
-        return t("mobile.server.audit.cliSetting", {
+        return t(CLI_SETTING_KEYS[change.outcome], {
           setting: show(key(change.setting)),
           change: step(key(change.from), key(change.to)),
         });
@@ -91,6 +91,12 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
     })
     .map((piece, id) => ({ ...piece, id }));
 }
+
+const CLI_SETTING_KEYS = {
+  requested: "mobile.server.audit.cliSettingRequested",
+  applied: "mobile.server.audit.cliSetting",
+  failed: "mobile.server.audit.cliSettingFailed",
+} as const;
 
 export function auditLineText(parts: readonly AuditPart[]): string {
   return parts.map((part) => (part.kind === "to" ? ` ${part.text} ` : part.text)).join("");

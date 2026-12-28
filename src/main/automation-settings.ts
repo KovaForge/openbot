@@ -1,7 +1,3 @@
-/**
- * The server settings that `openbot-cli setting` reads and changes. This is the allow-list: a setting
- * without a `write` cannot be changed, and a name that is not here does not exist.
- */
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -45,7 +41,6 @@ const SPENDING = "Read-only: a spending or credit limit is changed only in the a
 
 const characters = (value: unknown): number => (isString(value) ? value.length : 0);
 
-// `Record` over every preference: a new one does not compile until it says whether the CLI may change it.
 const PREFERENCE_RULES: Record<PreferenceName, PreferenceRule> = {
   atomicCommits: {
     allowed: "GitHub owner names, separated by commas; an empty value removes all",
@@ -122,7 +117,7 @@ export interface AutomationSettingsSources {
     set(input: HostTurnLimitsInput): Effect.Effect<unknown, { readonly cause: unknown }>;
   };
   channels(): readonly { id: string; name: string; requireMixedModelFamilies: boolean }[];
-  setMixedModelFamilies(channelId: string, required: boolean): Promise<void>;
+  setMixedModelFamilies(channelId: string, required: boolean, allowed: () => void): Promise<void>;
   backup: { status(): ConfigSyncStatus; syncNow(): Promise<ConfigSyncStatus> };
 }
 
@@ -139,16 +134,14 @@ interface Entry {
   allowed: string;
   note?: string;
   read(): unknown;
-  /** Checks the text without saving anything. */
   prepare?: (text: string) => Promise<Prepared>;
 }
 
 interface Prepared {
   to: unknown;
-  apply(): Promise<void>;
+  apply(allowed: () => void): Promise<void>;
 }
 
-/** The save command of a channel with only "Require mixed model families" changed. */
 export function mixedModelFamiliesCommand(
   channel: Channel,
   requireMixedModelFamilies: boolean,
@@ -174,16 +167,18 @@ export function mixedModelFamiliesCommand(
   } satisfies ChannelCommand;
 }
 
-/** Changes only the flag, built from the channel as it is when its turn comes. */
 export function setMixedModelFamilies(
   channels: ChannelService,
   channelId: string,
   required: boolean,
   actor: ChannelActor,
+  allowed: () => void = () => {},
 ) {
   const command = mixedModelFamiliesCommand(channels.store.get(channelId), required);
-  // Built again inside the channel lock, so an edit that ran first is kept.
-  const latest = () => mixedModelFamiliesCommand(channels.store.get(channelId), required, command.operationId);
+  const latest = () => {
+    allowed();
+    return mixedModelFamiliesCommand(channels.store.get(channelId), required, command.operationId);
+  };
   return channels.command(command, actor, latest);
 }
 
@@ -192,6 +187,8 @@ export interface SettingChange {
   from: unknown;
   to: unknown;
 }
+
+export type FinishAudit = (outcome: "applied" | "failed") => Promise<void>;
 
 export class AutomationSettings {
   readonly #sources: AutomationSettingsSources;
@@ -209,14 +206,10 @@ export class AutomationSettings {
     return shown(this.#entry(name));
   }
 
-  /**
-   * Saves a value. The audit entry is saved first, so no change happens without one. Changes run one at a
-   * time, and `allowed` throws when the switch went off while the request waited.
-   */
   set(
     name: string,
     text: string,
-    record: (change: SettingChange) => Promise<void>,
+    record: (change: SettingChange) => Promise<FinishAudit>,
     allowed: () => void,
   ): Promise<{ name: string; previous: unknown; value: unknown }> {
     return this.#inTurn(async () => {
@@ -226,15 +219,16 @@ export class AutomationSettings {
       const { to, apply } = await entry.prepare(text);
       const previous = entry.read();
       if (isDeepStrictEqual(previous, to)) return { name: entry.name, previous, value: previous };
-      await record({ setting: entry.name, from: previous, to });
+      const finish = await record({ setting: entry.name, from: previous, to });
       try {
         allowed();
-        await apply();
+        await apply(allowed);
       } catch (error) {
-        // The first entry says what was asked. This one says what the setting holds now.
-        await record({ setting: entry.name, from: to, to: this.#entry(entry.name).read() });
+        const saved = !(error instanceof HttpError) && isDeepStrictEqual(this.#entry(entry.name).read(), to);
+        await finish(saved ? "applied" : "failed").catch(() => undefined);
         throw error;
       }
+      await finish("applied").catch(() => undefined);
       return { name: entry.name, previous, value: this.#entry(entry.name).read() };
     });
   }
@@ -249,14 +243,22 @@ export class AutomationSettings {
     return backupSummary(this.#sources.backup.status());
   }
 
-  backUpNow(record: () => Promise<void>, allowed: () => void) {
+  backUpNow(record: () => Promise<FinishAudit>, allowed: () => void) {
     return this.#inTurn(async () => {
       allowed();
       if (!this.#sources.backup.status().settings.enabled)
         throw new HttpError(409, "The configuration backup is off. Turn it on in the app.");
-      await record();
-      allowed();
-      return backupSummary(await this.#sources.backup.syncNow());
+      const finish = await record();
+      let status: ConfigSyncStatus;
+      try {
+        allowed();
+        status = await this.#sources.backup.syncNow();
+      } catch (error) {
+        await finish("failed").catch(() => undefined);
+        throw error;
+      }
+      await finish(status.error === null ? "applied" : "failed").catch(() => undefined);
+      return backupSummary(status);
     });
   }
 
@@ -290,10 +292,10 @@ export class AutomationSettings {
     const saveFreeReset = async (change: Partial<FreeResetModeSettings>) => {
       await runCauseEffect(freeReset.update({ ...freeResetSettings(), ...change }));
     };
-    const prepared = <T>(to: T, apply: (value: T) => Promise<unknown>): Prepared => ({
+    const prepared = <T>(to: T, apply: (value: T, allowed: () => void) => Promise<unknown>): Prepared => ({
       to,
-      apply: async () => {
-        await apply(to);
+      apply: async (allowed) => {
+        await apply(to, allowed);
       },
     });
     const freeResetSwitch = (key: "overrideMixedModelFamilies" | "autoScheduleCrossModelReview"): Entry => ({
@@ -348,8 +350,8 @@ export class AutomationSettings {
           note: `Require mixed model families in ${channel.name}`,
           read: () => channels().find((candidate) => candidate.id === channel.id)?.requireMixedModelFamilies,
           prepare: async (text) =>
-            prepared(switchValue(`mixedModels:${channel.id}`, text), (required) =>
-              this.#sources.setMixedModelFamilies(channel.id, required),
+            prepared(switchValue(`mixedModels:${channel.id}`, text), (required, allowed) =>
+              this.#sources.setMixedModelFamilies(channel.id, required, allowed),
             ),
         }),
       ),
@@ -422,7 +424,6 @@ function preferenceValue(
   if (rule.allowed === SWITCH) return switchValue(name, text);
   if (rule.fromText && isString(value)) value = rule.fromText(value);
   if (name === "contextCompactionSizes") requireKnownProviders(value, rule.allowed);
-  // The parser also takes channelTaskRecovery, which has its own setting and audit entry.
   if (name === "turnLimits") requireTurnLimitKeys(value, rule.allowed);
   if (rule.field === undefined) return value;
   return isDynamicRecord(value) && rule.field in value ? value : ({ [rule.field]: value } satisfies DynamicRecord);
@@ -433,14 +434,12 @@ function requireTurnLimitKeys(value: unknown, allowed: string): void {
     throw refused("turnLimits", allowed);
 }
 
-// The parser drops an unknown provider without a word, so the change would look saved.
 function requireKnownProviders(value: unknown, allowed: string): void {
   const known = (item: unknown) =>
     isDynamicRecord(item) && CONTEXT_COMPACTION_SIZE_PROVIDERS.some((provider) => provider === item.provider);
   if (!Array.isArray(value) || !value.every(known)) throw refused("contextCompactionSizes", allowed);
 }
 
-/** What `set` sends: JSON, or else the text itself. */
 type Parsed = string | number | boolean | null | object;
 
 function parsed(text: string): Parsed {
@@ -464,7 +463,6 @@ function refused(name: string, allowed: string): HttpError {
   return new HttpError(400, `That value is not allowed for ${name}. Allowed: ${allowed}.`);
 }
 
-// The repository address is left out: the CLI neither changes nor needs the backup target.
 function backupSummary({ settings, state, error, pending, lastSyncedAt, lastCommit, fileCount }: ConfigSyncStatus) {
   return { enabled: settings.enabled, state, error, pending, lastSyncedAt, lastCommit, fileCount };
 }
