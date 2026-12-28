@@ -131,6 +131,7 @@ export interface WebAccountSettingsProps {
   followUpsFocusRequest?: number | null | undefined;
   extensionSignInReloadKey?: unknown;
   server: ServerSummary | undefined;
+  serverDisplayName?: string | null | undefined;
   usage: UsagePort;
 }
 
@@ -288,6 +289,8 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
           <SettingsProfileTab
             store={profile}
             account={props.account}
+            serverDisplayName={props.serverDisplayName}
+            serverName={props.server?.name ?? null}
             activity={props.server ? profileActivity : undefined}
             canListSessions
             canRevokeSession

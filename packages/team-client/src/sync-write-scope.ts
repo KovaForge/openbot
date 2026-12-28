@@ -114,6 +114,7 @@ import { MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in
 import { MEDIA_APPROVAL_CHOICE_ROUTES } from "@openbot/contracts/team-protocol/media-approval-choice-v1";
 import { MEDIA_APPROVAL_CREDITS_ROUTES } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
 import { MEMBER_ACCOUNT_USAGE_ROUTES } from "@openbot/contracts/team-protocol/member-account-usage-v1";
+import { MEMBER_DISPLAY_NAME_ROUTES } from "@openbot/contracts/team-protocol/member-display-name-v1";
 import { MEMORY_REVIEW_ROUTES } from "@openbot/contracts/team-protocol/memory-review-v1";
 import { MESSAGE_PINS_ROUTES } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MODEL_STEERING_ROUTES } from "@openbot/contracts/team-protocol/model-steering-v1";
@@ -525,6 +526,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   FREE_RESET_MODE_ROUTES.update,
   ATOMIC_COMMITS_ROUTES.update,
   CLI_SETTINGS_ROUTES.update,
+  MEMBER_DISPLAY_NAME_ROUTES.set,
   FREE_RESET_MODE_ROUTES.stop,
   ...Object.values(CHAT_COLORS_ROUTES),
   ...Object.values(AGENT_FAST_MODE_ROUTES),

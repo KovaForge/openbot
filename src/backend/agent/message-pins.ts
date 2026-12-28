@@ -4,9 +4,11 @@ import {
   MESSAGE_PIN_THREAD_TITLE_LIMIT,
   MESSAGE_PINS_LIMIT,
   MESSAGE_PINS_LIST_LIMIT,
+  type MemberNameResolver,
   type MessagePinner,
   type PinnedMessage,
   type PinnedMessagesSnapshot,
+  resolveMemberSender,
   type SetMessagePinnedInput,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
@@ -20,6 +22,7 @@ export interface MessagePinsOptions {
   store: AgentStore;
   tasks: AgentTasks;
   changed: (agentId: string) => void;
+  memberName?: MemberNameResolver;
 }
 
 export type AgentPinRefusal = MessagePinRefused["reason"] | "pinned-by-person" | "not-pinnable-chat";
@@ -30,11 +33,13 @@ export class MessagePins {
   readonly #store: AgentStore;
   readonly #tasks: AgentTasks;
   readonly #changed: (agentId: string) => void;
+  readonly #memberName?: MemberNameResolver;
 
   constructor(options: MessagePinsOptions) {
     this.#store = options.store;
     this.#tasks = options.tasks;
     this.#changed = options.changed;
+    this.#memberName = options.memberName;
   }
 
   list(agentId: string): PinnedMessagesSnapshot {
@@ -58,7 +63,7 @@ export class MessagePins {
       }
       return threads.get(threadId) ?? null;
     };
-    return { agentId, pins: pins.map((pin) => pinnedMessage(pin, thread(pin.threadId))) };
+    return { agentId, pins: pins.map((pin) => pinnedMessage(pin, thread(pin.threadId), this.#memberName)) };
   }
 
   readonly set = Effect.fn("MessagePins.set")(function* (
@@ -159,23 +164,24 @@ function canPin(message: ConversationMessage): boolean {
 function pinnedMessage(
   { message, pinnedAt, pinnedBy }: PinnedThreadMessage,
   thread: { taskId: string; title: string } | null,
+  memberName?: MemberNameResolver,
 ): PinnedMessage {
   const fromPerson = message.author === "user" && message.senderAgentId === undefined;
   const text = message.text.trim() || (message.attachments ?? []).map((attachment) => attachment.name).join(", ");
+  const resolvedPinnedBy =
+    pinnedBy.kind === "person" && pinnedBy.sender ? resolveMemberSender(pinnedBy.sender, memberName) : null;
+  const resolvedSender =
+    fromPerson && message.senderMember ? resolveMemberSender(message.senderMember, memberName) : null;
   return {
     messageId: message.id,
     taskId: thread?.taskId ?? null,
     threadTitle: thread ? thread.title.slice(0, MESSAGE_PIN_THREAD_TITLE_LIMIT) : null,
     pinnedAt,
-    pinnedBy:
-      pinnedBy.kind === "person" && pinnedBy.sender
-        ? { kind: "person", sender: { id: pinnedBy.sender.id, name: pinnedBy.sender.name.slice(0, 120) } }
-        : pinnedBy,
+    pinnedBy: resolvedPinnedBy
+      ? { kind: "person", sender: { id: resolvedPinnedBy.id, name: resolvedPinnedBy.name.slice(0, 120) } }
+      : pinnedBy,
     author: message.author === "user" ? "user" : "agent",
-    sender:
-      fromPerson && message.senderMember
-        ? { id: message.senderMember.id, name: message.senderMember.name.slice(0, 120) }
-        : null,
+    sender: resolvedSender ? { id: resolvedSender.id, name: resolvedSender.name.slice(0, 120) } : null,
     senderAgentId: message.senderAgentId ?? null,
     createdAt: message.createdAt,
     text: text.slice(0, MESSAGE_PIN_TEXT_LIMIT),

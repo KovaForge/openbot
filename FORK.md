@@ -573,3 +573,60 @@ whether it could go upstream as a pull request). Update its status when it merge
   and assigned channel membership or archive changes resend the layout. Member mutations are checked
   and translated (`move` steps, `nest`, `assign`, `move-agent`, `delete`) against the full layout so
   hidden categories and chats stay intact. E2E test: `scripts/member-sidebar-e2e.ts`.
+- Never show a full email address as a message sender name, and let admins set a member's server name
+  (`packages/contracts/src/ipc-member-name.ts`, `packages/contracts/src/validation.ts`,
+  `packages/contracts/src/ipc-team-host.ts`, `packages/contracts/src/ipc-server-audit.ts`,
+  `packages/contracts/src/team-protocol/member-display-name-v1.ts`,
+  `packages/contracts/src/team-protocol/server-audit-v1.ts`,
+  `packages/contracts/src/team-protocol/v8-base-adapter.ts`,
+  `packages/contracts/src/team-protocol/v8-adapter.ts`,
+  `packages/contracts/src/team-protocol/v8-webrtc-adapter.ts`,
+  `packages/contracts/src/team-protocol/http-codecs.ts`, `src/main/team-webrtc-host-peer.ts`,
+  `packages/contracts/src/team-protocol/current.ts`,
+  `packages/contracts/src/team-protocol/optional-routes.ts`,
+  `packages/ui/src/features/team/TeamPersonAvatar.tsx`,
+  `packages/ui/src/features/servers/ServerAuditLog.tsx`,
+  `packages/ui/src/features/settings/SettingsProfileTab.tsx`,
+  `src/main/team-store.ts`, `src/main/server-audit-store.ts`,
+  `src/main/host-service.ts`, `src/main/team-api/request-helpers.ts`,
+  `src/main/team-api/route-team.ts`, `src/main/team-api/route-member-display-name.ts`,
+  `src/main/team-api/sync-logs.ts`, `src/main/team-api-server.ts`,
+  `src/main/remote-team-decoding.ts`, `src/main/remote-team-directory.ts`,
+  `src/main/ipc/server-inputs.ts`, `src/main/automation-server.ts`,
+  `src/preload/team-decoding.ts`, `resources/cli/openbot-cli.mjs`,
+  `src/renderer/src/features/servers/ServerMembersSection.tsx`,
+  `src/renderer/src/features/servers/server-settings.tsx`,
+  `src/renderer/src/features/servers/server-capabilities.ts`,
+  `src/renderer/src/features/settings/SettingsModal.tsx`,
+  `src/renderer/src/features/web-client/web-runtime.ts`,
+  `src/renderer/src/features/web-client/web-server-settings.ts`,
+  `src/renderer/src/features/web-client/WebAccountSettings.tsx`,
+  `src/renderer/src/features/web-client/WebWorkspace.tsx`,
+  `src/backend/agent-service.ts`, `src/backend/agent/conversation-reader.ts`,
+  `src/backend/agent/history-tools.ts`,
+  `src/backend/agent/message-pins.ts`, `src/backend/agent/delivery-content.ts`,
+  `src/backend/agent/side-question.ts`, `src/backend/agent/openbot-tool-router.ts`,
+  `src/backend/channel-store.ts`, `src/backend/channel-service.ts`,
+  `src/backend/channel-board-service.ts`, `src/main/application-services.ts`,
+  `apps/mobile/src/features/servers/model/use-server-audit.ts`,
+  `apps/mobile/src/features/servers/screens/server-audit-screen.tsx`,
+  `packages/i18n/src/messages/en/mobile/server.ts`):
+  One shared helper (`memberDisplayName`) picks the member's server name set by an owner or admin
+  first, then their account display name, then a short readable name from the local part before `@`
+  (drops a leading `op_` prefix, turns separators into spaces, capitalises words), falling back to
+  `"Team member"` when nothing readable remains. The optional `serverDisplayName` field is stored
+  alongside the account name in `openbot-team-server-v2.json` and is never overwritten by sign-in or
+  account sync; older data files without it load, and older builds still open the file. Owners and
+  admins can set, change, or clear it in Server settings > Members (validated with the same
+  `validateProfileName` checks as display names; owners cannot be renamed; members cannot rename
+  others; every change is written as `member-renamed` to the server audit log). The effective name
+  is returned in the existing `name` field for mobile clients, and members see their server name in
+  their own Profile settings. Also adds `openbot-cli member list` (id, role, name; no email) and
+  `openbot-cli member set-name <member> <name>` (empty name clears) behind the existing "Command line
+  settings" switch and `settings-token` (name only; roles, invites, access, and removal stay out of
+  reach). Existing direct chat messages, search results, references, `uiBlock.state.respondedBy`
+  entries, message pins, channel messages, previews, Board cards (including older Backlog cards
+  released later), presence snapshots, sync logs (including `local-user:` owner IDs), and agent
+  prompts/history resolve the current name by member ID on read without rewriting stored messages.
+  Member management screens keep showing email addresses. Tests:
+  `src/main/team-api/member-display-name.test.ts` and `src/main/automation-settings.test.ts`.

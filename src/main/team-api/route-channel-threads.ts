@@ -3,6 +3,7 @@ import {
   type ChannelSideThread,
   canAdministerServer,
   channelThreadTitle,
+  memberDisplayName,
   parseChannelThreadCommand,
   type TeamRole,
 } from "@openbot/contracts/ipc";
@@ -41,7 +42,7 @@ export async function routeChannelThreads(
   );
   if (command.type === "delete" && !canAdministerServer(member.role))
     throw new HttpError(403, sourceText("error.team.membersCannotDeleteChannels"));
-  await runCauseEffect(channels.threadCommand(command, { id: member.id, name: member.name ?? "Team member" }));
+  await runCauseEffect(channels.threadCommand(command, { id: member.id, name: memberDisplayName(member) }));
   return json(200, {});
 }
 

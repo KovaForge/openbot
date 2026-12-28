@@ -1,4 +1,4 @@
-import { CHANNEL_CHATS_CAPABILITY, canAdministerServer } from "@openbot/contracts/ipc";
+import { CHANNEL_CHATS_CAPABILITY, canAdministerServer, memberDisplayName } from "@openbot/contracts/ipc";
 import {
   CHANNEL_COMPACT_AVAILABILITY_CAPABILITY,
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
@@ -67,9 +67,7 @@ export async function routeChatHistory(
     )
       throw new HttpError(404, sourceText("error.team.agentNotFound"));
     if (path === CHAT_HISTORY_ROUTES.channelClear)
-      await runCauseEffect(
-        agents.clearChannelContext(channelId, { id: member.id, name: member.name ?? "Team member" }),
-      );
+      await runCauseEffect(agents.clearChannelContext(channelId, { id: member.id, name: memberDisplayName(member) }));
     else if (path === CHAT_HISTORY_ROUTES.channelCompact) await runCauseEffect(agents.compactChannelContext(channelId));
     else {
       if (!admin) throw new HttpError(403, sourceText("error.team.membersCannotDeleteChannelHistory"));

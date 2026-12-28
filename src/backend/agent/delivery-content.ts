@@ -18,7 +18,7 @@ import type {
   RoutineRun,
   WorkflowRunSource,
 } from "@openbot/contracts/ipc";
-import { isEmailAddress, ROUTINE_MISSED_COUNT_LIMIT, type TeamRole } from "@openbot/contracts/ipc";
+import { ROUTINE_MISSED_COUNT_LIMIT, readableMemberName, type TeamRole } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets, redactText } from "@openbot/logging";
@@ -1516,6 +1516,6 @@ function senderRoleLabel(role: TeamRole | null | undefined): string {
 }
 
 function personLabel(sender: ConversationMessageSender): string {
-  const name = redactSecrets(sender.name.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim());
-  return !name || isEmailAddress(name) ? `member ${sender.id}` : `${JSON.stringify(name)} (member ${sender.id})`;
+  const name = redactSecrets(readableMemberName(sender.name.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ")) ?? "");
+  return !name ? `member ${sender.id}` : `${JSON.stringify(name)} (member ${sender.id})`;
 }

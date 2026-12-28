@@ -24,7 +24,10 @@ import {
   isChannelTask,
   MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX,
   MCP_SIGN_IN_ITEM_TYPE_PREFIX,
+  type MemberNameResolver,
   parseChannelRoutingConversationEventItemType,
+  resolveChannelAuthorName,
+  resolveConversationMessageSenders,
   SETTING_LINK_ITEM_TYPE_PREFIX,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
   withBrowserMember,
@@ -395,7 +398,19 @@ export class ChannelStore {
     readonly database: OpenBotDatabase,
     private readonly memberFoldersChanged: (agentIds: readonly string[]) => void = () => {},
     private readonly agentNames: () => ReadonlyMap<string, string> = () => new Map(),
+    private readonly memberName?: MemberNameResolver,
   ) {}
+
+  #withAuthorName(entry: ChannelMessage): ChannelMessage {
+    const name = resolveChannelAuthorName(entry.author, this.memberName);
+    const message = resolveConversationMessageSenders(entry.message, this.memberName);
+    if (name === entry.author.name && message === entry.message) return entry;
+    return {
+      ...entry,
+      ...(name === entry.author.name ? {} : { author: { ...entry.author, name } }),
+      ...(message === entry.message ? {} : { message }),
+    };
+  }
 
   memberFolders(agentId: string, channelId?: string): readonly string[] {
     const sources = this.#memberFolderSources();
@@ -653,7 +668,7 @@ export class ChannelStore {
           activeTasks: tasks.running,
           openTasks: tasks.open,
           ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
-          lastMessage: latest ? channelPreview(latest, names) : null,
+          lastMessage: latest ? channelPreview(latest, names, this.memberName) : null,
           threads: channel.archived
             ? []
             : this.contexts(channel.id).filter((context) =>
@@ -768,7 +783,7 @@ export class ChannelStore {
         activeTasks: tasks.running,
         openTasks: tasks.open,
         ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
-        lastMessage: latest ? channelPreview(latest, names) : null,
+        lastMessage: latest ? channelPreview(latest, names, this.memberName) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>
           channel.members.some((item) => item.agentId === thread.agentId),
         ),
@@ -789,7 +804,7 @@ export class ChannelStore {
       ),
     );
     const latest = row ? listedChannelMessage(row.latest_json) : undefined;
-    return latest ? channelPreview(latest, this.agentNames()) : null;
+    return latest ? channelPreview(latest, this.agentNames(), this.memberName) : null;
   }
 
   create(channelId: string, draft: ChannelDraft): Channel {
@@ -825,10 +840,13 @@ export class ChannelStore {
         `SELECT message_id, sequence, message_json FROM projection_channel_messages WHERE channel_id = ? AND sequence < ? AND ${SHOWN_MESSAGE_SQL} ORDER BY sequence DESC, message_id DESC LIMIT ?`,
       ).all(channelId, before, limit ?? -1),
     );
-    return rows.reverse().map((row) => ({
-      sequence: requiredNumberColumn(row, "sequence"),
-      message: readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row),
-    }));
+    return rows.reverse().map((row) => {
+      const message = readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row);
+      return {
+        sequence: requiredNumberColumn(row, "sequence"),
+        message: message ? this.#withAuthorName(message) : undefined,
+      };
+    });
   }
 
   messagesAfter(channelId: string, sequence: number): ChannelMessage[] {
@@ -867,7 +885,7 @@ export class ChannelStore {
   #readableMessages(channelId: string, rows: readonly DynamicRecord[]): ChannelMessage[] {
     return rows.flatMap((row) => {
       const message = readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row);
-      return message ? [message] : [];
+      return message ? [this.#withAuthorName(message)] : [];
     });
   }
 
@@ -890,9 +908,10 @@ export class ChannelStore {
         `SELECT message_id, message_json FROM projection_channel_messages WHERE channel_id = ? AND message_id = ? AND ${SHOWN_MESSAGE_SQL}`,
       ).get(channelId, messageId),
     );
-    return row
-      ? (readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row) ?? null)
-      : null;
+    const message = row
+      ? readableChannelMessage(this.#reportedUnreadable, this.#unreadableChannels, channelId, row)
+      : undefined;
+    return message ? this.#withAuthorName(message) : null;
   }
 
   alreadyStored(channelId: string, message: ChannelMessage): boolean {
@@ -2207,9 +2226,13 @@ function authorAgentId({ kind, id }: Pick<ChannelMessage["author"], "kind" | "id
     : null;
 }
 
-function channelPreview(entry: ChannelMessage, names: ReadonlyMap<string, string>): ChannelPreview {
+function channelPreview(
+  entry: ChannelMessage,
+  names: ReadonlyMap<string, string>,
+  memberName?: MemberNameResolver,
+): ChannelPreview {
   return {
-    authorName: names.get(authorAgentId(entry.author) ?? "") ?? entry.author.name,
+    authorName: names.get(authorAgentId(entry.author) ?? "") ?? resolveChannelAuthorName(entry.author, memberName),
     author: { kind: entry.author.kind, id: entry.author.id },
     status: entry.message.status,
     text: previewText(entry, names),

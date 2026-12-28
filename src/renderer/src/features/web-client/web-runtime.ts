@@ -274,6 +274,7 @@ import {
   MEMBER_ACCOUNT_USAGE_CAPABILITY,
   MEMBER_ACCOUNT_USAGE_ROUTES,
 } from "@openbot/contracts/team-protocol/member-account-usage-v1";
+import { MEMBER_DISPLAY_NAME_ROUTES } from "@openbot/contracts/team-protocol/member-display-name-v1";
 import { MESSAGE_DELETE_CAPABILITY, MESSAGE_DELETE_ROUTES } from "@openbot/contracts/team-protocol/message-delete-v1";
 import {
   decodeMessagePinsResponse,
@@ -1247,13 +1248,41 @@ export function createWebWorkspaceRuntime(
       },
       async updateMember(input) {
         const hostId = requireHost().hostId;
+        const hasRemoteChange = input.role !== undefined || input.disabled !== undefined;
         const current = (await listMembers()).find((member) => member.id === input.memberId);
-        if (!current || current.role === "owner") throw new Error(currentText().t("webClient.error.memberNotFound"));
-        if (input.disabled) await runTeamEffect(directory.leaveHost(hostId, input.memberId));
-        else
-          await runTeamEffect(
-            directory.updateMember(hostId, input.memberId, input.role ?? current.role, input.disabled === false),
-          );
+        if (!current) throw new Error(currentText().t("webClient.error.memberNotFound"));
+        if (current.role === "owner") throw new Error(currentText().t("error.team.ownerCannotChange"));
+        if (hasRemoteChange) {
+          if (input.disabled) await runTeamEffect(directory.leaveHost(hostId, input.memberId));
+          else
+            await runTeamEffect(
+              directory.updateMember(hostId, input.memberId, input.role ?? current.role, input.disabled === false),
+            );
+        }
+        if (input.serverDisplayName !== undefined) {
+          const renamed = await request("POST", MEMBER_DISPLAY_NAME_ROUTES.set, {
+            memberId: input.memberId,
+            serverDisplayName: input.serverDisplayName ?? null,
+          });
+          if (!hasRemoteChange) {
+            if (typeof renamed !== "object" || renamed === null)
+              throw new Error(currentText().t("error.remote.invalidData"));
+            const name =
+              "name" in renamed && (typeof renamed.name === "string" || renamed.name === null)
+                ? renamed.name
+                : current.name;
+            const serverDisplayName =
+              "serverDisplayName" in renamed &&
+              (typeof renamed.serverDisplayName === "string" || renamed.serverDisplayName === null)
+                ? renamed.serverDisplayName
+                : null;
+            return {
+              ...current,
+              name,
+              ...(serverDisplayName ? { serverDisplayName } : { serverDisplayName: null }),
+            };
+          }
+        }
         const updated = (await listMembers()).find((member) => member.id === input.memberId);
         if (!updated) throw new Error(currentText().t("webClient.error.memberNotFound"));
         return updated;

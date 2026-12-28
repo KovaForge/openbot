@@ -4,6 +4,7 @@ import {
   type AgentSummary,
   agentAccessAuditChanges,
   decodeServerAuditLog,
+  memberDisplayName,
   SERVER_AUDIT_ENTRY_LIMIT,
   type ServerAuditChange,
   type ServerAuditEntry,
@@ -23,11 +24,19 @@ export const SERVER_AUDIT_FILE = "openbot-server-audit-v1.json";
 
 const logger = createOpenBotLogger("server-audit");
 
-export function memberAuditName(member: Pick<TeamMemberSummary, "id" | "name" | "username">): ServerAuditName {
-  return serverAuditName(member.id, member.name?.trim() || member.username);
+export function memberAuditName(
+  member: Pick<TeamMemberSummary, "id" | "name" | "username"> & {
+    email?: string | null;
+    serverDisplayName?: string | null;
+  },
+): ServerAuditName {
+  return serverAuditName(member.id, memberDisplayName(member));
 }
 
-type AuditMember = Pick<TeamMemberSummary, "id" | "name" | "username" | "role" | "disabled" | "createdAt">;
+type AuditMember = Pick<
+  TeamMemberSummary,
+  "id" | "name" | "username" | "email" | "serverDisplayName" | "role" | "disabled" | "createdAt"
+>;
 
 export interface TimedServerAuditChange {
   change: ServerAuditChange;
@@ -53,10 +62,20 @@ export function memberAuditChanges(
         change: { kind: "member-joined", member: memberAuditName(member), role: member.role },
         ...(known.has(member.id) || Number.isNaN(at.getTime()) ? {} : { at }),
       });
-    } else if (previous.role !== "owner" && previous.role !== member.role)
-      changes.push({
-        change: { kind: "member-role", member: memberAuditName(member), from: previous.role, to: member.role },
-      });
+    } else if (previous.role !== "owner") {
+      if (previous.role !== member.role) {
+        changes.push({
+          change: { kind: "member-role", member: memberAuditName(member), from: previous.role, to: member.role },
+        });
+      }
+      const previousName = previous.serverDisplayName ?? "";
+      const nextName = member.serverDisplayName ?? "";
+      if (previousName !== nextName) {
+        changes.push({
+          change: { kind: "member-renamed", member: memberAuditName(member), from: previousName, to: nextName },
+        });
+      }
+    }
   }
   for (const member of old.values())
     if (member.role !== "owner" && !next.has(member.id))
@@ -65,7 +84,10 @@ export function memberAuditChanges(
 }
 
 export function serverAuditNames(
-  members: readonly Pick<TeamMemberSummary, "id" | "name" | "username">[],
+  members: readonly (Pick<TeamMemberSummary, "id" | "name" | "username"> & {
+    email?: string | null;
+    serverDisplayName?: string | null;
+  })[],
   agents: readonly Pick<AgentSummary, "id" | "name">[],
 ): ServerAuditNames {
   const memberNames = new Map(members.map((member) => [member.id, memberAuditName(member).name]));

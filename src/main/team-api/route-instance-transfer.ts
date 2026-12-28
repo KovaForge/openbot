@@ -1,5 +1,5 @@
 import { rm } from "node:fs/promises";
-import { parseApplyInstanceTransferInput, parseExportInstanceInput } from "@openbot/contracts/ipc";
+import { memberDisplayName, parseApplyInstanceTransferInput, parseExportInstanceInput } from "@openbot/contracts/ipc";
 import {
   INSTANCE_TRANSFER_FULL_COPY_CAPABILITY,
   INSTANCE_TRANSFER_FULL_COPY_ROUTES,
@@ -96,7 +96,7 @@ export async function routeInstanceTransfer(
           runCauseEffect(
             instanceTransfer.apply(input, member.id, timezone, {
               id: member.id,
-              name: member.name ?? "Team member",
+              name: memberDisplayName(member),
             }),
           ),
         409,

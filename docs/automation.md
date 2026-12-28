@@ -113,8 +113,8 @@ Only the settings in `src/main/automation-settings.ts` exist here. The command l
 `turnLimits`, `channelTaskRecovery`, `mixedModels:<channel>` and the three
 `freeResetMode.<option>` settings. It can run the configuration backup.
 
-It cannot change, and never has a setting for, passwords, keys, sign-ins, members, permissions, agent
-access, Local scripts, its own switch, spending or credit limits, the backup repository, the server
+It cannot change, and never has a setting for, passwords, keys, sign-ins, member roles, invites,
+removals and access, permissions, agent access, Local scripts, its own switch, spending or credit limits, the backup repository, the server
 key, or removing the server. Text that goes into every agent's prompt is read-only; of the shared
 instructions only the size is shown, and of hidden models only the counts. At most 60 changes are
 accepted in an hour.
@@ -123,6 +123,25 @@ Each change is one entry in the server audit log. The entry is saved as "request
 a change never happens without one. It then becomes "applied" or "failed". If that second save fails, the
 entry stays "requested". A `set` that does not
 change the value writes no entry. The switch and the token are checked again just before the change.
+A member rename is the exception: see below.
+
+### Member names
+
+The same switch and token let the command line list members and set the name that a member has on
+this server.
+
+```sh
+run_openbot_cli member list
+run_openbot_cli member set-name <member> "Casey"
+run_openbot_cli member set-name <member> ""
+```
+
+`list` shows the ID, role and name of each active member, and no email address. `<member>` is a member
+ID or a unique name. An empty name clears the server name. The owner and disabled members cannot be
+renamed, and a name needs a letter or number and cannot be an email address. Roles, invites, removals
+and access stay out of reach. Renames count toward the limit of 60 changes in an hour. A rename writes
+its audit log entry after the change, not before it, so a failed audit save does not stop the rename.
+The switch and the token are checked again just before the change.
 
 While the switch is on, `<userData>/automation/settings-token` holds its token. **Any program that
 runs as your OS user can read that file, agents with access to your files included.** Turn the switch

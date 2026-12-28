@@ -106,6 +106,7 @@ import {
   type MacPermissionId,
   marketplaceSuggestionItemType,
   mcpSignInItemType,
+  resolveMemberSender,
   SETTING_LINK_SCOPES,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SkillConversationEvent,
@@ -1069,6 +1070,7 @@ export class OpenBotToolRouter {
     this.#history = new HistoryTools({
       store: options.store,
       redact: options.hooks.redactMcpForAgent,
+      ...(options.channels.hooks.memberName ? { memberName: options.channels.hooks.memberName } : {}),
       capturedSteps: options.capturedSteps,
       pageText: (attachmentId) =>
         options.mailbox.resolveAttachment(attachmentId).pipe(
@@ -3225,8 +3227,11 @@ export class OpenBotToolRouter {
         .findDeliveriesByTurn(senderAgentId, params.turnId)
         .map(({ delivery }) => this.#mailbox.senderMember(delivery.messageId))
         .find((member) => member !== undefined);
-      const person = senderMember
-        ? { id: senderMember.id, name: senderMember.name }
+      const resolvedSender = senderMember
+        ? resolveMemberSender(senderMember, this.#channels.hooks.memberName)
+        : undefined;
+      const person = resolvedSender
+        ? { id: resolvedSender.id, name: resolvedSender.name }
         : (this.#channels.hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" });
       return openBotToolResult(
         yield* this.#channels.manageChannelRoutineFromDirectChat({

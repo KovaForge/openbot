@@ -20,6 +20,7 @@ import {
   channelPageTasks,
   isReleasedRoutineSchedule,
   marketplaceSuggestionEvent,
+  memberDisplayName,
   parseChannelCommand,
   parseChannelRead,
   settingLinkEvent,
@@ -161,7 +162,7 @@ export async function routeChannels(
       input,
       {
         id: member.id,
-        name: member.name ?? "Team member",
+        name: memberDisplayName(member),
         unusableAgentIds: agentsWithoutChat(context, channels, input.channelId, channelHiddenAgentIds),
       },
       (queued) => {

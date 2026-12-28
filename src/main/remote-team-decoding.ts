@@ -54,11 +54,14 @@ export function decodeTeamMember(value: unknown): TeamMemberSummary {
   const record = decodeRecord(value, "team member");
   const role = requiredString(record, "role");
   if (role !== "owner" && role !== "admin" && role !== "member") throw new Error("Invalid team member role.");
+  const serverDisplayName =
+    record.serverDisplayName === undefined ? undefined : nullableString(record, "serverDisplayName");
   return {
     id: requiredString(record, "id"),
     username: requiredString(record, "username"),
     email: nullableString(record, "email"),
     name: nullableString(record, "name"),
+    ...(serverDisplayName === undefined ? {} : { serverDisplayName }),
     avatarUrl: nullableString(record, "avatarUrl"),
     role,
     createdAt: requiredString(record, "createdAt"),

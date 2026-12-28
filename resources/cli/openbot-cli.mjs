@@ -27,10 +27,13 @@ const USAGE = `Usage:
   openbot-cli setting get <name> [--json]
   openbot-cli setting set <name> <value|-> [--json]
   openbot-cli setting backup-now [--json]
+  openbot-cli member list [--json]
+  openbot-cli member set-name <member> <name> [--json]
 
 <agent> is an agent ID or an agent name. Only agents with Local scripts on are found.
+<member> is a member ID or a unique member name. Pass "" as <name> to clear the server name.
 A task, an instruction or a setting value of "-" is read from standard input.
-"setting" needs the server switch "Command line settings", which an owner or admin turns on in the app.
+"setting" and "member" need the server switch "Command line settings", which an owner or admin turns on in the app.
 "agent create" makes a teammate of <agent>: it gets the agent's model, account and access limits.
 A schedule is JSON, for example '{"kind":"daily","time":"09:00"}' or '{"kind":"custom","expression":"0 9 * * 1-5"}'.
 
@@ -78,7 +81,7 @@ async function connection(tokenFile = "token") {
     const needed =
       tokenFile === "token"
         ? "no agent has Local scripts on"
-        : 'the server switch "Command line settings" is off (Server settings > General)';
+        : 'the server switch "Command line settings" is off (turn it back on in Server settings > General)';
     throw new CliError(`OpenBot is not running, or ${needed} (no files in ${folder}).`, EXIT.unreachable);
   }
 }
@@ -107,7 +110,7 @@ async function request(target, method, path, body, timeout = 30000) {
         : `HTTP ${reply.status}`
       : `OpenBot does not answer at ${target.url}.`;
     if (reply && reply.status !== 401) {
-      const outOfReach = reply.status === 403 && !path.startsWith("/v1/settings");
+      const outOfReach = reply.status === 403 && !path.startsWith("/v1/settings") && !path.startsWith("/v1/members");
       throw new CliError(message, outOfReach ? EXIT.unreachable : EXIT.failed);
     }
     const next = attempt === 0 ? await connection(target.tokenFile).catch(() => undefined) : undefined;
@@ -284,6 +287,8 @@ async function execute(words, flags) {
   if (flags.has("--help") || !verb) throw new CliError(USAGE, verb ? EXIT.done : EXIT.usage);
   const limit = waitLimit(flagText(flags, "--timeout") ?? "30m");
   switch (verb) {
+    case "member":
+      return memberCommand(args);
     case "setting":
       return settingCommand(args);
     case "routine":
@@ -495,6 +500,49 @@ async function routineCommand(rest, flags) {
     exitCode: EXIT.done,
     text: `${agent.name}: routine ${routine.name} (${routine.id}) ${routine.active ? "on" : "paused"}.`,
   };
+}
+
+function memberLine({ id, role, name }) {
+  return `${id}\t${role}\t${name}`;
+}
+
+async function memberCommand(rest) {
+  const [action, reference, name] = rest;
+  if (action === "list" && rest.length === 1) {
+    const target = await connection("settings-token");
+    const { members } = await request(target, "GET", "/v1/members");
+    return { result: { members }, exitCode: EXIT.done, text: members.map(memberLine).join("\n") };
+  }
+  if (action !== "set-name" || rest.length !== 3 || !reference || name === undefined) {
+    throw new CliError(USAGE, EXIT.usage);
+  }
+  const target = await connection("settings-token");
+  const { members } = await request(target, "GET", "/v1/members");
+  const key = reference.trim().toLocaleLowerCase();
+  let selected;
+  let count = 0;
+  for (const candidate of members) {
+    if (reference === candidate.id) {
+      selected = candidate;
+      count = 1;
+      break;
+    }
+    if (key !== candidate.name.trim().toLocaleLowerCase()) continue;
+    selected = candidate;
+    count++;
+  }
+  if (count !== 1 || !selected) {
+    const reason = count
+      ? `${count} members are named "${reference}". Use the member ID.`
+      : `No member "${reference}". Run "openbot-cli member list".`;
+    throw new CliError(reason, count ? EXIT.usage : EXIT.unreachable);
+  }
+  const change = await request(target, "POST", `/v1/members/${encodeURIComponent(selected.id)}/name`, { name });
+  const text =
+    change.serverDisplayName === null
+      ? `${change.id}: cleared server name (now ${change.name}).`
+      : `${change.id}: ${change.previous} -> ${change.name}`;
+  return { result: change, exitCode: EXIT.done, text };
 }
 
 function settingLine({ name, value, allowed, writable }) {

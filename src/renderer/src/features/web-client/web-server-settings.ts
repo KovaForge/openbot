@@ -59,7 +59,15 @@ export function createWebServerSettings(options: {
     (presence) => {
       if (!presence) return;
       const signature = untrack(() =>
-        JSON.stringify(presence.members.map((member) => [member.id, member.role, member.disabled, member.online])),
+        JSON.stringify(
+          presence.members.map((member) => [
+            member.id,
+            member.role,
+            member.disabled,
+            member.online,
+            member.serverDisplayName ?? null,
+          ]),
+        ),
       );
       if (signature === previousPresence) return;
       previousPresence = signature;
@@ -102,11 +110,17 @@ export function createWebServerSettings(options: {
       const presenceById = new Map(presence.members.map((member) => [member.id, member]));
       setState((draft) => {
         const keepShownMembers = members === undefined && draft.members.length > 0;
-        draft.members = (keepShownMembers ? draft.members : (members ?? presence.members)).map((member) => ({
-          ...member,
-          online: presenceById.get(member.id)?.online ?? false,
-          typingAgentId: presenceById.get(member.id)?.typingAgentId ?? null,
-        }));
+        draft.members = (keepShownMembers ? draft.members : (members ?? presence.members)).map((member) => {
+          const live = presenceById.get(member.id);
+          const serverDisplayName = live?.serverDisplayName ?? member.serverDisplayName;
+          return {
+            ...member,
+            ...(serverDisplayName === undefined ? {} : { serverDisplayName }),
+            ...(live?.serverDisplayName ? { name: live.name } : {}),
+            online: live?.online ?? false,
+            typingAgentId: live?.typingAgentId ?? null,
+          };
+        });
         if (invites) draft.invites = invites;
       });
     } catch (error) {

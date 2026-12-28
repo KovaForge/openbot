@@ -86,6 +86,27 @@ function changeLine(entry: ServerAuditEntry, t: AppTranslate, show: (value: Valu
           to: { kind: "memberRole", value: change.to },
         }),
       });
+    case "member-renamed":
+      if (!change.from) {
+        return t("server.audit.memberNameSet", {
+          member: show(member(change.member)),
+          to: show(role(change.to)),
+        });
+      }
+      if (!change.to) {
+        return t("server.audit.memberNameCleared", {
+          member: show(member(change.member)),
+          from: show(role(change.from)),
+        });
+      }
+      return t("server.audit.memberNameChanged", {
+        member: show(member(change.member)),
+        change: show({
+          kind: "step",
+          from: role(change.from),
+          to: role(change.to),
+        }),
+      });
     case "role-created":
       return t("server.audit.roleCreated", { role: show(role(change.role.name)) });
     case "role-renamed":
@@ -132,6 +153,8 @@ function changeMark(change: ServerAuditChange): { icon: () => JSX.Element; tone:
       return { icon: () => <LogOut />, tone: "danger" };
     case "member-role":
       return { icon: () => <Crown />, tone: change.to === "admin" ? "success" : "danger" };
+    case "member-renamed":
+      return { icon: () => <Pencil />, tone: "accent" };
     case "role-created":
       return { icon: () => <ShieldCheck />, tone: "success" };
     case "role-renamed":

@@ -14,6 +14,7 @@ import {
   type FreeResetModeSettings,
   type HostTurnLimitsInput,
   parseAtomicCommitOwners,
+  type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -95,6 +96,7 @@ let audit: { setting: string; from: string; to: string; outcome: string }[];
 let auditFails: boolean;
 let mixed: boolean;
 let backups: number;
+let members: TeamMemberSummary[];
 
 function sources(): AutomationSettingsSources {
   let freeReset: FreeResetModeSettings = DEFAULT_FREE_RESET_MODE_SETTINGS;
@@ -159,6 +161,26 @@ beforeEach(async () => {
   auditFails = false;
   mixed = true;
   backups = 0;
+  members = [
+    {
+      id: "m-owner",
+      username: "op_owner@example.com",
+      email: "op_owner@example.com",
+      name: "Owner",
+      role: "owner",
+      createdAt: "2026-12-28T00:00:00.000Z",
+      disabled: false,
+    },
+    {
+      id: "m-user",
+      username: "op_sam.lee@example.com",
+      email: "op_sam.lee@example.com",
+      name: null,
+      role: "member",
+      createdAt: "2026-12-28T00:00:00.000Z",
+      disabled: false,
+    },
+  ];
   const access = new AutomationSettings(sources());
   server = new AutomationServer({
     root,
@@ -203,6 +225,27 @@ beforeEach(async () => {
         return async (outcome) => {
           entry.outcome = outcome;
         };
+      },
+      members: {
+        list: () => members,
+        setName: async (memberId, serverDisplayName) => {
+          const target = members.find((candidate) => candidate.id === memberId);
+          if (!target) throw new Error("Team member not found.");
+          if (target.role === "owner") throw new Error("The owner account cannot be changed.");
+          const updated: TeamMemberSummary = {
+            ...target,
+            ...(serverDisplayName ? { serverDisplayName, name: serverDisplayName } : { name: null }),
+          };
+          if (!serverDisplayName) delete updated.serverDisplayName;
+          members = members.map((candidate) => (candidate.id === memberId ? updated : candidate));
+          audit.push({
+            setting: `member:${memberId}`,
+            from: target.serverDisplayName ?? "",
+            to: serverDisplayName ?? "",
+            outcome: "applied",
+          });
+          return updated;
+        },
       },
     },
   });
@@ -430,6 +473,40 @@ describe("server settings from the command line", () => {
     expect(audit).toEqual([]);
   });
 
+  it("refuses a rename whose body arrives after the switch went off", async () => {
+    await turn(true);
+    const [url, token] = await Promise.all(["url", "settings-token"].map((name) => readFile(join(root, name), "utf8")));
+    const body = JSON.stringify({ name: "Casey" });
+    const pending = httpRequest(`${url?.trim()}/v1/members/m-user/name`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token?.trim()}`,
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+      },
+    });
+    const status = new Promise<number | undefined>((done, fail) => {
+      pending.on("response", (response) => done(response.resume().statusCode));
+      pending.on("error", fail);
+    });
+    pending.write(body.slice(0, 5));
+    await setTimeout(100);
+    enabled = false;
+    server.revokeSettingsToken();
+    pending.end(body.slice(5));
+    expect(await status).toBe(403);
+    expect(members.find((m) => m.id === "m-user")?.serverDisplayName).toBeUndefined();
+    expect(audit).toEqual([]);
+  });
+
+  it("does not rename a disabled member", async () => {
+    await turn(true);
+    members = members.map((member) => (member.id === "m-user" ? { ...member, disabled: true } : member));
+    expect((await cli("member", "set-name", "m-user", "Casey")).code).not.toBe(0);
+    expect(members.find((m) => m.id === "m-user")?.serverDisplayName).toBeUndefined();
+    expect(audit).toEqual([]);
+  });
+
   it("writes no Local scripts or Board token when only the settings switch is on", async () => {
     agentsOn = false;
     await turn(true);
@@ -444,6 +521,42 @@ describe("server settings from the command line", () => {
     expect(list.code).toBe(0);
     for (const hidden of ["door code", "private-repo", "m-1"]) expect(list.out).not.toContain(hidden);
     expect((await cli("setting", "get", "sharedInstructions")).out).toContain('"rulesCharacters":21');
+  });
+
+  it("lists members without emails and changes only non-owner names with the settings token", async () => {
+    expect((await cli("member", "list")).code).toBe(5);
+    await turn(true);
+    expect(await call("token", "/v1/members")).toBe(403);
+    expect(await call("board-token", "/v1/members")).toBe(403);
+    expect(await call("settings-token", "/v1/members/m-user/role")).toBe(403);
+    expect(await call("settings-token", "/v1/invites")).toBe(403);
+
+    const listed = await cli("member", "list");
+    expect(listed.code).toBe(0);
+    expect(listed.out).toContain("m-user\tmember\tSam Lee");
+    expect(listed.out).not.toContain("@example.com");
+
+    const ownerAttempt = await cli("member", "set-name", "m-owner", "Boss");
+    expect(ownerAttempt.code).toBe(1);
+
+    const url = (await readFile(join(root, "url"), "utf8")).trim();
+    const token = (await readFile(join(root, "settings-token"), "utf8")).trim();
+    const extraField = await fetch(`${url}/v1/members/m-user/name`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Casey", role: "admin" }),
+    });
+    expect(extraField.status).toBe(400);
+
+    const renamed = await cli("member", "set-name", "Sam Lee", "Casey");
+    expect(renamed.code).toBe(0);
+    expect(renamed.out).toContain("m-user: Sam Lee -> Casey");
+    expect(members.find((m) => m.id === "m-user")?.serverDisplayName).toBe("Casey");
+
+    const cleared = await cli("member", "set-name", "m-user", "");
+    expect(cleared.code).toBe(0);
+    expect(cleared.out).toContain("m-user: cleared server name (now Sam Lee).");
+    expect(members.find((m) => m.id === "m-user")?.serverDisplayName).toBeUndefined();
   });
 });
 

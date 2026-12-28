@@ -1,4 +1,5 @@
 import { INPUT_LIMITS } from "./input-limits";
+import { isEmailAddress } from "./ipc-email";
 
 const DOMAIN_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/iu;
 const EMAIL_LOCAL_PART_PATTERN = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/u;
@@ -54,6 +55,18 @@ export function validateProfileName(value: string): ProfileNameValidationResult 
     return { name, error: "too-long" };
   }
   return { name, error: null };
+}
+
+export function validateServerMemberName(value: string | null): ProfileNameValidationResult {
+  if (value === null) return { name: "", error: null };
+  const name = normalizeAccountName(value);
+  if (name.length === 0) {
+    return hasUnsafeAccountNameCharacters(value) ? { name: "", error: "unsafe" } : { name: "", error: null };
+  }
+  const result = validateProfileName(value);
+  if (!result.error && (isEmailAddress(result.name) || !/[\p{L}\p{N}]/u.test(result.name)))
+    return { name: result.name, error: "unsafe" };
+  return result;
 }
 
 function countVisibleCharacters(value: string): number {

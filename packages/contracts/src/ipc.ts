@@ -99,6 +99,7 @@ export * from "./ipc-mcp-access";
 export * from "./ipc-mcp-servers";
 export * from "./ipc-media-approval";
 export * from "./ipc-media-approval-credits";
+export * from "./ipc-member-name";
 export * from "./ipc-message-pins";
 export * from "./ipc-messaging";
 export * from "./ipc-model-visibility";

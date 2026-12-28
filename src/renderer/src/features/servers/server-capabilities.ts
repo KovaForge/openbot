@@ -65,6 +65,7 @@ export function serverSupportsCapability(
       capability === "free-reset-mode-v1" ||
       capability === "atomic-commits-v1" ||
       capability === "cli-settings-v1" ||
+      capability === "member-display-name-v1" ||
       capability === "channel-browser-v1" ||
       capability === "agent-duplication" ||
       capability === "model-scoped-usage" ||

@@ -25,6 +25,7 @@ import {
   isAgentEvent,
   isTeamRealtimeEvent,
   isWorkflowBuilderAgentId,
+  memberDisplayName,
   type SidebarLayoutSnapshot,
   type TeamMemberSummary,
   type TeamPresenceSnapshot,
@@ -419,6 +420,7 @@ import { GITHUB_AGENT_ACCESS_CAPABILITY, MCP_ACCESS_CAPABILITY } from "@openbot/
 import { MCP_MANY_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-many-servers-v1";
 import { MCP_SERVERS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-servers-events-v1";
 import { MEDIA_APPROVAL_CREDITS_CAPABILITY } from "@openbot/contracts/team-protocol/media-approval-credits-v1";
+import { MEMBER_DISPLAY_NAME_CAPABILITY } from "@openbot/contracts/team-protocol/member-display-name-v1";
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { MESSAGING_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/messaging-status-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
@@ -690,6 +692,7 @@ import {
   requestCapabilityListsV10,
   requestProtocol,
   stringField,
+  teamMemberDisplayName,
   WEBRTC_FRAME_BODY_BUDGET,
 } from "./team-api/request-helpers";
 import { routeAcpRegistry } from "./team-api/route-acp-registry";
@@ -822,6 +825,7 @@ import { routeMediaApprovalChoice } from "./team-api/route-media-approval-choice
 import { routeMediaApprovalCredits } from "./team-api/route-media-approval-credits";
 import { routeMeetModel } from "./team-api/route-meet-model";
 import { routeMemberAccountUsage } from "./team-api/route-member-account-usage";
+import { routeMemberDisplayName } from "./team-api/route-member-display-name";
 import { routeMemberMessageStats } from "./team-api/route-member-message-stats";
 import { routeMemoryReview } from "./team-api/route-memory-review";
 import { routeMessageDelete } from "./team-api/route-message-delete";
@@ -1056,6 +1060,7 @@ export class TeamApiServer {
     agents: () => this.#options.agents,
     channels: () => this.#options.channels,
     database: () => this.#options.channels?.store.database,
+    memberName: (memberId) => teamMemberDisplayName(this.#options.store, memberId),
     response: (viewer, method, path, value) => this.#syncResponse(viewer, method, path, value),
   };
   readonly #sync = new SyncHub<TeamSyncViewer, Ws.WebSocket>(
@@ -1396,6 +1401,7 @@ export class TeamApiServer {
         const memberConnections = connections.filter((connection) => connection.memberId === member.id);
         return {
           ...member,
+          name: memberDisplayName(member),
           online: memberConnections.length > 0 || (member.id === owner?.id && this.#server !== null),
           typingAgentId:
             (member.id === owner?.id ? this.#localTypingAgentId : null) ??
@@ -2152,6 +2158,14 @@ export class TeamApiServer {
       if ((await routeFreeResetMode(context, this.#options.admin)) === "handled") return;
       if ((await routeAtomicCommits(context, this.#options.admin)) === "handled") return;
       if ((await routeCliSettings(context, this.#options.admin)) === "handled") return;
+      if (
+        (await routeMemberDisplayName(context, {
+          store: this.#options.store,
+          updateMember: this.#options.updateMember,
+          refreshPresence: () => this.refreshPresence(),
+        })) === "handled"
+      )
+        return;
       if ((await routeHostAgentLimit(context, this.#options.admin)) === "handled") return;
       if ((await routeHostRestart(context, this.#options.admin)) === "handled") return;
       if ((await routeHostPersonality(context, this.#options.admin)) === "handled") return;
@@ -2631,6 +2645,7 @@ export class TeamApiServer {
         videoGeneration: capabilities.has(TEAM_VIDEO_GENERATION_CAPABILITY),
         memoryChanges: capabilities.has(TEAM_MEMORY_CHANGES_CAPABILITY),
         turnStartedAt: capabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
+        memberDisplayNames: capabilities.has(MEMBER_DISPLAY_NAME_CAPABILITY),
       });
       if (encoded === null) return null;
       if (eventSkipsMessageExtensions(visible.type)) return encoded;
@@ -3937,6 +3952,7 @@ export class TeamApiServer {
       queueHold: route.capabilities.has(QUEUE_HOLD_CAPABILITY),
       queueHoldSignIn: route.capabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
       queueWelcome: route.capabilities.has(QUEUE_WELCOME_CAPABILITY),
+      memberDisplayNames: route.capabilities.has(MEMBER_DISPLAY_NAME_CAPABILITY),
     };
     const projected = Boolean(
       status < 400 && route.hiddenAgentIds && (route.protocol < 8 || route.hiddenAgentIds.size > 0),
@@ -4618,6 +4634,7 @@ export class TeamApiServer {
         if (capability === FREE_RESET_MODE_CAPABILITY) return this.#options.admin?.freeResetMode !== undefined;
         if (capability === ATOMIC_COMMITS_CAPABILITY) return this.#options.admin?.atomicCommits !== undefined;
         if (capability === CLI_SETTINGS_CAPABILITY) return this.#options.admin?.cliSettings !== undefined;
+        if (capability === MEMBER_DISPLAY_NAME_CAPABILITY) return true;
         if (capability === HOST_AGENT_LIMIT_CAPABILITY) return this.#options.admin?.agentLimit !== undefined;
         if (capability === HOST_RESTART_CAPABILITY) return this.#options.admin?.restart !== undefined;
         if (capability === OWNER_TRANSFER_CAPABILITY) return this.#options.admin?.ownerTransfer === true;

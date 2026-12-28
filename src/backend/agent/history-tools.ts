@@ -5,8 +5,10 @@ import {
   type ConversationTraceStep,
   type ConversationTurnTrace,
   isNoAnswerNotice,
+  type MemberNameResolver,
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+  resolveMemberSender,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
@@ -377,8 +379,9 @@ interface HistoryToolOptions {
   waitingMessages?(agentId: string, threadId: string): readonly WaitingMessage[];
   waitingAgentMessages?(agentId: string, threadId: string): number;
   threadWork?(threadId: string): ThreadWork | null;
-  store: AgentStore;
+  store: Pick<AgentStore, "database" | "list">;
   redact(text: string): string;
+  memberName?: MemberNameResolver;
   capturedSteps(session: ProviderSession): Effect.Effect<Map<string, string> | null, ToolOperationFailed>;
   pageText(attachmentId: string): Effect.Effect<string | null>;
   recentThreads(
@@ -966,7 +969,9 @@ export class HistoryTools {
       if (search) offset = match < text.length ? Math.max(0, match - 100) : 0;
       const excerpt = text.slice(offset, offset + (search ? 400 : 12000));
       const sentTo = message.exchange?.direction === "outgoing" ? message.exchange.recipientAgentIds : null;
-      const answeredBy = message.uiBlock?.state.respondedBy;
+      const answeredBy = message.uiBlock?.state.respondedBy
+        ? resolveMemberSender(message.uiBlock.state.respondedBy, this.#options.memberName)
+        : undefined;
       const entry: HistoryEntry = {
         messageId: message.id,
         author: sentTo ? "assistant" : message.author,

@@ -174,6 +174,7 @@ export interface ChannelHooks {
   rootTaskCompleted?(channelId: string, task: ChannelTask, assignment: ChannelAssignment): void;
   routines?: ChannelRoutineToolPort;
   board?: ChannelBoardToolPort;
+  memberName?: (memberId: string) => string | undefined;
   settleMissedRoutines?(channelId: string): void;
   routinesChanged?(channelId: string): void;
   error(error: unknown): void;
@@ -394,6 +395,7 @@ export class ChannelService {
       database,
       (agentIds) => hooks.memberFoldersChanged?.(agentIds),
       () => new Map(hooks.agents().map((agent) => [agent.id, agent.name] as const)),
+      hooks.memberName,
     );
     setChannelFolderSource((agentId, channelId) => this.store.memberFolders(agentId, channelId));
     this.memories = new ChannelMemoryStore(database);

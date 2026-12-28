@@ -7,6 +7,9 @@ import {
   type ConversationPage,
   type ConversationPageAnchor,
   canAdministerServer,
+  type MemberNameResolver,
+  resolveConversationMessagesSenders,
+  resolveConversationReferencesSenders,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
@@ -52,6 +55,7 @@ export interface TeamSyncLogSources {
   >;
   channels(): TeamSyncChannels | undefined;
   database(): Pick<OpenBotDatabase, "connection"> | undefined;
+  memberName?: MemberNameResolver;
   response(viewer: TeamSyncViewer, method: string, path: string, value: TeamSyncLogBody): unknown;
 }
 
@@ -493,8 +497,13 @@ function agentRows(
 ): { rows: SyncLogRow[]; references: SyncLogReference[] } {
   const body = sources.response(viewer, "GET", TEAM_API_ROUTES.agent.conversationPage(page.agentId), {
     ...page,
-    messages: page.messages.map(fittedMessage),
-    references: Object.fromEntries(Object.entries(page.references).map(([id, item]) => [id, fittedMessage(item)])),
+    messages: resolveConversationMessagesSenders(page.messages, sources.memberName).map(fittedMessage),
+    references: Object.fromEntries(
+      Object.entries(resolveConversationReferencesSenders(page.references, sources.memberName)).map(([id, item]) => [
+        id,
+        fittedMessage(item),
+      ]),
+    ),
   });
   const rows = encodedRows(body, (_message, key) => {
     const order = orders.get(key);

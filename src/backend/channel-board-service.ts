@@ -16,8 +16,10 @@ import {
   MAX_BOARD_CARDS,
   MAX_BOARD_DESCRIPTION,
   MAX_BOARD_TITLE,
+  type MemberNameResolver,
   type ReorderBoardCardsInput,
   type RetryBoardCardInput,
+  resolveChannelAuthorName,
   type SetBoardCardMyDayInput,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
   type StopBoardCardInput,
@@ -69,6 +71,7 @@ export interface ChannelBoardHooks {
   availableModelFamilies?(channelId: string): string[];
   freeResetPhase?(): "idle" | "active" | "restoring";
   localActor?(): { id: string; name: string };
+  memberName?: MemberNameResolver;
   now?: () => Date;
 }
 
@@ -1213,6 +1216,10 @@ export class ChannelBoardService implements RoutineDueSource {
     const submissionId = card.submissionId;
     const promptText = formatCardPrompt(card, parent, this.#store.cardSource(card.id));
     const external = card.external || Boolean(parent?.external);
+    const creatorName = resolveChannelAuthorName(
+      { kind: "member", id: card.createdByPersonId, name: card.createdByName },
+      this.#hooks.memberName,
+    );
     const issued = yield* Effect.result(
       this.#channels
         .command(
@@ -1223,10 +1230,10 @@ export class ChannelBoardService implements RoutineDueSource {
             text: promptText,
             requestMessageId,
             cardId: card.id,
-            author: { id: card.createdByPersonId, name: card.createdByName },
+            author: { id: card.createdByPersonId, name: creatorName },
             ...(external ? { external: true } : {}),
           },
-          { id: card.createdByPersonId, name: card.createdByName },
+          { id: card.createdByPersonId, name: creatorName },
           (queued) => {
             const current = this.#store.getCard(card.id);
             if (!current || !current.released || current.cancelledAt !== null) return null;
@@ -1511,7 +1518,10 @@ export class ChannelBoardService implements RoutineDueSource {
       requestMessageId: row.requestMessageId,
       submissionId: row.submissionId,
       createdByPersonId: row.createdByPersonId,
-      createdByName: row.createdByName,
+      createdByName: resolveChannelAuthorName(
+        { kind: "member", id: row.createdByPersonId, name: row.createdByName },
+        this.#hooks.memberName,
+      ),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       status,
@@ -1605,7 +1615,10 @@ export class ChannelBoardService implements RoutineDueSource {
       requestMessageId: null,
       submissionId: null,
       createdByPersonId: row.createdByPersonId,
-      createdByName: row.createdByName,
+      createdByName: resolveChannelAuthorName(
+        { kind: "member", id: row.createdByPersonId, name: row.createdByName },
+        this.#hooks.memberName,
+      ),
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
       status,

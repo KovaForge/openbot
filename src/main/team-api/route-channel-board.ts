@@ -1,6 +1,7 @@
 import {
   type BoardSnapshot,
   canAdministerServer,
+  memberDisplayName,
   parseCancelBoardCardInput,
   parseCreateBoardCardInput,
   parseReorderBoardCardsInput,
@@ -64,7 +65,7 @@ export async function routeChannelBoard(
   const body = await readJson(request);
   const actor = {
     personId: member.id,
-    name: member.name || member.email || member.id,
+    name: memberDisplayName(member),
   };
   try {
     switch (url.pathname) {

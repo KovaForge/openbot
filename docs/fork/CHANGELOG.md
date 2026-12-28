@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### No full email address as a message sender name
+
+Members without a display name no longer appear in chats with their full sign-in email address, and owners and admins can now set a server-specific display name for any non-owner member in Server settings > Members or with `openbot-cli member set-name <member> <name>` (behind the existing "Command line settings" switch and its own token). One shared helper chooses the admin-set server name first, then the member's account display name, then a short readable name from the part before `@` (dropping a leading `op_` prefix, spacing separators, and capitalising words), or falls back to "Team member" when nothing readable remains. The optional server name is stored alongside the account name, never overwritten by account sync, kept across restarts, recorded in the server audit log, shown in the member's own Profile settings, and sent through the existing `name` field so the phone app picks it up without a mobile build. Existing direct messages, channel messages, previews, pinned messages, and Board cards resolve the member's current name when sent from the server without rewriting stored messages. Member management screens for owners and admins still show email addresses, and `openbot-cli member list` shows only id, role, and name.
+
+**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained server-side privacy and member-name feature).
+
 ### Hide empty sidebar categories from members
 
 Members who are not owners or admins now receive a sidebar category only when it contains a chat they can see (directly or inside a nested category), or when they created it and it holds nothing hidden. Hidden category names, IDs, and chat IDs are omitted by the server across desktop, web, phone sync, and watch snapshots. Categories appear and disappear automatically as access changes, and member edits leave hidden categories and chats untouched.
@@ -36,7 +42,7 @@ On 28 December a task ended after "I'm taking over ...", and nothing continued i
 
 ### Server settings from the command line
 
-`openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works only while an owner or admin has switched on "Command line settings" in the app; the switch is off by default. Passwords, keys, members, permissions and spending limits cannot be changed this way, and each change is in the server audit log.
+`openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works only while an owner or admin has switched on "Command line settings" in the app; the switch is off by default. Passwords, keys, member roles, invites, removals and access, permissions and spending limits cannot be changed this way, and each change is in the server audit log.
 
 - Status: Committed, not live yet.
 - Upstream PR: No (not proposed).
@@ -59,6 +65,7 @@ The configuration backup stopped, uploading nothing, when an instruction held an
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | Committed, not live yet | Yes |
 | [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | Merged | Yes |
 | [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | Merged | Maybe |
 | [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | Merged | No |

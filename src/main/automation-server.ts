@@ -16,10 +16,12 @@ import {
   isAgentProvider,
   isProviderAccountId,
   isReasoningEffort,
+  memberDisplayName,
   type QueueDelivery,
   type Routine,
   type RoutineRun,
   type SaveAgentInstructionsInput,
+  type TeamMemberSummary,
   type UpdateAgentInput,
   type UpdateRoutineInput,
 } from "@openbot/contracts/ipc";
@@ -65,6 +67,7 @@ import { parseCreateRoutine, parseUpdateRoutine } from "./ipc/agent-inputs";
 import { listenLoopback } from "./listen-loopback";
 import { HttpError } from "./team-api/http-error";
 import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
+import { memberUpdateHttpError, parseServerDisplayNameField } from "./team-api/route-member-display-name";
 
 const logger = createOpenBotLogger("automation");
 
@@ -77,6 +80,7 @@ const AGENT_TOKEN_FILES = [
   AUTOMATION_BOARD_HEADERS_FILE,
 ];
 const SETTINGS_PATH = /^\/v1\/settings(?:\/([^/]+))?$/;
+const MEMBERS_PATH = /^\/v1\/members(?:\/([^/]+)\/name)?$/;
 const BACKUP_RUN_PATH = "/v1/settings-backup/run";
 const SETTING_CHANGES_PER_HOUR = 60;
 const SETTING_BODY_LIMIT_BYTES = 256 * 1024;
@@ -149,6 +153,10 @@ export interface AutomationServerOptions {
     enabled: () => boolean;
     access: () => AutomationSettings;
     audit: (change: { setting: string; from: string; to: string }) => Promise<FinishAudit>;
+    members?: {
+      list: () => readonly TeamMemberSummary[];
+      setName: (memberId: string, serverDisplayName: string | null) => Promise<TeamMemberSummary>;
+    };
   };
 }
 
@@ -312,7 +320,12 @@ export class AutomationServer {
       const full = matchesToken(authorization, this.#token);
       if (!full && !matchesToken(authorization, this.#boardToken))
         return send(response, 401, { error: "unauthorized" });
-      if (SETTINGS_PATH.test(path) || path === BACKUP_RUN_PATH)
+      if (
+        SETTINGS_PATH.test(path) ||
+        path === BACKUP_RUN_PATH ||
+        MEMBERS_PATH.test(path) ||
+        path.startsWith("/v1/members/")
+      )
         return send(response, 403, { error: "This token does not open the server settings." });
       if (isBoardPath(path))
         return await routeAutomationBoard({ request, response, url }, this.#options.board, this.#boardChannels());
@@ -357,11 +370,13 @@ export class AutomationServer {
 
   async #settingsRequest(request: IncomingMessage, response: ServerResponse, path: string): Promise<void> {
     const settings = this.#options.settings;
+    const off =
+      "Server settings from the command line are off. Turn on Command line settings in Server settings > General.";
     const allowed = () => {
       if (!settings?.enabled() || !matchesToken(request.headers.authorization, this.#settingsToken))
-        throw new HttpError(403, "Server settings from the command line are off.");
+        throw new HttpError(403, off);
     };
-    if (!settings?.enabled()) return send(response, 403, { error: "Server settings from the command line are off." });
+    if (!settings?.enabled()) return send(response, 403, { error: off });
     if (path === BACKUP_RUN_PATH) {
       if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
       await readJson(request);
@@ -371,6 +386,9 @@ export class AutomationServer {
         .backUpNow(() => settings.audit({ setting: "configBackup", from: "", to: "back up now" }), allowed);
       logger.info("A command line request ran the configuration backup.");
       return send(response, 200, status);
+    }
+    if (path === "/v1/members" || path.startsWith("/v1/members/")) {
+      return this.#membersRequest(request, response, path, allowed);
     }
     const match = SETTINGS_PATH.exec(path);
     if (!match) return send(response, 403, { error: "This token opens only the server settings routes." });
@@ -397,6 +415,57 @@ export class AutomationServer {
       );
     logger.info(`A command line request changed the server setting ${change.name}.`);
     send(response, 200, change);
+  }
+
+  async #membersRequest(
+    request: IncomingMessage,
+    response: ServerResponse,
+    path: string,
+    allowed: () => void,
+  ): Promise<void> {
+    const members = this.#options.settings?.members;
+    if (!members) return send(response, 403, { error: "This token opens only the server settings routes." });
+    const match = MEMBERS_PATH.exec(path);
+    if (!match) return send(response, 403, { error: "This token opens only the member name routes." });
+    if (match[1] === undefined) {
+      if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
+      const list = members
+        .list()
+        .filter((member) => !member.disabled)
+        .map((member) => ({
+          id: member.id,
+          name: memberDisplayName(member),
+          role: member.role,
+        }));
+      return send(response, 200, { members: list });
+    }
+    const memberId = decodePathPart(match[1]);
+    if (memberId === null) return send(response, 404, { error: "not found" });
+    if (request.method !== "POST") return send(response, 405, { error: "method not allowed" });
+    const body = await readJson(request, SETTING_BODY_LIMIT_BYTES);
+    requireOnlyKeys(body, MEMBER_NAME_KEYS);
+    if (!isString(body.name)) throw new HttpError(400, "name must be a string.");
+    const serverDisplayName = parseServerDisplayNameField(body.name);
+    const current = members.list().find((candidate) => candidate.id === memberId);
+    if (!current || current.disabled) throw new HttpError(404, sourceText("error.team.memberNotFound"));
+    if (current.role === "owner") throw new HttpError(403, sourceText("error.team.ownerCannotChange"));
+    this.#takeSettingSlot();
+    const previous = memberDisplayName(current);
+    let updated: TeamMemberSummary;
+    allowed();
+    try {
+      updated = await members.setName(memberId, serverDisplayName);
+    } catch (error) {
+      memberUpdateHttpError(error);
+    }
+    logger.info(`A command line request changed the name of member ${memberId}.`);
+    send(response, 200, {
+      id: updated.id,
+      previous,
+      name: memberDisplayName(updated),
+      serverDisplayName: updated.serverDisplayName ?? null,
+      role: updated.role,
+    });
   }
 
   #takeSettingSlot(): void {
@@ -765,6 +834,7 @@ function agentBodyLimit(route: string): number {
 const SETTINGS_KEYS: ReadonlySet<string> = new Set(["provider", "model", "reasoningEffort", "providerAccountId"]);
 const PROFILE_KEYS: ReadonlySet<string> = new Set(["name", "title", "description"]);
 const SETTING_KEYS: ReadonlySet<string> = new Set(["value"]);
+const MEMBER_NAME_KEYS: ReadonlySet<string> = new Set(["name"]);
 const TEAMMATE_KEYS: ReadonlySet<string> = new Set([
   "name",
   "title",

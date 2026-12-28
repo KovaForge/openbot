@@ -1,4 +1,4 @@
-import { canAdministerServer, parseApplyAgentImportInput } from "@openbot/contracts/ipc";
+import { canAdministerServer, memberDisplayName, parseApplyAgentImportInput } from "@openbot/contracts/ipc";
 import {
   AGENT_IMPORT_CAPABILITY,
   AGENT_IMPORT_ROUTES,
@@ -89,7 +89,7 @@ export async function routeAgentImport(
       runCauseEffect(
         agentImport.apply(input, {
           owner: member.id,
-          actor: { id: member.id, name: member.name ?? "Team member" },
+          actor: { id: member.id, name: memberDisplayName(member) },
           ...(typeof body.timezone === "string" ? { timezone: body.timezone } : {}),
           reviseSkills: canAdministerServer(member.role),
         }),

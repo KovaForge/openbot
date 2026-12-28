@@ -86,6 +86,7 @@ import {
   LARGE_AGENT_LISTS_CLOSE_REASON,
 } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
 import { MCP_MANY_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-many-servers-v1";
+import { MEMBER_DISPLAY_NAME_CAPABILITY } from "@openbot/contracts/team-protocol/member-display-name-v1";
 import { addNearPayments, TEAM_NEAR_PAYMENT_CAPABILITY } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { OPENBOT_MCP_LINK_ROUTE } from "@openbot/contracts/team-protocol/openbot-mcp-v1";
 import { eventSkipsMessageExtensions, optionalTeamEvent } from "@openbot/contracts/team-protocol/optional-events";
@@ -1253,6 +1254,7 @@ export class TeamWebRtcHostPeer {
             queueHold: peerCapabilities.has(QUEUE_HOLD_CAPABILITY),
             queueHoldSignIn: peerCapabilities.has(QUEUE_HOLD_SIGN_IN_CAPABILITY),
             queueWelcome: peerCapabilities.has(QUEUE_WELCOME_CAPABILITY),
+            memberDisplayNames: peerCapabilities.has(MEMBER_DISPLAY_NAME_CAPABILITY),
           };
           const encoded = yield* remoteDecode(() =>
             withBlockExtensions(
@@ -1367,6 +1369,7 @@ export class TeamWebRtcHostPeer {
               videoGeneration: this.#peerCapabilities.has(TEAM_VIDEO_GENERATION_CAPABILITY),
               memoryChanges: this.#peerCapabilities.has(TEAM_MEMORY_CHANGES_CAPABILITY),
               turnStartedAt: this.#peerCapabilities.has(TEAM_TURN_STARTED_AT_CAPABILITY),
+              memberDisplayNames: this.#peerCapabilities.has(MEMBER_DISPLAY_NAME_CAPABILITY),
             });
         const skipExtensions =
           isDynamicRecord(event) && isString(event.type) && eventSkipsMessageExtensions(event.type);

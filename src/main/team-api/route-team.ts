@@ -11,6 +11,7 @@ import type { TeamApiBrowser, TeamApiBrowserView, TeamApiOptions, TeamApiRemoteS
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { nullableString, pathIdentifier, readJson, requireAdmin, stringField } from "./request-helpers";
+import { memberUpdateHttpError, parseServerDisplayNameField } from "./route-member-display-name";
 
 export interface TeamRouteDependencies {
   store: Pick<
@@ -135,26 +136,35 @@ export async function routeTeam(
     const body = await readJson(request);
     const role = body.role;
     const disabled = body.disabled;
+    const hasServerDisplayName = "serverDisplayName" in body && body.serverDisplayName !== undefined;
     if (role !== undefined && role !== "admin" && role !== "member") {
       throw new HttpError(400, "Invalid role.");
     }
     if (disabled !== undefined && !isBoolean(disabled)) {
       throw new HttpError(400, "disabled must be a boolean.");
     }
+    const serverDisplayName = hasServerDisplayName ? parseServerDisplayNameField(body.serverDisplayName) : undefined;
     const memberId = pathIdentifier(memberMatch[1], "memberId");
-    const patch: { role?: "admin" | "member"; disabled?: boolean } = {
+    const target = store.listMembers().find((candidate) => candidate.id === memberId);
+    if (target?.role === "owner") throw new HttpError(403, sourceText("error.team.ownerCannotChange"));
+    const patch: { role?: "admin" | "member"; disabled?: boolean; serverDisplayName?: string | null } = {
       ...(role ? { role } : {}),
       ...(disabled === undefined ? {} : { disabled }),
+      ...(hasServerDisplayName ? { serverDisplayName } : {}),
     };
-    if (updateMember && hostChanges(memberId))
-      return json(200, await runCauseEffect(updateMember({ memberId, ...patch }, memberAuditName(member))));
-    const updated = await runCauseEffect(store.updateMember(memberId, patch));
-    if (updated.disabled) {
-      await (remoteScreen ? runCauseEffect(remoteScreen.revokeMember(updated.id)) : undefined);
-      browser?.releaseUserControlHeldBy({ kind: "member", memberId: updated.id });
+    try {
+      if (updateMember && hostChanges(memberId))
+        return json(200, await runCauseEffect(updateMember({ memberId, ...patch }, memberAuditName(member))));
+      const updated = await runCauseEffect(store.updateMember(memberId, patch));
+      if (updated.disabled) {
+        await (remoteScreen ? runCauseEffect(remoteScreen.revokeMember(updated.id)) : undefined);
+        browser?.releaseUserControlHeldBy({ kind: "member", memberId: updated.id });
+      }
+      refreshPresence();
+      return json(200, updated);
+    } catch (error) {
+      memberUpdateHttpError(error);
     }
-    refreshPresence();
-    return json(200, updated);
   }
   if (method === "DELETE" && memberMatch) {
     requireAdmin(member);

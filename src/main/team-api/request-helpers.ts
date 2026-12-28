@@ -24,15 +24,18 @@ import {
   isAgentProvider,
   isAvatarHue,
   isAvatarSeed,
+  isNonPersonChannelAuthorId,
   isReasoningEffort,
   isReleasedRoutineSchedule,
   MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX,
+  memberDisplayName,
   type RespondToApprovalInput,
   type RespondToBrowserTakeoverInput,
   ROUTINE_EVENT_ITEM_TYPE_PREFIX,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
   ROUTINE_RUN_EVENT_ITEM_TYPE_PREFIX,
   SETTING_LINK_ITEM_TYPE_PREFIX,
+  SIGNED_OUT_CHANNEL_MEMBER_ID,
   type TeamMemberSummary,
   type UpdateAgentInput,
   USAGE_READING_ITEM_TYPE,
@@ -80,6 +83,7 @@ import { sourceText } from "@openbot/i18n/source";
 import type { ConversationMarkerExclusions } from "../../backend/database/conversation-queries";
 import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
+import type { TeamStore } from "../team-store";
 import { HttpError } from "./http-error";
 import type { TeamApiRequestContext } from "./request-context";
 
@@ -297,7 +301,25 @@ export function firstHeaderValue(value: string | string[] | undefined): string |
 }
 
 export function memberSender(member: TeamMemberSummary): ConversationMessageSender | undefined {
-  return conversationMessageSender(member.id, member.name?.trim() || member.email || member.username);
+  return conversationMessageSender(member.id, memberDisplayName(member));
+}
+
+export function teamMemberDisplayName(
+  store: Pick<TeamStore, "configured" | "getMember" | "getMemberFormerIds" | "listMembers" | "memberAccounts">,
+  memberId: string,
+): string | undefined {
+  if (isNonPersonChannelAuthorId(memberId) || memberId === SIGNED_OUT_CHANNEL_MEMBER_ID) return undefined;
+  if (!store.configured) return undefined;
+  if (memberId.startsWith("local-user:")) {
+    const accountId = memberId.slice("local-user:".length);
+    const account = store.memberAccounts().find((entry) => entry.accountId === accountId);
+    const matched = account ? store.getMember(account.memberId) : null;
+    return matched ? memberDisplayName(matched) : undefined;
+  }
+  const member = store.getMember(memberId);
+  if (member) return memberDisplayName(member);
+  const former = store.listMembers().find((candidate) => store.getMemberFormerIds(candidate.id).includes(memberId));
+  return former ? memberDisplayName(former) : undefined;
 }
 
 export function requireReleasedSchedule(schedule: unknown): void {

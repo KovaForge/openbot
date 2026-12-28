@@ -5022,6 +5022,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         followUpsFocusRequest={followUpsFocusRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
+                        serverDisplayName={
+                          workspace.state.presence?.members.find((member) => member.id === workspace.state.memberId)
+                            ?.serverDisplayName ?? null
+                        }
                         usage={usageCalls}
                       />
                     </LateWindow>

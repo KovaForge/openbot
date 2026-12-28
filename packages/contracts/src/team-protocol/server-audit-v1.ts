@@ -28,6 +28,7 @@ const KNOWN_CHANGES = new Map<string, AdminDecoder>([
   ["member-joined", fields({ kind: kind("member-joined"), member: name, role: memberRole })],
   ["member-removed", fields({ kind: kind("member-removed"), member: name })],
   ["member-role", fields({ kind: kind("member-role"), member: name, from: memberRole, to: memberRole })],
+  ["member-renamed", fields({ kind: kind("member-renamed"), member: name, from: string(200), to: string(200) })],
   ["role-created", fields({ kind: kind("role-created"), role: name })],
   ["role-renamed", fields({ kind: kind("role-renamed"), roleId: identifier, from: string(200), to: string(200) })],
   ["role-deleted", fields({ kind: kind("role-deleted"), role: name })],

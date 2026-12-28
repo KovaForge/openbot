@@ -39,6 +39,8 @@ export interface ProfileActivityState {
 interface SettingsProfileTabProps {
   store: SettingsProfileStore;
   account: CentralAuthUser;
+  serverDisplayName?: string | null | undefined;
+  serverName?: string | null | undefined;
   canListSessions: boolean;
   canRevokeSession: boolean;
   onSignOut?: (() => Promise<void>) | undefined;
@@ -158,6 +160,25 @@ export function SettingsProfileTab(props: SettingsProfileTabProps) {
               </Show>
             </ItemActions>
           </Item>
+          <Show when={props.serverDisplayName?.trim()}>
+            {(name) => (
+              <Item data-settings-row="settings.profile.serverName.title">
+                <ItemContent>
+                  <ItemTitle>{t("settings.profile.serverName.title")}</ItemTitle>
+                  <ItemDescription>
+                    {t("settings.profile.serverName.description", {
+                      server: props.serverName || t("settings.profile.serverName.thisServer"),
+                    })}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Text as="span" class="settings-modal-readonly-value" variant="body">
+                    {name()}
+                  </Text>
+                </ItemActions>
+              </Item>
+            )}
+          </Show>
           <Show when={props.accountDeletion}>
             {(calls) => <AccountDeletionRow calls={calls()} onOpenBilling={props.onOpenBilling} />}
           </Show>

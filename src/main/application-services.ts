@@ -46,10 +46,13 @@ import {
   isUpdateBusyPhase,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
+  memberDisplayName,
   type ProviderRuntimeSnapshot,
   type SidebarPin,
   type SpeechModelStatus,
+  serverAuditName,
   sidebarPinKey,
+  type TeamMemberSummary,
   VOICE_KEY_PROVIDER_NAMES,
   type VoiceModelStatus,
   type VoiceServerSettings,
@@ -3393,6 +3396,7 @@ export async function createApplicationServices({
     channelPersonAgentLevel: (personId, agentId) => host.channelPersonAgentLevel(personId, agentId),
     channelRemotePerson: (personId) => host.channelPersonIsRemote(personId),
     channelLocalActor: () => host.channelActor(),
+    memberDisplayName: (memberId) => host.memberDisplayName(memberId),
     sentFromThisApp: (sender) => host.sentFromThisApp(sender),
     deleteWithRevokedApproval: (agentId, remove) =>
       Effect.suspend(() => {
@@ -3658,6 +3662,9 @@ export async function createApplicationServices({
   let automationSettings = (): AutomationSettings => {
     throw new Error("The server settings are not ready.");
   };
+  let automationMemberName = (_memberId: string, _serverDisplayName: string | null): Promise<TeamMemberSummary> => {
+    throw new Error("The server member settings are not ready.");
+  };
   const automation = new AutomationServer({
     root: store.automationRoot,
     listAgents: () => service.listAgents(),
@@ -3692,6 +3699,10 @@ export async function createApplicationServices({
           serverAudit.recordOrFail(serverId, null, [{ change: { ...change, outcome: "requested" } }]),
         );
         return (outcome) => runCauseEffect(serverAudit.replace(serverId, id, { ...change, outcome }));
+      },
+      members: {
+        list: () => (teamStore.configured ? teamStore.listMembers() : []),
+        setName: (memberId, serverDisplayName) => automationMemberName(memberId, serverDisplayName),
       },
     },
     board: {
@@ -4396,7 +4407,7 @@ export async function createApplicationServices({
   });
   browserMemberName = (memberId) => {
     const member = teamStore.getMember(memberId);
-    return member?.name || member?.username || null;
+    return member ? memberDisplayName(member) : null;
   };
   const browserProfiles = createBrowserProfileService({
     store: browserProfileStore,
@@ -5478,6 +5489,8 @@ export async function createApplicationServices({
       }),
   });
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
+  automationMemberName = (memberId, serverDisplayName) =>
+    runCauseEffect(host.updateMember({ memberId, serverDisplayName }, serverAuditName("command-line", "Command line")));
   providerAccountsHost.watchChanges(service, () => host.providerAccountsListening());
   const hostLive = ManagedRuntime.make(
     HostLiveConnection.layer({

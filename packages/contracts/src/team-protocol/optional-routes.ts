@@ -152,6 +152,7 @@ import { MCP_SIGN_IN_CODECS } from "./mcp-sign-in-v1";
 import { MEDIA_APPROVAL_CHOICE_CODECS } from "./media-approval-choice-v1";
 import { MEDIA_APPROVAL_CREDITS_CODECS } from "./media-approval-credits-v1";
 import { MEMBER_ACCOUNT_USAGE_CODECS } from "./member-account-usage-v1";
+import { MEMBER_DISPLAY_NAME_CODECS } from "./member-display-name-v1";
 import { MEMBER_MESSAGE_STATS_CODECS } from "./member-message-stats-v1";
 import { MEMORY_REVIEW_CODECS } from "./memory-review-v1";
 import { MESSAGE_DELETE_CODECS } from "./message-delete-v1";
@@ -482,6 +483,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...FREE_RESET_MODE_CODECS,
   ...ATOMIC_COMMITS_CODECS,
   ...CLI_SETTINGS_CODECS,
+  ...MEMBER_DISPLAY_NAME_CODECS,
   ...WHATSAPP_CONNECTOR_CODECS,
   ...WHATSAPP_UNLINK_CODECS,
   ...WHATSAPP_WORKING_MESSAGE_CODECS,

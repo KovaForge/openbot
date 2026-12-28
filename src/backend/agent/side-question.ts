@@ -14,6 +14,7 @@ import {
   type ConversationTraceStep,
   type HostSharedInstructions,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
+  readableMemberName,
 } from "@openbot/contracts/ipc";
 import { redactSecrets } from "@openbot/logging";
 import { instructionsFileSection, MEMORY_LABEL, sharedInstructionsSection, tagSafe } from "./developer-instructions";
@@ -72,7 +73,7 @@ export function chatTranscript(
       message.author === "user"
         ? routineSender && (message.source === "routine" || message.itemType === "routine")
           ? routineSender
-          : (message.senderMember?.name ?? "User")
+          : (readableMemberName(message.senderMember?.name) ?? "User")
         : message.senderAgentId
           ? "Another agent"
           : agent.name;

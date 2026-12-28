@@ -145,16 +145,25 @@ export function parseUpdateTeamMember(value: unknown): UpdateTeamMemberInput {
   if (!isObject(value)) throw new Error("Invalid team member update.");
   const role = value.role;
   const disabled = value.disabled;
+  const serverDisplayName = value.serverDisplayName;
   if (role !== undefined && role !== "admin" && role !== "member") {
     throw new Error("Invalid team member role.");
   }
   if (disabled !== undefined && !isBoolean(disabled)) {
     throw new Error("Invalid team member state.");
   }
+  if (
+    serverDisplayName !== undefined &&
+    serverDisplayName !== null &&
+    (!isString(serverDisplayName) || serverDisplayName.length > INPUT_LIMITS.accountName)
+  ) {
+    throw new Error("Invalid team member name.");
+  }
   return {
     memberId: requireString(value.memberId, "memberId"),
     ...(role ? { role } : {}),
     ...(disabled === undefined ? {} : { disabled }),
+    ...(serverDisplayName === undefined ? {} : { serverDisplayName }),
   };
 }
 

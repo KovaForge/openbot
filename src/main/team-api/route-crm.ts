@@ -1,4 +1,10 @@
-import type { CrmActor, CrmCustomer, CrmCustomerPage, CrmOverview } from "@openbot/contracts/ipc";
+import {
+  type CrmActor,
+  type CrmCustomer,
+  type CrmCustomerPage,
+  type CrmOverview,
+  memberDisplayName,
+} from "@openbot/contracts/ipc";
 import { CRM_CAPABILITY, CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
@@ -85,7 +91,7 @@ export async function routeCrm(context: TeamApiRequestContext, crm: TeamApiCrm |
   const actor: CrmActor = {
     kind: "person",
     id: member.id,
-    name: (member.name?.trim() || member.email || member.username).slice(0, ACTOR_NAME_LIMIT),
+    name: memberDisplayName(member).slice(0, ACTOR_NAME_LIMIT),
   };
   switch (path) {
     case CRM_ROUTES.overview:

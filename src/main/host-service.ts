@@ -52,6 +52,9 @@ import {
   DEFAULT_REMOTE_CONTROL_POLICY,
   graphAgentIds,
   isAvatarColor,
+  isNonPersonChannelAuthorId,
+  memberDisplayName,
+  readableMemberName,
   remoteControlAskRefused,
   type ServerAuditName,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
@@ -835,7 +838,7 @@ export class HostService extends EventEmitter<HostEvents> {
 
   #memberName(memberId: string): string {
     const member = this.#options.store.getMember(memberId);
-    return member?.name?.trim() || member?.username || memberId;
+    return member ? memberDisplayName(member) : memberId;
   }
 
   #trackRemoteControl(event: "started" | "transport" | "ended" | "error", sessionId: string, memberId: string): void {
@@ -1641,17 +1644,22 @@ export class HostService extends EventEmitter<HostEvents> {
         if (!this.#isActiveHost(hostId)) return this.#options.store.listMembers();
         yield* this.#syncRemoteDirectory(hostId, members);
         if (!this.#isActiveHost(hostId)) return this.#options.store.listMembers();
-        return members.map((member) => ({
-          id: member.membershipId,
-          username: member.email,
-          email: member.email,
-          name: member.name,
-          avatarUrl: member.avatarUrl,
-          ...(isAvatarColor(member.chatColor) ? { chatColor: member.chatColor } : {}),
-          role: member.role,
-          createdAt: new Date(member.createdAt).toISOString(),
-          disabled: member.status !== "active",
-        }));
+        return members.map((member) => {
+          const stored = this.#options.store.getMember(member.membershipId);
+          const serverDisplayName = stored?.serverDisplayName ?? null;
+          return {
+            id: member.membershipId,
+            username: member.email,
+            email: member.email,
+            name: serverDisplayName ?? member.name,
+            ...(serverDisplayName ? { serverDisplayName } : {}),
+            avatarUrl: member.avatarUrl,
+            ...(isAvatarColor(member.chatColor) ? { chatColor: member.chatColor } : {}),
+            role: member.role,
+            createdAt: new Date(member.createdAt).toISOString(),
+            disabled: member.status !== "active",
+          };
+        });
       }
       return this.#options.store.listMembers();
     },
@@ -1839,39 +1847,59 @@ export class HostService extends EventEmitter<HostEvents> {
         optionalRemoveRemoteMember &&
         optionalListRemoteMembers
       ) {
-        const current = (yield* optionalListRemoteMembers(hostId)).find(
-          (member) => member.membershipId === input.memberId,
-        );
-        if (!current || current.role === "owner")
+        const hasRemoteChange = input.role !== undefined || input.disabled !== undefined;
+        const remoteMembers = yield* optionalListRemoteMembers(hostId);
+        const current = remoteMembers.find((member) => member.membershipId === input.memberId);
+        if (!current)
           return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.memberNotFound")) });
+        if (current.role === "owner")
+          return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.ownerCannotChange")) });
+        if (input.serverDisplayName !== undefined && (input.disabled ?? current.status !== "active"))
+          return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.memberNotFound")) });
         yield* remoteDecode(() => this.#assertStillActiveHost(hostId));
-        const role = input.role ?? current.role;
-        if (input.disabled) yield* optionalRemoveRemoteMember(hostId, input.memberId);
-        else yield* optionalUpdateRemoteMember(hostId, input.memberId, role, input.disabled === false);
-        yield* remoteDecode(() => this.#assertStillActiveHost(hostId));
-        const members = yield* optionalListRemoteMembers(hostId);
-        const updated = members.find((member) => member.membershipId === input.memberId);
-        if (!updated)
-          return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.memberNotFound")) });
-        yield* this.#syncRemoteDirectory(hostId, members, { actor, memberId: input.memberId });
-        yield* remoteDecode(() => this.#assertStillActiveHost(hostId));
-        if (updated.role !== current.role || updated.status !== current.status)
-          yield* this.#revokeMemberSessions(input.memberId);
+        if (hasRemoteChange) {
+          const role = input.role ?? current.role;
+          if (input.disabled) yield* optionalRemoveRemoteMember(hostId, input.memberId);
+          else yield* optionalUpdateRemoteMember(hostId, input.memberId, role, input.disabled === false);
+          yield* remoteDecode(() => this.#assertStillActiveHost(hostId));
+          const members = yield* optionalListRemoteMembers(hostId);
+          const updated = members.find((member) => member.membershipId === input.memberId);
+          if (!updated)
+            return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.memberNotFound")) });
+          yield* this.#syncRemoteDirectory(hostId, members, { actor, memberId: input.memberId });
+          yield* remoteDecode(() => this.#assertStillActiveHost(hostId));
+          if (updated.role !== current.role || updated.status !== current.status)
+            yield* this.#revokeMemberSessions(input.memberId);
+        } else if (!this.#options.store.getMember(input.memberId)) {
+          yield* this.#syncRemoteDirectory(hostId, remoteMembers);
+          yield* remoteDecode(() => this.#assertStillActiveHost(hostId));
+        }
+        if (input.serverDisplayName !== undefined) {
+          const before = this.#options.store.listStoredMembers();
+          yield* this.#options.store.updateMember(input.memberId, {
+            serverDisplayName: input.serverDisplayName,
+          });
+          yield* this.#auditMembers(hostId, before, { actor, memberId: input.memberId });
+          this.#api.refreshPresence();
+        }
+        const stored = this.#options.store.getMember(input.memberId);
+        if (stored) return stored;
         return {
-          id: updated.membershipId,
-          username: updated.email,
-          email: updated.email,
-          name: updated.name,
-          avatarUrl: updated.avatarUrl,
-          role: updated.role,
-          createdAt: new Date(updated.createdAt).toISOString(),
-          disabled: updated.status !== "active",
+          id: current.membershipId,
+          username: current.email,
+          email: current.email,
+          name: current.name,
+          avatarUrl: current.avatarUrl,
+          role: current.role,
+          createdAt: new Date(current.createdAt).toISOString(),
+          disabled: current.status !== "active",
         };
       }
       const before = this.#options.store.listStoredMembers();
       const member = yield* this.#options.store.updateMember(input.memberId, {
         ...(input.role ? { role: input.role } : {}),
         ...(input.disabled === undefined ? {} : { disabled: input.disabled }),
+        ...(input.serverDisplayName === undefined ? {} : { serverDisplayName: input.serverDisplayName }),
       });
       if (hostId) yield* this.#auditMembers(hostId, before, { actor, memberId: input.memberId });
       if (member.disabled) {
@@ -2461,7 +2489,31 @@ export class HostService extends EventEmitter<HostEvents> {
       this.#adoptedReaderKey = null;
       return { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
     }
-    return { id: this.#currentAgentReaderId(), name: user.name ?? "You" };
+    return {
+      id: this.#currentAgentReaderId(),
+      name: readableMemberName(user.name) ?? readableMemberName(user.email) ?? "You",
+    };
+  }
+
+  memberDisplayName(memberId: string): string | undefined {
+    if (isNonPersonChannelAuthorId(memberId) || memberId === SIGNED_OUT_CHANNEL_MEMBER_ID) return undefined;
+    if (memberId.startsWith("local-user:")) {
+      try {
+        const user = this.#options.getSignedInUser();
+        return `local-user:${user.id}` === memberId
+          ? memberDisplayName({ name: user.name, email: user.email })
+          : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (!this.#options.store.configured) return undefined;
+    const member = this.#options.store.getMember(memberId);
+    if (member) return memberDisplayName(member);
+    const former = this.#options.store
+      .listMembers()
+      .find((candidate) => this.#options.store.getMemberFormerIds(candidate.id).includes(memberId));
+    return former ? memberDisplayName(former) : undefined;
   }
 
   channelPersonAgentLevel(personId: string, agentId: string): AgentAccessLevel {
@@ -2549,7 +2601,10 @@ export class HostService extends EventEmitter<HostEvents> {
     } catch {
       return undefined;
     }
-    const sender = conversationMessageSender(this.#currentAgentReaderId(), user.name?.trim() || user.email);
+    const sender = conversationMessageSender(
+      this.#currentAgentReaderId(),
+      memberDisplayName({ name: user.name, email: user.email }),
+    );
     if (sender) this.#appSenders.add(sender);
     return sender;
   }

@@ -1,4 +1,9 @@
-import type { HostUpdateSettingsChange, HostUpdateStatus, UpdateRestartMode } from "@openbot/contracts/ipc";
+import {
+  type HostUpdateSettingsChange,
+  type HostUpdateStatus,
+  memberDisplayName,
+  type UpdateRestartMode,
+} from "@openbot/contracts/ipc";
 import {
   HOST_MEMBER_UPDATE_CAPABILITY,
   HOST_MEMBER_UPDATE_ROUTES,
@@ -74,7 +79,7 @@ export async function routeHostUpdate(
         200,
         wireSnapshot(
           await runCauseEffect(
-            update.requestWhenIdle({ id: member.id, name: (member.name ?? member.username).slice(0, 128) }),
+            update.requestWhenIdle({ id: member.id, name: memberDisplayName(member).slice(0, 128) }),
           ),
         ),
       );
@@ -89,7 +94,7 @@ export async function routeHostUpdate(
         wireSnapshot(await runCauseEffect(update.changeSettings(settingsChange(body.autoDownload, body.autoInstall)))),
       );
     const mode = restartMode(body.restart);
-    const name = (member.name ?? member.username).slice(0, 128);
+    const name = memberDisplayName(member).slice(0, 128);
     return json(200, wireSnapshot(await runCauseEffect(update.start({ id: member.id, name }, mode))));
   } catch (error) {
     if (error instanceof RequestedUpdateRefusal)

@@ -24,6 +24,7 @@ import {
   toWireAgentKeys,
   toWireAgentKeysObjectForPath,
 } from "./current-agent-keys";
+import { withEventServerDisplayNames } from "./member-display-name-v1";
 import { withConversationMemoryChanges } from "./memory-changes-v1";
 import { eventHasPromptQuestions, withEventPromptMultiSelect } from "./prompt-multi-select-v1";
 import { withQueueEventHold } from "./queue-hold-v1";
@@ -63,7 +64,7 @@ export function decodeTeamProtocolV8BaseCurrentEvent(value: unknown): TeamProtoc
   let current: unknown;
   try {
     const decodedValue = withRuntimeSnapshotWorkingAgents(
-      withEventAgentSetupGuide(copyJsonValue(decoded.event), value),
+      withEventAgentSetupGuide(withEventServerDisplayNames(copyJsonValue(decoded.event), value), value),
       value,
     );
     current = withEventPromptMultiSelect(
@@ -160,6 +161,7 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
     errorLink?: boolean;
     turnRetry?: boolean;
     deltaItemType?: boolean;
+    memberDisplayNames?: boolean;
   } = {},
 ): string | null {
   if (event.type === "turn-progress") {
@@ -193,6 +195,7 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
   const errorLink = options.errorLink === true && event.type === "error";
   const turnRetry = options.turnRetry === true && event.type === "error";
   const deltaItemType = options.deltaItemType === true && event.type === "conversation-delta";
+  const memberDisplayNames = options.memberDisplayNames === true && event.type === "team-presence";
   if (
     !encoded ||
     (!options.preserveBrowserSecrets &&
@@ -214,7 +217,8 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
       !queueWelcome &&
       !errorLink &&
       !turnRetry &&
-      !deltaItemType)
+      !deltaItemType &&
+      !memberDisplayNames)
   )
     return encoded;
   const withPlans = withEventConversationPlans(
@@ -250,7 +254,8 @@ export function encodeTeamProtocolV8BaseCurrentEvent(
   const withVaultSkip = options.browserVaultSkip ? restoreBrowserVaultSkip(withReason, wireValue) : withReason;
   const withLink = errorLink ? withAgentErrorLink(withVaultSkip, currentValue, true) : withVaultSkip;
   const withRetry = turnRetry ? withAgentTurnRetry(withLink, currentValue, true) : withLink;
-  return JSON.stringify(deltaItemType ? withConversationDeltaItemType(withRetry, currentValue, true) : withRetry);
+  const withDelta = deltaItemType ? withConversationDeltaItemType(withRetry, currentValue, true) : withRetry;
+  return JSON.stringify(memberDisplayNames ? withEventServerDisplayNames(withDelta, currentValue) : withDelta);
 }
 
 function withEventConversationPlans(

@@ -138,7 +138,16 @@ export function createMockTeam(
     updateMember: async (input: UpdateTeamMemberInput) => {
       const member = teamMembers.find((candidate) => candidate.id === input.memberId);
       if (!member) throw new Error("Member not found");
-      const updated = { ...member, ...input };
+      const { serverDisplayName, ...rest } = input;
+      const updated = {
+        ...member,
+        ...rest,
+        ...(serverDisplayName === undefined
+          ? {}
+          : serverDisplayName
+            ? { serverDisplayName, name: serverDisplayName }
+            : { serverDisplayName: null }),
+      };
       teamMembers = teamMembers.map((candidate) => (candidate.id === updated.id ? updated : candidate));
       return clone(updated);
     },

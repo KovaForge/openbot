@@ -27,7 +27,13 @@ import {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { normalizeEmailAddress, type ServerNameIssue, serverNameIssue } from "@openbot/contracts/validation";
+import {
+  normalizeEmailAddress,
+  type ProfileNameValidationError,
+  type ServerNameIssue,
+  serverNameIssue,
+  validateServerMemberName,
+} from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Context, Deferred, Effect, Layer, Result, Schema } from "effect";
 import {
@@ -88,6 +94,7 @@ interface StoredMember extends TeamMemberSummary {
   formerIds?: string[];
   passwordSalt?: string;
   passwordHash?: string;
+  serverDisplayName?: string;
 }
 
 interface StoredInvite {
@@ -1411,7 +1418,7 @@ export class TeamStore {
     function* (
       this: TeamStore,
       memberId: string,
-      patch: { role?: Exclude<TeamRole, "owner">; disabled?: boolean },
+      patch: { role?: Exclude<TeamRole, "owner">; disabled?: boolean; serverDisplayName?: string | null },
     ): Effect.fn.Return<TeamMemberSummary, RemoteWorkflowError, TeamStoreFiles> {
       const state = yield* remoteDecode(() => this.#requireState());
       const member = state.members.find((candidate) => candidate.id === memberId);
@@ -1422,14 +1429,32 @@ export class TeamStore {
           cause: new TeamStoreError(sourceText("error.team.ownerCannotChange")),
         });
       if (patch.disabled === false && member.disabled) yield* remoteDecode(() => requireMemberSeat(state));
-      if (patch.role !== undefined) {
-        if (patch.role !== "admin" && patch.role !== "member")
-          return yield* new RemoteWorkflowError({ cause: new TeamStoreError("Invalid role.") });
-        member.role = patch.role;
-      }
+      if (patch.role !== undefined && patch.role !== "admin" && patch.role !== "member")
+        return yield* new RemoteWorkflowError({ cause: new TeamStoreError("Invalid role.") });
+      const rename = patch.serverDisplayName === undefined ? null : validateServerMemberName(patch.serverDisplayName);
+      if (rename && (patch.disabled ?? member.disabled))
+        return yield* new RemoteWorkflowError({ cause: new TeamStoreError(sourceText("error.team.memberNotFound")) });
+      if (rename?.error)
+        return yield* new RemoteWorkflowError({
+          cause: new TeamStoreError(serverMemberNameErrorText(rename.error)),
+        });
+      if (patch.role !== undefined) member.role = patch.role;
       if (patch.disabled !== undefined) member.disabled = patch.disabled;
+      if (rename) {
+        if (rename.name) member.serverDisplayName = rename.name;
+        else delete member.serverDisplayName;
+      }
       if (member.disabled) {
         state.sessions = state.sessions.filter((session) => session.memberId !== member.id);
+        for (const [tokenHash, session] of this.#remoteSessions) {
+          if (session.member.id === member.id) this.#remoteSessions.delete(tokenHash);
+        }
+      } else if (patch.role !== undefined || patch.serverDisplayName !== undefined) {
+        for (const session of this.#remoteSessions.values()) {
+          if (session.member.id === member.id) {
+            session.member = { ...publicMember(member), role: member.role, disabled: false };
+          }
+        }
       }
       yield* this.#persistEffect();
       return publicMember(member);
@@ -1690,17 +1715,31 @@ function applyChatColor(member: StoredMember, chatColor: AvatarColor | null | un
 }
 
 function publicMember(member: StoredMember): TeamMemberSummary {
+  const serverDisplayName = member.serverDisplayName?.trim() || null;
   return {
     id: member.id,
     username: member.username,
     email: member.email ?? null,
-    name: member.name ?? null,
+    name: serverDisplayName ?? member.name ?? null,
+    ...(serverDisplayName ? { serverDisplayName } : {}),
     avatarUrl: member.avatarUrl ?? null,
     ...(isAvatarColor(member.chatColor) ? { chatColor: member.chatColor } : {}),
     role: member.role,
     createdAt: member.createdAt,
     disabled: member.disabled,
   };
+}
+
+export function serverMemberNameErrorText(error: ProfileNameValidationError): string {
+  switch (error) {
+    case "too-short":
+      return sourceText("error.team.memberNameTooShort", { min: INPUT_LIMITS.profileNameMin });
+    case "too-long":
+      return sourceText("error.team.memberNameTooLong", { max: INPUT_LIMITS.profileName });
+    case "unsafe":
+    case "required":
+      return sourceText("error.team.memberNameInvalid");
+  }
 }
 
 function normalizeEmail(value: string): string {

@@ -58,6 +58,12 @@ export function auditLine(entry: ServerAuditEntry, t: MobileText["t"]): AuditPar
           member: show(name(change.member)),
           change: step(memberRole(change.from), memberRole(change.to)),
         });
+      case "member-renamed": {
+        const member = show(name(change.member));
+        if (!change.from) return t("mobile.server.audit.memberNameSet", { member, to: show(key(change.to)) });
+        if (!change.to) return t("mobile.server.audit.memberNameCleared", { member, from: show(key(change.from)) });
+        return t("mobile.server.audit.memberNameChanged", { member, change: step(key(change.from), key(change.to)) });
+      }
       case "role-created":
         return t("mobile.server.audit.roleCreated", { role: show(name(change.role)) });
       case "role-renamed":

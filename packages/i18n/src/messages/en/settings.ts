@@ -673,6 +673,9 @@ export const messages = defineMessages("settings", {
   "settings.profile.account.title": "Account",
   "settings.profile.email.title": "Email",
   "settings.profile.email.description": "Used to sign in to OpenBot.",
+  "settings.profile.serverName.title": "Name on this server",
+  "settings.profile.serverName.description": "An admin set how your name appears on {server}.",
+  "settings.profile.serverName.thisServer": "this server",
   "settings.profile.deletion.title": "Delete account",
   "settings.profile.deletion.description":
     "OpenBot deletes your account {days} days after you confirm. You can cancel it until then.",

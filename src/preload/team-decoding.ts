@@ -426,9 +426,12 @@ function optionalReadState(conversation: DynamicRecord): { readState?: DirectCon
 }
 
 function teamMember(member: DynamicRecord): TeamMemberSummary {
-  const { avatarUrl, chatColor } = member;
+  const { avatarUrl, chatColor, serverDisplayName } = member;
   if (avatarUrl !== undefined && avatarUrl !== null && !isString(avatarUrl)) {
     throw new Error("Invalid avatarUrl.");
+  }
+  if (serverDisplayName !== undefined && serverDisplayName !== null && !isString(serverDisplayName)) {
+    throw new Error("Invalid serverDisplayName.");
   }
   if (chatColor !== undefined && !isAvatarColor(chatColor)) throw new Error("Invalid chatColor.");
   return {
@@ -436,6 +439,7 @@ function teamMember(member: DynamicRecord): TeamMemberSummary {
     username: requiredString(member, "username"),
     email: nullableString(member, "email"),
     name: nullableString(member, "name"),
+    ...(serverDisplayName === undefined ? {} : { serverDisplayName }),
     ...(avatarUrl === undefined ? {} : { avatarUrl }),
     role: teamRole(member.role),
     createdAt: requiredString(member, "createdAt"),

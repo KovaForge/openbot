@@ -34,6 +34,11 @@ export const messages = defineMessages("error.team", {
   "error.team.loginIncorrect": "The username or password is incorrect.",
   "error.team.currentPasswordIncorrect": "The current password is incorrect.",
   "error.team.memberNotFound": "Team member not found.",
+  "error.team.memberNameUnsupported": "Setting a member's server name is not supported by this connection.",
+  "error.team.memberNameInvalid":
+    "Use a name with a letter or number, not an email address, and no hidden formatting characters.",
+  "error.team.memberNameTooShort": "Name must be at least {min} characters.",
+  "error.team.memberNameTooLong": "Name must be {max} characters or fewer.",
   "error.team.directMessageSelf": "You cannot open a direct message with yourself.",
   "error.team.directRecipientUnavailable": "This team member is unavailable.",
   "error.team.ownerCannotChange": "The owner account cannot be changed.",

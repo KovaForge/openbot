@@ -47,6 +47,8 @@ function changeMark(change: ServerAuditChange): { Icon: typeof Crown; tone: Tone
       return { Icon: LogOut, tone: "danger" };
     case "member-role":
       return { Icon: Crown, tone: change.to === "admin" ? "success" : "danger" };
+    case "member-renamed":
+      return { Icon: Pencil, tone: "accent" };
     case "role-created":
       return { Icon: ShieldCheck, tone: "success" };
     case "role-renamed":

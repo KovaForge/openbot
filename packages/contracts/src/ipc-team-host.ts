@@ -194,6 +194,7 @@ export interface TeamMemberSummary {
   username: string;
   email: string | null;
   name: string | null;
+  serverDisplayName?: string | null;
   avatarUrl?: string | null;
   chatColor?: AvatarColor;
   role: TeamRole;
@@ -374,6 +375,9 @@ function isTeamPresenceMember(value: unknown): value is TeamPresenceMember {
     isLimitedString(value.username, INPUT_LIMITS.email) &&
     (value.email === null || isLimitedString(value.email, INPUT_LIMITS.email)) &&
     (value.name === null || isLimitedString(value.name, INPUT_LIMITS.accountName)) &&
+    (value.serverDisplayName === undefined ||
+      value.serverDisplayName === null ||
+      isLimitedString(value.serverDisplayName, INPUT_LIMITS.accountName)) &&
     (value.avatarUrl === undefined || value.avatarUrl === null || isHttpUrl(value.avatarUrl, INPUT_LIMITS.avatarUrl)) &&
     (value.chatColor === undefined || isAvatarColor(value.chatColor)) &&
     (value.role === "owner" || value.role === "admin" || value.role === "member") &&
@@ -465,6 +469,7 @@ export interface UpdateTeamMemberInput {
   memberId: string;
   role?: Exclude<TeamRole, "owner">;
   disabled?: boolean;
+  serverDisplayName?: string | null;
 }
 
 export interface RemoteDesktopDisplay {

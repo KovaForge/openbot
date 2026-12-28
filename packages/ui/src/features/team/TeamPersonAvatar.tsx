@@ -1,4 +1,4 @@
-import type { TeamPresenceMember } from "@openbot/contracts/ipc";
+import { memberDisplayName, type TeamPresenceMember } from "@openbot/contracts/ipc";
 import type { AvatarMotion } from "../../bloub-avatar";
 import { AgentAvatar } from "../agents/AgentAvatar";
 
@@ -22,5 +22,5 @@ export function teamMemberSeed(member: TeamPresenceMember): string {
 }
 
 export function teamMemberName(member: TeamPresenceMember): string {
-  return member.name?.trim() || member.email || member.username;
+  return memberDisplayName(member);
 }

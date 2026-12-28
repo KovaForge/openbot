@@ -222,6 +222,7 @@ import {
   type McpServerAccess,
   type MediaApprovalCreditsSetting,
   type MediaApprovalOffer,
+  type MemberNameResolver,
   MODEL_SWITCH_ITEM_TYPES,
   type ModelSwitchReason,
   poolsProviderAccounts,
@@ -231,6 +232,9 @@ import {
   type ResponseStyle,
   type RetryTurnInput,
   ROUTINE_REPORTED_ANSWER_ITEM_TYPE,
+  resolveConversationMessageSenders,
+  resolveConversationMessagesSenders,
+  resolveConversationReferencesSenders,
   type ServerRecap,
   SIGNED_OUT_CHANNEL_MEMBER_ID,
   type SkillLearningMode,
@@ -865,6 +869,7 @@ export interface AgentServiceOptions {
   channelPersonAgentLevel?: (personId: string, agentId: string) => AgentAccessLevel;
   channelRemotePerson?: (personId: string) => boolean;
   channelLocalActor?: () => { id: string; name: string };
+  memberDisplayName?: MemberNameResolver;
   deleteWithRevokedApproval?: (
     agentId: string,
     remove: () => Effect.Effect<void, AgentRemovalFailed>,
@@ -993,6 +998,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly channels: ChannelService;
   readonly messaging: MessagingThreads;
   readonly #profileSave: ProfileSave;
+  readonly #memberDisplayName: MemberNameResolver | undefined;
   readonly #profileClients = new ProfileClients();
   readonly #serverRecaps = new Map<
     string,
@@ -1218,6 +1224,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         })
       : undefined;
     this.#clientComputer = options.clientComputer ?? null;
+    this.#memberDisplayName = options.memberDisplayName;
     this.#personRole = options.personRole;
     this.#sentFromThisApp = options.sentFromThisApp ?? (() => false);
     this.#mcpAgentAccess = options.mcpAgentAccess;
@@ -1494,6 +1501,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       store,
       tasks: this.#tasks,
       changed: (agentId) => this.#emit({ type: "message-pins-changed", agentId }),
+      ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),
     });
     this.#tables = options.tables ?? null;
     this.#memories = new AgentMemories({
@@ -2443,6 +2451,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         emit: (event, memberId) => this.#emit(event, memberId),
         listAgents: () => this.listAgents(),
         saveStreamedText: (agentId) => this.#deltas.saveAgent(agentId),
+        ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),
       },
     });
     this.#attachments = new AttachmentGateway({
@@ -2942,6 +2951,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.channelPersonAgentLevel ? { personAgentLevel: options.channelPersonAgentLevel } : {}),
       ...(options.channelRemotePerson ? { remotePerson: options.channelRemotePerson } : {}),
       localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
+      ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),
       mixedModelSettingChanged: (channelId) => this.#reconcileMixedModelBoard(channelId),
       freeResetActive: () => this.#freeResetOverridesMixedModels(),
       rootTaskCompleted: (channelId, task, assignment) => {
@@ -3113,6 +3123,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             : [],
         freeResetPhase: () => this.#freeResetMode.phase(),
         localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
+        ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),
         pendingAttention: (channelId, agentIds) => {
           if (agentIds.length === 0 || !this.channels.store.exists(channelId)) return null;
           const threadIds = new Set<string>();
@@ -10303,15 +10314,25 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     excludedAgentIds: ReadonlySet<string> = new Set(),
     budget?: ConversationSearchBudget,
   ) {
-    return this.#conversationSearch.messages({
-      query,
-      agentId,
-      cursor,
-      limit,
-      includeSideThreads,
-      excludedAgentIds,
-      budget,
-    });
+    return this.#conversationSearch
+      .messages({
+        query,
+        agentId,
+        cursor,
+        limit,
+        includeSideThreads,
+        excludedAgentIds,
+        budget,
+      })
+      .pipe(
+        Effect.map((page) => ({
+          ...page,
+          results: page.results.map((result) => {
+            const message = resolveConversationMessageSenders(result.message, this.#memberDisplayName);
+            return message === result.message ? result : { ...result, message };
+          }),
+        })),
+      );
   }
 
   searchConversationFiles(
@@ -10905,6 +10926,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   ): ConversationSnapshot {
     this.#deltas.saveAgent(agentId);
     const snapshot = structuredClone(this.#tasks.read(agentId, taskId));
+    snapshot.messages = resolveConversationMessagesSenders(snapshot.messages, this.#memberDisplayName);
     if (purpose === "chat") {
       this.#checkFeedback(snapshot);
       if (
@@ -10939,7 +10961,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         threadId,
         activeTurnId: page.activeTurnId,
         revision: page.revision,
-        messages: page.messages,
+        messages: resolveConversationMessagesSenders(page.messages, this.#memberDisplayName),
       },
       hasOlder: page.pageInfo.hasOlder,
     };
@@ -10963,7 +10985,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         threadId,
         activeTurnId: page.activeTurnId,
         revision: page.revision,
-        messages: page.messages,
+        messages: resolveConversationMessagesSenders(page.messages, this.#memberDisplayName),
       },
       hasOlder: page.pageInfo.hasOlder,
       hasNewer: last ? database.conversationHasAfter(threadId, last.id, exclusions) : false,
@@ -13143,7 +13165,21 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     }
   }
 
+  #resolveEventSenders(event: AgentEvent): AgentEvent {
+    if (event.type === "conversation" || event.type === "agent-task-conversation") {
+      const messages = resolveConversationMessagesSenders(event.snapshot.messages, this.#memberDisplayName);
+      return { ...event, snapshot: { ...event.snapshot, messages } };
+    }
+    if (event.type === "conversation-page") {
+      const messages = resolveConversationMessagesSenders(event.page.messages, this.#memberDisplayName);
+      const references = resolveConversationReferencesSenders(event.page.references, this.#memberDisplayName);
+      return { ...event, page: { ...event.page, messages, references } };
+    }
+    return event;
+  }
+
   #emit(event: AgentEvent, memberId?: string): void {
+    event = this.#resolveEventSenders(event);
     if (event.type === "agents-changed") event = { ...event, agents: withoutWorkflowBuilder(event.agents) };
     recordAgentRestartActivity(event);
     if (event.type === "usage-changed") {

@@ -6,6 +6,7 @@ import type {
   UpdateTeamMemberInput,
 } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { MEMBER_DISPLAY_NAME_ROUTES } from "@openbot/contracts/team-protocol/member-display-name-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { type RemoteTeamInvite, toTeamInvite, toTeamMember } from "@openbot/team-client/remote-directory";
 import { Effect } from "effect";
@@ -93,15 +94,29 @@ export class RemoteTeamDirectory {
       input: UpdateTeamMemberInput,
     ): Effect.fn.Return<TeamMemberSummary, RemoteWorkflowError, RemoteRequest> {
       const transport = yield* remoteDecode(() => this.#controlPlaneFor(serverId));
+      const hasRemoteChange = input.role !== undefined || input.disabled !== undefined;
       if (transport) {
         const members = yield* this.listMembers(serverId);
         const current = members.find((member) => member.id === input.memberId);
-        if (!current || current.role === "owner")
+        if (!current)
           return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.memberNotFound")) });
-        if (input.disabled) yield* transport.removeMember(serverId, input.memberId);
-        else {
-          const role = input.role ?? current.role;
-          yield* transport.updateMember(serverId, input.memberId, role, input.disabled === false);
+        if (current.role === "owner")
+          return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.ownerCannotChange")) });
+        if (hasRemoteChange) {
+          if (input.disabled) yield* transport.removeMember(serverId, input.memberId);
+          else {
+            const role = input.role ?? current.role;
+            yield* transport.updateMember(serverId, input.memberId, role, input.disabled === false);
+          }
+        }
+        if (input.serverDisplayName !== undefined) {
+          const renamed = yield* RemoteRequest.use((service) =>
+            service.request(serverId, MEMBER_DISPLAY_NAME_ROUTES.set, decodeTeamMember, {
+              method: "POST",
+              body: { memberId: input.memberId, serverDisplayName: input.serverDisplayName ?? null },
+            }),
+          );
+          if (!hasRemoteChange) return renamed;
         }
         const updatedMembers = yield* this.listMembers(serverId);
         const updated = updatedMembers.find((member) => member.id === input.memberId);
@@ -109,10 +124,22 @@ export class RemoteTeamDirectory {
           return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.host.memberNotFound")) });
         return updated;
       }
+      if (!hasRemoteChange && input.serverDisplayName !== undefined) {
+        return yield* RemoteRequest.use((service) =>
+          service.request(serverId, MEMBER_DISPLAY_NAME_ROUTES.set, decodeTeamMember, {
+            method: "POST",
+            body: { memberId: input.memberId, serverDisplayName: input.serverDisplayName ?? null },
+          }),
+        );
+      }
       return yield* RemoteRequest.use((service) =>
         service.request(serverId, TEAM_API_ROUTES.team.member(input.memberId), decodeTeamMember, {
           method: "PATCH",
-          body: { role: input.role, disabled: input.disabled },
+          body: {
+            role: input.role,
+            disabled: input.disabled,
+            ...(input.serverDisplayName === undefined ? {} : { serverDisplayName: input.serverDisplayName }),
+          },
         }),
       );
     },

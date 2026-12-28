@@ -3,6 +3,7 @@ import { BROWSER_SECRET_RESPONSE_PATH, parseBrowserSecretResponse } from "../ipc
 import { decodeHostAnalytics } from "../ipc-host-analytics";
 import { copyJsonValue, parseJsonObject, parseJsonValue } from "../json-value";
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "../runtime-values";
+import { TEAM_API_ROUTES } from "../team-api-routes";
 import { isAgentListRoute, withAgentPendingRuntimes } from "./agent-pending-runtime-v1";
 import { isAgentSummaryRoute, withAgentSetupGuide } from "./agent-setup-guide-v1";
 import { decodeAnalyticsV1Response } from "./analytics-v1";
@@ -42,6 +43,7 @@ import {
 import { toCurrentAgentKeys, toCurrentAgentKeysObjectForPath, toWireAgentKeys } from "./current-agent-keys";
 import { isHistoryExtentRoute, withPageHistoryExtent } from "./history-extent-v1";
 import { decodeHostAnalyticsV1Response } from "./host-analytics-v1";
+import { withPresenceServerDisplayNames } from "./member-display-name-v1";
 import { withConversationMemoryChanges } from "./memory-changes-v1";
 import { decodeMessageClientId } from "./message-client-id-v1";
 import { decodeProfileV8Request, decodeProfileV8Response } from "./profile-v8";
@@ -56,6 +58,7 @@ import {
   decodeRemoteDesktopSetupResponse,
   isRemoteDesktopSetupRoute,
 } from "./remote-desktop-setup-v1";
+import { teamRoutePathname } from "./route-pathname";
 import { withConversationSubagents } from "./subagents-v1";
 import { withConversationTurnStarts } from "./turn-started-at-v1";
 import { withConversationUiBlocks } from "./ui-blocks-v1";
@@ -212,6 +215,7 @@ export function encodeTeamProtocolV8CurrentHttpResponseValue(
     queueHold?: boolean;
     queueHoldSignIn?: boolean;
     queueWelcome?: boolean;
+    memberDisplayNames?: boolean;
   } = {},
 ): TeamProtocolV8BaseJsonValue {
   const {
@@ -232,10 +236,12 @@ export function encodeTeamProtocolV8CurrentHttpResponseValue(
     queueHold,
     queueHoldSignIn,
     queueWelcome,
+    memberDisplayNames,
     ...frozen
   } = options;
   let output: TeamProtocolV8BaseJsonValue = encodeFrozenResponseValue(method, path, status, value, frozen);
   if (status >= 400) return output;
+  if (memberDisplayNames && isPresenceRoute(method, path)) return withPresenceServerDisplayNames(output, value);
   if ((queueHold || queueWelcome) && (isQueueSnapshotRoute(method, path) || isQueueEditRoute(method, path))) {
     const held = queueHold ? withQueueHold(output, value, true, queueHoldSignIn === true) : output;
     return queueWelcome ? withQueueWelcome(held, value) : held;
@@ -419,6 +425,11 @@ function decodeFrozenResponse(
   if (scopedUsageRoute(method, path) || isAgentAnalyticsRoute(method, path) || isHostAnalyticsRoute(method, path)) {
     return decodeTeamProtocolV8BaseCurrentHttpResponse(method, "/v1/agents/usage", status, value);
   }
+  if (isPresenceRoute(method, path))
+    return withPresenceServerDisplayNames(
+      decodeTeamProtocolV8BaseCurrentHttpResponse(method, path, status, value),
+      value,
+    );
   if (!duplicateRoute(method, path)) return decodeTeamProtocolV8BaseCurrentHttpResponse(method, path, status, value);
   return toCurrentAgentKeys(structuredClone(decodeTeamProtocolV8HttpResponse(method, path, status, value)));
 }
@@ -442,4 +453,8 @@ function decodeAgentCreateModel(value: unknown): TeamProtocolV8BaseJsonObject {
     result.reasoningEffort = value.reasoningEffort;
   }
   return result;
+}
+
+function isPresenceRoute(method: string, path: string): boolean {
+  return method === "GET" && teamRoutePathname(path) === TEAM_API_ROUTES.team.presence;
 }

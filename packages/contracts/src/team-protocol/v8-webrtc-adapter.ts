@@ -64,6 +64,7 @@ export function encodeTeamProtocolV8WebRtcHttpResponse(
     queueHold?: boolean;
     queueHoldSignIn?: boolean;
     queueWelcome?: boolean;
+    memberDisplayNames?: boolean;
   } = {},
 ) {
   if (status === 204) return {};
@@ -108,6 +109,7 @@ export function createTeamProtocolV8Event(
     errorLink?: boolean;
     turnRetry?: boolean;
     deltaItemType?: boolean;
+    memberDisplayNames?: boolean;
   } = {},
 ): TeamProtocolV2EventFrame {
   const decoded = decodeTeamProtocolV8BaseCurrentEvent(value);

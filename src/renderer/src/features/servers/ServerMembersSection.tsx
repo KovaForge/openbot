@@ -9,7 +9,7 @@ import {
   licenseMonthlyAmount,
   licensePlanOf,
 } from "@openbot/contracts/license";
-import { normalizeEmailAddress } from "@openbot/contracts/validation";
+import { normalizeEmailAddress, validateServerMemberName } from "@openbot/contracts/validation";
 import type { AppTextKey } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import {
@@ -25,6 +25,7 @@ import {
   Check,
   ConfirmDialog,
   CopyButton,
+  Dialog,
   DropdownMenu,
   Ellipsis,
   Field,
@@ -35,6 +36,7 @@ import {
   ItemDescription,
   ItemGroup,
   ItemTitle,
+  Pencil,
   QrCode,
   RefreshCw,
   ScanLine,
@@ -61,7 +63,7 @@ import { createEffect, createMemo, createSignal, createStore, For, onCleanup, Sh
 import { desktopAnalytics } from "../../analytics";
 import { ServerInvitesEmpty } from "./ServerInvitesEmpty";
 import type { ServerRolesSection } from "./ServerRolesSection";
-import { serverRoleCanAdminister } from "./server-capabilities";
+import { serverRoleCanAdminister, serverSupportsCapability } from "./server-capabilities";
 import { createServerPlanUpgrade } from "./server-plan-upgrade";
 import type { ServerSettingsSectionHost } from "./server-settings-section";
 
@@ -89,6 +91,7 @@ interface InvitePanel {
 
 interface MembersPanel {
   removeId: string | null;
+  renameId: string | null;
   roleChange: { memberId: string; role: InviteRole } | null;
   revokeInviteId: string | null;
   search: string;
@@ -129,7 +132,7 @@ export function createServerMembersSection(
       showQr: false,
       role: "member",
     },
-    members: { removeId: null, roleChange: null, revokeInviteId: null, search: "" },
+    members: { removeId: null, renameId: null, roleChange: null, revokeInviteId: null, search: "" },
     offerRemoteDesktopSetup: false,
   });
   const [now, setNow] = createSignal(Date.now());
@@ -246,14 +249,19 @@ export function createServerMembersSection(
       ? props.members.filter((member) => member.disabled && member.role !== "owner")
       : [],
   );
+  const canRenameMembers = () =>
+    canManage() && actionsAvailable() && (local() || serverSupportsCapability(props.server, "member-display-name-v1"));
   const filteredMembers = createMemo(() => {
     const query = panels.members.search.trim().toLowerCase();
     if (!query) return activeMembers();
     return activeMembers().filter((member) =>
-      [teamMemberName(member), member.email, member.username].some((value) => value?.toLowerCase().includes(query)),
+      [teamMemberName(member), member.serverDisplayName, member.name, member.email, member.username].some((value) =>
+        value?.toLowerCase().includes(query),
+      ),
     );
   });
   const removeMember = createMemo(() => props.members.find((member) => member.id === panels.members.removeId) ?? null);
+  const renameMember = createMemo(() => props.members.find((member) => member.id === panels.members.renameId) ?? null);
   const roleChange = createMemo(() => {
     const change = panels.members.roleChange;
     const member = change && props.members.find((item) => item.id === change.memberId);
@@ -406,6 +414,7 @@ export function createServerMembersSection(
       state.invite.showQr = false;
       state.invite.emailError = null;
       state.members.search = "";
+      state.members.renameId = null;
       state.members.roleChange = null;
       state.members.revokeInviteId = null;
     });
@@ -826,6 +835,13 @@ export function createServerMembersSection(
               <MemberActionsMenu
                 member={member}
                 mount={host.menuMount()}
+                canRename={canRenameMembers()}
+                onRename={(trigger) => {
+                  trigger.focus({ preventScroll: true });
+                  setPanels((state) => {
+                    state.members.renameId = member.id;
+                  });
+                }}
                 onRemove={(trigger) => {
                   trigger.focus({ preventScroll: true });
                   setPanels((state) => {
@@ -924,12 +940,42 @@ export function createServerMembersSection(
   function ConfirmDialogs() {
     return (
       <>
+        <RenameDialog />
         <RemoveDialog />
         <RoleDialog />
         <RevokeInviteDialog />
         <LicenseUserDialog />
         <planUpgrade.Dialog />
       </>
+    );
+  }
+
+  function RenameDialog() {
+    return (
+      <Show when={renameMember()}>
+        {(member) => (
+          <MemberNameDialog
+            member={member()}
+            pending={busy() === `member:${member().id}`}
+            onCancel={() =>
+              setPanels((state) => {
+                state.members.renameId = null;
+              })
+            }
+            onSave={async (serverDisplayName) => {
+              const id = member().id;
+              const ok = await run(`member:${id}`, async () => {
+                await props.onUpdateMember({ memberId: id, serverDisplayName });
+              });
+              if (ok) {
+                setPanels((state) => {
+                  state.members.renameId = null;
+                });
+              }
+            }}
+          />
+        )}
+      </Show>
     );
   }
 
@@ -1135,9 +1181,97 @@ export function createServerMembersSection(
   return { Panel, ConfirmDialogs, resetForServer };
 }
 
+function MemberNameDialog(props: {
+  member: TeamPresenceMember;
+  pending: boolean;
+  onCancel: () => void;
+  onSave: (serverDisplayName: string | null) => Promise<void>;
+}) {
+  const { t } = useText();
+  const [draft, setDraft] = createSignal(props.member.serverDisplayName ?? "");
+  const [touched, setTouched] = createSignal(false);
+  const validation = createMemo(() => validateServerMemberName(draft()));
+  const errorText = () => {
+    if (!touched() || !validation().error) return null;
+    switch (validation().error) {
+      case "too-short":
+        return t("error.team.memberNameTooShort", { min: INPUT_LIMITS.profileNameMin });
+      case "too-long":
+        return t("error.team.memberNameTooLong", { max: INPUT_LIMITS.profileName });
+      default:
+        return t("error.team.memberNameInvalid");
+    }
+  };
+  const submit = async (event: SubmitEvent) => {
+    event.preventDefault();
+    setTouched(true);
+    if (validation().error || props.pending) return;
+    await props.onSave(validation().name || null);
+  };
+  return (
+    <Dialog.Root open onOpenChange={(open) => !open && !props.pending && props.onCancel()}>
+      <Dialog.Portal>
+        <Dialog.Overlay class="ui-confirm-dialog-overlay">
+          <Dialog.Content as="section" class="ui-confirm-dialog" data-tone="default">
+            <form onSubmit={(event) => void submit(event)} novalidate>
+              <div class="ui-confirm-dialog-main">
+                <div class="ui-confirm-dialog-content">
+                  <Dialog.Title as="h2" class="ui-confirm-dialog-title">
+                    {t("server.members.setNameTitle", { name: teamMemberName(props.member) })}
+                  </Dialog.Title>
+                  <Dialog.Description class="ui-confirm-dialog-description">
+                    {t("server.members.setNameDescription")}
+                  </Dialog.Description>
+                  <div class="ui-confirm-dialog-body">
+                    <Field label={t("server.members.displayNameLabel")} error={errorText()}>
+                      <Input
+                        size="md"
+                        maxlength={INPUT_LIMITS.accountName}
+                        placeholder={t("server.members.displayNamePlaceholder")}
+                        value={draft()}
+                        onValueChange={(value) => {
+                          setDraft(value);
+                          if (!validateServerMemberName(value).error) setTouched(false);
+                        }}
+                        onBlur={() => setTouched(true)}
+                        autofocus
+                      />
+                    </Field>
+                  </div>
+                </div>
+              </div>
+              <footer class="ui-confirm-dialog-actions">
+                <Show when={props.member.serverDisplayName}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={props.pending}
+                    onClick={() => void props.onSave(null)}
+                  >
+                    {t("server.members.clearName")}
+                  </Button>
+                </Show>
+                <Button type="button" size="sm" variant="outline" disabled={props.pending} onClick={props.onCancel}>
+                  {t("common.cancel")}
+                </Button>
+                <Button type="submit" size="sm" loading={props.pending}>
+                  {t("common.save")}
+                </Button>
+              </footer>
+            </form>
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 function MemberActionsMenu(props: {
   member: TeamPresenceMember;
   mount: HTMLElement | undefined;
+  canRename: boolean;
+  onRename: (trigger: HTMLElement) => void;
   onRemove: (trigger: HTMLElement) => void;
 }) {
   const { t } = useText();
@@ -1154,6 +1288,12 @@ function MemberActionsMenu(props: {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal mount={props.mount ?? document.body}>
         <DropdownMenu.Content class="server-settings-member-menu">
+          <Show when={props.canRename}>
+            <DropdownMenu.Item onSelect={() => triggerElement && props.onRename(triggerElement)}>
+              <Pencil aria-hidden="true" />
+              {t("server.members.setName")}
+            </DropdownMenu.Item>
+          </Show>
           <DropdownMenu.Item
             class="ui-action-menu-danger"
             onSelect={() => triggerElement && props.onRemove(triggerElement)}

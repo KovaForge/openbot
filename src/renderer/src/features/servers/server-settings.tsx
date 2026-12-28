@@ -91,7 +91,13 @@ const ServerSettings = createSimpleContext({
         let previous = "";
         return serversPort().servers.onPresence((presence) => {
           const signature = JSON.stringify(
-            presence.members.map((member) => [member.id, member.role, member.disabled, member.online]),
+            presence.members.map((member) => [
+              member.id,
+              member.role,
+              member.disabled,
+              member.online,
+              member.serverDisplayName ?? null,
+            ]),
           );
           if (signature === previous) return;
           previous = signature;
@@ -139,11 +145,17 @@ const ServerSettings = createSimpleContext({
         const shownMembers = serverSettingsMembers();
         const keepShownMembers = members === undefined && shownMembers.length > 0;
         setServerSettingsMembers(
-          (keepShownMembers ? shownMembers : (members ?? presence.members)).map((member) => ({
-            ...member,
-            online: presenceById.get(member.id)?.online ?? false,
-            typingAgentId: presenceById.get(member.id)?.typingAgentId ?? null,
-          })),
+          (keepShownMembers ? shownMembers : (members ?? presence.members)).map((member) => {
+            const live = presenceById.get(member.id);
+            const serverDisplayName = live?.serverDisplayName ?? member.serverDisplayName;
+            return {
+              ...member,
+              ...(serverDisplayName === undefined ? {} : { serverDisplayName }),
+              ...(live?.serverDisplayName ? { name: live.name } : {}),
+              online: live?.online ?? false,
+              typingAgentId: live?.typingAgentId ?? null,
+            };
+          }),
         );
         if (invites) setServerSettingsInvites(invites);
         if (identityError && members !== undefined && invites) setServerSettingsError(identityError);

@@ -60,6 +60,7 @@ import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { ComputerUseSetup } from "../computer-use/ComputerUseSetup";
 import { DefaultServerRecovery } from "../servers/DefaultServerRecovery";
+import { serverAdminPort } from "../servers/servers-port";
 import type { CodexLiveAccess } from "../speech/codex-live-access";
 import type { LiveVoiceAccountChoice } from "./LiveVoiceAccountRow";
 import { licenseContactUs, trackLicenseEvent } from "./license-analytics";
@@ -161,6 +162,34 @@ export function SettingsModal(props: SettingsModalProps) {
   );
   let modalElement: HTMLElement | undefined;
   const profile = createSettingsProfileStore(props, () => activeTab() === "profile");
+  const [serverDisplayName, setServerDisplayName] = createSignal<string | null>(null);
+  createEffect(
+    () => ({
+      open: props.open && activeTab() === "profile",
+      server: props.activeServer,
+      email: props.account.email.toLowerCase(),
+    }),
+    ({ open, server, email }) => {
+      setServerDisplayName(null);
+      if (!open || !server) return;
+      let current = true;
+      serverAdminPort(server)
+        .getPresence()
+        .then(
+          (presence) => {
+            if (!current) return;
+            const match = presence.members.find((member) =>
+              server.kind === "local" ? member.role === "owner" : member.email?.toLowerCase() === email,
+            );
+            setServerDisplayName(match?.serverDisplayName ?? null);
+          },
+          () => undefined,
+        );
+      return () => {
+        current = false;
+      };
+    },
+  );
   const profileActivity = createProfileActivityStore(
     () => props.open && activeTab() === "profile",
     () => props.activeServer,
@@ -460,6 +489,8 @@ export function SettingsModal(props: SettingsModalProps) {
           <SettingsProfileTab
             store={profile}
             account={props.account}
+            serverDisplayName={serverDisplayName()}
+            serverName={props.activeServer?.name ?? null}
             activity={profileActivity}
             canListSessions={Boolean(props.onListAccountSessions)}
             canRevokeSession={Boolean(props.onRevokeAccountSession)}

@@ -1,9 +1,12 @@
-import type {
-  AgentEvent,
-  AgentSummary,
-  ConversationFileSearchPage,
-  ConversationPageAnchor,
-  ConversationReadState,
+import {
+  type AgentEvent,
+  type AgentSummary,
+  type ConversationFileSearchPage,
+  type ConversationPageAnchor,
+  type ConversationReadState,
+  type MemberNameResolver,
+  resolveConversationMessagesSenders,
+  resolveConversationReferencesSenders,
 } from "@openbot/contracts/ipc";
 import { Effect, Schema } from "effect";
 import type { AgentStore } from "../agent-store";
@@ -18,6 +21,7 @@ export interface ConversationReaderHooks {
   emit(event: AgentEvent, memberId?: string): void;
   listAgents(): AgentSummary[];
   saveStreamedText(agentId: string): void;
+  memberName?: MemberNameResolver;
 }
 
 export interface ConversationReaderOptions {
@@ -56,7 +60,9 @@ export class ConversationReader {
       const snapshot = live?.activeTurnId ? mergeConversationSnapshots(persisted, live) : persisted;
       this.#mailboxSync.syncMailboxMessages(snapshot);
       this.#conversation.setSnapshot(agentId, snapshot);
-      return structuredClone(snapshot);
+      const copy = structuredClone(snapshot);
+      copy.messages = resolveConversationMessagesSenders(copy.messages, this.#hooks.memberName);
+      return copy;
     });
   }, Effect.uninterruptible);
 
@@ -110,6 +116,8 @@ export class ConversationReader {
       this.#mailboxSync.refreshPage(page);
       return {
         ...page,
+        messages: resolveConversationMessagesSenders(page.messages, this.#hooks.memberName),
+        references: resolveConversationReferencesSenders(page.references, this.#hooks.memberName),
         readState: this.#reads.readStateForThread(memberId, agent.threadId, options),
       };
     });

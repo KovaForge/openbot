@@ -27,6 +27,7 @@ export type ServerAuditChange =
   | { kind: "member-joined"; member: ServerAuditName; role: ServerAuditMemberRole }
   | { kind: "member-removed"; member: ServerAuditName }
   | { kind: "member-role"; member: ServerAuditName; from: ServerAuditMemberRole; to: ServerAuditMemberRole }
+  | { kind: "member-renamed"; member: ServerAuditName; from: string; to: string }
   | { kind: "role-created"; role: ServerAuditName }
   | { kind: "role-renamed"; roleId: string; from: string; to: string }
   | { kind: "role-deleted"; role: ServerAuditName }
@@ -47,6 +48,7 @@ export function serverAuditCategory(change: ServerAuditChange): ServerAuditCateg
     case "member-joined":
     case "member-removed":
     case "member-role":
+    case "member-renamed":
       return "members";
     case "agent-level":
       return "agents";
@@ -95,6 +97,10 @@ function decodeChange(value: unknown): ServerAuditChange | null {
       break;
     case "member-role":
       if (isName(value.member) && isMemberRole(value.from) && isMemberRole(value.to))
+        return { kind: value.kind, member: copyName(value.member), from: value.from, to: value.to };
+      break;
+    case "member-renamed":
+      if (isName(value.member) && isBoundedString(value.from, NAME_LIMIT) && isBoundedString(value.to, NAME_LIMIT))
         return { kind: value.kind, member: copyName(value.member), from: value.from, to: value.to };
       break;
     case "role-created":
