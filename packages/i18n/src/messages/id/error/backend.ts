@@ -163,6 +163,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "Pilih anggota untuk tugas ini.",
   "error.backend.channelPromptBlocked":
     "Codex memblokir permintaan sebelum tugas dimulai. Ubah permintaan ini atau alihkan tugas ke anggota lain.",
+  "error.backend.channelTaskStalled":
+    "Macet. Agen berhenti dua kali setelah menyampaikan rencananya. Lanjutkan atau tugaskan ulang tugas ini.",
   "error.backend.channelTaskStopped": "Dihentikan. Lanjutkan tugas ini atau alihkan ke anggota lain.",
   "error.backend.channelSteerUnconfirmed":
     "Agen belum mengonfirmasi penerimaan pesan baru Anda. Periksa balasan terakhirnya, lalu lanjutkan tugas ini atau alihkan ke anggota lain.",

@@ -161,6 +161,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "Seleziona un membro per questa attività.",
   "error.backend.channelPromptBlocked":
     "Codex ha bloccato la richiesta prima di avviare l’attività. Modifica la richiesta o riassegna l’attività.",
+  "error.backend.channelTaskStalled":
+    "Ferma. L’agente si è fermato due volte dopo il piano. Continua o riassegna questa attività.",
   "error.backend.channelTaskStopped": "Interrotta. Continua o riassegna questa attività.",
   "error.backend.channelSteerUnconfirmed":
     "L’agente non ha confermato di aver ricevuto il tuo nuovo messaggio. Controlla la sua ultima risposta, poi continua o riassegna questa attività.",

@@ -163,6 +163,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "Elige un miembro para esta tarea.",
   "error.backend.channelPromptBlocked":
     "Codex bloqueó la solicitud antes de iniciar la tarea. Cambia la solicitud o reasigna la tarea.",
+  "error.backend.channelTaskStalled":
+    "Atascada. El agente se detuvo dos veces tras su plan. Continúa o reasigna esta tarea.",
   "error.backend.channelTaskStopped": "Detenida. Continúa o reasigna esta tarea.",
   "error.backend.channelSteerUnconfirmed":
     "El agente no confirmó que recibió tu nuevo mensaje. Revisa su última respuesta y luego continúa o reasigna esta tarea.",

@@ -401,8 +401,10 @@ whether it could go upstream as a pull request). Update its status when it merge
   (`leavesWorkUndone`), with no `channel_result` and no subtask, continues the task once with the same
   agent instead of completing it. The next assignment says the last turn stopped before its work. Some
   models (seen with Gemini Helium on Antigravity) send the opening line without its tool call, and the
-  provider ends the turn. Once per task and request; the second such turn completes as before.
-  `channel-task-recovery-e2e.ts` checks this.
+  provider ends the turn. When the turn trace shows that no tool ran, a last sentence that says work is
+  starting (`announcesAStart`: "I'm taking over ...", "I am picking this up ...", with no reason given) counts too. Once per task and
+  request. The second such turn fails the task as stalled: the channel shows it, and a `send_to_channel`
+  sender gets "blocked", not the opening line. `channel-task-recovery-e2e.ts` checks this.
 - MiniMax Token Plan limits (`src/backend/minimax-usage.ts`): a Pi agent on `minimax/*` waits for the
   plan reset, which OpenBot reads from MiniMax with Pi's key. The usage limit gate waits 60 s past a
   reset (upstream 30 s).

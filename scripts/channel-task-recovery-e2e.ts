@@ -9,9 +9,10 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { channelFailure } from "../src/backend/channel-effects";
 import { ChannelImages } from "../src/backend/channel-images";
+import { ChannelRequestReturns } from "../src/backend/channel-request-returns";
 import { ChannelService } from "../src/backend/channel-service";
 import { runCauseEffect } from "../src/backend/effect-boundary";
-import { MailboxStore } from "../src/backend/mailbox-store";
+import { CHANNEL_RETURN_KEY_PREFIX, MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/channel-task-recovery-e2e");
@@ -105,6 +106,15 @@ try {
     },
   });
   channels = service;
+  const returns = new ChannelRequestReturns(service, mailbox, {
+    agentExists: (agentId) => agents.some((item) => item.id === agentId),
+    taskOpen: () => false,
+    delivered: () => Effect.void,
+    error: (error) => {
+      throw error;
+    },
+  });
+  returns.restore();
   const channelId = randomUUID();
   await runCauseEffect(
     service.command(
@@ -148,6 +158,7 @@ try {
     taskId: string,
     status: "failed" | "completed",
     answer?: string,
+    stepKinds: readonly ("tool" | "reasoning" | "message")[] = [],
   ): Promise<Step> => {
     const task = taskOf(taskId);
     assert.ok(task?.ownerAgentId, `${name}: the task has no owner.`);
@@ -195,6 +206,20 @@ try {
               text: answer,
               createdAt: new Date().toISOString(),
               status: "completed",
+              ...(stepKinds.length
+                ? {
+                    trace: {
+                      startedAt: new Date().toISOString(),
+                      endedAt: new Date().toISOString(),
+                      steps: stepKinds.map((kind, index) => ({
+                        id: `${turnId}:step-${index}`,
+                        kind,
+                        startedAt: new Date().toISOString(),
+                        endedAt: new Date().toISOString(),
+                      })),
+                    },
+                  }
+                : {}),
             },
           },
         ],
@@ -232,7 +257,6 @@ try {
   step = await runTurn("heal: success", healed.id, "completed");
   assert.equal(step.state, "completed", "A continued task that then worked did not complete.");
 
-  // KovaForge fork: a turn that only announces its work continues once, then completes.
   const announced = await start("Stops after its opening line", writer);
   step = await runTurn(
     "announce only: first turn",
@@ -249,7 +273,56 @@ try {
     "completed",
     "I'll check the screenshot to see the exact spot in the Channel conversation, read the OpenBot repo rules, and find where agent names and provider quota info live.",
   );
-  assert.equal(step.state, "completed", "An announce-only task continued more than once.");
+  assert.equal(step.state, "failed", "A second announce-only turn showed the task as done.");
+  assert.match(step.note ?? "", /ended after a plan with no result again, so it is stalled/);
+  assert.equal(taskOf(announced.id)?.error, sourceText("error.backend.channelTaskStalled"));
+
+  const toolless = ["reasoning", "message"] as const;
+  const opening =
+    "I'm taking over the Image Effects browser work for ShareX Canary, starting by checking the state of both repos and available team models before planning and building Part 1 (website) and Part 2 (Canary).";
+  const stalled = await start("Toolless opening line", writer);
+  step = await runTurn("toolless opening: first turn", stalled.id, "completed", opening, toolless);
+  assert.equal(step.state, "queued", "A toolless opening line completed the task.");
+  step = await runTurn("toolless opening: second turn", stalled.id, "completed", opening, toolless);
+  assert.equal(step.state, "failed", "A second toolless opening line did not stall the task.");
+  await runCauseEffect(returns.reconcile(channelId));
+  const returned = mailbox.deliveryForKey(
+    `${CHANNEL_RETURN_KEY_PREFIX}${stalled.id}:${taskOf(stalled.id)?.revision}:failed`,
+  );
+  const returnedText = JSON.stringify(returned);
+  assert.match(returnedText, /Status: blocked/, "The sender did not learn that the task is stalled.");
+  assert.ok(
+    !returnedText.includes("Image Effects browser work"),
+    "The opening line returned to the sender as a result.",
+  );
+
+  for (const [name, text] of [
+    ["picking up", "Got it. I am picking this up now, starting with the website repo."],
+    ["taking it on", "I'm taking this on."],
+    ["starting by", "I'm starting by reading both repos, then planning."],
+    ["curly apostrophe", "**I’m now taking over** the branch and the open pull request."],
+  ] as const) {
+    const variant = await start(`Variant ${name}`, writer);
+    step = await runTurn(`variant ${name}`, variant.id, "completed", text, toolless);
+    assert.equal(step.state, "queued", `The opening line "${text}" completed the task.`);
+  }
+
+  for (const [name, text, kinds] of [
+    ["plain answer", "Yes, the flag is --dry-run.", toolless],
+    ["gerund subject", "Starting the server needs sudo.", toolless],
+    ["gerund subject taking over", "Taking over the lease needs admin rights.", toolless],
+    ["choice with its reason", "I'm starting with the smallest migration because it is reversible.", toolless],
+    ["start by with its reason", "I'm starting by dropping the index, since it is unused.", toolless],
+    ["answer after opener", "I'm checking my notes. The port is 8080.", toolless],
+    ["question", "I'm taking over. Which repository do you want first?", toolless],
+    ["tool ran", "I'm taking over the release checks.", ["tool", "message"]],
+    ["no trace", "I'm taking over the release checks.", []],
+  ] as const) {
+    const real = await start(`Real ${name}`, writer);
+    step = await runTurn(`real ${name}`, real.id, "completed", text, kinds);
+    assert.equal(step.state, "completed", `"${text}" (${name}) did not complete the task.`);
+    assert.equal(step.note, null, `"${text}" (${name}) posted a continue note.`);
+  }
   const reported = await start("Short real result", writer);
   step = await runTurn("real result", reported.id, "completed", "No stalled tasks found across the last 4 pages.");
   assert.equal(step.state, "completed", "A short real result did not complete the task.");

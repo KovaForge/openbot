@@ -158,6 +158,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "Выберите, кто будет выполнять эту задачу.",
   "error.backend.channelPromptBlocked":
     "Codex заблокировал запрос до начала задачи. Измените запрос или переназначьте задачу.",
+  "error.backend.channelTaskStalled":
+    "Задача застряла. Агент дважды остановился после плана. Продолжите или переназначьте задачу.",
   "error.backend.channelTaskStopped": "Остановлено. Продолжите или переназначьте эту задачу.",
   "error.backend.channelSteerUnconfirmed":
     "Агент не подтвердил, что получил ваше новое сообщение. Проверьте его последний ответ, затем продолжите или переназначьте эту задачу.",

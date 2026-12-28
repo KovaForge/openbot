@@ -22,6 +22,12 @@ While a question card was open, text typed in the chat box became the answer to 
 
 **Status**: Merged. **Upstream PR**: No (not proposed).
 
+### A channel task that stops after its opening line no longer shows as done
+
+On 28 December a task ended after "I'm taking over ...", and nothing continued it. OpenBot now sees such a line when the turn used no tool, and continues the task once by itself. If the second turn also stops early, the task shows as stalled, with Continue and Reassign, and the chat that asked for the work is told that it is blocked. Short real answers still complete the task.
+
+**Status**: Merged. **Upstream PR**: Maybe (the wording check is English only).
+
 ### Server settings from the command line
 
 `openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works only while an owner or admin has switched on "Command line settings" in the app; the switch is off by default. Passwords, keys, members, permissions and spending limits cannot be changed this way, and each change is in the server audit log.

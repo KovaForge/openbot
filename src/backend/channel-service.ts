@@ -53,7 +53,7 @@ import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
 import { isMcpTaskSender } from "./agent/mcp-task-access";
 import { CHANNEL_LANGUAGE_RULE } from "./agent/openbot-personality";
-import { leavesWorkUndone } from "./agent/plan-continuation";
+import { announcesAStart, leavesWorkUndone } from "./agent/plan-continuation";
 import { isNoUpdateMarkerText, isTextAnswer } from "./agent/routine-quiet-runs";
 import { setChannelFolderSource } from "./agent/workspace-sandbox";
 import { type ChannelOperationError, channelFailure, channelResult, channelSync } from "./channel-effects";
@@ -3120,13 +3120,9 @@ export class ChannelService {
     });
   }
 
-  // KovaForge fork: a channel turn that ends on a short "I'll check..." answer, with no channel_result and no
-  // subtask, did not do the work. Some models (seen with Gemini Helium) send that opening line without its
-  // tool call, and the provider then ends the turn. Continue such a task once instead of completing it.
   #stoppedBeforeWork(channelId: string, assignment: ChannelAssignment, turnId: string): boolean {
-    if (this.#stoppedEarlyTasks.get(assignment.taskId)?.requestMessageId === assignment.requestMessageId) return false;
     if (this.store.message(channelId, channelResultId(assignment)) !== null) return false;
-    const answer = this.store
+    const messages = this.store
       .messagesMentioning(channelId, assignment.throughSequence, [turnId])
       .filter(
         ({ id, author, message }) =>
@@ -3134,12 +3130,17 @@ export class ChannelService {
           author.id === assignment.agentId &&
           message.turnId === turnId &&
           message.author === "assistant" &&
-          message.itemType !== "commentary" &&
-          message.status === "completed" &&
           !id.startsWith(CHANNEL_REPLY_ID_PREFIX),
       )
-      .at(-1)?.message.text;
-    return answer !== undefined && answer.trim().length <= STOPPED_EARLY_ANSWER_MAX && leavesWorkUndone(answer);
+      .map(({ message }) => message);
+    const last = messages
+      .filter((message) => message.itemType !== "commentary" && message.status === "completed")
+      .at(-1);
+    const answer = last?.text.trim();
+    if (answer === undefined || answer.length > STOPPED_EARLY_ANSWER_MAX) return false;
+    if (leavesWorkUndone(answer)) return true;
+    const steps = messages.flatMap((message) => message.trace?.steps ?? []);
+    return steps.length > 0 && !steps.some((step) => step.kind === "tool") && announcesAStart(answer);
   }
 
   #continueStoppedTask(
@@ -3984,31 +3985,33 @@ export class ChannelService {
         status !== "completed" &&
         status !== "interrupted" &&
         (yield* channelSync(() => this.store.message(channelId, channelResultId(assignment)))) !== null;
-      const state =
+      const endedState =
         status === "completed" || resultAfterFailure
           ? "completed"
           : status === "interrupted"
             ? "interrupted"
             : "failed";
-      const deliveryError =
-        !resultAfterFailure && assignment.deliveryId
-          ? this.mailbox.getDelivery(assignment.deliveryId)?.delivery.error
-          : null;
       const updated: ChannelTask[] = [];
       const current = task.revision === assignment.taskRevision && task.state === "running";
-      if (
+      const stoppedEarly =
         current &&
-        state === "completed" &&
         status === "completed" &&
         newChildren.length === 0 &&
         !isReplyTask(task) &&
-        (yield* channelSync(() => this.#stoppedBeforeWork(channelId, assignment, turnId)))
-      ) {
+        (yield* channelSync(() => this.#stoppedBeforeWork(channelId, assignment, turnId)));
+      if (stoppedEarly && this.#stoppedEarlyTasks.get(task.id)?.requestMessageId !== assignment.requestMessageId) {
         yield* this.#continueStoppedTask(channelId, task, assignment);
         return;
       }
+      const state = stoppedEarly ? "failed" : endedState;
+      const deliveryError = stoppedEarly
+        ? sourceText("error.backend.channelTaskStalled")
+        : !resultAfterFailure && assignment.deliveryId
+          ? this.mailbox.getDelivery(assignment.deliveryId)?.delivery.error
+          : null;
       if (
         current &&
+        !stoppedEarly &&
         state === "failed" &&
         (yield* this.#recoverFailedTask(channelId, tasks, task, { ...assignment, state }, deliveryError))
       )
@@ -4048,6 +4051,18 @@ export class ChannelService {
         this.store.update(this.store.get(channelId), {
           assignments: [{ ...assignment, state, pendingRevision: null, pendingOutcome: null }],
           tasks: updated,
+          ...(stoppedEarly
+            ? {
+                messages: [
+                  this.message(
+                    channelId,
+                    task.id,
+                    { kind: "coordinator", id: "coordinator", name: "Coordinator" },
+                    `The task of ${this.memberName(assignment.agentId)} ended after a plan with no result again, so it is stalled.`,
+                  ),
+                ],
+              }
+            : {}),
         }),
       );
       this.resolveAssignmentTerminal(assignment.id);

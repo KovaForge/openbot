@@ -158,6 +158,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "Bu göreve bir üye seçin.",
   "error.backend.channelPromptBlocked":
     "Codex, görev başlamadan önce isteği engelledi. İsteği değiştirin veya görevi yeniden atayın.",
+  "error.backend.channelTaskStalled":
+    "Takıldı. Ajan planını söyledikten sonra iki kez durdu. Bu göreve devam edin veya görevi yeniden atayın.",
   "error.backend.channelTaskStopped": "Durduruldu. Bu göreve devam edin veya yeniden atayın.",
   "error.backend.channelSteerUnconfirmed":
     "Ajan yeni mesajını aldığını onaylamadı. Son yanıtını kontrol et, sonra bu göreve devam et veya görevi yeniden ata.",

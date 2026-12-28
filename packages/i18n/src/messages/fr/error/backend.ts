@@ -163,6 +163,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "Choisissez un membre pour cette tâche.",
   "error.backend.channelPromptBlocked":
     "Codex a bloqué la demande avant le début de la tâche. Modifiez la demande ou réattribuez la tâche.",
+  "error.backend.channelTaskStalled":
+    "Bloquée. L’agent s’est arrêté deux fois après son plan. Continuez ou réassignez cette tâche.",
   "error.backend.channelTaskStopped": "Arrêtée. Continuez ou réassignez cette tâche.",
   "error.backend.channelSteerUnconfirmed":
     "L’agent n’a pas confirmé avoir reçu votre nouveau message. Vérifiez sa dernière réponse, puis continuez ou réassignez cette tâche.",

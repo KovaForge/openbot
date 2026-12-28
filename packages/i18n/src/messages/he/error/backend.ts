@@ -145,6 +145,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "יש לבחור חבר למשימה הזו.",
   "error.backend.channelPromptBlocked":
     "Codex חסם את הבקשה לפני שהמשימה התחילה. אפשר לשנות את הבקשה או להקצות את המשימה מחדש.",
+  "error.backend.channelTaskStalled":
+    "נתקעה. הסוכן עצר פעמיים אחרי התוכנית שלו. אפשר להמשיך או להקצות מחדש את המשימה הזו.",
   "error.backend.channelTaskStopped": "נעצרה. אפשר להמשיך או להקצות מחדש את המשימה הזו.",
   "error.backend.channelSteerUnconfirmed":
     "הסוכן לא אישר שקיבל את ההודעה החדשה שלך. בדקו את התשובה האחרונה שלו, ואז המשיכו או הקצו מחדש את המשימה הזו.",

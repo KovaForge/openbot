@@ -137,6 +137,7 @@ export const messages = {
   "error.backend.channelRoutingTooLong": "該請求超出了路由上下文上限。請選擇一位成員，或傳送更短的請求。",
   "error.backend.channelTaskMemberRequired": "為該任務選擇一位成員。",
   "error.backend.channelPromptBlocked": "Codex 在任務開始前阻止了請求。請修改請求或重新分派任務。",
+  "error.backend.channelTaskStalled": "已停滯。智慧體兩次在說明計劃後停止。請繼續或重新分配此任務。",
   "error.backend.channelTaskStopped": "已停止。請繼續或重新分派該任務。",
   "error.backend.channelSteerUnconfirmed":
     "智慧體沒有確認收到你的新訊息。請檢視它的最後一條回覆，然後繼續或重新分派該任務。",

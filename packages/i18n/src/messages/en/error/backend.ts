@@ -153,6 +153,8 @@ export const messages = defineMessages("error.backend", {
   "error.backend.channelTaskMemberRequired": "Choose a member for this task.",
   "error.backend.channelPromptBlocked":
     "Codex blocked the request before the task started. Change the request or reassign the task.",
+  "error.backend.channelTaskStalled":
+    "Stalled. The agent stopped after its plan twice. Continue or reassign this task.",
   "error.backend.channelTaskStopped": "Stopped. Continue or reassign this task.",
   "error.backend.channelSteerUnconfirmed":
     "The agent did not confirm that it got your new message. Check its last reply, then continue or reassign this task.",

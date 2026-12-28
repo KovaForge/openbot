@@ -162,6 +162,8 @@ export const messages = {
   "error.backend.channelTaskMemberRequired": "Kies een lid voor deze taak.",
   "error.backend.channelPromptBlocked":
     "Codex heeft het verzoek geblokkeerd voordat de taak begon. Wijzig het verzoek of wijs de taak opnieuw toe.",
+  "error.backend.channelTaskStalled":
+    "Vastgelopen. De agent stopte twee keer na zijn plan. Ga door met deze taak of wijs haar opnieuw toe.",
   "error.backend.channelTaskStopped": "Gestopt. Ga verder of wijs deze taak opnieuw toe.",
   "error.backend.channelSteerUnconfirmed":
     "De agent heeft niet bevestigd dat hij je nieuwe bericht heeft ontvangen. Bekijk zijn laatste antwoord en ga dan verder of wijs deze taak opnieuw toe.",

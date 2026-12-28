@@ -134,6 +134,7 @@ export const messages = {
   "error.backend.channelRoutingTooLong": "คำขอนี้เกินขีดจำกัดบริบทของการกำหนดเส้นทาง เลือกสมาชิกหรือส่งคำขอที่สั้นลง",
   "error.backend.channelTaskMemberRequired": "เลือกสมาชิกสำหรับงานนี้",
   "error.backend.channelPromptBlocked": "Codex บล็อกคำขอก่อนเริ่มงาน เปลี่ยนคำขอหรือมอบหมายงานนี้ใหม่",
+  "error.backend.channelTaskStalled": "ค้างอยู่ เอเจนต์หยุดหลังบอกแผนสองครั้ง ทำต่อหรือมอบหมายงานนี้ใหม่",
   "error.backend.channelTaskStopped": "หยุดแล้ว ทำต่อหรือมอบหมายงานนี้ใหม่",
   "error.backend.channelSteerUnconfirmed":
     "เอเจนต์ไม่ได้ยืนยันว่าได้รับข้อความใหม่ของคุณ ตรวจสอบคำตอบล่าสุดของเอเจนต์ แล้วดำเนินการต่อหรือมอบหมายงานนี้ใหม่",

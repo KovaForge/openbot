@@ -478,6 +478,21 @@ function closingParts(plain: string): ClosingParts {
   };
 }
 
+const ANNOUNCES_A_START =
+  /^(?:(?:ok(?:ay)?|sure|got it|understood|right|on it|absolutely|thanks)\b[,.!: -]*)?(?:i['’]m|i am)\s+(?:(?:now|currently|first)\s+)?(?:taking over|taking (?:this|it) on|picking (?:this|it|that) up|getting started|starting by \w+ing)\b/iu;
+const GIVES_A_REASON = /\b(?:because|since|so that)\b/iu;
+
+export function announcesAStart(answer: string): boolean {
+  if (waitsForUser(answer)) return false;
+  const closing = answer
+    .replace(/[*_`>#]/g, "")
+    .trim()
+    .split(/(?<=[.!…])\s+|\n+/u)
+    .at(-1);
+  if (closing === undefined || GIVES_A_REASON.test(closing)) return false;
+  return ANNOUNCES_A_START.test(closing.replace(/^[-\s]+/u, ""));
+}
+
 export function leavesWorkUndone(answer: string | undefined): boolean {
   const text = answer?.trim() ?? "";
   if (text.length === 0 || text.length > UNDONE_WORK_ANSWER_MAX) return false;
