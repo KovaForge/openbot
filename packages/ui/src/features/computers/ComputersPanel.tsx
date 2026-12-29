@@ -297,6 +297,14 @@ function SharedComputerCard(props: {
             </>
           )}
         </Show>
+        <Show when={props.computer.tailscaleIp}>
+          {(address) => (
+            <>
+              <dt>{t("computers.field.address")}</dt>
+              <dd>{address()}</dd>
+            </>
+          )}
+        </Show>
       </dl>
       <Show when={props.computer.isOwn}>
         <ComputerOwnerControls

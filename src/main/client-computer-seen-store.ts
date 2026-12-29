@@ -6,6 +6,7 @@ import {
   type ClientComputerAccess,
   type ClientComputerInfo,
   type ClientComputerPlatform,
+  normalizeTailscaleIp,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect, Result, Semaphore } from "effect";
@@ -28,6 +29,8 @@ export interface SeenClientComputer {
   lastSeenAt: string;
   computerUse?: boolean;
   isServerMachine?: true;
+  hostName?: string;
+  tailscaleIps?: string[];
 }
 
 function recordKey(memberId: string, computerId: string): string {
@@ -38,6 +41,33 @@ function validTimestamp(value: unknown): string | null {
   if (!isString(value) || value.length === 0 || value.length > TIMESTAMP_LIMIT) return null;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) && parsed > 0 ? new Date(parsed).toISOString() : null;
+}
+
+function validHostName(value: unknown): string | undefined {
+  if (!isString(value)) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed.length || trimmed.length > CLIENT_COMPUTER_LIMITS.hostName || /[\0\p{Cc}\p{Cf}]/u.test(trimmed))
+    return undefined;
+  return trimmed;
+}
+
+function validTailscaleIps(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const normalized = new Set<string>();
+  for (const item of value) {
+    const ip = normalizeTailscaleIp(item);
+    if (!ip) continue;
+    normalized.add(ip);
+    if (normalized.size >= CLIENT_COMPUTER_LIMITS.tailscaleIps) break;
+  }
+  return normalized.size > 0 ? [...normalized] : undefined;
+}
+
+function sameStringList(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
+  const leftList = left ?? [];
+  const rightList = right ?? [];
+  if (leftList.length !== rightList.length) return false;
+  return leftList.every((item, index) => item === rightList[index]);
 }
 
 function decodeRecord(value: unknown): SeenClientComputer | null {
@@ -56,6 +86,8 @@ function decodeRecord(value: unknown): SeenClientComputer | null {
   if (!lastSeenAt) return null;
   const computerUse = typeof value.computerUse === "boolean" ? value.computerUse : undefined;
   const isServerMachine = value.isServerMachine === true ? true : undefined;
+  const hostName = validHostName(value.hostName);
+  const tailscaleIps = validTailscaleIps(value.tailscaleIps);
   return {
     memberId: value.memberId,
     computerId: value.computerId,
@@ -65,6 +97,8 @@ function decodeRecord(value: unknown): SeenClientComputer | null {
     lastSeenAt,
     ...(computerUse === undefined ? {} : { computerUse }),
     ...(isServerMachine === undefined ? {} : { isServerMachine }),
+    ...(hostName === undefined ? {} : { hostName }),
+    ...(tailscaleIps === undefined ? {} : { tailscaleIps }),
   };
 }
 
@@ -126,11 +160,21 @@ export class ClientComputerSeenStore {
     online: boolean;
     at: number;
     isServerMachine?: boolean;
+    hostName?: string | null;
+    tailscaleIps?: readonly string[];
   }): boolean {
     const key = recordKey(event.memberId, event.computer.id);
     const previous = this.#records.get(key);
     const computerUse = event.computer.computerUse === true;
     const isServerMachine = event.isServerMachine === true || (!event.online && previous?.isServerMachine === true);
+    const hostName =
+      event.hostName !== undefined ? validHostName(event.hostName) : !event.online ? previous?.hostName : undefined;
+    const tailscaleIps =
+      event.tailscaleIps !== undefined
+        ? validTailscaleIps(event.tailscaleIps)
+        : !event.online
+          ? previous?.tailscaleIps
+          : undefined;
     const next: SeenClientComputer = {
       memberId: event.memberId,
       computerId: event.computer.id,
@@ -140,6 +184,8 @@ export class ClientComputerSeenStore {
       lastSeenAt: new Date(event.at).toISOString(),
       computerUse,
       ...(isServerMachine ? { isServerMachine: true as const } : {}),
+      ...(hostName ? { hostName } : {}),
+      ...(tailscaleIps ? { tailscaleIps } : {}),
     };
     if (event.online && previous) {
       const sameMetadata =
@@ -147,7 +193,9 @@ export class ClientComputerSeenStore {
         previous.platform === next.platform &&
         previous.access === next.access &&
         previous.computerUse === next.computerUse &&
-        (previous.isServerMachine === true) === isServerMachine;
+        (previous.isServerMachine === true) === isServerMachine &&
+        previous.hostName === next.hostName &&
+        sameStringList(previous.tailscaleIps, next.tailscaleIps);
       const previousMs = Date.parse(previous.lastSeenAt);
       if (sameMetadata && Number.isFinite(previousMs) && event.at - previousMs < ONLINE_WRITE_INTERVAL_MS) return false;
     }
@@ -159,7 +207,10 @@ export class ClientComputerSeenStore {
 
   list(): SeenClientComputer[] {
     return [...this.#records.values()]
-      .map((record) => ({ ...record }))
+      .map((record) => ({
+        ...record,
+        ...(record.tailscaleIps ? { tailscaleIps: [...record.tailscaleIps] } : {}),
+      }))
       .sort((left, right) => Date.parse(right.lastSeenAt) - Date.parse(left.lastSeenAt));
   }
 

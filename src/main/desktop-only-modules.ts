@@ -4,7 +4,7 @@ export { BrowserDockOverlay } from "./browser-dock-overlay";
 export { BrowserEgressClient } from "./browser-egress-client";
 export { BrowserPictureInPicture } from "./browser-picture-in-picture";
 export { BrowserViewClient } from "./browser-view-client";
-export { ClientComputerClient } from "./client-computer-client";
+export { ClientComputerClient, readLocalHostName, readLocalTailscaleIps } from "./client-computer-client";
 export { ComputerUsePermissionHelpWindowController } from "./computer-use-permission-help-window";
 export { DetachedBrowserWindow } from "./detached-browser-window";
 export { performDynamicIslandCriticalAction } from "./dynamic-island-actions";

@@ -70,6 +70,8 @@ const SAMPLE_VIEWS: Record<Exclude<ComputersStoryState, "error">, TeamComputersV
           shareWithOwner: false,
           continueAgentIds: ["agent-bram"],
           recentUsage: [],
+          tailscaleName: "field-laptop",
+          tailscaleIp: "100.64.0.12",
         },
         {
           id: "comp-notebook",
@@ -81,6 +83,8 @@ const SAMPLE_VIEWS: Record<Exclude<ComputersStoryState, "error">, TeamComputersV
           lastSeenAt: "2026-12-27T08:15:00.000Z",
           access: "ask",
           isOwn: false,
+          tailscaleName: "win-notebook",
+          tailscaleIp: "100.64.0.15",
         },
       ],
       network: [

@@ -1,8 +1,11 @@
 import {
   CLIENT_COMPUTER_CAPABILITY,
+  CLIENT_COMPUTER_LIMITS,
   CLIENT_COMPUTER_ROUTES,
+  type ClientComputerPresence,
   decodeClientComputerAnswer,
   decodeClientComputerPresence,
+  normalizeTailscaleIp,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { sourceText } from "@openbot/i18n/source";
 import type { TeamApiClientComputer } from "./dependencies";
@@ -24,7 +27,18 @@ export async function routeClientComputer(
     throw new HttpError(400, sourceText("error.team.clientComputerUnsupported"));
   const body = await readJson(request);
   if (url.pathname === CLIENT_COMPUTER_ROUTES.presence) {
-    const presence = validInput(decodeClientComputerPresence, body, sourceText("error.team.requestFailed"));
+    const decoded = validInput(decodeClientComputerPresence, body, sourceText("error.team.requestFailed"));
+    const observedIp = normalizeTailscaleIp(request.socket?.remoteAddress);
+    const presence: ClientComputerPresence =
+      decoded.sharing && observedIp
+        ? {
+            ...decoded,
+            tailscaleIps: [...new Set([...(decoded.tailscaleIps ?? []), observedIp])].slice(
+              0,
+              CLIENT_COMPUTER_LIMITS.tailscaleIps,
+            ),
+          }
+        : decoded;
     clientComputer.setPresence(member.id, sessionId, presence);
     return json(200, {});
   }

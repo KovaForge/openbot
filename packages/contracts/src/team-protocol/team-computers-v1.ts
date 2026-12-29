@@ -81,6 +81,8 @@ export interface TeamSharedComputer {
   shareWithOwner?: boolean;
   continueAgentIds?: string[];
   recentUsage?: TeamComputerUsageEntry[];
+  tailscaleName?: string;
+  tailscaleIp?: string;
 }
 
 export interface TeamServerComputer {
@@ -166,6 +168,8 @@ const sharedComputerDecoder: AdminDecoder = fields(
     shareWithOwner: boolean,
     continueAgentIds: list(identifier, TEAM_COMPUTERS_LIMITS.continueAgents),
     recentUsage: list(computerUsageEntryDecoder, TEAM_COMPUTERS_LIMITS.usage),
+    tailscaleName: string(TEAM_COMPUTERS_LIMITS.name),
+    tailscaleIp: string(TEAM_COMPUTERS_LIMITS.address),
   },
 );
 
@@ -296,6 +300,12 @@ function decodeSharedComputer(value: unknown): TeamSharedComputer {
     ...(value.shareWithOwner === undefined ? {} : { shareWithOwner: readBoolean(value.shareWithOwner) }),
     ...(value.continueAgentIds === undefined ? {} : { continueAgentIds: decodeAgentIds(value.continueAgentIds) }),
     ...(value.recentUsage === undefined ? {} : { recentUsage: decodeRecentUsage(value.recentUsage) }),
+    ...(value.tailscaleName === undefined
+      ? {}
+      : { tailscaleName: readText(value.tailscaleName, TEAM_COMPUTERS_LIMITS.name) }),
+    ...(value.tailscaleIp === undefined
+      ? {}
+      : { tailscaleIp: readText(value.tailscaleIp, TEAM_COMPUTERS_LIMITS.address) }),
   };
 }
 

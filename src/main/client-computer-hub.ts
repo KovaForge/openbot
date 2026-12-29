@@ -30,6 +30,8 @@ interface Presence {
   memberId: string;
   computer: ClientComputerInfo;
   machineHash: string | null;
+  hostName: string | null;
+  tailscaleIps: string[];
   order: number;
   expiry: ReturnType<typeof setTimeout>;
   reconnecting: ReturnType<typeof setTimeout> | null;
@@ -82,6 +84,8 @@ export type ClientComputerSeenListener = (event: {
   memberId: string;
   computer: ClientComputerInfo;
   machineHash: string | null;
+  hostName: string | null;
+  tailscaleIps: string[];
   online: boolean;
   at: number;
 }) => void;
@@ -129,15 +133,27 @@ export class ClientComputerHub implements ClientComputer {
     expiry.unref?.();
     this.#lost.delete(lostKey(memberId, presence.computer.id));
     const machineHash = presence.machineHash ?? null;
+    const hostName = presence.hostName ?? null;
+    const tailscaleIps = presence.tailscaleIps ? [...presence.tailscaleIps] : [];
     this.#presence.set(sessionId, {
       memberId,
       computer: presence.computer,
       machineHash,
+      hostName,
+      tailscaleIps,
       order: kept?.order ?? ++this.#order,
       expiry,
       reconnecting: kept?.reconnecting ?? null,
     });
-    this.#onSeen?.({ memberId, computer: presence.computer, machineHash, online: true, at: Date.now() });
+    this.#onSeen?.({
+      memberId,
+      computer: presence.computer,
+      machineHash,
+      hostName,
+      tailscaleIps: [...tailscaleIps],
+      online: true,
+      at: Date.now(),
+    });
     if (!hadOnline) {
       for (const listener of this.#onlineListeners) {
         try {
@@ -235,7 +251,13 @@ export class ClientComputerHub implements ClientComputer {
     return [...own, ...shared];
   }
 
-  allComputers(): { memberId: string; computer: ClientComputerInfo; machineHash: string | null }[] {
+  allComputers(): {
+    memberId: string;
+    computer: ClientComputerInfo;
+    machineHash: string | null;
+    hostName: string | null;
+    tailscaleIps: string[];
+  }[] {
     const newest = new Map<string, Presence>();
     for (const presence of this.#presence.values()) {
       const key = lostKey(presence.memberId, presence.computer.id);
@@ -244,7 +266,13 @@ export class ClientComputerHub implements ClientComputer {
     }
     return [...newest.values()]
       .sort((left, right) => right.order - left.order)
-      .map(({ memberId, computer, machineHash }) => ({ memberId, computer, machineHash }));
+      .map(({ memberId, computer, machineHash, hostName, tailscaleIps }) => ({
+        memberId,
+        computer,
+        machineHash,
+        hostName,
+        tailscaleIps: [...tailscaleIps],
+      }));
   }
 
   lostComputers(memberId: string): LostClientComputer[] {
@@ -415,10 +443,10 @@ export class ClientComputerHub implements ClientComputer {
     this.#onlineListeners.clear();
   }
 
-  #noteLost({ memberId, computer, machineHash }: Presence): void {
+  #noteLost({ memberId, computer, machineHash, hostName, tailscaleIps }: Presence): void {
     if (this.computers(memberId).some(({ id }) => id === computer.id)) return;
     const at = Date.now();
-    this.#onSeen?.({ memberId, computer, machineHash, online: false, at });
+    this.#onSeen?.({ memberId, computer, machineHash, hostName, tailscaleIps: [...tailscaleIps], online: false, at });
     const key = lostKey(memberId, computer.id);
     this.#lost.delete(key);
     this.#lost.set(key, { memberId, name: computer.name, lostAt: at });
@@ -450,6 +478,8 @@ export class ClientComputerHub implements ClientComputer {
         memberId,
         computer: presence.computer,
         machineHash: presence.machineHash,
+        hostName: presence.hostName,
+        tailscaleIps: [...presence.tailscaleIps],
         online: true,
         at: Date.now(),
       });

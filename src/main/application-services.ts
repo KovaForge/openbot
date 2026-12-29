@@ -6060,6 +6060,10 @@ export async function createApplicationServices({
       },
       remoteComputerUse,
       () => currentMachineHash,
+      {
+        hostName: () => desktop.readLocalHostName(),
+        tailscaleIps: () => desktop.readLocalTailscaleIps(),
+      },
     );
     remoteServers.on("changed", clientComputerClient.reconcile);
     remoteServers.on("clientComputerCommand", clientComputerClient.receive);

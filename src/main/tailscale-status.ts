@@ -10,9 +10,17 @@ const TAILSCALE_TIMEOUT_MS = 2_500;
 const TAILSCALE_MAX_BUFFER = 2 * 1024 * 1024;
 const TAILSCALE_CACHE_MS = 5_000;
 
+export interface TailscaleNodeIdentity {
+  hostName: string | null;
+  dnsName: string | null;
+  ips: string[];
+}
+
 export interface ParsedTailscaleStatus {
   self: TeamNetworkDevice | null;
   peers: TeamNetworkDevice[];
+  selfIdentity?: TailscaleNodeIdentity | null;
+  peerIdentities?: ReadonlyMap<string, TailscaleNodeIdentity>;
 }
 
 function normalizePlatform(value: unknown): TeamComputerPlatform {
@@ -70,18 +78,41 @@ function normalizeAddress(value: unknown): string | null {
   return chosen ? chosen.slice(0, TEAM_COMPUTERS_LIMITS.address) : null;
 }
 
-function parseNode(value: unknown, fallbackId: string): TeamNetworkDevice | null {
+function parseNodeIdentity(value: DynamicRecord): TailscaleNodeIdentity {
+  const hostName = isString(value.HostName) && value.HostName.trim() ? value.HostName.trim() : null;
+  const dnsName = isString(value.DNSName) && value.DNSName.trim() ? value.DNSName.trim() : null;
+  const ips: string[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(value.TailscaleIPs)) {
+    for (const item of value.TailscaleIPs) {
+      if (!isString(item)) continue;
+      const normalized = item.trim().toLowerCase();
+      if (!normalized || seen.has(normalized)) continue;
+      seen.add(normalized);
+      ips.push(normalized);
+    }
+  }
+  return { hostName, dnsName, ips };
+}
+
+function parseNode(
+  value: unknown,
+  fallbackId: string,
+): { device: TeamNetworkDevice; identity: TailscaleNodeIdentity } | null {
   if (!isDynamicRecord(value)) return null;
   const id = isString(value.ID) && value.ID.trim() ? value.ID.trim().slice(0, 128) : fallbackId.slice(0, 128);
   if (!id) return null;
   const online = value.Online === true;
   return {
-    id,
-    name: normalizeName(value, id),
-    platform: normalizePlatform(value.OS),
-    online,
-    lastSeenAt: normalizeLastSeen(online, value.LastSeen),
-    address: normalizeAddress(value.TailscaleIPs),
+    device: {
+      id,
+      name: normalizeName(value, id),
+      platform: normalizePlatform(value.OS),
+      online,
+      lastSeenAt: normalizeLastSeen(online, value.LastSeen),
+      address: normalizeAddress(value.TailscaleIPs),
+    },
+    identity: parseNodeIdentity(value),
   };
 }
 
@@ -94,22 +125,26 @@ export function parseTailscaleStatus(raw: string): ParsedTailscaleStatus | null 
   }
   if (!isDynamicRecord(parsed)) return null;
   if (parsed.BackendState !== "Running") return null;
-  const self = parseNode(parsed.Self, "self");
+  const selfParsed = parseNode(parsed.Self, "self");
+  const self = selfParsed?.device ?? null;
+  const selfIdentity = selfParsed?.identity ?? null;
   const selfId = self?.id ?? null;
   const peers: TeamNetworkDevice[] = [];
+  const peerIdentities = new Map<string, TailscaleNodeIdentity>();
   if (isDynamicRecord(parsed.Peer)) {
     for (const [key, value] of Object.entries(parsed.Peer)) {
       if (peers.length >= TEAM_COMPUTERS_LIMITS.network) break;
-      const peer = parseNode(value, key);
-      if (!peer || (selfId && peer.id === selfId)) continue;
-      peers.push(peer);
+      const parsedPeer = parseNode(value, key);
+      if (!parsedPeer || (selfId && parsedPeer.device.id === selfId)) continue;
+      peers.push(parsedPeer.device);
+      peerIdentities.set(parsedPeer.device.id, parsedPeer.identity);
     }
   }
   peers.sort((left, right) => {
     if (left.online !== right.online) return left.online ? -1 : 1;
     return left.name.localeCompare(right.name);
   });
-  return { self, peers };
+  return { self, peers, selfIdentity, peerIdentities };
 }
 
 export type TailscaleStatusReader = () => Promise<ParsedTailscaleStatus | null>;

@@ -1,5 +1,6 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { appendFile, mkdir, open, readdir, stat, writeFile } from "node:fs/promises";
+import { hostname, type NetworkInterfaceInfo, networkInterfaces } from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { isOneOf } from "@openbot/contracts/runtime-values";
@@ -17,6 +18,7 @@ import {
   type ClientComputerPlatform,
   type ClientComputerPresence,
   type ClientComputerResult,
+  normalizeTailscaleIp,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Fiber, Semaphore } from "effect";
 import { ClientComputerFailed } from "../backend/agent/client-computer-tools";
@@ -70,6 +72,32 @@ export interface ClientComputerMachine {
   home: string;
   shell: string | undefined;
   environment: NodeJS.ProcessEnv;
+}
+
+export interface ClientComputerLocalIdentity {
+  hostName?: () => string | null;
+  tailscaleIps?: () => readonly string[];
+}
+
+export function readLocalHostName(raw: string = hostname()): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > CLIENT_COMPUTER_LIMITS.hostName) return null;
+  if (/[\0\p{Cc}\p{Cf}]/u.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function readLocalTailscaleIps(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
+  const found = new Set<string>();
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      if (entry.internal) continue;
+      const ip = normalizeTailscaleIp(entry.address);
+      if (!ip) continue;
+      found.add(ip);
+      if (found.size >= CLIENT_COMPUTER_LIMITS.tailscaleIps) return [...found];
+    }
+  }
+  return [...found];
 }
 
 interface ShellCommand {
@@ -442,6 +470,7 @@ export class ClientComputerClient {
   readonly #machine: ClientComputerMachine;
   readonly #computerUse: RemoteComputerUse | null;
   readonly #machineHash: () => string | null;
+  readonly #localIdentity: ClientComputerLocalIdentity;
   readonly #sent = new Map<string, string>();
   readonly #allowed = new Map<string, Set<string>>();
   readonly #running = new Map<string, { serverId: string; fiber: Fiber.Fiber<void> }>();
@@ -455,12 +484,14 @@ export class ClientComputerClient {
     machine: ClientComputerMachine,
     computerUse: RemoteComputerUse | null = null,
     machineHash: () => string | null = () => null,
+    localIdentity: ClientComputerLocalIdentity = {},
   ) {
     this.#servers = servers;
     this.#device = device;
     this.#machine = machine;
     this.#computerUse = computerUse;
     this.#machineHash = machineHash;
+    this.#localIdentity = localIdentity;
     this.#refresh = setInterval(() => this.#announce(true), PRESENCE_REFRESH_MS);
     this.#refresh.unref?.();
   }
@@ -527,9 +558,24 @@ export class ClientComputerClient {
       const computer = access === null ? null : this.#info(serverId, access);
       if (computer === null) continue;
       const machineHash = this.#machineHash();
-      const presence: ClientComputerPresence = machineHash
-        ? { sharing: true, computer, machineHash }
-        : { sharing: true, computer };
+      const rawHostName = this.#localIdentity.hostName?.() ?? null;
+      const hostName = rawHostName ? readLocalHostName(rawHostName) : null;
+      const rawIps = this.#localIdentity.tailscaleIps?.() ?? [];
+      const ipSet = new Set<string>();
+      for (const rawIp of rawIps) {
+        const normalized = normalizeTailscaleIp(rawIp);
+        if (!normalized) continue;
+        ipSet.add(normalized);
+        if (ipSet.size >= CLIENT_COMPUTER_LIMITS.tailscaleIps) break;
+      }
+      const tailscaleIps = [...ipSet];
+      const presence: ClientComputerPresence = {
+        sharing: true,
+        computer,
+        ...(machineHash ? { machineHash } : {}),
+        ...(hostName ? { hostName } : {}),
+        ...(tailscaleIps.length > 0 ? { tailscaleIps } : {}),
+      };
       const body = JSON.stringify(presence);
       if (!refresh && this.#sent.get(serverId) === body) continue;
       if (access === "full") this.#allowed.delete(serverId);

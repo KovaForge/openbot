@@ -18,6 +18,9 @@ export const CLIENT_COMPUTER_ANSWER_MARGIN_MS = 15_000;
 export const CLIENT_COMPUTER_LIMITS = {
   computerId: 128,
   name: 80,
+  hostName: 255,
+  tailscaleIps: 8,
+  tailscaleIp: 100,
   path: 4_096,
   shell: 200,
   agentName: 200,
@@ -53,7 +56,7 @@ export type ClientComputerInfo = {
 
 export type ClientComputerPresence =
   | { sharing: false }
-  | { sharing: true; computer: ClientComputerInfo; machineHash?: string };
+  | { sharing: true; computer: ClientComputerInfo; machineHash?: string; hostName?: string; tailscaleIps?: string[] };
 
 export type ClientComputerCommand =
   | { kind: "run"; command: string; cwd: string | null; timeoutMs: number }
@@ -157,19 +160,85 @@ export function decodeClientComputerInfo(value: unknown): ClientComputerInfo {
   };
 }
 
+function isTailscaleIpv6(value: string): boolean {
+  const halves = value.split("::");
+  if (halves.length > 2) return false;
+  const leftRaw = halves[0] ?? "";
+  const rightRaw = halves[1] ?? "";
+  const left = leftRaw ? leftRaw.split(":") : [];
+  const right = rightRaw ? rightRaw.split(":") : [];
+  const isHextet = (part: string) => /^[0-9a-f]{1,4}$/u.test(part);
+  if (!left.every(isHextet) || !right.every(isHextet)) return false;
+  if (halves.length === 1) {
+    if (left.length !== 8) return false;
+  } else if (left.length + right.length >= 8) {
+    return false;
+  }
+  const expanded =
+    halves.length === 1 ? left : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  const g0 = Number.parseInt(expanded[0] ?? "", 16);
+  const g1 = Number.parseInt(expanded[1] ?? "", 16);
+  const g2 = Number.parseInt(expanded[2] ?? "", 16);
+  return g0 === 0xfd7a && g1 === 0x115c && g2 === 0xa1e0;
+}
+
+export function normalizeTailscaleIp(value: unknown): string | null {
+  if (!isString(value)) return null;
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed || trimmed.length > CLIENT_COMPUTER_LIMITS.tailscaleIp) return null;
+  const unwrapped = trimmed.startsWith("::ffff:") ? trimmed.slice(7) : trimmed;
+  const ipv4Parts = unwrapped.split(".");
+  if (ipv4Parts.length === 4) {
+    const octets: number[] = [];
+    for (const part of ipv4Parts) {
+      if (!/^(?:0|[1-9]\d{0,2})$/u.test(part)) return null;
+      const numberValue = Number(part);
+      if (numberValue < 0 || numberValue > 255) return null;
+      octets.push(numberValue);
+    }
+    const [a, b, c, d] = octets;
+    if (a === undefined || b === undefined || c === undefined || d === undefined) return null;
+    return a === 100 && b >= 64 && b <= 127 ? `${a}.${b}.${c}.${d}` : null;
+  }
+  return isTailscaleIpv6(trimmed) ? trimmed : null;
+}
+
 function decodeMachineHash(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   return isString(value) && /^[0-9a-f]{64}$/u.test(value) ? value : invalid();
+}
+
+function decodeHostName(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  const trimmed = text(value, CLIENT_COMPUTER_LIMITS.hostName, 1).trim();
+  if (!trimmed.length || /[\0\p{Cc}\p{Cf}]/u.test(trimmed)) return invalid();
+  return trimmed;
+}
+
+function decodeTailscaleIps(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > CLIENT_COMPUTER_LIMITS.tailscaleIps) return invalid();
+  const normalized = new Set<string>();
+  for (const item of value) {
+    const ip = normalizeTailscaleIp(item);
+    if (!ip) return invalid();
+    normalized.add(ip);
+  }
+  return normalized.size > 0 ? [...normalized] : undefined;
 }
 
 export function decodeClientComputerPresence(value: unknown): ClientComputerPresence {
   if (!isDynamicRecord(value) || !isBoolean(value.sharing)) return invalid();
   if (!value.sharing) return { sharing: false };
   const machineHash = decodeMachineHash(value.machineHash);
+  const hostName = decodeHostName(value.hostName);
+  const tailscaleIps = decodeTailscaleIps(value.tailscaleIps);
   return {
     sharing: true,
     computer: decodeClientComputerInfo(value.computer),
     ...(machineHash ? { machineHash } : {}),
+    ...(hostName ? { hostName } : {}),
+    ...(tailscaleIps ? { tailscaleIps } : {}),
   };
 }
 
