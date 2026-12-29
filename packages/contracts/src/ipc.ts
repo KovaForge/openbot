@@ -39,6 +39,7 @@ export * from "./ipc-approvals-inbox";
 export * from "./ipc-atomic-commits";
 export * from "./ipc-attachments";
 export * from "./ipc-background-compaction";
+export * from "./ipc-ballast";
 export * from "./ipc-bitwarden-connector";
 export * from "./ipc-browser";
 export * from "./ipc-browser-dock";

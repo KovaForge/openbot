@@ -184,6 +184,7 @@ export interface ProviderAccountsHost {
   modelsListed(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
   signedIn(provider: AgentProviderId, accountId: string): Effect.Effect<void>;
   usageChanged(limit: AccountUsageLimit): void;
+  quotaReading?(limit: AccountUsageLimit): void;
   redact(text: string): string;
 }
 
@@ -1523,6 +1524,7 @@ export class ProviderAccounts {
       }
       const limit = { ...first, id: account.provider, accountId: account.id };
       this.#usage.set(account.id, { limit, resetCredits });
+      this.#host.quotaReading?.(limit);
       this.#usageFailures.delete(account.id);
       this.#usageGate(account.id).recordReading();
       this.#usageGate(account.id).succeeded();

@@ -134,6 +134,7 @@ export type AgentEvent =
   | { type: "browser-profiles-changed" }
   | { type: "host-turn-limits-changed" }
   | { type: "free-reset-mode-changed" }
+  | { type: "ballast-changed" }
   | { type: "approvals-inbox-changed" }
   | { type: "provider-accounts-changed"; parts: ProviderAccountsReload }
   | { type: "library-folders-changed" }
@@ -320,6 +321,7 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
     case "browser-profiles-changed":
     case "host-turn-limits-changed":
     case "free-reset-mode-changed":
+    case "ballast-changed":
     case "approvals-inbox-changed":
     case "library-folders-changed":
     case "mcp-servers-changed":

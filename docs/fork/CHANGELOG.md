@@ -16,6 +16,17 @@ Based on upstream v0.96.9.
 
 ## 29 December 2026
 
+### Ballast in server agent settings
+
+Ballast reads the existing provider quota data, weighs the five-hour and weekly limits together,
+and gives unspent weekly quota a boost near its reset when the five-hour window has room.
+**Off** is the default. **Shadow** records recommendations and **Auto** switches eligible agents
+between turns. The panel includes pool headroom, estimated runway, target share, pinned agents,
+and recent decisions. Manual Free-Reset Mode and existing mixed-model channel settings remain available.
+
+**Status**: Implemented. **Upstream PR**: Maybe (the current model policy is specific to this fork).
+
+
 ### Global agent activity status pill with CCTV-style active feed
 
 Added a compact, event-driven activity status pill at the bottom of the sidebar on Desktop (expanded, collapsed rail, and narrow 390px layouts) and Web. When nothing is running, it flips immediately to **All caught up**. When one agent is working, it shows who is working and where (for example `Mikhail · OpenBot Dev` or `Vladislava · Direct chat`). When multiple agents are active, it rotates cleanly through each live agent and location with a `1/3` position badge, pausing on hover, focus, hidden tabs, reduced motion, or while open. Clicking the pill opens a compact popover listing every active agent so you can jump straight to that chat, side thread, or channel. Translated across all 18 locales with zero polling and zero extra server calls.

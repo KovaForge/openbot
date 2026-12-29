@@ -180,6 +180,7 @@ import type {
   WorkflowBuilderSession,
 } from "@openbot/contracts/ipc";
 import {
+  type AccountUsage,
   AGENT_MEMORY_APPS,
   AGENT_TASK_LIMIT_DEFAULT,
   type AgentBackupModelChoice,
@@ -910,6 +911,15 @@ export interface AgentServiceOptions {
     agentTaskLimit(): number;
     channelTaskRecovery?(): ChannelTaskRecovery;
   };
+  isBallastReserve?: (agent: AgentSummary) => boolean;
+  ballast?: {
+    observe(limit: AccountUsage["limits"][number]): void;
+    completedTurn(agent: AgentSummary): void;
+    schedule(): void;
+    manages(agent: AgentSummary): boolean;
+    expirySurge(): boolean;
+    blockedUntil(agent: AgentSummary): { resetsAt: number | null } | null;
+  };
   freeResetModeSettings?: {
     get(): FreeResetModeSettings;
     overrideMixedModelFamilies(): boolean;
@@ -1117,6 +1127,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #memoryHold: MemoryHold;
   readonly #usageLimits: UsageLimitGate;
   readonly #lowUsage: LowUsageSwitch;
+  readonly #ballast: AgentServiceOptions["ballast"];
   readonly #drain: DrainScheduler;
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
@@ -1320,6 +1331,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     } = options;
     this.#developmentDefaults = developmentDefaults;
     this.#freeResetModeSettings = freeResetModeSettings;
+    this.#ballast = options.ballast;
     this.#computerUseMcpServer = computerUseMcpServer;
     this.#stopComputerUse = stopComputerUse;
     this.#savedCustomAgents = () => credentials.customAgents?.() ?? [];
@@ -1706,7 +1718,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     });
     this.#freeResetMode = new FreeResetMode(join(store.database.userDataPath, FREE_RESET_STATE_FILE), {
       listAgents: () => this.listAgents(),
-      excludedAgentIds: () => this.#freeResetModeSettings?.excludedAgentIds() ?? [],
+      excludedAgentIds: () => [
+        ...(this.#freeResetModeSettings?.excludedAgentIds() ?? []),
+        ...this.listAgents()
+          .filter((agent) => options.isBallastReserve?.(agent))
+          .map((agent) => agent.id),
+      ],
       agentModels: (choice) => this.agentModels(choice),
       providerReady: (provider) => providerCanRun(provider, this.#providers.status().providers ?? []),
       defaultModelForProvider: (provider, models) => this.#offeredStartingModel(provider, models),
@@ -1755,7 +1772,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           });
         }),
       reconcileBoard: () => this.#reconcileMixedModelBoard(),
-      changed: () => this.#emit({ type: "free-reset-mode-changed" }),
+      changed: () => {
+        this.#ballast?.schedule();
+        this.#emit({ type: "free-reset-mode-changed" });
+      },
       armTimer: () => this.#routineTimer.arm(),
       errorText: (cause) => this.#mcp.redact(cause instanceof Error ? cause.message : String(cause)),
     });
@@ -1901,6 +1921,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         (options.saveInstalledCliChoice?.(provider, installed) ?? Effect.void).pipe(toProviderOperationFailed),
       conversation: this.#conversation,
       hooks: {
+        onQuotaReading: (limit) => this.#ballast?.observe(limit),
         bindClient: (client) => {
           client.on("notification", (notification) => {
             if (
@@ -3003,6 +3024,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),
       mixedModelSettingChanged: (channelId) => this.#reconcileMixedModelBoard(channelId),
       freeResetActive: () => this.#freeResetOverridesMixedModels(),
+      expirySurge: () =>
+        (this.#freeResetModeSettings?.overrideMixedModelFamilies() ?? true) && this.#ballast?.expirySurge() === true,
       rootTaskCompleted: (channelId, task, assignment) => {
         if (!this.#freeResetMode.isActive()) return;
         const family = this.#freeResetMode.family();
@@ -3036,9 +3059,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         status: (channelId) => {
           if (!this.channels.store.exists(channelId)) throw new Error("Channel not found.");
           const channel = this.channels.store.get(channelId);
-          const modelFamilies = channelModelFamilyAvailability(channel, this.#store.list(), this.#usageLimits, {
-            freeResetActive: this.#freeResetOverridesMixedModels(),
-          });
+          const modelFamilies = this.#channelFamilyAvailability(channel);
           const actor = options.channelLocalActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
           const cards = this.board
             .listChannelCards(channelId, { personId: actor.id, name: actor.name })
@@ -3163,12 +3184,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           channelRequiresMixedModelFamilies(this.channels.store.get(channelId)),
         mixedModelFamiliesAvailable: (channelId) =>
           this.channels.store.exists(channelId) &&
-          channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits)
-            .mixedAvailable,
+          this.#channelFamilyAvailability(this.channels.store.get(channelId)).mixedAvailable,
         availableModelFamilies: (channelId) =>
           this.channels.store.exists(channelId)
-            ? channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits)
-                .availableFamilies
+            ? this.#channelFamilyAvailability(this.channels.store.get(channelId)).availableFamilies
             : [],
         freeResetPhase: () => this.#freeResetMode.phase(),
         localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
@@ -4739,6 +4758,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   providerAccountsChanged(parts: readonly ProviderAccountsPart[]): void {
+    this.#ballast?.schedule();
+    this.#reconcileMixedModelBoard();
     this.#emit({ type: "provider-accounts-changed", parts });
   }
 
@@ -6739,6 +6760,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     modelChosen = false,
     continuesStartedWork = false,
     restoreOverride?: { pinnedAccountId: string | null; usageLimitReturn: AgentUsageLimitReturn | null },
+    validateWrite?: (agent: AgentSummary) => void,
   ) {
     const returning = move === "return" || move === "trial-return" || move === "reserve-return";
     const lowUsage = move === "low-usage";
@@ -7045,6 +7067,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...pin,
       },
       initiatingAgentId,
+      validateWrite,
     );
     if (previous && !sameAgentBrowserProfile(agentBrowserProfile(previous), agentBrowserProfile(agent)))
       yield* this.#removal.closeBrowserTabs(agent);
@@ -7220,7 +7243,9 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const signedOut = this.#drain.waitsForMissingSignIn(agentId);
     const failed = !limited && (signedOut || this.#usageLimits.passesOver(agentId));
     if (!this.#hasWaitingWork(agentId)) return null;
-    if (!limited && !failed) return this.#lowUsageMove(agent) ?? this.#higherBackupMove(agent);
+    if (!limited && !failed) {
+      return this.#lowUsageMove(agent) ?? this.#higherBackupMove(agent);
+    }
     const next = this.#usageLimitBackup(agentId, !signedOut && this.#queuedContinuation(agentId));
     return next
       ? {
@@ -7842,10 +7867,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       model,
       ...(accountId === DEFAULT_PROVIDER_ACCOUNT_ID ? {} : { providerAccountId: accountId }),
     });
-    const ready = members.filter((member) => this.#usageLimitReady(choice(member.accountId), agentId));
+    const agent = agentId === null ? undefined : this.#store.get(agentId);
+    const eligible =
+      agent && this.#ballast?.manages(agent)
+        ? members.filter(
+            ({ accountId }) =>
+              !this.#ballast?.blockedUntil({ ...agent, ...choice(accountId), providerAccountId: accountId }),
+          )
+        : members;
+    const ready = eligible.filter((member) => this.#usageLimitReady(choice(member.accountId), agentId));
     return ready.length > 0
       ? ready
-      : members.filter((member) => this.#heldBackupTrial(choice(member.accountId), agentId));
+      : eligible.filter((member) => this.#heldBackupTrial(choice(member.accountId), agentId));
   }
 
   #poolSignInText(agent: AgentSummary): string | null {
@@ -9173,11 +9206,22 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   channelModelFamilies(channelId: string): ChannelModelFamilyStatus {
-    return channelModelFamilyStatus(
-      channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits, {
-        freeResetActive: this.#freeResetOverridesMixedModels(),
-      }),
-    );
+    return channelModelFamilyStatus(this.#channelFamilyAvailability(this.channels.store.get(channelId)));
+  }
+
+  #channelFamilyAvailability(channel: Parameters<typeof channelModelFamilyAvailability>[0]) {
+    const agents = this.#store.list();
+    return channelModelFamilyAvailability(channel, agents, this.#usageLimits, {
+      freeResetActive: this.#freeResetOverridesMixedModels(),
+      observedQuotaHold: (agent) => this.#ballast?.blockedUntil(agent) ?? null,
+      ready: (agent) => {
+        const accountId = agent.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+        return (
+          !this.#providers.accountPool(agent.provider)?.leftOut.includes(accountId) &&
+          this.#modelChoiceReady(agentModelChoice(agent))
+        );
+      },
+    });
   }
 
   channelCompactAvailable(channelId: string): boolean {
@@ -11025,6 +11069,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       (provider) => signIn.has(provider) !== this.#signInProviders.has(provider),
     );
     this.#signInProviders = signIn;
+    if (changed.length > 0) {
+      this.#ballast?.schedule();
+      this.#reconcileMixedModelBoard();
+    }
     for (const provider of changed)
       if (!signIn.has(provider)) {
         Effect.runFork(
@@ -11043,6 +11091,82 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   #freeResetOverridesMixedModels(): boolean {
     return this.#freeResetMode.isActive() && (this.#freeResetModeSettings?.overrideMixedModelFamilies() ?? true);
+  }
+
+  ballastReadiness(): (agentId: string, choice: AgentModelChoice) => boolean {
+    const accounts = new Map<AgentProvider, Set<string>>();
+    const models = new Map<AgentProvider, Map<string, Set<string>>>();
+    return (agentId, choice) => {
+      const { provider, model } = choice;
+      const accountId = choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID;
+      let ready = accounts.get(provider);
+      if (!ready) {
+        const excluded = new Set(this.#providers.accountPool(provider)?.leftOut);
+        ready = new Set(this.#providers.readyPlanAccounts(provider).filter((id) => !excluded.has(id)));
+        accounts.set(provider, ready);
+      }
+      if (!ready.has(accountId)) return false;
+      let providerModels = models.get(provider);
+      if (!providerModels) {
+        providerModels = new Map();
+        models.set(provider, providerModels);
+      }
+      let allowed = providerModels.get(accountId);
+      if (!allowed) {
+        allowed = new Set(
+          this.agentModels(choice)
+            .filter((entry) => entry.provider === provider)
+            .map((entry) => entry.id),
+        );
+        providerModels.set(accountId, allowed);
+      }
+      return allowed.has(model) && !this.#usageLimitHolds(choice, agentId);
+    };
+  }
+
+  moveForBallast(expected: AgentSummary, choice: AgentBackupModelChoice): Effect.Effect<"apply" | "refused"> {
+    const canMove = (agent: AgentSummary) =>
+      this.#initialized &&
+      !this.#stopping &&
+      !this.#runsTurn(agent.id) &&
+      !this.#deliveryBlocksProviderChange(agent.id, null) &&
+      !agent.pendingRuntime &&
+      !agent.usageLimitReturn &&
+      this.#ballast?.manages(agent) &&
+      sameAgentModelChoice(agentModelChoice(agent), agentModelChoice(expected)) &&
+      agent.reasoningEffort === expected.reasoningEffort &&
+      !this.#ballast.blockedUntil({
+        ...agent,
+        ...choice,
+        providerAccountId: choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
+      }) &&
+      this.ballastReadiness()(agent.id, choice);
+    return this.#endpoints.runExclusive(() => {
+      const before = this.#store.get(expected.id);
+      if (!before || !canMove(before)) return Effect.succeed("refused" as const);
+      return this.#applyAgentUpdate(
+        {
+          agentId: before.id,
+          provider: choice.provider,
+          model: choice.model,
+          reasoningEffort: choice.reasoningEffort ?? before.reasoningEffort,
+          providerAccountId: choice.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID,
+        },
+        undefined,
+        null,
+        false,
+        null,
+        true,
+        false,
+        undefined,
+        (agent) => {
+          if (!canMove(agent)) throw new AgentSettingsRefused(sourceText("error.agent.waitBeforeProviderChange"));
+        },
+      ).pipe(
+        Effect.as("apply" as const),
+        Effect.catch(() => Effect.succeed("refused" as const)),
+      );
+    });
   }
 
   pruneFreeResetModeSettings(settings: FreeResetModeSettings): FreeResetModeSettings {
@@ -11083,6 +11207,20 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   }
 
   freeResetModeSettingsChanged(): void {
+    this.#ballast?.schedule();
+    this.ballastAvailabilityChanged();
+  }
+
+  ballastManualSurge(): boolean {
+    return this.#freeResetMode.phase() !== "idle";
+  }
+
+  ballastStatusChanged(availabilityChanged: boolean): void {
+    if (availabilityChanged) this.ballastAvailabilityChanged();
+    this.#emit({ type: "ballast-changed" });
+  }
+
+  ballastAvailabilityChanged(): void {
     this.#reconcileMixedModelBoard();
     this.#emit({ type: "free-reset-mode-changed" });
   }
@@ -13422,6 +13560,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.#steerAfterTurnStart(event.agentId, event.threadId);
     }
     if (event.type === "turn-completed") {
+      const agent = this.#store.get(event.agentId);
+      if (agent) this.#ballast?.completedTurn(agent);
       this.#sessionSettings?.turnCompleted(event.agentId);
       this.#channelComputerHandoff?.finish(event.threadId, event.status === "completed" ? "completed" : "failed");
     }

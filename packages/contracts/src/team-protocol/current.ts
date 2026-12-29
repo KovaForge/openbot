@@ -100,6 +100,7 @@ import { ATTACHMENT_THUMBHASH_CAPABILITY } from "./attachment-thumbhash-v1";
 import { ATTENTION_QUEUE_CAPABILITY } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "./background-processes-v1";
+import { BALLAST_CAPABILITY } from "./ballast-v1";
 import { BITWARDEN_CONNECTOR_CAPABILITY } from "./bitwarden-connector-v1";
 import { BOARD_NOTICES_CAPABILITY } from "./board-notices-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "./browser-egress-v1";
@@ -1408,6 +1409,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [TEAM_COMPUTER_SHARING_POLICY_CAPABILITY, V10],
   [CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY, V10],
   [CHANNEL_WORKING_AGENTS_CAPABILITY, V10],
+  [BALLAST_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1532,6 +1534,7 @@ const TEAM_FORK_CAPABILITIES: readonly string[] = [
   CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY,
   APPROVALS_INBOX_CAPABILITY,
   CHANNEL_WORKING_AGENTS_CAPABILITY,
+  BALLAST_CAPABILITY,
 ];
 const TEAM_FORK_CAPABILITY_SET = /^kovaforge-caps-([0-9a-f]{1,8})$/u;
 

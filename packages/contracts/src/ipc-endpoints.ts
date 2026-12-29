@@ -284,6 +284,7 @@ import type {
   WorkspaceDirectory,
 } from "./ipc-attachments";
 import type { BackgroundCompactionSetting } from "./ipc-background-compaction";
+import type { BallastMode, BallastStatus } from "./ipc-ballast";
 import type { BitwardenConnectorStatus, BitwardenHostConnectInput } from "./ipc-bitwarden-connector";
 import type {
   BrowserBounds,
@@ -1627,6 +1628,8 @@ export const IPC_ENDPOINTS = {
     getConfigSync: scopedQuery<ConfigSyncStatus, "required">()("host-admin:get-config-sync"),
     setConfigSync: scopedRequest<ConfigSyncSettings, ConfigSyncStatus, "required">()("host-admin:set-config-sync"),
     syncConfigNow: scopedQuery<ConfigSyncStatus, "required">()("host-admin:sync-config-now"),
+    getBallast: scopedQuery<BallastStatus, "required">()("host-admin:get-ballast"),
+    setBallast: scopedRequest<{ mode: BallastMode }, BallastStatus, "required">()("host-admin:set-ballast"),
     getFreeResetMode: scopedQuery<FreeResetModeStatus, "required">()("host-admin:get-free-reset-mode"),
     setFreeResetMode: scopedRequest<FreeResetModeSettings, FreeResetModeStatus, "required">()(
       "host-admin:set-free-reset-mode",

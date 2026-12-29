@@ -109,6 +109,7 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-thumbhash-v1";
 import { BACKGROUND_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_CAPABILITY } from "@openbot/contracts/team-protocol/background-processes-v1";
+import { BALLAST_CAPABILITY } from "@openbot/contracts/team-protocol/ballast-v1";
 import { BOARD_NOTICES_CAPABILITY } from "@openbot/contracts/team-protocol/board-notices-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_ELEMENT_NOTES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
@@ -765,6 +766,7 @@ import { routeAtomicCommits } from "./team-api/route-atomic-commits";
 import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
+import { routeBallast } from "./team-api/route-ballast";
 import { routeBitwardenConnector } from "./team-api/route-bitwarden-connector";
 import { hiddenTabTest, routeBrowser, teamBrowserTabs, visibleControlState } from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
@@ -2173,6 +2175,7 @@ export class TeamApiServer {
       if ((await routeHostSignalHome(context, this.#options.admin)) === "handled") return;
       if ((await routeHostTurnLimits(context, this.#options.admin)) === "handled") return;
       if ((await routeConfigSync(context, this.#options.admin)) === "handled") return;
+      if ((await routeBallast(context, this.#options.admin?.ballast)) === "handled") return;
       if ((await routeFreeResetMode(context, this.#options.admin)) === "handled") return;
       if ((await routeAtomicCommits(context, this.#options.admin)) === "handled") return;
       if ((await routeCliSettings(context, this.#options.admin)) === "handled") return;
@@ -2889,7 +2892,9 @@ export class TeamApiServer {
       }
       const { member, blocked, key: blockedKey } = accessFor(connection);
       if (
-        (event.type === "crm-changed" || event.type === "provider-accounts-changed") &&
+        (event.type === "crm-changed" ||
+          event.type === "provider-accounts-changed" ||
+          event.type === "ballast-changed") &&
         !canAdministerServer(member.role)
       )
         continue;
@@ -4690,6 +4695,7 @@ export class TeamApiServer {
         if (capability === HOST_TURN_LIMITS_CAPABILITY || capability === HOST_TURN_LIMITS_EVENTS_CAPABILITY)
           return this.#options.admin?.turnLimits !== undefined;
         if (capability === CONFIG_SYNC_CAPABILITY) return this.#options.admin?.configSync !== undefined;
+        if (capability === BALLAST_CAPABILITY) return this.#options.admin?.ballast !== undefined;
         if (capability === FREE_RESET_MODE_CAPABILITY) return this.#options.admin?.freeResetMode !== undefined;
         if (capability === ATOMIC_COMMITS_CAPABILITY) return this.#options.admin?.atomicCommits !== undefined;
         if (capability === CLI_SETTINGS_CAPABILITY) return this.#options.admin?.cliSettings !== undefined;
@@ -5250,6 +5256,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "near-wallet-changed") return NEAR_WALLET_CAPABILITY;
   if (event.type === "browser-profiles-changed") return BROWSER_PROFILES_EVENTS_CAPABILITY;
   if (event.type === "host-turn-limits-changed") return HOST_TURN_LIMITS_EVENTS_CAPABILITY;
+  if (event.type === "ballast-changed") return BALLAST_CAPABILITY;
   if (event.type === "free-reset-mode-changed") return CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY;
   if (event.type === "approvals-inbox-changed") return APPROVALS_INBOX_CAPABILITY;
   if (event.type === "provider-accounts-changed") return PROVIDER_ACCOUNTS_EVENTS_CAPABILITY;

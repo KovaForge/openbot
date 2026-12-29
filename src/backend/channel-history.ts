@@ -491,6 +491,7 @@ class ChannelHistoryDependencies extends Context.Service<
     generate: ChannelTextModel;
     memories: ChannelMemoryStore;
     freeResetActive: () => boolean;
+    expirySurge: () => boolean;
   }
 >()("openbot/ChannelHistory/Dependencies") {}
 export class ChannelHistory {
@@ -501,8 +502,15 @@ export class ChannelHistory {
     readonly generate: ChannelTextModel,
     readonly memories: ChannelMemoryStore,
     freeResetActive: () => boolean = () => false,
+    expirySurge: () => boolean = () => false,
   ) {
-    this.#layer = Layer.succeed(ChannelHistoryDependencies, { store, generate, memories, freeResetActive });
+    this.#layer = Layer.succeed(ChannelHistoryDependencies, {
+      store,
+      generate,
+      memories,
+      freeResetActive,
+      expirySurge,
+    });
   }
 
   readonly summarizeAhead = (
@@ -663,6 +671,7 @@ export class ChannelHistory {
       const { instruction: _instruction, expectedResult: _expectedResult, ...taskFacts } = task;
       const transcriptCharacters = Math.floor(characterBudget * TRANSCRIPT_SHARE);
       const mixedModelsRequired = channelRequiresMixedModelFamilies(channel) && !dependencies.freeResetActive();
+      const expirySurge = mixedModelsRequired && dependencies.expirySurge();
       const channelBlock = {
         id: channel.id,
         name: channelName,
@@ -672,6 +681,7 @@ export class ChannelHistory {
         members: channel.members,
         leadAgentId: channel.leadAgentId,
         requireMixedModelFamilies: mixedModelsRequired,
+        ...(expirySurge ? { ballastExpirySurge: true } : {}),
         ...(channel.folders?.length ? { folders: channel.folders } : {}),
         ...(channel.browser && channel.browser.kind !== "members" ? { browser: channel.browser } : {}),
         ...(channel.isolated ? { isolated: true } : {}),
@@ -748,6 +758,11 @@ export class ChannelHistory {
               ...(!channel.isolated && wasIsolated ? [SHARED_MEMORY_RULE] : []),
               ...(factsChanged
                 ? [mixedModelsRequired ? MIXED_MODEL_FAMILIES_ON_RULE : MIXED_MODEL_FAMILIES_OFF_RULE]
+                : []),
+              ...(expirySurge && factsChanged
+                ? [
+                    "Ballast expiry surge temporarily permits single-family work that the channel explicitly treats as Tier 0 or Tier 1. Apply normal mixed-model rules to Tier 2 and work with unclear risk.",
+                  ]
                 : []),
               ...(channel.folders?.length && factsChanged ? [CHANNEL_FOLDERS_RULE] : []),
               ...(!channel.folders?.length && hadFolders ? [NO_CHANNEL_FOLDERS_RULE] : []),

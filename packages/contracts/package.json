@@ -398,6 +398,7 @@
     "./team-protocol/chat-colors-v1": "./src/team-protocol/chat-colors-v1.ts",
     "./team-protocol/agent-reporting-v1": "./src/team-protocol/agent-reporting-v1.ts",
     "./team-protocol/config-sync-v1": "./src/team-protocol/config-sync-v1.ts",
+    "./team-protocol/ballast-v1": "./src/team-protocol/ballast-v1.ts",
     "./team-protocol/free-reset-mode-v1": "./src/team-protocol/free-reset-mode-v1.ts",
     "./team-protocol/approvals-inbox-v1": "./src/team-protocol/approvals-inbox-v1.ts",
     "./team-protocol/atomic-commits-v1": "./src/team-protocol/atomic-commits-v1.ts",

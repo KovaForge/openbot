@@ -62,11 +62,15 @@ export interface ChannelModelFamilyAvailability {
   members: ChannelModelFamilyMember[];
 }
 
-export function channelModelFamilyAvailability(
+export function channelModelFamilyAvailability<Agent extends Pick<AgentSummary, "id" | "name" | "provider" | "model">>(
   channel: Pick<ChannelDraft, "members" | "requireMixedModelFamilies">,
-  agents: readonly Pick<AgentSummary, "id" | "name" | "provider" | "model">[],
+  agents: readonly Agent[],
   usageLimits: ChannelUsageLimitReader,
-  options?: { freeResetActive?: boolean },
+  options?: {
+    freeResetActive?: boolean;
+    observedQuotaHold?: (agent: Agent) => { resetsAt: number | null } | null;
+    ready?: (agent: Agent) => boolean;
+  },
 ): ChannelModelFamilyAvailability {
   const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
   const availableFamilySet = new Set<string>();
@@ -75,8 +79,8 @@ export function channelModelFamilyAvailability(
     const agent = agentsById.get(member.agentId);
     if (!agent) continue;
     const family = modelFamilyOf(agent.provider, agent.model);
-    const hold = usageLimits.quotaHold(agent.id);
-    const available = hold === null;
+    const hold = usageLimits.quotaHold(agent.id) ?? options?.observedQuotaHold?.(agent) ?? null;
+    const available = hold === null && (options?.ready?.(agent) ?? true);
     const resetsAt = hold && hold.resetsAt !== null ? new Date(hold.resetsAt * 1_000).toISOString() : null;
     if (available && CORE_MODEL_FAMILIES.has(family)) availableFamilySet.add(family);
     members.push({

@@ -20,6 +20,7 @@ import {
 import type { RoleAgent } from "@openbot/ui/features/servers/ServerRoles";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { type ServerBallastOptions, ServerBallastSetting } from "./ServerBallastSetting";
 import { ServerSettingPendingControl } from "./ServerSettingPendingControl";
 
 export type HostFreeResetModeCalls = Pick<
@@ -29,6 +30,7 @@ export type HostFreeResetModeCalls = Pick<
 
 export interface ServerFreeResetModeOptions {
   calls?: HostFreeResetModeCalls;
+  ballast?: ServerBallastOptions;
 }
 
 const FAMILY_LABELS = {
@@ -42,6 +44,7 @@ const lastStatus = new Map<string, FreeResetModeStatus>();
 export function ServerFreeResetModeSetting(
   props: ServerFreeResetModeOptions & {
     serverId: string;
+    menuMount?: HTMLElement | undefined;
     agents?: readonly RoleAgent[] | undefined;
     agentsLoaded?: boolean | undefined;
     agentsLoadFailed?: boolean | undefined;
@@ -170,8 +173,22 @@ export function ServerFreeResetModeSetting(
     return parts.join(" ");
   };
 
+  const heading = () => (props.ballast ? t("server.ballast.title") : t("server.freeResetMode.title"));
+
   return (
-    <SettingsSection title={t("server.freeResetMode.title")}>
+    <SettingsSection title={heading()}>
+      <Show when={props.ballast}>
+        {(ballast) => (
+          <ServerBallastSetting
+            {...ballast()}
+            serverId={props.serverId}
+            menuMount={props.menuMount}
+            agents={visibleAgents()}
+            disabled={props.disabled}
+            run={props.run}
+          />
+        )}
+      </Show>
       <ItemGroup class="settings-modal-card">
         <Item>
           <ItemContent>

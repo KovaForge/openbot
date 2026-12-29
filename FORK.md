@@ -842,3 +842,8 @@ whether it could go upstream as a pull request). Update its status when it merge
   location to jump straight to that chat, side thread, or channel. Checked by
   `src/renderer/src/features/sidebar/sidebar-activity-status.test.tsx` and
   `src/backend/channel-working-agents.test.ts`.
+
+- Ballast (`src/main/ballast.ts`, `src/main/ballast-controller.ts`, and `ballast-v1`) shares the
+  existing subscription quota readings with Server settings. It defaults to Off. Shadow records
+  recommendations, and Auto can rebalance opted-in builders and advisers between turns.
+  Legacy Free-Reset Mode keeps its routes and takes precedence while active or restoring.

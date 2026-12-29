@@ -57,6 +57,7 @@ import { ATOMIC_COMMITS_CODECS } from "./atomic-commits-v1";
 import { ATTENTION_QUEUE_CODECS } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CODECS } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CODECS } from "./background-processes-v1";
+import { BALLAST_CODECS } from "./ballast-v1";
 import { BITWARDEN_CONNECTOR_CODECS } from "./bitwarden-connector-v1";
 import { BROWSER_ELEMENT_NOTES_CODECS } from "./browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_CODECS } from "./browser-http-sign-in-v1";
@@ -486,6 +487,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...AGENT_REPORTING_CODECS,
   ...CONFIG_SYNC_CODECS,
   ...FREE_RESET_MODE_CODECS,
+  ...BALLAST_CODECS,
   ...ATOMIC_COMMITS_CODECS,
   ...CLI_SETTINGS_CODECS,
   ...MEMBER_DISPLAY_NAME_CODECS,

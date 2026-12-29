@@ -8,6 +8,8 @@ import {
   type AgentAccessSnapshot,
   type AgentProviderRef,
   type AtomicCommitSettings,
+  type BallastMode,
+  type BallastStatus,
   type CliSettingsAccess,
   type ConfigSyncSettings,
   type ContextCompactionSizes,
@@ -15,6 +17,7 @@ import {
   decodeAgentAccessSnapshot,
   decodeAppStudioSetting,
   decodeBackgroundCompactionSetting,
+  decodeBallastStatus,
   decodeConfigSyncStatus,
   decodeContextCompactionSizes,
   decodeContextCompactionSizeUpdate,
@@ -75,6 +78,7 @@ import {
   type ProviderModelVisibilityChange,
   parseAgentAccessChange,
   parseAtomicCommitSettings,
+  parseBallastMode,
   parseCliSettingsAccess,
   parseConfigSyncSettings,
   parseFreeResetModeSettings,
@@ -114,6 +118,7 @@ import {
   BACKGROUND_COMPACTION_CAPABILITY,
   BACKGROUND_COMPACTION_ROUTES,
 } from "@openbot/contracts/team-protocol/background-compaction-v1";
+import { BALLAST_ROUTES } from "@openbot/contracts/team-protocol/ballast-v1";
 import {
   BROWSING_MEMORY_CAPABILITY,
   BROWSING_MEMORY_ROUTES,
@@ -310,6 +315,10 @@ interface HostAdminIpcDependencies {
   signalHome: Pick<HostSignalHomeService, "snapshot" | "set">;
   hostTurnLimits: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
+  ballast: {
+    status(): BallastStatus;
+    update(mode: BallastMode): Effect.Effect<BallastStatus, { readonly cause: unknown }>;
+  };
   freeResetMode: {
     status(): FreeResetModeStatus;
     update(settings: FreeResetModeSettings): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;
@@ -360,6 +369,7 @@ export function hostAdminIpcHandlers({
   signalHome,
   hostTurnLimits,
   configSync,
+  ballast,
   freeResetMode,
   hostAgentLimit,
   serverPersonality,
@@ -837,6 +847,23 @@ export function hostAdminIpcHandlers({
       syncConfigNow: scopedQueryHandler({
         local: () => runCauseEffect(configSync.syncNow()),
         remote: (serverId) => remoteConfigSync(serverId, CONFIG_SYNC_ROUTES.sync, {}),
+      }),
+      getBallast: scopedQueryHandler({
+        local: () => ballast.status(),
+        remote: (serverId) =>
+          runCauseEffect(
+            remoteServers.request(serverId, BALLAST_ROUTES.status, decodeBallastStatus, { method: "POST", body: {} }),
+          ),
+      }),
+      setBallast: scopedHandler((value) => ({ mode: parseBallastMode(value) }), {
+        local: ({ mode }) => runCauseEffect(ballast.update(mode)),
+        remote: (input, serverId) =>
+          runCauseEffect(
+            remoteServers.request(serverId, BALLAST_ROUTES.update, decodeBallastStatus, {
+              method: "POST",
+              body: input,
+            }),
+          ),
       }),
       getFreeResetMode: scopedQueryHandler({
         local: () => freeResetMode.status(),

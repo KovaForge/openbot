@@ -22,6 +22,8 @@ import {
   agentAccessRank,
   agentBrowserProfile,
   agentOpenBotMemoryActive,
+  type BallastMode,
+  type BallastStatus,
   type BrowserDisplayState,
   type CapabilityState,
   type CentralAuthState,
@@ -40,6 +42,7 @@ import {
   type HostVoiceModelChange,
   IPC_ENDPOINTS,
   isAvatarColor,
+  isBallastMode,
   isGroqVoiceModelId,
   isLocalVoiceModelId,
   isManagedToolRuntime,
@@ -63,6 +66,7 @@ import type { LiveActivityRelayPush } from "@openbot/contracts/live-activity-rel
 import { decodeMcpLinkResult } from "@openbot/contracts/openbot-mcp";
 import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
 import { isValidSemver } from "@openbot/contracts/release-version";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   LOMASUB_OPEN_MODEL_DIRECTORY,
   PARAKEET_MODEL_DIRECTORY,
@@ -256,6 +260,7 @@ import {
   createBackgroundCompactionPreferenceStore,
 } from "./background-compaction-preference-store";
 import { agentOfFolder, listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
+import { BallastController, isBallastReserve } from "./ballast-controller";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -563,6 +568,7 @@ import { managedProtonPassCli } from "./password-managers/proton-pass-cli-instal
 import { ProtonPassDriver, protonPassRecordSchema } from "./password-managers/proton-pass-driver";
 import { PluginCatalogService } from "./plugin-catalog-service";
 import { PointerForwardingGate } from "./pointer-forwarding-gate";
+import { PreferenceStore } from "./preference-file";
 import { ProcessLauncher } from "./process-launcher";
 import { PromptCacheTtlPreferenceStore } from "./prompt-cache-ttl-preference-store";
 import {
@@ -1029,6 +1035,10 @@ export interface ApplicationServices extends RemoteSessionServices {
   hostSignalHome: HostSignalHomeService;
   hostTurnLimits: HostTurnLimitsPreferenceStore;
   configSync: ConfigSyncService;
+  ballast: {
+    status(): BallastStatus;
+    update(mode: BallastMode): Effect.Effect<BallastStatus, { readonly cause: unknown }>;
+  };
   freeResetMode: {
     status(): ReturnType<AgentService["freeResetModeStatus"]>;
     update(
@@ -2384,6 +2394,13 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
     () => hostMemory?.turnLimit() ?? null,
   );
+  const ballastController = new BallastController();
+  const ballastSettings = new PreferenceStore<{ mode: BallastMode }>({
+    path: join(app.getPath("userData"), "openbot-ballast-settings-v1.json"),
+    defaultValue: { mode: "off" },
+    decode: (value) =>
+      isDynamicRecord(value) && value.version === 1 && isBallastMode(value.mode) ? { mode: value.mode } : null,
+  });
   const freeResetModeSettings = new FreeResetModePreferenceStore(
     join(app.getPath("userData"), FREE_RESET_MODE_PREFERENCE_FILE),
   );
@@ -2492,6 +2509,7 @@ export async function createApplicationServices({
       hostSignalHome.load(),
       hostTurnLimits.load(),
       freeResetModeSettings.load(),
+      ballastSettings.load(),
       serverPersonality.load(),
       serverSharedInstructions.load(),
       atomicCommits.load(),
@@ -3322,6 +3340,15 @@ export async function createApplicationServices({
     hostMemory: hostMemory ?? computerMemory,
     hostTurnLimits,
     freeResetModeSettings,
+    isBallastReserve,
+    ballast: {
+      observe: (limit) => ballastController.observe(limit),
+      completedTurn: (agent) => ballastController.completedTurn(agent),
+      manages: (agent) => ballastController.manages(agent),
+      expirySurge: () => ballastController.expirySurge(),
+      blockedUntil: (agent) => ballastController.blockedUntil(agent),
+      schedule: () => ballastController.schedule(),
+    },
     hostedStorageGb: () => hostedStorageGb,
     agentCursorDrawn: computerUseCursorShows,
     computerUseOnWayland: agentsShareDisplay && cuaDriverDrivesWayland(process.platform),
@@ -3564,6 +3591,30 @@ export async function createApplicationServices({
   atomicCommits.onChange(() => service.agentPromptChanged());
   hostTurnLimits.onChange(() => service.turnLimitsChanged());
   freeResetModeSettings.onChange(() => service.freeResetModeSettingsChanged());
+  ballastController.connect(
+    {
+      agents: () => service.listAgents(),
+      readiness: () => service.ballastReadiness(),
+      apply: (agent, choice) => Effect.runPromise(service.moveForBallast(agent, choice)),
+      manualSurge: () => service.ballastManualSurge(),
+      excluded: () => freeResetModeSettings.excludedAgentIds(),
+      changed: (availabilityChanged) => {
+        service.ballastStatusChanged(availabilityChanged);
+      },
+    },
+    ballastSettings.get().mode,
+  );
+  teardown.push(TEARDOWN_ORDER.service, "Ballast", () => ballastController.dispose());
+  const ballast = {
+    status: () => ballastController.status(),
+    update: (mode: BallastMode) =>
+      ballastSettings.set({ mode }).pipe(
+        Effect.map(({ mode: saved }) => {
+          ballastController.setMode(saved);
+          return ballastController.status();
+        }),
+      ),
+  };
   const freeResetMode = {
     status: () => service.freeResetModeStatus(),
     update: (settings: Parameters<FreeResetModePreferenceStore["set"]>[0]) =>
@@ -5307,6 +5358,7 @@ export async function createApplicationServices({
         : {}),
       turnLimits: hostTurnLimits,
       configSync,
+      ballast,
       freeResetMode,
       agentLimit: hostAgentLimit,
       ...(serverModeEnvironment || hostedServer
@@ -6902,6 +6954,7 @@ export async function createApplicationServices({
     hostSignalHome,
     hostTurnLimits,
     configSync,
+    ballast,
     freeResetMode,
     hostAgentLimit,
     serverPersonality,

@@ -48,6 +48,7 @@ import { ATOMIC_COMMITS_ROUTES } from "@openbot/contracts/team-protocol/atomic-c
 import { ATTENTION_QUEUE_ROUTES } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { BACKGROUND_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/background-compaction-v1";
 import { BACKGROUND_PROCESSES_ROUTES } from "@openbot/contracts/team-protocol/background-processes-v1";
+import { BALLAST_ROUTES } from "@openbot/contracts/team-protocol/ballast-v1";
 import { BITWARDEN_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
 import { BROWSER_ELEMENT_NOTES_ROUTES } from "@openbot/contracts/team-protocol/browser-element-notes-v1";
 import { BROWSER_HTTP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
@@ -240,6 +241,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_TURN_LIMITS_ROUTES.settings,
   CONFIG_SYNC_ROUTES.status,
   FREE_RESET_MODE_ROUTES.status,
+  BALLAST_ROUTES.status,
   ATOMIC_COMMITS_ROUTES.settings,
   CLI_SETTINGS_ROUTES.settings,
   HOST_AGENT_LIMIT_ROUTES.settings,
@@ -531,6 +533,7 @@ const WORKSPACE_PATHS: ReadonlySet<string> = new Set([
   CONFIG_SYNC_ROUTES.update,
   CONFIG_SYNC_ROUTES.sync,
   FREE_RESET_MODE_ROUTES.update,
+  BALLAST_ROUTES.update,
   ATOMIC_COMMITS_ROUTES.update,
   CLI_SETTINGS_ROUTES.update,
   MEMBER_DISPLAY_NAME_ROUTES.set,

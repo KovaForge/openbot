@@ -1,6 +1,7 @@
 import {
   type AgentAccessChange,
   type AgentAccessSnapshot,
+  type BallastStatus,
   type BrowserProfileSummary,
   type BrowserProxyComputer,
   type BrowserProxySummary,
@@ -35,6 +36,7 @@ import {
   STORY_PRESENCE,
   STORY_SERVER_AUDIT_ENTRIES,
 } from "../src/preview/fixtures";
+import { createMockFreeResetMode } from "../src/preview/mock-free-reset-mode";
 import { MANY_AGENTS } from "./marketplace-story-support";
 import {
   ServerSettingsStory,
@@ -76,6 +78,79 @@ const meta = {
 
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+export const Ballast: Story = {
+  render: (args) => {
+    const [mode, setMode] = createSignal<BallastStatus["mode"]>("off");
+    const short = {
+      percentLeft: 74,
+      resetsAt: Date.UTC(2026, 11, 29, 19),
+      perHour: 4,
+      perTurn: 0.8,
+      safePace: 18,
+      runwayHours: 18.5,
+    };
+    const weekly = {
+      percentLeft: 43,
+      resetsAt: Date.UTC(2026, 11, 30, 2),
+      perHour: 0.3,
+      perTurn: 0.06,
+      safePace: 3.9,
+      runwayHours: 143.3,
+    };
+    const claude = {
+      id: "claude:default",
+      family: "anthropic",
+      short,
+      weekly,
+      regime: "surge",
+      score: 75,
+      targetShare: 60,
+    } as const;
+    const codex = {
+      id: "codex:default",
+      family: "openai",
+      short,
+      weekly,
+      regime: "balanced",
+      score: 50,
+      targetShare: 40,
+    } as const;
+    const status = (): BallastStatus => ({
+      mode: mode(),
+      pools: [claude, codex],
+      decisions: [
+        {
+          at: Date.UTC(2026, 11, 29, 14),
+          agentId: STORY_AGENT_SUMMARIES[0]?.id ?? "example",
+          from: codex,
+          to: claude,
+          reason: "score",
+          action: "recommend",
+        },
+      ],
+      pinnedAgentIds: [STORY_AGENT_SUMMARIES[1]?.id ?? "pinned"],
+    });
+    const hostFreeResetMode = {
+      calls: createMockFreeResetMode(),
+      ballast: {
+        onReading: () => () => undefined,
+        calls: {
+          getBallast: async () => status(),
+          setBallast: async ({ mode: next }: { mode: BallastStatus["mode"] }) => {
+            setMode(next);
+            return status();
+          },
+        },
+      },
+    };
+    return (
+      <ServerSettingsStory
+        settings={{ ...args, initialSection: "agents", agentDefaults: storyAgentModels(), hostFreeResetMode }}
+      />
+    );
+  },
+};
 
 export const LocalFirstSetup: Story = {
   args: {

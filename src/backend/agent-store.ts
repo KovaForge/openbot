@@ -801,9 +801,11 @@ export class AgentStore {
       excludedFolders?: string[];
     },
     initiatingAgentId?: string,
+    validateWrite?: (agent: AgentSummary) => void,
   ): Effect.fn.Return<AgentSummary, StoredStateFailure> {
     try {
       const agent = this.#requireAgent(input.agentId);
+      validateWrite?.(agent);
       const next = { ...agent };
       if (input.name !== undefined) {
         next.name = requiredText(input.name, "Agent name", INPUT_LIMITS.agentName);

@@ -460,6 +460,7 @@ interface RefusedCredential extends CredentialRefusal {
 const PLAN_ACCOUNT_TYPES = { claude: "claude", codex: "chatgpt" } as const;
 
 export interface ProviderHooks {
+  onQuotaReading?(limit: AccountUsage["limits"][number]): void;
   bindClient(client: AgentClient): void;
   onProvidersReady(): Effect.Effect<void, ProviderOperationFailed>;
   onProviderLost(client: AgentClient, lowMemoryStop: string | null): void;
@@ -872,6 +873,7 @@ export class ProviderRuntime implements ProviderPort {
               Effect.asVoid,
             ),
           signedIn: (provider, accountId) => this.#hooks.onAccountSignedIn?.(provider, accountId) ?? Effect.void,
+          quotaReading: (limit) => this.#hooks.onQuotaReading?.(limit),
           usageChanged: (limit) => this.#emit({ type: "usage-changed", usage: { limits: [structuredClone(limit)] } }),
           redact: (text) => this.#redactMcp(redactText(text)),
         })
@@ -1911,7 +1913,9 @@ export class ProviderRuntime implements ProviderPort {
     this.#usageSignInExpired.delete(provider);
     this.#endedSignInClients.delete(provider);
     this.#endedSignInStaysListed.delete(provider);
-    this.#lastUsage.set(provider, { ...limit, id: provider });
+    const reading = { ...limit, id: provider };
+    this.#lastUsage.set(provider, reading);
+    this.#hooks.onQuotaReading?.(reading);
     this.#usageGate(provider).recordReading();
   }
 

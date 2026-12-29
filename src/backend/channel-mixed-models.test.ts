@@ -218,6 +218,24 @@ describe("modelFamilyOf and channelModelFamilyAvailability", () => {
     expect(mixed.mixedAvailable).toBe(true);
   });
 
+  it("keeps mixed work deferred while the second family is unavailable or cooling", () => {
+    const agents = [
+      makeAgent("a1", "Opus", "claude", "claude-opus-5-6"),
+      makeAgent("a2", "Sol", "codex", "gpt-6.2-sol"),
+    ];
+    const channel = { members: agents.map(({ id }) => ({ agentId: id })) };
+    const limits = { quotaHold: () => null };
+    const reset = Math.floor(Date.parse("2026-12-23T12:00:00.000Z") / 1_000);
+    const signedOut = channelModelFamilyAvailability(channel, agents, limits, { ready: (agent) => agent.id === "a1" });
+    expect(signedOut.mixedAvailable).toBe(false);
+    const cooling = channelModelFamilyAvailability(channel, agents, limits, {
+      observedQuotaHold: (agent) => (agent.id === "a2" ? { resetsAt: reset } : null),
+    });
+    expect(cooling.mixedAvailable).toBe(false);
+    expect(cooling.members[1]?.resetsAt).toBe("2026-12-23T12:00:00.000Z");
+    expect(channelModelFamilyAvailability(channel, agents, limits).mixedAvailable).toBe(true);
+  });
+
   it("decodes b64:-encoded model IDs instead of falling back to provider", () => {
     const encodedOpus = encodedModelId("", "claude-opus-5-6");
     const encodedSonnet = encodedModelId("", "claude-sonnet-5-6");

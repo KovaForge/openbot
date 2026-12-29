@@ -154,6 +154,7 @@ export function createServerAgentsSection(
     serverCanAdminister(props.server, "host-turn-limits-v1") && actionsAvailable() ? props.hostTurnLimits : undefined;
   const freeResetMode = () =>
     serverCanAdminister(props.server, "free-reset-mode-v1") && actionsAvailable() ? props.hostFreeResetMode : undefined;
+  const ballast = () => (serverCanAdminister(props.server, "ballast-v1") ? freeResetMode()?.ballast : undefined);
   const atomicCommits = () =>
     serverCanAdminister(props.server, "atomic-commits-v1") && actionsAvailable() ? props.hostAtomicCommits : undefined;
   const agentLimit = () =>
@@ -519,6 +520,8 @@ export function createServerAgentsSection(
           {(options) => (
             <ServerFreeResetModeSetting
               {...options()}
+              ballast={ballast()}
+              menuMount={host.menuMount()}
               serverId={props.server.id}
               agents={state.profiles}
               agentsLoaded={defaultsAvailable() ? state.overview !== null : true}

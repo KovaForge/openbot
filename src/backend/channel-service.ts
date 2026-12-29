@@ -171,6 +171,7 @@ export interface ChannelHooks {
   localActor?(): { id: string; name: string };
   mixedModelSettingChanged?(channelId: string): void;
   freeResetActive?(): boolean;
+  expirySurge?(): boolean;
   rootTaskCompleted?(channelId: string, task: ChannelTask, assignment: ChannelAssignment): void;
   routines?: ChannelRoutineToolPort;
   board?: ChannelBoardToolPort;
@@ -404,6 +405,7 @@ export class ChannelService {
       hooks.generate,
       this.memories,
       () => hooks.freeResetActive?.() ?? false,
+      () => hooks.expirySurge?.() ?? false,
     );
   }
 

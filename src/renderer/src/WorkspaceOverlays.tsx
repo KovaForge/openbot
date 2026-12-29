@@ -1119,7 +1119,7 @@ function ServerSettings() {
           hostSignalHome={{}}
           hostConfigSync={{}}
           hostCliSettings={{}}
-          hostFreeResetMode={{}}
+          hostFreeResetMode={{ ballast: {} }}
           hostAtomicCommits={{}}
           hostTurnLimits={{}}
           hostAgentLimit={{}}

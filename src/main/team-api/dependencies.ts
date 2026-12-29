@@ -4,6 +4,8 @@ import type {
   AgentNotificationLevelsSnapshot,
   AgentProviderId,
   AgentReasoningEffort,
+  BallastMode,
+  BallastStatus,
   CentralAuthUser,
   DirectMessageRealtimeEvent,
   DirectTypingRealtimeEvent,
@@ -644,6 +646,10 @@ export interface TeamApiAdmin {
   signalHome?: Pick<HostSignalHomeService, "snapshot" | "set">;
   turnLimits?: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync?: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
+  ballast?: {
+    status(): BallastStatus;
+    update(mode: BallastMode): Effect.Effect<BallastStatus, { readonly cause: unknown }>;
+  };
   freeResetMode?: {
     status(): FreeResetModeStatus;
     update(settings: FreeResetModeSettings): Effect.Effect<FreeResetModeStatus, { readonly cause: unknown }>;

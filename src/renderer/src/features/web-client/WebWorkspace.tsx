@@ -32,6 +32,7 @@ import {
   decodeAgentHostSettings,
   decodeAgentNewChatSettings,
   decodeAgentPlanCardSettings,
+  decodeBallastStatus,
   decodeConfigSyncStatus,
   decodeFreeResetModeStatus,
   decodeHostAgentLimit,
@@ -75,6 +76,7 @@ import { AGENT_USAGE_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/a
 import { AGENT_WAITS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { APPROVALS_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/approvals-inbox-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
+import { BALLAST_ROUTES } from "@openbot/contracts/team-protocol/ballast-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
 import { TEAM_BROWSER_VIEW_CAPABILITY } from "@openbot/contracts/team-protocol/browser-view-v1";
@@ -513,6 +515,7 @@ import type { HostAppStudioCalls } from "../servers/ServerAppStudioSetting";
 import type { HostAtomicCommitsCalls } from "../servers/ServerAtomicCommitsSetting";
 import type { HostServerAuditCalls } from "../servers/ServerAuditSection";
 import type { HostBackgroundCompactionCalls } from "../servers/ServerBackgroundCompactionSetting";
+import type { ServerBallastOptions } from "../servers/ServerBallastSetting";
 import type { HostBrowsingMemoryCalls } from "../servers/ServerBrowsingMemorySetting";
 import type { HostCliSettingsCalls } from "../servers/ServerCliSettingsSetting";
 import type { HostConfigSyncCalls } from "../servers/ServerConfigSyncSetting";
@@ -2463,6 +2466,22 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
     syncConfigNow: async (serverId) =>
       hostRequest(serverId)("POST", CONFIG_SYNC_ROUTES.sync, decodeConfigSyncStatus, {}),
+  };
+  const ballastOptions: ServerBallastOptions = {
+    calls: {
+      getBallast: async (serverId) => hostRequest(serverId)("POST", BALLAST_ROUTES.status, decodeBallastStatus, {}),
+      setBallast: async (mode, serverId) =>
+        hostRequest(serverId)("POST", BALLAST_ROUTES.update, decodeBallastStatus, mode),
+    },
+    onReading: (listener) =>
+      workspace.onHostEvent((event) => {
+        if (
+          event.type === "usage-changed" ||
+          event.type === "free-reset-mode-changed" ||
+          event.type === "ballast-changed"
+        )
+          listener(workspace.state.host?.hostId ?? "");
+      }),
   };
   const hostFreeResetModeCalls: HostFreeResetModeCalls = {
     getFreeResetMode: async (serverId) =>
@@ -5318,7 +5337,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         geminiLiveKey={{ calls: geminiLiveKeyCalls }}
                         hostSignalHome={{ calls: hostSignalHomeCalls }}
                         hostConfigSync={{ calls: hostConfigSyncCalls }}
-                        hostFreeResetMode={{ calls: hostFreeResetModeCalls }}
+                        hostFreeResetMode={{ calls: hostFreeResetModeCalls, ballast: ballastOptions }}
                         hostAtomicCommits={{ calls: hostAtomicCommitsCalls }}
                         hostCliSettings={{ calls: hostCliSettingsCalls }}
                         hostTurnLimits={{

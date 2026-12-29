@@ -16,6 +16,7 @@ import type {
   AcpRegistryEntry,
   AgentProviderRef,
   AgentSessionSettings,
+  BallastMode,
   CreateAgentInput,
   HiddenAgentsSnapshot,
   ListArchivedAgentTasksInput,
@@ -558,6 +559,7 @@ const MOCK_THREAD_NAMING_MS = 2_400;
 const WELCOME_REPLY_MS = 400;
 
 export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBotControls {
+  let mockBallastMode: BallastMode = "off";
   const avatarUrls = new Map<string, string>();
   function releaseAvatar(agentId: string) {
     const url = avatarUrls.get(agentId);
@@ -4613,6 +4615,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       ...hostTurnLimits,
       ...createMockConfigSync(),
       ...createMockFreeResetMode(),
+      getBallast: async () => ({ mode: mockBallastMode, pools: [], decisions: [], pinnedAgentIds: [] }),
+      setBallast: async ({ mode }) => {
+        mockBallastMode = mode;
+        return { mode, pools: [], decisions: [], pinnedAgentIds: [] };
+      },
       ...createMockAtomicCommits(),
       ...createMockCliSettings(),
       ...createMockHostAgentLimit(() => agents.length),
