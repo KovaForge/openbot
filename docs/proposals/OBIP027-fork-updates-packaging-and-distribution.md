@@ -23,7 +23,7 @@ Documents the complete operational and packaging layer that keeps this fork sync
 6. **Sandboxed merge-conflict resolver (`openbot-fork-update`):** Runs upstream tag merges in a detached worktree, invokes a bubblewrap-sandboxed resolver when conflicts occur, runs static type checks, and stages unresolved/resolved conflict merges on a local `fork-update/<tag>` branch for human review before deployment.
 7. **Nightly update window and one-year Claude token helper (`aa560f8040`):** Runs daily at 23:00 with a 23:00-03:00 switch window when idle, enforces migration-order preservation, and adds `scripts/hosting/openbot-claude-token` for storing a mode-`0600` setup token.
 8. **Display-only `+kovaforge.<N>` version suffix (`2b8426dc9d`):** Injects `+kovaforge.<N>` at build time for UI version labels while keeping `package.json` on upstream's plain `X.Y.Z` so SemVer, updater checks, and upstream merges stay conflict-free.
-9. **Separate self-signed Windows client (`e31a4400eb`, `e64e156c55`):** Packages signed Windows installers (`electron-builder.kovaforge.cjs`, `kf-win-X.Y.Z` releases, pinned SHA-256 code-signing certificate verification, `scripts/kovaforge-windows-update-e2e.ts`) that replace a stock Windows install in place while preserving sign-in and profile data.
+9. **Separate self-signed Windows client (`e31a4400eb`, `e64e156c55`):** Packages signed Windows installers (`electron-builder.kovaforge.cjs` with `win.signExts: [".dll", ".node"]`, `kf-win-X.Y.Z` releases, pinned SHA-256 code-signing certificate verification in a desktop trust context via `scripts/verify-windows-package.ts --kovaforge`, clean `OpenBot.exe` exit before upgrade launch via `scripts/kovaforge-windows-upgrade.ts`, and `scripts/kovaforge-windows-update-e2e.ts`) that replace a stock Windows install in place while preserving sign-in and profile data.
 10. **Improvement proposals directory (`docs/proposals/`):** Houses numbered OBIP specifications and this grouped fork feature catalog.
 
 ## Key files and tests
@@ -32,7 +32,7 @@ Documents the complete operational and packaging layer that keeps this fork sync
 - `scripts/hosting/openbot-fork-switch`, `scripts/hosting/openbot-fork-switch-test.sh`
 - `scripts/hosting/openbot-claude-token`
 - `scripts/fork-version-suffix.ts`, `scripts/fork-version-suffix-e2e.ts`
-- `electron-builder.kovaforge.cjs`, `build/installer.kovaforge.nsh`, `scripts/kovaforge-windows-update-e2e.ts`
+- `electron-builder.kovaforge.cjs`, `scripts/verify-windows-package.ts`, `scripts/kovaforge-windows-verification.ts`, `scripts/kovaforge-windows-upgrade.ts`, `scripts/kovaforge-windows-update-e2e.ts`
 - `src/backend/team-fork-capabilities.test.ts`
 
 ## Upstream PR readiness

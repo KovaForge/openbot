@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { createHash, X509Certificate } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { RequestOptions } from "node:http";
+import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { NsisUpdater } from "electron-updater/out/NsisUpdater";
-import { stringify } from "yaml";
+import { parse as parseYaml, stringify } from "yaml";
 import { UpdateService } from "../src/main/update-service";
 import { FORK_CACHE, forkPin } from "../src/main/windows-fork";
 import {
@@ -19,6 +21,14 @@ import { createForkUpdater } from "../src/main/windows-fork-updater";
 import { parseSignature } from "../src/main/windows-update-signature";
 
 import { checkSigningCertificate } from "./kovaforge-certificate.cjs";
+import {
+  assertDesktopTrustContext,
+  buildCurrentUserTrustCheckCommand,
+  parseCurrentUserCertificateContext,
+  parseThumbprint,
+  parseWindowsPidList,
+  stopPreviousWindowsProcess,
+} from "./kovaforge-windows-verification";
 
 const output = resolve(".openbot-build/kovaforge-windows-update-e2e");
 await mkdir(output, { recursive: true });
@@ -372,6 +382,224 @@ for (const bad of [
   { Path: null },
 ])
   await assert.rejects(verify(bad));
+
+const testCertPath = join(dir, "kovaforge-test.cer");
+const testKeyPath = join(dir, "kovaforge-test.key");
+execFileSync(
+  "openssl",
+  [
+    "req",
+    "-x509",
+    "-newkey",
+    "ec",
+    "-pkeyopt",
+    "ec_paramgen_curve:P-384",
+    "-nodes",
+    "-days",
+    "2",
+    "-subj",
+    "/CN=KovaForge",
+    "-addext",
+    "basicConstraints=critical,CA:FALSE",
+    "-addext",
+    "keyUsage=critical,digitalSignature",
+    "-addext",
+    "extendedKeyUsage=critical,codeSigning",
+    "-keyout",
+    testKeyPath,
+    "-out",
+    testCertPath,
+  ],
+  { stdio: "ignore" },
+);
+const testCert = new X509Certificate(await readFile(testCertPath));
+const previousCertEnv = process.env.KOVAFORGE_PUBLIC_CERT;
+const configPath = resolve("electron-builder.kovaforge.cjs");
+const nodeRequire = createRequire(import.meta.url);
+let builderConfig: {
+  forceCodeSigning?: boolean;
+  extraMetadata?: { kovaForgeSignerSha256?: string };
+  beforePack?: (context: { electronPlatformName: string }) => void;
+  win?: {
+    signExts?: string[];
+    verifyUpdateCodeSignature?: boolean;
+    signtoolOptions?: {
+      certificateSha1?: string;
+      signingHashAlgorithms?: string[];
+      publisherName?: string[];
+    };
+  };
+};
+try {
+  process.env.KOVAFORGE_PUBLIC_CERT = testCertPath;
+  delete nodeRequire.cache[configPath];
+  builderConfig = nodeRequire(configPath);
+} finally {
+  delete nodeRequire.cache[configPath];
+  if (previousCertEnv === undefined) delete process.env.KOVAFORGE_PUBLIC_CERT;
+  else process.env.KOVAFORGE_PUBLIC_CERT = previousCertEnv;
+}
+const upstreamSigningConfig = parseYaml(await readFile(resolve("electron-builder.windows-signing.yml"), "utf8"));
+const upstreamSignExts = Array.isArray(upstreamSigningConfig?.win?.signExts) ? upstreamSigningConfig.win.signExts : [];
+assert.ok(upstreamSignExts.length > 0);
+assert.equal(builderConfig.forceCodeSigning, true);
+assert.equal(builderConfig.win?.verifyUpdateCodeSignature, true);
+assert.deepEqual(builderConfig.win?.signExts, [".dll", ".node"]);
+for (const ext of upstreamSignExts) {
+  assert.ok(builderConfig.win?.signExts?.includes(ext), `Missing upstream win.signExts entry: ${String(ext)}`);
+}
+assert.deepEqual(builderConfig.win?.signtoolOptions?.publisherName, ["KovaForge"]);
+assert.deepEqual(builderConfig.win?.signtoolOptions?.signingHashAlgorithms, ["sha256"]);
+assert.equal(builderConfig.win?.signtoolOptions?.certificateSha1, testCert.fingerprint.replaceAll(":", ""));
+assert.equal(builderConfig.extraMetadata?.kovaForgeSignerSha256, testCert.fingerprint256.replaceAll(":", ""));
+builderConfig.beforePack?.({ electronPlatformName: "win32" });
+assert.throws(() => builderConfig.beforePack?.({ electronPlatformName: "linux" }), /Windows only/);
+
+const validThumbprint = testCert.fingerprint.replaceAll(":", "").toUpperCase();
+assert.equal(parseThumbprint(testCert.fingerprint.toLowerCase()), validThumbprint);
+assert.throws(() => parseThumbprint("not-a-thumbprint"), /Invalid Windows certificate SHA-1 thumbprint/);
+const trustCommand = buildCurrentUserTrustCheckCommand(validThumbprint);
+assert.ok(trustCommand.includes(`Cert:\\CurrentUser\\Root\\${validThumbprint}`));
+assert.ok(trustCommand.includes(`Cert:\\CurrentUser\\My\\${validThumbprint}`));
+assert.deepEqual(
+  parseCurrentUserCertificateContext('{"trustedInCurrentUserRoot":true,"hasPrivateKeyInCurrentUserMy":false}'),
+  { trustedInCurrentUserRoot: true, hasPrivateKeyInCurrentUserMy: false },
+);
+assert.throws(() => parseCurrentUserCertificateContext("{"), /Invalid Windows certificate trust output/);
+assert.throws(
+  () => parseCurrentUserCertificateContext('{"trustedInCurrentUserRoot":"yes","hasPrivateKeyInCurrentUserMy":false}'),
+  /Unexpected Windows certificate trust output/,
+);
+assertDesktopTrustContext({ trustedInCurrentUserRoot: true, hasPrivateKeyInCurrentUserMy: false }, validThumbprint);
+assert.throws(
+  () =>
+    assertDesktopTrustContext({ trustedInCurrentUserRoot: false, hasPrivateKeyInCurrentUserMy: true }, validThumbprint),
+  /signing account/,
+);
+assert.throws(
+  () =>
+    assertDesktopTrustContext({ trustedInCurrentUserRoot: true, hasPrivateKeyInCurrentUserMy: true }, validThumbprint),
+  /signing account/,
+);
+assert.throws(
+  () =>
+    assertDesktopTrustContext(
+      { trustedInCurrentUserRoot: false, hasPrivateKeyInCurrentUserMy: false },
+      validThumbprint,
+    ),
+  /Cert:\\CurrentUser\\Root/,
+);
+
+assert.deepEqual(parseWindowsPidList(""), []);
+assert.deepEqual(parseWindowsPidList("null"), []);
+assert.deepEqual(parseWindowsPidList("[]"), []);
+assert.deepEqual(parseWindowsPidList("42"), [42]);
+assert.deepEqual(parseWindowsPidList("[42, 99, 42]"), [42, 99]);
+assert.throws(() => parseWindowsPidList("[0]"), /Unexpected Windows PID value/);
+assert.throws(() => parseWindowsPidList("not-json"), /Invalid Windows PID list output/);
+
+{
+  let closeCalls = 0;
+  let forceCalls = 0;
+  const emptyResult = await stopPreviousWindowsProcess({
+    listPids: async () => [],
+    requestClose: async () => {
+      closeCalls += 1;
+    },
+    forceStop: async () => {
+      forceCalls += 1;
+    },
+    sleep: async () => {},
+    now: () => 0,
+  });
+  assert.deepEqual(emptyResult, { initialPids: [], forcedPids: [], remainingPids: [] });
+  assert.equal(closeCalls, 0);
+  assert.equal(forceCalls, 0);
+}
+
+{
+  let clock = 0;
+  let closePids: number[] = [];
+  let forceCalls = 0;
+  let polls = 0;
+  const cleanResult = await stopPreviousWindowsProcess({
+    listPids: async () => {
+      polls += 1;
+      return polls <= 2 ? [101, 102] : [];
+    },
+    requestClose: async (pids) => {
+      closePids = [...pids];
+    },
+    forceStop: async () => {
+      forceCalls += 1;
+    },
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    now: () => clock,
+    graceTimeoutMs: 8_000,
+    pollIntervalMs: 250,
+  });
+  assert.deepEqual(closePids, [101, 102]);
+  assert.equal(forceCalls, 0);
+  assert.deepEqual(cleanResult, { initialPids: [101, 102], forcedPids: [], remainingPids: [] });
+}
+
+{
+  let clock = 0;
+  let forced = false;
+  let forcedPids: number[] = [];
+  const escalatedResult = await stopPreviousWindowsProcess({
+    listPids: async () => (forced ? [] : [201, 202]),
+    requestClose: async () => {},
+    forceStop: async (pids) => {
+      forced = true;
+      forcedPids = [...pids];
+    },
+    sleep: async (ms) => {
+      clock += ms;
+    },
+    now: () => clock,
+    graceTimeoutMs: 5_000,
+    forceTimeoutMs: 2_000,
+    pollIntervalMs: 500,
+  });
+  assert.equal(clock, 5_000);
+  assert.deepEqual(forcedPids, [201, 202]);
+  assert.deepEqual(escalatedResult, { initialPids: [201, 202], forcedPids: [201, 202], remainingPids: [] });
+}
+
+{
+  let clock = 0;
+  await assert.rejects(
+    stopPreviousWindowsProcess({
+      listPids: async () => [301],
+      requestClose: async () => {},
+      forceStop: async () => {},
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      now: () => clock,
+      graceTimeoutMs: 1_000,
+      forceTimeoutMs: 1_000,
+      pollIntervalMs: 250,
+    }),
+    /refusing to launch the upgraded binary/,
+  );
+}
+
+await assert.rejects(
+  stopPreviousWindowsProcess({
+    listPids: async () => [],
+    requestClose: async () => {},
+    forceStop: async () => {},
+    sleep: async () => {},
+    now: () => 0,
+    graceTimeoutMs: -1,
+  }),
+  /Invalid graceTimeoutMs/,
+);
+
 await writeFile(
   join(output, "report.json"),
   JSON.stringify(
@@ -391,6 +619,9 @@ await writeFile(
       missingVersionRejected: true,
       signatureFixtures: true,
       certificatePolicyFixtures: true,
+      builderSignExtsVerified: true,
+      desktopTrustContextFixtures: true,
+      cleanProcessExitFixtures: true,
       liveWindowsSigning: false,
     },
     null,

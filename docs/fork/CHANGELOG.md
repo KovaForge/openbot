@@ -503,6 +503,9 @@ When a channel lead hits a usage limit or provider error while routing a new mes
 
 The optional KovaForge Windows installer now installs as plain OpenBot (from `kf-win-0.95.0`): it
 replaces a stock install in place and keeps its profile and sign-in. It checks KovaForge releases and verifies the installer against the signing certificate in the app.
+`electron-builder.kovaforge.cjs` signs all bundled `.dll` and `.node` binaries alongside executables,
+`verify:package:win --kovaforge` requires a desktop or standard user trust context (never `KovaForgeSign`),
+and `scripts/kovaforge-windows-upgrade.ts` verifies the previous `OpenBot.exe` exits (grace timeout then force-stop) before launching an upgraded binary.
 First signed release `kf-win-0.88.0` is live on `KovaForge/openbot` and deployed on `SHAREX-NB1`.
 
 - **Status**: Live.

@@ -157,9 +157,24 @@ files, cloud storage and clients.
   compromised certificate from each user's trusted roots and withdraw affected releases.
   Create a new key on a clean host and repeat the verified manual installation.
 - Build from a reviewed release tree with an increased numeric `package.json` version.
-  Run `bun run dist:win --config electron-builder.kovaforge.cjs` then
-  `bun run verify:package:win --kovaforge`. Neither command publishes a release.
-- Run `bun scripts/kovaforge-windows-update-e2e.ts` for the offline feed and refusal tests.
+  `electron-builder.kovaforge.cjs` sets `win.signExts: [".dll", ".node"]` (matching
+  `electron-builder.windows-signing.yml`) so all bundled native `.dll` and `.node` binaries are
+  signed alongside `OpenBot.exe`, helper executables, and the NSIS installer.
+  Run `bun run dist:win --config electron-builder.kovaforge.cjs` under the signing account, then
+  run `bun run verify:package:win --kovaforge` under a desktop or standard user context that trusts
+  only the public `.cer` in `Cert:\CurrentUser\Root` (for example the desktop user account or
+  disposable `kovaforge-test`, never under `KovaForgeSign`, where the private key lives in
+  `Cert:\CurrentUser\My` and Authenticode root trust fails). `verify-windows-package.ts --kovaforge`
+  enforces this desktop trust context check before verifying signatures. Neither command publishes a
+  release.
+- On Windows upgrades, close any running `OpenBot.exe` process and confirm it actually exits within
+  a short grace timeout (5 to 10 seconds, default 8 seconds), force-stopping remaining process trees
+  if the grace timeout expires, before installing or launching the upgraded binary (otherwise
+  Electron's single-instance lock routes launch requests back to the old binary). Use
+  `bun scripts/kovaforge-windows-upgrade.ts --installer <path>` (or the same stop-wait-force-verify
+  sequence) and refuse to launch if a previous `OpenBot.exe` process still remains.
+- Run `bun scripts/kovaforge-windows-update-e2e.ts` for the offline feed, builder `signExts`,
+  desktop trust-context, clean process-exit, and signature refusal tests.
   On disposable Windows, check the replacement of a stock install, rejected signatures, a signed upgrade, reconnection
   and recovery with a profile backup before rollout. Windows must report a valid signature.
 - The stable tag is `kf-win-X.Y.Z`. The KovaForge/openbot latest release needs

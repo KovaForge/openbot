@@ -20,6 +20,11 @@ import { matchesWindowsCertificate, verifyWindowsUpdateSignature } from "../src/
 
 import { checkSigningCertificate } from "./kovaforge-certificate.cjs";
 import {
+  assertDesktopTrustContext,
+  buildCurrentUserTrustCheckCommand,
+  parseCurrentUserCertificateContext,
+} from "./kovaforge-windows-verification";
+import {
   assertAbsent,
   assertNoVoiceModels,
   exitsWithin,
@@ -179,6 +184,11 @@ if (fork) {
   if (!path) throw new Error("Missing KOVAFORGE_PUBLIC_CERT.");
   const cert = new X509Certificate(await readFile(path));
   checkSigningCertificate(cert);
+  const thumbprint = cert.fingerprint.replaceAll(":", "").toUpperCase();
+  assertDesktopTrustContext(
+    parseCurrentUserCertificateContext(runWindowsPowerShell(buildCurrentUserTrustCheckCommand(thumbprint))),
+    thumbprint,
+  );
   pin = cert.fingerprint256.replaceAll(":", "");
   const { extractFile } = await import("@electron/asar");
   const packed = JSON.parse(extractFile(resolve(resourcesPath, "app.asar"), "package.json").toString("utf8"));

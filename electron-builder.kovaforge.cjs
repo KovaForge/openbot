@@ -21,6 +21,7 @@ module.exports = {
   },
   win: {
     ...base.win,
+    signExts: [".dll", ".node"],
     verifyUpdateCodeSignature: true,
     signtoolOptions: {
       certificateSha1: cert.fingerprint.replaceAll(":", ""),
