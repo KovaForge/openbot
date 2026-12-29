@@ -14,6 +14,14 @@ How to read it:
 
 Based on upstream v0.96.9.
 
+## 29 December 2026
+
+### Unified Devices view with merged Tailscale peers
+
+The **Computers** page now shows a single **Devices** grid with one card per machine instead of separate Shared, Server, and Network sections. Filter pills at the top switch between **All**, **Shared with agents**, and **Network only** with live counts. Matching Tailscale network peers merge directly into the server and shared computer cards with a monospace **Tailscale** address (keeping network details private from non-owners and leaving unshared peers visible). Each card shows **Shared with agents** directly as an attribute (**Yes · You**, **Yes · <owner>**, or **No (Network only)**), and **Keep working on my request** now folds into a collapsed-by-default drawer showing the selected agent count and containing the **All agents** switch.
+
+**Status**: In review. **Upstream PR**: Maybe (the network peers use Tailscale).
+
 ## 28 December 2026
 
 ### Header labels for free-reset and mixed-model mode
@@ -107,6 +115,7 @@ The configuration backup stopped, uploading nothing, when an instruction held an
 
 | Change | Status | Upstream PR |
 | --- | --- | --- |
+| [Unified Devices view with merged Tailscale peers](#unified-devices-view-with-merged-tailscale-peers) | In review | Maybe |
 | [Computers page in the sidebar](#computers-page-in-the-sidebar) | Committed, not live yet | Maybe |
 | [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | Committed, not live yet | Yes |
 | [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | Merged | No |

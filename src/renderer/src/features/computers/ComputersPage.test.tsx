@@ -1,6 +1,6 @@
 import type { SetComputerSharingPolicyInput, TeamComputersSnapshot, TeamComputersView } from "@openbot/contracts/ipc";
 import { ComputersPanel } from "@openbot/ui/features/computers/ComputersPanel";
-import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ComputersPage } from "./ComputersPage";
 import { WebComputersPage } from "./WebComputersPage";
@@ -27,6 +27,8 @@ function createSnapshot(continueAgentIds: string[], shareWithOwner = true): Team
       platform: "linux",
       online: true,
       sharedComputerId: null,
+      tailscaleName: "studio-desktop",
+      tailscaleIp: "100.64.0.10",
     },
     shared: [
       {
@@ -43,6 +45,31 @@ function createSnapshot(continueAgentIds: string[], shareWithOwner = true): Team
         shareWithOwner,
         continueAgentIds,
         recentUsage: [],
+        tailscaleName: "field-laptop",
+        tailscaleIp: "100.64.0.12",
+      },
+      {
+        id: "comp-notebook",
+        memberId: "member-1",
+        memberName: "Sam",
+        name: "win-notebook",
+        platform: "win32",
+        online: false,
+        lastSeenAt: "2026-12-27T08:15:00.000Z",
+        access: "full",
+        isOwn: false,
+        tailscaleName: "win-notebook",
+        tailscaleIp: "100.64.0.15",
+      },
+    ],
+    network: [
+      {
+        id: "net-nas",
+        name: "home-nas",
+        platform: "linux",
+        online: true,
+        lastSeenAt: null,
+        address: "100.64.0.21",
       },
     ],
   };
@@ -54,6 +81,15 @@ function createView(continueAgentIds: string[], shareWithOwner = true): TeamComp
     canEditPolicy: true,
     snapshot: createSnapshot(continueAgentIds, shareWithOwner),
   };
+}
+
+async function expandKeepWorkingDrawer(): Promise<HTMLElement> {
+  const drawerButton = await screen.findByRole("button", { name: /Keep working on my request/i });
+  if (drawerButton.getAttribute("aria-expanded") !== "true") {
+    fireEvent.click(drawerButton);
+    await waitFor(() => expect(drawerButton).toHaveAttribute("aria-expanded", "true"));
+  }
+  return drawerButton;
 }
 
 let originalOpenBot: PropertyDescriptor | undefined;
@@ -82,6 +118,185 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("ComputersPanel unified Devices view", () => {
+  it("renders server, shared computers, and network peers in one grid with merged Tailscale addresses", () => {
+    const { container } = render(() => (
+      <ComputersPanel
+        snapshot={createSnapshot(["agent-1"], true)}
+        currentComputerId="comp-laptop"
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+        onUpdatePolicy={vi.fn()}
+      />
+    ));
+
+    const grids = container.querySelectorAll("ul.computers-grid");
+    expect(grids).toHaveLength(1);
+    const grid = grids.item(0);
+    if (!(grid instanceof HTMLElement)) throw new Error("Expected computers grid element");
+    expect(
+      within(grid)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(["studio-desktop", "field-laptop", "win-notebook", "home-nas"]);
+
+    expect(screen.getByText("OpenBot server")).toBeTruthy();
+    expect(screen.getByText("This computer")).toBeTruthy();
+    const ddTexts = [...container.querySelectorAll("dl.computers-meta dd")].map((el) => el.textContent?.trim());
+    expect(ddTexts).toContain("Yes · You");
+    expect(ddTexts).toContain("Yes · Sam");
+    expect(screen.getAllByText("No (Network only)")).toHaveLength(2);
+
+    const monoValues = [...container.querySelectorAll("dd.computers-meta-mono")].map((el) => el.textContent);
+    expect(monoValues).toEqual(["100.64.0.10", "100.64.0.12", "100.64.0.15", "100.64.0.21"]);
+
+    const filterGroup = screen.getByRole("group", { name: "Filter devices" });
+    expect(within(filterGroup).getByRole("button", { name: "All (4)" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(filterGroup).getByRole("button", { name: "Shared with agents (2)" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(within(filterGroup).getByRole("button", { name: "Network only (2)" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("filters devices accurately and counts a shared server under Shared with agents", async () => {
+    const sharedServerSnapshot = createSnapshot(["agent-1"], true);
+    sharedServerSnapshot.server = {
+      ...sharedServerSnapshot.server,
+      sharedComputerId: "comp-server",
+      access: "full",
+      isOwn: true,
+      memberName: "Alex",
+    };
+
+    render(() => (
+      <ComputersPanel
+        snapshot={sharedServerSnapshot}
+        currentComputerId="comp-server"
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+        onUpdatePolicy={vi.fn()}
+      />
+    ));
+
+    const allBtn = screen.getByRole("button", { name: "All (4)" });
+    const sharedBtn = screen.getByRole("button", { name: "Shared with agents (3)" });
+    const networkBtn = screen.getByRole("button", { name: "Network only (1)" });
+
+    fireEvent.click(sharedBtn);
+    await waitFor(() => expect(sharedBtn).toHaveAttribute("aria-pressed", "true"));
+    expect(allBtn).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByText("studio-desktop")).toBeTruthy();
+    expect(screen.getByText("field-laptop")).toBeTruthy();
+    expect(screen.getByText("win-notebook")).toBeTruthy();
+    expect(screen.queryByText("home-nas")).toBeNull();
+
+    fireEvent.click(networkBtn);
+    await waitFor(() => expect(networkBtn).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.queryByText("studio-desktop")).toBeNull();
+    expect(screen.queryByText("field-laptop")).toBeNull();
+    expect(screen.getByText("home-nas")).toBeTruthy();
+
+    fireEvent.click(allBtn);
+    await waitFor(() => expect(allBtn).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByText("studio-desktop")).toBeTruthy();
+    expect(screen.getByText("home-nas")).toBeTruthy();
+  });
+
+  it("shows empty states for Shared with agents and Network only filters", async () => {
+    const openSettings = vi.fn();
+    const emptySnapshot: TeamComputersSnapshot = {
+      availableAgents: AGENTS,
+      server: {
+        name: "studio-desktop",
+        platform: "linux",
+        online: true,
+        sharedComputerId: null,
+      },
+      shared: [],
+    };
+
+    const { unmount } = render(() => (
+      <ComputersPanel
+        snapshot={emptySnapshot}
+        currentComputerId={null}
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+        onOpenSharingSettings={openSettings}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole("button", { name: "Shared with agents (0)" }));
+    expect(await screen.findByText("No shared computers yet")).toBeTruthy();
+    const cta = screen.getByRole("button", { name: "Sharing settings" });
+    fireEvent.click(cta);
+    expect(openSettings).toHaveBeenCalledTimes(1);
+
+    unmount();
+
+    const allSharedSnapshot: TeamComputersSnapshot = {
+      availableAgents: AGENTS,
+      server: {
+        name: "studio-desktop",
+        platform: "linux",
+        online: true,
+        sharedComputerId: "comp-server",
+        access: "full",
+        isOwn: true,
+      },
+      shared: [],
+    };
+
+    render(() => (
+      <ComputersPanel
+        snapshot={allSharedSnapshot}
+        currentComputerId={null}
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole("button", { name: "Network only (0)" }));
+    expect(await screen.findByText("No network-only devices")).toBeTruthy();
+  });
+
+  it("keeps the Keep working on my request drawer collapsed by default and expands on click", async () => {
+    render(() => (
+      <ComputersPanel
+        snapshot={createSnapshot(["agent-1", "agent-3"], true)}
+        currentComputerId="comp-laptop"
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+        onUpdatePolicy={vi.fn()}
+      />
+    ));
+
+    const drawerButton = screen.getByRole("button", { name: /Keep working on my request/i });
+    expect(drawerButton).toHaveAttribute("aria-expanded", "false");
+    expect(drawerButton.textContent).toContain("2 / 3 agents");
+    expect(screen.queryByRole("switch", { name: "All agents" })).toBeNull();
+
+    fireEvent.click(drawerButton);
+    await waitFor(() => expect(drawerButton).toHaveAttribute("aria-expanded", "true"));
+    expect(screen.getByRole("switch", { name: "All agents" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Atlas" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Bram" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Cleo" })).toBeChecked();
+
+    fireEvent.click(drawerButton);
+    await waitFor(() => expect(drawerButton).toHaveAttribute("aria-expanded", "false"));
+    expect(screen.queryByRole("switch", { name: "All agents" })).toBeNull();
+  });
+});
+
 describe("ComputersPage all-agents toggle", () => {
   it("selects and deselects all available agents in single atomic calls while preserving hidden IDs and shareWithOwner", async () => {
     let saved = ["agent-1", "agent-hidden"];
@@ -94,6 +309,9 @@ describe("ComputersPage all-agents toggle", () => {
     stubOpenBot({ getComputers, setComputerSharingPolicy });
 
     const { unmount } = render(() => <ComputersPage serverId="srv-1" hostName="Team" onBack={vi.fn()} />);
+
+    expect(await screen.findByRole("heading", { level: 2, name: /Devices/ })).toBeTruthy();
+    await expandKeepWorkingDrawer();
 
     const allSwitch = await screen.findByRole("switch", { name: "All agents" });
     expect(allSwitch).not.toBeChecked();
@@ -117,6 +335,7 @@ describe("ComputersPage all-agents toggle", () => {
     unmount();
 
     render(() => <ComputersPage serverId="srv-1" hostName="Team" onBack={vi.fn()} />);
+    await expandKeepWorkingDrawer();
     const reloadedAll = await screen.findByRole("switch", { name: "All agents" });
     expect(reloadedAll).toBeChecked();
     expect(screen.getByText("3 / 3")).toBeTruthy();
@@ -147,6 +366,7 @@ describe("ComputersPage all-agents toggle", () => {
 
     render(() => <ComputersPage serverId="srv-1" hostName="Team" onBack={vi.fn()} />);
 
+    await expandKeepWorkingDrawer();
     const allSwitch = await screen.findByRole("switch", { name: "All agents" });
     const cleoSwitch = screen.getByRole("switch", { name: "Cleo" });
     expect(allSwitch).not.toBeChecked();
@@ -180,6 +400,7 @@ describe("ComputersPage all-agents toggle", () => {
 
     render(() => <ComputersPage serverId="srv-1" hostName="Team" onBack={vi.fn()} />);
 
+    await expandKeepWorkingDrawer();
     const allSwitch = await screen.findByRole("switch", { name: "All agents" });
     expect(allSwitch).not.toBeChecked();
     expect(screen.getByText("1 / 3")).toBeTruthy();
@@ -218,6 +439,8 @@ describe("WebComputersPage all-agents toggle", () => {
       <WebComputersPage serverId="srv-1" hostName="Team" load={load} updatePolicy={updatePolicy} onBack={vi.fn()} />
     ));
 
+    expect(await screen.findByRole("heading", { level: 2, name: /Devices/ })).toBeTruthy();
+    await expandKeepWorkingDrawer();
     const allSwitch = await screen.findByRole("switch", { name: "All agents" });
     expect(screen.getByText("1 / 3")).toBeTruthy();
 
@@ -244,7 +467,7 @@ describe("WebComputersPage all-agents toggle", () => {
 });
 
 describe("ComputersPanel edge cases", () => {
-  it("deduplicates availableAgents when computing selected count and hides the row when empty", () => {
+  it("deduplicates availableAgents when computing selected count and hides the row when empty", async () => {
     const duplicateSnapshot = createSnapshot(["agent-1", "agent-2"], true);
     duplicateSnapshot.availableAgents = [
       { id: "agent-1", name: "Atlas" },
@@ -263,7 +486,8 @@ describe("ComputersPanel edge cases", () => {
       />
     ));
 
-    const allSwitch = screen.getByRole("switch", { name: "All agents" });
+    await expandKeepWorkingDrawer();
+    const allSwitch = await screen.findByRole("switch", { name: "All agents" });
     expect(allSwitch).toBeChecked();
     expect(screen.getByText("2 / 2")).toBeTruthy();
 
@@ -289,6 +513,9 @@ describe("ComputersPanel edge cases", () => {
       />
     ));
 
+    const emptyDrawer = screen.getByRole("button", { name: /Keep working on my request/i });
+    expect(emptyDrawer.textContent).toContain("0 / 0 agents");
+    await expandKeepWorkingDrawer();
     expect(screen.queryByRole("switch", { name: "All agents" })).toBeNull();
     expect(screen.getByText("No agents available.")).toBeTruthy();
   });

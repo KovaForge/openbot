@@ -770,3 +770,23 @@ whether it could go upstream as a pull request). Update its status when it merge
   duplicate retries, and posts expiry notices in both the private thread and the channel note when
   a request expires. Tests: `src/backend/agent/channel-computer-handoff.test.ts` and
   `scripts/client-computer-e2e.ts`.
+- Unified **Devices** view and Tailscale peer deduplication
+  (`packages/contracts/src/team-protocol/client-computer-v1.ts`,
+  `packages/contracts/src/team-protocol/team-computers-v1.ts`,
+  `src/main/client-computer-client.ts`, `src/main/desktop-only-modules.ts`,
+  `src/main/team-api/route-client-computer.ts`, `src/main/client-computer-hub.ts`,
+  `src/main/client-computer-seen-store.ts`, `src/main/tailscale-status.ts`,
+  `src/main/team-computers-service.ts`, `packages/ui/src/features/computers/ComputersPanel.tsx`,
+  `packages/ui/src/features/computers/computers.css`, `packages/i18n/src/messages/*/computers.ts`,
+  `src/renderer/stories/Computers.stories.tsx`,
+  `src/renderer/src/features/computers/ComputersPage.test.tsx`, `src/main/team-computers.test.ts`):
+  Merges Tailscale peers onto matching server and shared computer cards by Tailscale IP,
+  normalized OS `hostName` + compatible platform, or normalized display name + compatible
+  platform (prioritizing server-observed `remoteAddress` first in `tailscaleIps` so the 8-IP cap
+  never drops it), while keeping unshared peers visible and keeping Tailscale metadata hidden from
+  non-owners. Replaces the split Shared/Server/Network sections with one unified **Devices** grid
+  (`align-items: start`) using the same routes and IDs, with `All (N)`, `Shared with agents (N)`,
+  and `Network only (N)` filter pills (`aria-pressed`), per-card `Shared with agents` status,
+  monospace `Tailscale` addresses, and a collapsed-by-default **Keep working on my request** drawer
+  (`selected / total agents`) containing the **All agents** master switch and inline
+  `policyError` rollback.
