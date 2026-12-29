@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted scope, implementation in review |
+| Status | Done (live on Omarchy) |
 | Author | KovaForge |
 | Date | 2026-12-12 |
 | Sources | Fork base `b3a4050370`, storage `ecdcc19ce`, joined server `98d07e639`, desktop `5e1f512c9` |

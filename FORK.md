@@ -359,8 +359,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   capability `cli-settings-v1`) and its own token. Left out on purpose: `boardNotifications` (kept by
   each computer's app, not by the server; Board
   notices and Board auto-scheduling have no server setting), GitHub "Post as" and Mobile Connect
-  (sign-in), Team reporting lines (per agent), and everything that `docs/automation.md` lists as never
-  changed. `src/main/automation-settings.test.ts` checks it.
+  (sign-in), Team reporting lines (per agent), Ballast mode (`openbot-ballast-settings-v1.json`,
+  managed via Server settings while Auto rolls out), and everything that `docs/automation.md` lists
+  as never changed. `src/main/automation-settings.test.ts` checks it.
 - Private GitHub configuration backup (`src/main/config-sync-*.ts`, `src/main/team-api/route-config-sync.ts`,
   `packages/contracts/src/ipc-config-sync.ts`, `packages/contracts/src/team-protocol/config-sync-v1.ts`,
   `src/renderer/src/features/servers/ServerConfigSyncSetting.tsx`, `scripts/config-sync-e2e.ts`): optional
@@ -464,7 +465,7 @@ whether it could go upstream as a pull request). Update its status when it merge
   state, and per-agent backup settings on joined servers (`getAgentBackupModels`) when the viewer administers
   the server, hiding backups and account quota when those admin reads are unavailable. `bun run test:team-page`
   checks this.
-- [Team org chart](docs/proposals/OBIP005-team-org-chart.md) (in review). Each server stores its own
+- [Team org chart](docs/proposals/OBIP005-team-org-chart.md) (live). Each server stores its own
   chart in the existing agent records. Owners and admins can edit it. Reporting lines grant no access.
   A desktop on a joined server uses the fork-only, optional V10 capability `agent-reporting`. Without
   it, the Team page keeps the list. With it, the chart refreshes on open, focus, reconnect and server
@@ -843,7 +844,33 @@ whether it could go upstream as a pull request). Update its status when it merge
   `src/renderer/src/features/sidebar/sidebar-activity-status.test.tsx` and
   `src/backend/channel-working-agents.test.ts`.
 
-- Ballast (`src/main/ballast.ts`, `src/main/ballast-controller.ts`, and `ballast-v1`) shares the
-  existing subscription quota readings with Server settings. It defaults to Off. Shadow records
-  recommendations, and Auto can rebalance opted-in builders and advisers between turns.
-  Legacy Free-Reset Mode keeps its routes and takes precedence while active or restoring.
+- Ballast unified quota load-balancing engine (`src/main/ballast.ts`,
+  `src/main/ballast-controller.ts`, `src/main/application-services.ts`,
+  `src/main/ipc/host-admin-handlers.ts`, `src/main/team-api/route-ballast.ts`,
+  `packages/contracts/src/ipc-ballast.ts`, `packages/contracts/src/team-protocol/ballast-v1.ts`,
+  `packages/contracts/src/team-protocol/current.ts`, `src/backend/agent-service.ts`,
+  `src/backend/channel-history.ts`, `src/backend/channel-model-families.ts`,
+  `src/renderer/src/features/servers/ServerBallastSetting.tsx`,
+  `src/renderer/src/features/servers/server-ballast-setting.css`,
+  `src/renderer/src/features/servers/ServerFreeResetModeSetting.tsx`,
+  `src/renderer/src/features/web-client/WebWorkspace.tsx`,
+  `packages/i18n/src/messages/*/server.ts`): optional V10 capability `ballast-v1` (slot 15 in
+  `TEAM_FORK_CAPABILITIES`), admin-only routes `POST /v1/admin/host/ballast` and
+  `POST /v1/admin/host/ballast/update`, and zero-payload `ballast-changed` event. Persists mode
+  (`off` | `shadow` | `auto`, default `off`) in `openbot-ballast-settings-v1.json` with no
+  database migration; intentionally omitted from `openbot-cli setting` for now so mode changes stay
+  in Server settings while Auto rolls out. Reuses existing provider subscription quota readings via
+  `onQuotaReading` (zero extra provider API polling), tracks EMA burn rate (`perHour` / `perTurn`)
+  across 5-hour and weekly windows, throttles cooling pools (`<= 10%` short window or burning
+  faster than sustainable pace), boosts unspent weekly quota within 24 hours of reset as **Expiry
+  Surge** when the 5-hour window has `>= 20%` headroom, enforces multi-family diversity (placing
+  constrained seats first) and role/Reserve guardrails (Reserve names `Opus`, `Neon`, `Astra`,
+  `Grok`, `excludedAgentIds`, and `pinnedAccountId` stay pinned; C5 advisors use C5 models only;
+  C4 builders use C4/C5 models; low-level workers stay excluded), applies a 40-minute cooldown and
+  15-point hysteresis outside emergency/exhausted pools, switches only between turns (revalidating
+  eligibility at the write boundary; manual Free-Reset Mode keeps its routes and takes precedence
+  while active or restoring), caps memory at 128 pools / 100 decisions / 500 pinned IDs, and feeds
+  effective Auto cooling holds and advisory Tier 0/1 expiry-surge guidance into
+  `channelModelFamilyAvailability` and `ChannelHistory` (preserving the Claude Opus exception).
+  Desktop and Web settings panels defer hidden-tab refreshes and mount decision rows only when
+  expanded. Checked by `src/main/ballast.test.ts` and `src/backend/channel-mixed-models.test.ts`.

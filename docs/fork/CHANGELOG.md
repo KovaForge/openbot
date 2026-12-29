@@ -14,6 +14,71 @@ How to read it:
 
 Based on upstream v0.96.9.
 
+## Summary
+
+| Change | Status | Upstream PR |
+| --- | --- | --- |
+| [Ballast in server agent settings](#ballast-in-server-agent-settings) | Merged (staged for live switch) | Maybe |
+| [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | Live | Yes |
+| [Stop short saved Vault passwords from false-blocking settings backups](#stop-short-saved-vault-passwords-from-false-blocking-settings-backups) | Live | Yes |
+| [Top-level Approvals page with live rail badge](#top-level-approvals-page-with-live-rail-badge) | Live | Open: [openbot-hub/openbot#44453](https://github.com/openbot-hub/openbot/pull/44453) |
+| [Unified Devices view with merged Tailscale peers](#unified-devices-view-with-merged-tailscale-peers) | Live | Maybe |
+| [Header labels for free-reset and mixed-model mode](#header-labels-for-free-reset-and-mixed-model-mode) | Live | No |
+| [Channel computer requests survive restarts for 7 days](#channel-computer-requests-survive-restarts-for-7-days) | Live | Yes |
+| [Keep working on your computer after wakes](#keep-working-on-your-computer-after-wakes) | Live | Yes |
+| [Opt-in sharing of your computer with the server owner](#opt-in-sharing-of-your-computer-with-the-server-owner) | Live | Yes |
+| [Computers page in the sidebar](#computers-page-in-the-sidebar) | Live | Maybe |
+| [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | Live | Yes |
+| [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | Live | No |
+| [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | Live | Yes |
+| [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | Live | Yes |
+| [Typed text no longer uses up a question by surprise](#typed-text-no-longer-uses-up-a-question-by-surprise) | Live | No |
+| [A channel task that stops after its opening line no longer shows as done](#a-channel-task-that-stops-after-its-opening-line-no-longer-shows-as-done) | Live | Maybe |
+| [Server settings from the command line](#server-settings-from-the-command-line) | Live | No |
+| [Settings backup keeps instructions that name token limits](#settings-backup-keeps-instructions-that-name-token-limits) | Live | No |
+| [Settings backup no longer stops on code examples or context sizes](#settings-backup-no-longer-stops-on-code-examples-or-context-sizes) | Live | No |
+| [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | Live | Maybe |
+| [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | Live | No |
+| [Merged upstream v0.96.9](#merged-upstream-v0969) | Live | No |
+| [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | Live | Maybe |
+| [Board card notifications](#board-card-notifications) | Live | Yes |
+| [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | Live | Maybe |
+| [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | Live | Yes |
+| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | Live | No |
+| [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Live | Maybe |
+| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | Live | Yes |
+| [Agent Board autopilot tools](#agent-board-autopilot-tools) | Live | Yes |
+| [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Live | Yes |
+| [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | Live | No |
+| [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | Live | Yes |
+| [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Live | Yes |
+| [Mirror stopped channel tasks on the Board and raise handoff cap](#mirror-stopped-channel-tasks-on-the-board-and-raise-handoff-cap) | Live | Maybe |
+| [Add a message with Send to channel](#add-a-message-with-send-to-channel) | Live | Yes |
+| [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | Live | Maybe |
+| [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | Live | Already in the driver: [trycua/cua#10135](https://github.com/trycua/cua/pull/10135) |
+| [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | Live | Already upstream (`#36541`) |
+| [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | Live | Yes |
+| [Open a channel in a new window](#open-a-channel-in-a-new-window) | Live | Yes |
+| [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | Live | No |
+| [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | Live | Maybe |
+| [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | Live | Yes |
+| [Separate Windows client](#separate-windows-client) | Live | No |
+| [Team chart in rows](#team-chart-in-rows) | Live | Maybe |
+| [One Team chart across desktops](#one-team-chart-across-desktops) | Live | Maybe |
+| [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | Live | No |
+| [Team page](#team-page) | Live | Maybe |
+| [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | Live | Maybe |
+| [Workflows survive a restart and retry by themselves](#workflows-survive-a-restart-and-retry-by-themselves) | Live | Yes |
+| [Work cut off by a restart continues](#work-cut-off-by-a-restart-continues) | Live | Yes |
+| [Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task) | Live | Maybe |
+| [Improvement proposals (OBIP001)](#improvement-proposals) | Live | No |
+| [Desktop app reopens after an update](#desktop-app-reopens-after-an-update) | Live | No |
+| [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself) | Live | Maybe |
+| [MiniMax waits for its plan to reset](#minimax-waits-for-its-plan-to-reset) | Live | Yes |
+| [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
+| [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
+| [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+
 ## 29 December 2026
 
 ### Ballast in server agent settings
@@ -24,32 +89,36 @@ and gives unspent weekly quota a boost near its reset when the five-hour window 
 between turns. The panel includes pool headroom, estimated runway, target share, pinned agents,
 and recent decisions. Manual Free-Reset Mode and existing mixed-model channel settings remain available.
 
-**Status**: Implemented. **Upstream PR**: Maybe (the current model policy is specific to this fork).
-
+- **Status**: Merged (staged in slot A for idle switch).
+- **Upstream PR**: Maybe (the current model policy is specific to this fork).
 
 ### Global agent activity status pill with CCTV-style active feed
 
 Added a compact, event-driven activity status pill at the bottom of the sidebar on Desktop (expanded, collapsed rail, and narrow 390px layouts) and Web. When nothing is running, it flips immediately to **All caught up**. When one agent is working, it shows who is working and where (for example `Mikhail · OpenBot Dev` or `Vladislava · Direct chat`). When multiple agents are active, it rotates cleanly through each live agent and location with a `1/3` position badge, pausing on hover, focus, hidden tabs, reduced motion, or while open. Clicking the pill opens a compact popover listing every active agent so you can jump straight to that chat, side thread, or channel. Translated across all 18 locales with zero polling and zero extra server calls.
 
-**Status**: Merged. **Upstream PR**: Yes (self-contained global activity status indicator and optional channel working-agent attribution).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained global activity status indicator and optional channel working-agent attribution).
 
 ### Stop short saved Vault passwords from false-blocking settings backups
 
 Settings backup (`config-sync`) now ignores short (under 8 characters) Vault passwords and API keys during naked substring scanning so ordinary folder paths and hyphenated identifiers no longer trigger `blocked-secret` errors. All labeled secrets of any length (such as `password: ...`, `token=...`, secret JSON keys, headers, and URL credentials), all secret format rules, and all saved secrets of 8 or more characters continue to block uploads.
 
-**Status**: Merged. **Upstream PR**: Yes (self-contained logging and config-sync false-positive fix).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained logging and config-sync false-positive fix).
 
 ### Top-level Approvals page with live rail badge
 
 Added a top-level **Approvals** page pinned alongside **Dashboard**, **Board**, and **Devices** in the left rail (desktop and web), with a live numeric pending count badge (capped at `99+`) whenever approvals or decisions wait on you. It brings together live interactive cards from every agent and channel (`ask_ui` confirm cards, `ask_user` decision cards, tool approvals, and browser takeovers, untruncated up to 64 per category) and persistent agent/routine approval cards via the new `openbot.approval_items` tool (for items like GitHub deployment gates or release go-aheads, with recommendation callouts, validated `http:`/`https:` links, Approve / Decline / Mark done actions, and Open chat jump links). Includes `Pending`, `Approvals`, `Decisions`, and `Resolved` filters, strict per-member privacy isolation, zero-round-trip updates from complete runtime snapshots, and translations across all 18 locales.
 
-**Status**: Merged. **Upstream PR**: Yes (self-contained Approvals inbox page and agent tool).
+- **Status**: Live.
+- **Upstream PR**: Open as [openbot-hub/openbot#44453](https://github.com/openbot-hub/openbot/pull/44453) (self-contained Approvals inbox page and agent tool).
 
 ### Unified Devices view with merged Tailscale peers
 
 The **Computers** page now shows a single **Devices** grid with one card per machine instead of separate Shared, Server, and Network sections. Filter pills at the top switch between **All**, **Shared with agents**, and **Network only** with live counts. Matching Tailscale network peers merge directly into the server and shared computer cards with a monospace **Tailscale** address (keeping network details private from non-owners and leaving unshared peers visible). Each card shows **Shared with agents** directly as an attribute (**Yes · You**, **Yes · <owner>**, or **No (Network only)**), and **Keep working on my request** now folds into a collapsed-by-default drawer showing the selected agent count and containing the **All agents** switch.
 
-**Status**: In review. **Upstream PR**: Maybe (the network peers use Tailscale).
+- **Status**: Live.
+- **Upstream PR**: Maybe (the network peers use Tailscale).
 
 ## 28 December 2026
 
@@ -57,162 +126,120 @@ The **Computers** page now shows a single **Devices** grid with one card per mac
 
 Chat headers now show a label next to the model name, in the same style as **After this turn**. **Free reset: Google** (or Anthropic, OpenAI) shows in direct chats and channels while free-reset mode is on, and **Ending free reset** while agents go back to their own models. Channels that require mixed model families show **Mixed models**, or an amber **One model family** when new multi-agent work has to wait. Hover text explains each one. On narrow windows the labels shrink to their icons. Only people who may already read the free-reset status (server admins) see that label.
 
-**Status**: Committed, not live yet. **Upstream PR**: No (free-reset and mixed-model mode are fork features).
+- **Status**: Live.
+- **Upstream PR**: No (free-reset and mixed-model mode are fork features).
 
 ### Channel computer requests survive restarts for 7 days
 
 When you ask an agent in a channel to use your computer while it is offline or not shared, OpenBot now keeps the waiting request across server restarts for up to 7 days (instead of losing it on restart or after 30 minutes). When your computer comes back online, OpenBot checks again that you can still chat with the agent and runs each waiting request once, one after another, in the order sent. If a request expires after 7 days, OpenBot posts a clear notice in both your private thread and the channel note.
 
-**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained handoff persistence fix).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained handoff persistence fix).
 
 ### Keep working on your computer after wakes
 
 On the **Computers** page, the person who shares a computer can now pick named agents under **Keep working on my request** (off by default), or flip the **All agents** switch at the top of the list (with a live count such as `3 / 14`) to allow or clear every listed agent in one step. Failed setting saves now show an inline error above the cards instead of hiding the page, keeping each switch at its saved state. Allowed agents can keep using that person's own computer when woken by a teammate reply, a wait, a routine run started from their direct request, or a background job that belongs to their request. Unproven origins, external webhooks, unnamed agents, mixed people, and channels are still refused. Private handoff threads from channels get the same continuation support. Removing an agent takes effect at once and stops running continued commands. Recent activity now labels each wake mode without recording command text or output.
 
-**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained provenance and continuation policy).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained provenance and continuation policy).
 
 ### Opt-in sharing of your computer with the server owner
 
 On the **Computers** page, the person who shares a computer now has an off-by-default switch, **Allow server owner to use this computer**. When on, the computer appears in the server owner's own direct chats (clearly labelled with whose computer it is), and never for admins or other members. Computers set to ask before each action still ask on their own screen. Only the computer's owner can change the switch or see its **Recent activity** list (person, agent, action, and time, with no command text or output). Turning the switch off takes effect at once and stops running owner commands. The server stores and enforces the switch, so the laptop itself needs no app update to run or approve commands (only to display the switch in the desktop app; the web client gets it right away).
 
-**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained server-side sharing policy).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained server-side sharing policy).
 
 ### Computers page in the sidebar
 
 A new read-only **Computers** page opens in one click from the sidebar on desktop and in the web client. It shows three groups: Shared with agents, This server, and Other devices on our network. Shared computers stay listed as offline after they disconnect or the server restarts, and the card for your own computer links straight to its sharing setting. The server decides who sees what: the owner sees everyone's shared computers and Tailscale network devices; members and non-owner admins see only their own shared computers and never the network group. Your own cards say "Shared by you", other members show their admin-set server name (never a full email address), and a client running on the server itself merges into the single server card.
 
-**Status**: Committed, not live yet. **Upstream PR**: Maybe (the network group uses Tailscale).
+- **Status**: Live.
+- **Upstream PR**: Maybe (the network group uses Tailscale).
 
 ### No full email address as a message sender name
 
 Members without a display name no longer appear in chats with their full sign-in email address, and owners and admins can now set a server-specific display name for any non-owner member in Server settings > Members or with `openbot-cli member set-name <member> <name>` (behind the existing "Command line settings" switch and its own token). One shared helper chooses the admin-set server name first, then the member's account display name, then a short readable name from the part before `@` (dropping a leading `op_` prefix, spacing separators, and capitalising words), or falls back to "Team member" when nothing readable remains. The optional server name is stored alongside the account name, never overwritten by account sync, kept across restarts, recorded in the server audit log, shown in the member's own Profile settings, and sent through the existing `name` field so the phone app picks it up without a mobile build. Existing direct messages, channel messages, previews, pinned messages, and Board cards resolve the member's current name when sent from the server without rewriting stored messages. Member management screens for owners and admins still show email addresses, and `openbot-cli member list` shows only id, role, and name.
 
-**Status**: Committed, not live yet. **Upstream PR**: Yes (self-contained server-side privacy and member-name feature).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained server-side privacy and member-name feature).
 
 ### Notify the server owner when the settings backup stops working
 
 When the private GitHub configuration backup has failed or been blocked for more than 24 hours, OpenBot now notifies the server owner with the reason in plain words and where to fix it in Server settings. It never includes the suspected secret itself. Notices use the existing owner notifications and notification level setting, repeat at most once a day while the backup keeps failing, and send one recovery notice when the backup works again.
 
-**Status**: Merged. **Upstream PR**: No (the backup is a fork feature).
+- **Status**: Live.
+- **Upstream PR**: No (the backup is a fork feature).
 
 ### Channel requests that need your computer continue in your direct chat
 
 When you ask an agent in a channel to do something on your own computer, the channel ban stays in place so nothing private is shared there. OpenBot now carries the request straight into a private thread in your direct chat with that agent without making you copy anything. The channel shows one short line with a link only you can open, and later at most whether it finished. If your computer is offline or sharing is off, the private thread tells you once which switch to turn on and continues by itself when your computer connects for a limited time. Other members cannot read the private thread, its files, its prompts, or its status.
 
-**Status**: Merged. **Upstream PR**: Yes (self-contained privacy and handoff feature).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained privacy and handoff feature).
 
 ### Hide empty sidebar categories from members
 
 Members who are not owners or admins now receive a sidebar category only when it contains a chat they can see (directly or inside a nested category), or when they created it and it holds nothing hidden. Hidden category names, IDs, and chat IDs are omitted by the server across desktop, web, phone sync, and watch snapshots. Categories appear and disappear automatically as access changes, and member edits leave hidden categories and chats untouched.
 
-**Status**: Merged. **Upstream PR**: Yes (self-contained server-side privacy fix).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained server-side privacy fix).
 
 ### Typed text no longer uses up a question by surprise
 
 While a question card was open, text typed in the chat box became the answer to its current question, and on the last question it sent the whole card. A notice above the chat box now says so before you press Enter.
 
-**Status**: Merged. **Upstream PR**: No (not proposed).
+- **Status**: Live.
+- **Upstream PR**: No (not proposed).
 
 ### A channel task that stops after its opening line no longer shows as done
 
 On 28 December a task ended after "I'm taking over ...", and nothing continued it. OpenBot now sees such a line when the turn used no tool, and continues the task once by itself. If the second turn also stops early, the task shows as stalled, with Continue and Reassign, and the chat that asked for the work is told that it is blocked. Short real answers still complete the task.
 
-**Status**: Merged. **Upstream PR**: Maybe (the wording check is English only).
+- **Status**: Live.
+- **Upstream PR**: Maybe (the wording check is English only).
 
 ### Server settings from the command line
 
 `openbot-cli setting` lists, reads and changes a fixed set of server settings, including the fork's own, and can run the configuration backup. It works while "Command line settings" is on in the app; the switch is on by default (an owner or admin can turn it off in Server settings > General, and it stays off if the saved setting file cannot be read). Passwords, keys, member roles, invites, removals and access, permissions and spending limits cannot be changed this way, and each change is in the server audit log.
 
-- Status: Committed, not live yet.
-- Upstream PR: No (not proposed).
+- **Status**: Live.
+- **Upstream PR**: No (not proposed).
 
 ### Settings backup keeps instructions that name token limits
 
 An agent instruction file with text such as `max_tokens: 128000` was left out of the backup, and the same text in a routine or channel instruction stopped the upload. A plain number after a token limit name now backs up. A password, key or token in the same place is still stopped, also when it is a number.
 
-- Status: Committed, not live yet.
-- Upstream PR: No (the backup is a fork feature).
+- **Status**: Live.
+- **Upstream PR**: No (the backup is a fork feature).
 
 ### Settings backup no longer stops on code examples or context sizes
 
 The configuration backup stopped, uploading nothing, when an instruction held an example in curly braces (such as `{"cardId": card.id}`) or when a context compaction size was set, because that setting is named `tokens`. Both now back up. A real password, key or token, also inside braces, still stops the upload.
 
-- Status: Committed, not live yet.
-- Upstream PR: No (the backup is a fork feature).
-
-## Summary
-
-| Change | Status | Upstream PR |
-| --- | --- | --- |
-| [Unified Devices view with merged Tailscale peers](#unified-devices-view-with-merged-tailscale-peers) | In review | Maybe |
-| [Computers page in the sidebar](#computers-page-in-the-sidebar) | Committed, not live yet | Maybe |
-| [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | Committed, not live yet | Yes |
-| [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | Merged | No |
-| [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | Merged | Yes |
-| [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | Merged | Yes |
-| [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | Merged | Maybe |
-| [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | Merged | No |
-| [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | In review | Maybe |
-| [Board card notifications](#board-card-notifications) | In review | Yes |
-| [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | Merged | Maybe |
-| [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | Merged | Yes |
-| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | Merged | No |
-| [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Merged | Maybe |
-| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | Merged | Yes |
-| [Agent Board autopilot tools](#agent-board-autopilot-tools) | Merged | Yes |
-| [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Merged | Yes |
-| [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Merged | Yes |
-| [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | Merged | No |
-| [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | Merged | Yes |
-| [Mirror stopped channel tasks on the Board and raise handoff cap](#mirror-stopped-channel-tasks-on-the-board-and-raise-handoff-cap) | Merged | Maybe |
-| [Add a message with Send to channel](#add-a-message-with-send-to-channel) | Merged | Yes |
-| [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | Merged | Maybe |
-| [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | Merged | Already in the driver: [trycua/cua#10135](https://github.com/trycua/cua/pull/10135) |
-| [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | Merged | Already upstream (`#36541`) |
-| [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | Merged | Yes |
-| [Open a channel in a new window](#open-a-channel-in-a-new-window) | Merged | Yes |
-| [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | Merged | No |
-| [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | Merged | Maybe |
-| [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | Merged | Yes |
-| [Separate Windows client](#separate-windows-client) | Live | No |
-| [Team chart in rows](#team-chart-in-rows) | Live | Maybe |
-| [One Team chart across desktops](#one-team-chart-across-desktops) | Live | Maybe |
-| [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | In review | No |
-| [Team page](#team-page) | Merged | Maybe |
-| [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | Merged | Maybe |
-| [Workflows survive a restart and retry by themselves](#workflows-survive-a-restart-and-retry-by-themselves) | Merged | Yes |
-| [Work cut off by a restart continues](#work-cut-off-by-a-restart-continues) | Merged | Yes |
-| [Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task) | Merged | Maybe |
-| [Improvement proposals (OBIP001)](#improvement-proposals) | Merged | No |
-| [Desktop app reopens after an update](#desktop-app-reopens-after-an-update) | Merged | No |
-| [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself) | Live | Maybe |
-| [MiniMax waits for its plan to reset](#minimax-waits-for-its-plan-to-reset) | Live | Yes |
-| [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
-| [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
-| [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
-
-## 28 December 2026
+- **Status**: Live.
+- **Upstream PR**: No (the backup is a fork feature).
 
 ### Cards that wait for you stand out
 
 A card that needs your answer now has a bright yellow border and header, and a dark red one when the action is dangerous. It returns to the normal look as soon as it is answered, skipped or closed.
 
-- Status: Merged.
-- Upstream PR: Maybe.
+- **Status**: Live.
+- **Upstream PR**: Maybe.
 
 ### Open cards no longer hold back updates
 
 An agent that is only waiting for your answer to a question or card no longer counts as busy, so an unanswered card does not delay the nightly update for hours. It counts again if it is still doing anything else, and for the first 10 minutes after the card appears.
 
-- Status: Merged.
-- Upstream PR: No.
+- **Status**: Live.
+- **Upstream PR**: No.
 
 ### Merged upstream v0.96.9
 
 The fork now includes upstream OpenBot up to v0.96.9. The Computer Use driver stays at 0.84.1. Driver 0.87.0 was tried and held back: since 0.86.0 ([trycua/cua#10280](https://github.com/trycua/cua/pull/10280)) the driver offers agents three grouped tools and dropped several of the single ones that OpenBot is built around.
 
-- Status: Merged.
-- Upstream PR: No.
+- **Status**: Live.
+- **Upstream PR**: No.
 
 ## 26 December 2026
 
@@ -241,8 +268,8 @@ joined servers and the web client):
 When the reset time arrives (or when you stop it), OpenBot restores everyone's normal settings,
 keeps any change made by a person, and retries any failed restore automatically.
 
-- Status: In review.
-- Upstream PR: Maybe (useful to anyone who shares quotas across several model families).
+- **Status**: Live.
+- **Upstream PR**: Maybe (useful to anyone who shares quotas across several model families).
 
 ### Board card notifications
 
@@ -254,8 +281,8 @@ Board notifications.
 Limits: a tap on the phone opens the app, not the card. The switch on a desktop client does not stop the phone
 notices, which follow the phone mute and notification level. The web client does not show these notices.
 
-- **Status**: In review
-- **Upstream PR**: Yes
+- **Status**: Live.
+- **Upstream PR**: Yes.
 
 ### Enable Add phone for the Linux local daemon client
 
@@ -264,8 +291,8 @@ Settings > Mobile Connect now recognizes the active daemon server as this comput
 enables **+ Add phone**. The owner-role and public-key fingerprint checks stay unchanged, and removing
 the daemon server clears pairing availability.
 
-- Status: Merged.
-- Upstream PR: Maybe (builds on the Linux unified daemon PR `#20658`).
+- **Status**: Live.
+- **Upstream PR**: Maybe (builds on the Linux unified daemon PR `#20658`).
 
 ### Optional Board start times and quota-aware auto-scheduling
 
@@ -276,8 +303,8 @@ board and channel quota are clear, after a channel quota reset plus 5 minutes wh
 minutes apart in the same channel and 30 minutes apart across other channels, and pulled earlier when a
 due date requires it. Explicit manual start times are always kept unchanged.
 
-- Status: Merged.
-- Upstream PR: Yes (zero-migration change across Board service, tools, contracts, and UI).
+- **Status**: Live.
+- **Upstream PR**: Yes (zero-migration change across Board service, tools, contracts, and UI).
 
 ### Pre-reload countdown with delay and reload-now actions
 
@@ -287,8 +314,8 @@ buttons. You can also run `openbot-fork-switch delay [seconds]` (default 300s) o
 `openbot-fork-switch proceed` directly. If an agent starts a turn during the countdown, the reload
 pauses and goes back to waiting for idle. Passing `--now` skips both the idle wait and the countdown.
 
-- Status: Merged.
-- Upstream PR: No (fork update script specific to this Omarchy host).
+- **Status**: Live.
+- **Upstream PR**: No (fork update script specific to this Omarchy host).
 
 ### Dotted-line connections in the Team org chart
 
@@ -299,8 +326,8 @@ checks working. Solid reports appear before dotted reports under the same manage
 with dashed connectors and dashed card borders, and dotted cards show **Dotted line to <Name>**. No
 database change is needed, and existing solid links stay unchanged.
 
-- Status: Merged.
-- Upstream PR: Maybe (small additive extension to the fork's Team org chart).
+- **Status**: Live.
+- **Upstream PR**: Maybe (small additive extension to the fork's Team org chart).
 
 ### Always-visible local message timestamps
 
@@ -311,8 +338,8 @@ including standalone step rows and side threads. Your own messages show the time
 the bubble, channel messages show it to the left of the sender's name for both agents and members (and
 above continuation messages), and no message shows a duplicate timestamp on hover.
 
-- Status: Merged.
-- Upstream PR: Yes (small shared UI and CSS change with no schema or wire changes).
+- **Status**: Live.
+- **Upstream PR**: Yes (small shared UI and CSS change with no schema or wire changes).
 
 ### Agent Board autopilot tools
 
@@ -322,8 +349,8 @@ run of a scheduled routine). Webhook runs, script triggers, workflow or routine-
 and delegated channel subtasks cannot release or edit scheduled cards, and completed, cancelled, or
 already-dispatched cards cannot be modified.
 
-- Status: Merged.
-- Upstream PR: Yes (zero-migration agent Board tools with strict routine-origin guardrails).
+- **Status**: Live.
+- **Upstream PR**: Yes (zero-migration agent Board tools with strict routine-origin guardrails).
 
 ### Keep the normal arrow cursor when hovering over the sidebar
 
@@ -332,8 +359,8 @@ panel no longer shows a grab hand cursor while idle. Sidebar rows, pinned items,
 the normal arrow cursor, and server rail icons use the same pointer cursor as the other rail buttons.
 Dragging still shows the grabbing cursor.
 
-- Status: Merged.
-- Upstream PR: Yes (small CSS fix with no schema or wire changes).
+- **Status**: Live.
+- **Upstream PR**: Yes (small CSS fix with no schema or wire changes).
 
 ### Nightly updates and a one-year Claude sign-in
 
@@ -343,8 +370,8 @@ that would renumber a database change that already ran does not go in. The repai
 waits for the data drive; before, it failed when the drive was late. A new command saves a one-year Claude
 sign-in, so the short one no longer runs out.
 
-- Status: Merged.
-- Upstream PR: No (this machine only).
+- **Status**: Live.
+- **Upstream PR**: No (this machine only).
 
 ## 25 December 2026
 
@@ -357,13 +384,16 @@ always wait in Backlog until a person or an agent releases them. The tool gets i
 Board. It works on the computer that runs OpenBot, in channels with an agent that has **Local scripts** on.
 `docs/automation.md` has the details.
 
-- Status: Merged.
-- Upstream PR: Yes (useful for anyone who feeds work from another tool).
+- **Status**: Live.
+- **Upstream PR**: Yes (useful for anyone who feeds work from another tool).
 
 ### Post to GitHub as your own account
 
 Comments, pull requests, workflow actions and new commits show your GitHub account, not
 `openbotgit[bot]`. It is on by default. The switch is in the GitHub connection settings.
+
+- **Status**: Live.
+- **Upstream PR**: Yes.
 
 ## 24 December 2026
 
@@ -371,8 +401,8 @@ Comments, pull requests, workflow actions and new commits show your GitHub accou
 
 Multi-agent channel runs now allow up to 20 automatic handoffs before pausing (raised from 8), so normal batches of builds, reviews, visual checks, and fixes finish without stopping early while keeping a loop guard. Scheduled channel routines can now park unreleased Backlog cards on the Board (releasing cards still requires a person, and agent-initiated handoffs still cannot create cards). Paused and failed channel and routine tasks are automatically mirrored into **Needs you** on the Board without re-dispatching them, retrying a stopped parent task resets its whole branch cleanly, and cancelling syncs both ways between the channel and the Board.
 
-- Status: Merged.
-- Upstream PR: Maybe (small workflow improvement for teams using routines and the Board).
+- **Status**: Live.
+- **Upstream PR**: Maybe (small workflow improvement for teams using routines and the Board).
 
 ### Add a message with Send to channel
 
@@ -381,8 +411,8 @@ Multi-agent channel runs now allow up to 20 automatic handoffs before pausing (r
 into the channel's composer. Channel messages now have **Send to channel** too, to any other channel. Text is
 forwarded, attached files are not. The mobile app is unchanged.
 
-- Status: Merged.
-- Upstream PR: Yes (renderer only, no wire or schema changes).
+- **Status**: Live.
+- **Upstream PR**: Yes (renderer only, no wire or schema changes).
 
 ## 23 December 2026
 
@@ -390,15 +420,15 @@ forwarded, attached files are not. The mobile app is unchanged.
 
 Adds a per-channel setting **Require mixed model families** (on by default, toggleable in Channel settings) and agent tools for reading, creating, and updating unreleased Board cards scoped to the current channel. When the setting is on and only one model family (such as Anthropic, Google, or OpenAI) is available without usage limits, agents can park multi-agent work on the Board in Backlog tagged `awaiting-mixed-models` instead of running single-family. Parked cards release automatically once at least two model families are available again or when the setting is turned off.
 
-- Status: Merged.
-- Upstream PR: Maybe (useful for multi-provider teams; upstream would want mobile app coverage as well).
+- **Status**: Live.
+- **Upstream PR**: Maybe (useful for multi-provider teams; upstream would want mobile app coverage as well).
 
 ### Computer Use survives a Hyprland restart
 
 On Linux x64, OpenBot now ships the KovaForge build of the Computer Use driver: the same 0.84.1 that upstream OpenBot uses, plus one fix. When Hyprland restarts, or OpenBot starts without Hyprland's session name, the stock driver keeps calling a socket that is gone and cannot list windows. The fixed driver finds the running Hyprland session itself. macOS, Windows and Linux on ARM keep the stock driver.
 
-- Status: Merged.
-- Upstream PR: No for OpenBot. The driver project has its own fix, so this goes away when OpenBot pins a driver release that has it.
+- **Status**: Live.
+- **Upstream PR**: No for OpenBot. The driver project has its own fix, so this goes away when OpenBot pins a driver release that has it.
 
 ## 22 December 2026
 
@@ -406,15 +436,15 @@ On Linux x64, OpenBot now ships the KovaForge build of the Computer Use driver: 
 
 Backports upstream commit `63f181cd25` (`#36541`, landed on `upstream/main` after `v0.94.0`): adds built-in `claude-opus-5-6` and `claude-sonnet-5-6` model entries, defaults both to `medium` effort instead of `high`, adds Anthropic Usage pricing (`$4/$0.20/$20` for Opus 5.6 and `$2/$0.10/$10` for Sonnet 5.6), and enables automatic offload of small background tasks to Claude Haiku 5.5.
 
-- Status: Merged.
-- Upstream PR: Already upstream (`#36541`, drops cleanly on the next upstream release merge).
+- **Status**: Live.
+- **Upstream PR**: Already upstream (`#36541`, drops cleanly on the next upstream release merge).
 
 ### Keep Send enabled during reconnect and self-heal stuck reconnects
 
 The desktop client can no longer get stuck showing "Reconnecting..." when a server connection sequence advances or transport flickers mid-load: workspace loading now tracks load ownership, always clears stale loading flags, and self-heals if recovery settles online behind the current connection sequence. Across Channel, Agent, and Direct chats, the Send button and Enter shortcut stay enabled while reconnecting or reloading, attempt the send immediately, and nudge reconnection in the background without disabling the composer (real guards such as archived channels, active uploads, voice recording, and required provider updates stay enforced).
 
-- Status: Merged.
-- Upstream PR: Yes (self-contained renderer resilience fix with no wire or schema changes).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained renderer resilience fix with no wire or schema changes).
 
 ## 20 December 2026
 
@@ -422,15 +452,15 @@ The desktop client can no longer get stuck showing "Reconnecting..." when a serv
 
 Right-clicking a channel in the sidebar now offers **Open in new window** and shows an open-in-window indicator while that window is open, matching agent chat windows. Each popped-out channel runs as its own top-level desktop window titled with the channel name so it can be moved to any desktop workspace, keeps live updates flowing even when the main window switches servers, leaves main-window selection untouched, opens clicked agents in their own chat window, and closes automatically if the channel is deleted or archived.
 
-- Status: Merged.
-- Upstream PR: Yes (self-contained desktop windowing parity with agent chat windows, reusing existing translated strings).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained desktop windowing parity with agent chat windows, reusing existing translated strings).
 
 ### Display-only `+kovaforge.<N>` version suffix
 
 Version labels in Settings -> Updates, Server Settings -> Updates, update status details and the macOS menu bar show the upstream version with a `+kovaforge.<N>` build suffix (for example `0.92.0+kovaforge.7`), where `<N>` is counted automatically at build time from the fork commits since the merged upstream release tag. `package.json` and all updater, Windows installer and compatibility checks keep the plain upstream `X.Y.Z` version so automatic upstream merges and auto-updates continue without conflicts.
 
-- Status: Merged.
-- Upstream PR: No (fork-specific build label).
+- **Status**: Live.
+- **Upstream PR**: No (fork-specific build label).
 
 ## 19 December 2026
 
@@ -438,8 +468,8 @@ Version labels in Settings -> Updates, Server Settings -> Updates, update status
 
 The server owner can switch on a backup of OpenBot's shareable settings to a private GitHub repository that they choose. In Settings, General, "Configuration backup", the owner enters the repository address, a folder inside it and a branch, then turns it on. OpenBot checks that the repository is private and is the one the owner named, then commits a plain-text copy of the settings into `<folder>/settings/`. Other files in the repository are never touched. It groups changes made close together into one commit, skips a copy that is identical to the last one, and shows the last result and any error. "Back up now" runs it on demand. If the branch moved in the meantime, it retries and then reports a conflict instead of overwriting anyone's work. The copy covers agent and channel settings (reporting lines, folders, provider accounts, skills, flow positions, instructions, webhook definitions without URL or secret), integrations, workflows, policies and the owner's desktop preferences, and only the owner's entry of per-member settings. Passwords, tokens, API keys, webhook secrets, chat history, files and the database are never part of the copy, and the whole upload stops if anything looks like a secret. It is off until the owner turns it on, and the repository and folder are never built in.
 
-- Status: Merged.
-- Upstream PR: Maybe (useful to any owner, but upstream would want the GitHub app permission and translations settled first).
+- **Status**: Live.
+- **Upstream PR**: Maybe (useful to any owner, but upstream would want the GitHub app permission and translations settled first).
 
 ## 14 December 2026
 
@@ -447,8 +477,8 @@ The server owner can switch on a backup of OpenBot's shareable settings to a pri
 
 When a channel lead hits a usage limit or provider error while routing a new message, OpenBot tries the lead's ready automatic backup models and other ready channel members in the same turn. If every model is at its limit, the task stays queued instead of pausing forever. When a channel assignment cannot start because a model is unavailable or limited, the agent fails over to its ready backup in place, and reassignment skips exhausted members. When a stale provider session returns HTTP 404 (`NOT_FOUND`), OpenBot retires that session and continues on a fresh session automatically.
 
-- Status: Merged.
-- Upstream PR: Yes (self-contained backend resilience fix).
+- **Status**: Live.
+- **Upstream PR**: Yes (self-contained backend resilience fix).
 
 ## 13 December 2026
 
@@ -458,6 +488,9 @@ The optional KovaForge Windows installer now installs as plain OpenBot (from `kf
 replaces a stock install in place and keeps its profile and sign-in. It checks KovaForge releases and verifies the installer against the signing certificate in the app.
 First signed release `kf-win-0.88.0` is live on `KovaForge/openbot` and deployed on `SHAREX-NB1`.
 
+- **Status**: Live.
+- **Upstream PR**: No.
+
 ## 12 December 2026
 
 ### Team chart in rows
@@ -466,8 +499,8 @@ The Team chart puts managers above their direct reports. Arrows show who reports
 Fold a branch to make more space. A narrow pane shows an indented list with manager names.
 The List view keeps model and quota details.
 
-- Status is live.
-- An upstream proposal depends on the Team chart.
+- **Status**: Live.
+- **Upstream PR**: Maybe (depends on the Team chart).
 
 ### One Team chart across desktops
 
@@ -475,8 +508,8 @@ The Team page shows who reports to whom. Owners and admins can preview and save 
 everyone on the server. Bring the other desktop to the front to see the latest chart. Use List
 to see the full model and quota details.
 
-- Status is live.
-- An upstream proposal could follow adoption of the Team page and its optional server capability.
+- **Status**: Live.
+- **Upstream PR**: Maybe (could follow adoption of the Team page and its optional server capability).
 
 ## 9 December 2026
 
@@ -489,8 +522,8 @@ branch for review. Nothing is pushed, tested or deployed until a reviewer merges
 runs the fork's tests and deploys it. A clean merge is now also checked before it is built, and the merge never
 touches the shared working copy.
 
-- Status: In review.
-- Upstream PR: No. Tooling for running a fork on this machine.
+- **Status**: Live.
+- **Upstream PR**: No. Tooling for running a fork on this machine.
 
 ### Team page
 
@@ -507,8 +540,8 @@ A row at the top counts members, working, on backup, at a limit, and under 10% q
 
 Desktop only. The phone app's menu is built into the App Store app, so a fork cannot add to it.
 
-- Status: Merged.
-- Upstream PR: Maybe. Useful to anyone with several agents; upstream would want it in the phone app and the
+- **Status**: Live.
+- **Upstream PR**: Maybe. Useful to anyone with several agents; upstream would want it in the phone app and the
   web client too.
 
 ## 7 December 2026
@@ -520,8 +553,8 @@ worktree) on its own branch, so two tasks never edit the same files. When a task
 deleted only if nothing in them would be lost. For agents limited to their own folders, the git commands run in
 a sandbox (bubblewrap on Linux, sandbox-exec on macOS). Channel tasks do not get their own copy yet.
 
-- Status: Merged.
-- Upstream PR: Maybe. Upstream has no equivalent; it is a large change and they would review the sandbox
+- **Status**: Live.
+- **Upstream PR**: Maybe. Upstream has no equivalent; it is a large change and they would review the sandbox
   closely.
 
 ### Workflows survive a restart and retry by themselves
@@ -531,8 +564,8 @@ through restart continuation. An AI or condition step that failed for a passing 
 usage limit, time-out), or an agent step whose hand-off failed, tries again after 5, 20 and 80 minutes, at most
 3 times. Image, output, and already-started agent steps are not repeated automatically.
 
-- Status: Merged.
-- Upstream PR: Yes.
+- **Status**: Live.
+- **Upstream PR**: Yes.
 
 ### Work cut off by a restart continues
 
@@ -540,8 +573,8 @@ When OpenBot restarts in the middle of an agent's turn (own chat, side task, tea
 the agent picks the work up again after the restart, with a warning to check anything it may have half done.
 Routine runs, messages to outside services, and payments are never repeated.
 
-- Status: Merged.
-- Upstream PR: Yes.
+- **Status**: Live.
+- **Upstream PR**: Yes.
 
 ### Backup models tried in order for a failed channel task
 
@@ -549,23 +582,23 @@ When a channel task fails, the agent tries each of its automatic backup models i
 reassigned. A model that just failed is skipped by other agents for 10 minutes, and the agent stays on the
 chosen backup until the chain ends instead of jumping back.
 
-- Status: Merged.
-- Upstream PR: Maybe, together with [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself).
+- **Status**: Live.
+- **Upstream PR**: Maybe, together with [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself).
 
 ### Improvement proposals
 
 `docs/proposals/` holds the fork's improvement proposals. OBIP001 compares OpenBot with t3code and sets the
 build order that the entries above follow.
 
-- Status: Merged.
-- Upstream PR: No. Planning for this fork.
+- **Status**: Live.
+- **Upstream PR**: No. Planning for this fork.
 
 ### Desktop app reopens after an update
 
 After a fork update switches builds, the desktop app opens again by itself if it was open.
 
-- Status: Merged.
-- Upstream PR: No. Part of the fork's own update.
+- **Status**: Live.
+- **Upstream PR**: No. Part of the fork's own update.
 
 ### A failed channel task continues or moves on by itself
 
@@ -573,24 +606,24 @@ A new setting, "When a channel task fails" (Server settings): continue the task 
 it to another member, then ask ([Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task)
 extends the continue step to try the agent's backup models in order).
 
-- Status: Live.
-- Upstream PR: Maybe. Already wired on desktop and web, and an unmodified phone app safely ignores the optional
+- **Status**: Live.
+- **Upstream PR**: Maybe. Already wired on desktop and web, and an unmodified phone app safely ignores the optional
   field; upstream would want the setting in the phone app too.
 
 ### MiniMax waits for its plan to reset
 
 An agent on a MiniMax Token Plan that runs out waits for the plan to reset, read from MiniMax, instead of failing.
 
-- Status: Live.
-- Upstream PR: Yes. Small and self-contained.
+- **Status**: Live.
+- **Upstream PR**: Yes. Small and self-contained.
 
 ### Safe fork updates with A/B slots and rollback
 
 Fork updates build into a spare copy of the app, wait until no agent is working, switch, and check that the new
 build starts, stays up and signs in. If it does not, the old build and its data come back by themselves.
 
-- Status: Live.
-- Upstream PR: No. Tooling for running a fork on this machine.
+- **Status**: Live.
+- **Upstream PR**: No. Tooling for running a fork on this machine.
 
 ## 4 to 5 December 2026
 
@@ -599,8 +632,8 @@ build starts, stays up and signs in. If it does not, the old build and its data 
 OpenBot's own updater is off, so a stock build never replaces the fork. A timer merges each upstream release into
 the fork and deploys it every 2 days.
 
-- Status: Live.
-- Upstream PR: No.
+- **Status**: Live.
+- **Upstream PR**: No.
 
 ## 1 to 2 December 2026
 
@@ -609,6 +642,5 @@ the fork and deploys it every 2 days.
 On Linux, OpenBot runs as a background service that starts by itself, and the desktop app connects to it as a
 client with shared settings. Agents keep working when the window is closed.
 
-- Status: Live.
-- Upstream PR: Already submitted as [nightly-labs/openbot#20658](https://github.com/nightly-labs/openbot/pull/20658)
-  (open).
+- **Status**: Live.
+- **Upstream PR**: Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658).
