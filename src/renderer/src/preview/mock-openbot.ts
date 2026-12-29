@@ -4456,6 +4456,15 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       setCreditsAskMuted: async () => undefined,
       readCreditsAskMuted: async () => ({ muted: false }),
       listPendingPrompts: async () => (runtimeSnapshot ? clone(runtimeSnapshot.pendingPrompts) : []),
+      listApprovalsInbox: async () => ({ items: [] }),
+      resolveApprovalInboxItem: async () => {
+        throw new Error("Approval item not found.");
+      },
+      listApprovalsLiveAttention: async () => ({
+        pendingPrompts: runtimeSnapshot ? clone(runtimeSnapshot.pendingPrompts) : [],
+        pendingApprovals: runtimeSnapshot ? clone(runtimeSnapshot.pendingApprovals) : [],
+        pendingBrowserTakeovers: runtimeSnapshot ? clone(runtimeSnapshot.pendingBrowserTakeovers) : [],
+      }),
       respondToBrowserSecret: async (input) => {
         for (const listener of agentListeners)
           listener({ type: "browser-takeover-resolved", requestId: input.requestId, agentId: input.agentId });

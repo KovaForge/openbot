@@ -64,6 +64,7 @@ export function serverSupportsCapability(
       capability === "channel-mixed-models-v1" ||
       capability === "channel-model-families-status-v1" ||
       capability === "free-reset-mode-v1" ||
+      capability === "approvals-inbox-v1" ||
       capability === "atomic-commits-v1" ||
       capability === "cli-settings-v1" ||
       capability === "member-display-name-v1" ||

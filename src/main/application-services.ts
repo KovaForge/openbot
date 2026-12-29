@@ -3508,6 +3508,8 @@ export async function createApplicationServices({
     channelPersonAgentLevel: (personId, agentId) => host.channelPersonAgentLevel(personId, agentId),
     channelRemotePerson: (personId) => host.channelPersonIsRemote(personId),
     channelLocalActor: () => host.channelActor(),
+    approvalsOwnerMemberId: () =>
+      teamStore.configured ? (teamStore.getOwnerMemberId() ?? null) : host.channelActor().id,
     memberDisplayName: (memberId) => host.memberDisplayName(memberId),
     sentFromThisApp: (sender) => host.sentFromThisApp(sender),
     deleteWithRevokedApproval: (agentId, remove) =>

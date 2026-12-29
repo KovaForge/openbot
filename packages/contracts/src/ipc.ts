@@ -35,6 +35,7 @@ export * from "./ipc-app-auth";
 export * from "./ipc-app-behavior";
 export * from "./ipc-app-studio";
 export * from "./ipc-approvals";
+export * from "./ipc-approvals-inbox";
 export * from "./ipc-atomic-commits";
 export * from "./ipc-attachments";
 export * from "./ipc-background-compaction";

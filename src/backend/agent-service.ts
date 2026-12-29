@@ -185,6 +185,10 @@ import {
   type AgentBackupModelChoice,
   type AgentDefaults,
   type AgentModelChoice,
+  APPROVAL_INBOX_LIMITS,
+  type ApprovalInboxItem,
+  type ApprovalsInboxListResponse,
+  type ApprovalsLiveAttentionResponse,
   agentAutomationAllowed,
   agentBrowserProfile,
   agentComputerUseEnabled,
@@ -228,6 +232,7 @@ import {
   type ModelSwitchReason,
   poolsProviderAccounts,
   type QueueSteerFallback,
+  type ResolveApprovalInboxItemInput,
   type RespondToCreditsHoldInput,
   type RespondToMediaApprovalInput,
   type ResponseStyle,
@@ -500,7 +505,7 @@ import {
   toRoutineOperationFailed,
 } from "./agent/routine-scheduler";
 import { localTimezone } from "./agent/routine-tools";
-import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
+import { buildRuntimeSnapshot, compactRuntimeApproval } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
 import { generateSetupAgents, SETUP_AGENT_MIN_PROMPTS, setupAgentHistory, setupAgentModel } from "./agent/setup-agents";
@@ -591,6 +596,7 @@ import {
 } from "./agent-threads/private-thread-visibility";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
+import { APPROVALS_INBOX_FILE, ApprovalsInboxService, createApprovalsInboxFileStore } from "./approvals/service";
 import { automationRunCommand } from "./automation-command";
 import { BoardNotices } from "./channel-board-notices";
 import { ChannelBoardService } from "./channel-board-service";
@@ -882,6 +888,7 @@ export interface AgentServiceOptions {
   channelPersonAgentLevel?: (personId: string, agentId: string) => AgentAccessLevel;
   channelRemotePerson?: (personId: string) => boolean;
   channelLocalActor?: () => { id: string; name: string };
+  approvalsOwnerMemberId?: () => string | null;
   memberDisplayName?: MemberNameResolver;
   deleteWithRevokedApproval?: (
     agentId: string,
@@ -1119,6 +1126,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
   readonly #channelComputerHandoff: ChannelComputerHandoff;
+  readonly #approvalsInbox: ApprovalsInboxService;
   readonly #personRole: ((personId: string) => TeamRole | null) | undefined;
   readonly #sentFromThisApp: (sender: ConversationMessageSender) => boolean;
   readonly #sentHere = new Set<string>();
@@ -1260,6 +1268,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       fork: (work) => {
         Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
       },
+    });
+    this.#approvalsInbox = new ApprovalsInboxService({
+      store: createApprovalsInboxFileStore(join(dirname(options.store.database.path), APPROVALS_INBOX_FILE)),
+      changed: (memberId) => this.#emit({ type: "approvals-inbox-changed" }, memberId),
     });
     this.#personRole = options.personRole;
     this.#sentFromThisApp = options.sentFromThisApp ?? (() => false);
@@ -3873,6 +3885,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       dashboardPages: this.#dashboardPages,
       customWidgets: this.#customWidgets,
       proactivity: () => this.followUps,
+      approvalsInbox: this.#approvalsInbox,
+      approvalsOwnerMemberId: () => options.approvalsOwnerMemberId?.() ?? options.channelLocalActor?.().id ?? null,
       localSkillTools: this.#localSkillTools,
       routineFlowTools: this.#routineFlowTools,
       workflowTools: this.#workflowTools,
@@ -4475,6 +4489,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   pendingPrompts(): AgentRuntimePrompt[] {
     return this.#attention.pendingPrompts();
+  }
+
+  listApprovalsInbox(memberId: string): ApprovalsInboxListResponse {
+    return { items: this.#approvalsInbox.list(memberId) };
+  }
+
+  resolveApprovalInboxItem(
+    memberId: string,
+    input: ResolveApprovalInboxItemInput,
+  ): Effect.Effect<ApprovalInboxItem, unknown> {
+    return this.#approvalsInbox.resolve(memberId, input);
+  }
+
+  listApprovalsLiveAttention(agentIds: ReadonlySet<string>, memberId: string): ApprovalsLiveAttentionResponse {
+    const raw = this.#attention.pendingAttention();
+    const visible = (agentId: string, threadId: string) =>
+      agentIds.has(agentId) && canMemberSeePrivateThread(memberId, this.#tasks.privateMemberIdForThread(threadId));
+    return {
+      pendingPrompts: raw.prompts
+        .filter((prompt) => visible(prompt.agentId, prompt.threadId))
+        .slice(0, APPROVAL_INBOX_LIMITS.liveAttention),
+      pendingApprovals: raw.approvals
+        .filter((approval) => visible(approval.agentId, approval.threadId))
+        .slice(0, APPROVAL_INBOX_LIMITS.liveAttention)
+        .map(compactRuntimeApproval),
+      pendingBrowserTakeovers: raw.takeovers
+        .filter((takeover) => visible(takeover.agentId, takeover.threadId))
+        .slice(0, APPROVAL_INBOX_LIMITS.liveAttention),
+    };
   }
 
   attentionQueue(
@@ -9513,6 +9556,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       );
     yield* this.board.reconcileAll().pipe(toLifecycleFailed("reconcile board"));
     yield* this.#channelComputerHandoff.restore();
+    yield* this.#approvalsInbox.restore();
     yield* lifecycleStep("arm routines", () => {
       this.#routineReports.restore();
       this.#boardNotices.start();
@@ -10368,6 +10412,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#drain.dispose();
     yield* this.#channelComputerHandoff.flush();
     this.#channelComputerHandoff.dispose();
+    yield* this.#approvalsInbox.flush();
     this.#queue.dispose();
     this.#planContinuation.dispose();
     this.#browser.clearControls();

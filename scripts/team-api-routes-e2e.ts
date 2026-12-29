@@ -2998,6 +2998,9 @@ const fakeAgents: TeamApiAgents = {
       updatedAt: "2026-12-03T10:00:00.000Z",
     }));
   },
+  listApprovalsInbox: unused("listApprovalsInbox"),
+  resolveApprovalInboxItem: unused("resolveApprovalInboxItem"),
+  listApprovalsLiveAttention: unused("listApprovalsLiveAttention"),
   pendingPrompts: () => {
     record("pendingPrompts");
     if (largePendingPrompts)

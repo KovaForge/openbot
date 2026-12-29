@@ -43,6 +43,7 @@ import { AGENT_USAGE_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/agent
 import { AGENT_VOICES_ROUTES } from "@openbot/contracts/team-protocol/agent-voices-v1";
 import { AGENT_WAITS_ROUTES } from "@openbot/contracts/team-protocol/agent-waits-v1";
 import { APP_STUDIO_SETTING_ROUTES } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { APPROVALS_INBOX_ROUTES } from "@openbot/contracts/team-protocol/approvals-inbox-v1";
 import { ATOMIC_COMMITS_ROUTES } from "@openbot/contracts/team-protocol/atomic-commits-v1";
 import { ATTENTION_QUEUE_ROUTES } from "@openbot/contracts/team-protocol/attention-queue-v1";
 import { BACKGROUND_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol/background-compaction-v1";
@@ -334,6 +335,8 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   AGENT_BUILTIN_MEMORY_ROUTES.settings,
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
   CHANNEL_MODEL_FAMILIES_ROUTE,
+  APPROVALS_INBOX_ROUTES.list,
+  APPROVALS_INBOX_ROUTES.live,
   AGENT_DEFAULTS_ROUTES.settings,
   AGENT_FAST_MODE_ROUTES.settings,
   AGENT_FAST_MODE_ROUTES.models,

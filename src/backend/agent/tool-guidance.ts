@@ -2,6 +2,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { SIDEBAR_FOLDER_LEVELS, workflowTriggerFields } from "@openbot/contracts/ipc";
 import { browserRefusesPasskeys, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import { ROUTINE_INSTRUCTION_RULE } from "../routine-tool-schema";
+import { APPROVAL_ITEMS_GUIDANCE, APPROVAL_ITEMS_TOOL } from "./approval-items-tools";
 import { CUSTOM_WIDGET_GUIDANCE } from "./custom-widget-tools";
 import { PROACTIVITY_GUIDANCE, PROACTIVITY_TOOL } from "./proactivity-tools";
 import { READ_USAGE_TOOL } from "./usage-tool";
@@ -174,6 +175,8 @@ function openbotGuidance(namespace: string, tool: string): string {
       return "Check the page with openbot.html_preview first when you can. Give matching bubbles colors unless the user wants the page only.";
     case PROACTIVITY_TOOL:
       return PROACTIVITY_GUIDANCE;
+    case APPROVAL_ITEMS_TOOL:
+      return APPROVAL_ITEMS_GUIDANCE;
     case "home_screen_widget":
       return CUSTOM_WIDGET_GUIDANCE;
     case "react_to_user_message":

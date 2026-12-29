@@ -5,6 +5,9 @@ export const messages = defineMessages("error.team", {
   "error.team.freeResetModeUnsupported":
     "This connection cannot show or change free-reset mode settings of the server.",
   "error.team.freeResetModeInvalid": "The free-reset mode settings are invalid.",
+  "error.team.approvalsInboxUnsupported": "This connection does not support the Approvals inbox.",
+  "error.team.approvalsInboxInvalid": "The approval inbox request is invalid.",
+  "error.team.approvalsInboxNotFound": "Approval item not found.",
   "error.team.ownerNotLinked": "This host is not linked to an OpenBot owner account.",
   "error.team.ownerEmailRequired": "Sign in with the OpenBot email that created this host.",
   "error.team.hostNotConfigured": "The team host is not configured.",

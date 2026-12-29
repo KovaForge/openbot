@@ -91,7 +91,7 @@ export interface AgentRuntimeApproval extends AgentApproval {
   truncated: boolean;
 }
 
-function isRuntimeApproval(value: unknown): value is AgentRuntimeApproval {
+export function isRuntimeApproval(value: unknown): value is AgentRuntimeApproval {
   if (!isDynamicRecord(value)) return false;
   return (
     isRequestId(value.requestId) &&
