@@ -102,6 +102,11 @@ import {
   usesX11Windows,
 } from "./linux-wayland-output";
 import {
+  detectLocalDaemonClient,
+  type LocalDaemonClientEnvironment,
+  localDaemonClientUserDataPath,
+} from "./local-daemon-client";
+import {
   LOCAL_SERVER_DAMAGED_DATABASE_EXIT_CODE,
   openLocalServerControl,
   takeLocalServerChildEnvironment,
@@ -361,6 +366,19 @@ if (launchWorkingDirectory === "moved") {
 if (launchWorkingDirectory === "unusable")
   logger.warn("OpenBot could not open its start folder, the home folder or the temporary folder.");
 app.setName("OpenBot");
+const explicitDaemonClient = app.commandLine.hasSwitch("connect-daemon") || process.env.OPENBOT_DAEMON_CLIENT === "1";
+const localDaemonClient: LocalDaemonClientEnvironment | null =
+  serverMode || hostedServer || localServerChild
+    ? null
+    : await detectLocalDaemonClient({
+        environment: process.env,
+        platform: process.platform,
+        targetUserDataPath: app.getPath("userData"),
+        explicitConnect: explicitDaemonClient,
+      });
+if (localDaemonClient) {
+  app.setPath("userData", localDaemonClientUserDataPath(localDaemonClient.targetUserDataPath));
+}
 const systemTimezone =
   serverMode || hostedServer || localServerChild
     ? applyServerTimezone(join(app.getPath("userData"), SERVER_TIMEZONE_PREFERENCE_FILE), process.env)
@@ -1225,7 +1243,8 @@ async function registerIpcHandlers({
       humanCheck,
       host,
       selectedMobileHost: () =>
-        remoteServers.mobileConnectHost() ?? (localServers?.defaultServerDeleted ? null : undefined),
+        remoteServers.mobileConnectHost() ??
+        (localServers?.defaultServerDeleted || localDaemonClient ? null : undefined),
       refreshServers: () => remoteServers.requestDirectoryRefresh(),
     }),
     ...skillIpcHandlers({ skills, pluginCatalog }),
@@ -1994,6 +2013,7 @@ if (!hasSingleInstanceLock) {
         hostingDeveloperKey,
         localServerChild,
         localServerControl,
+        localDaemonClient,
         systemTimezone,
         previousUncleanExit,
         installedAutomatically: automaticUpdateStart?.installed ?? false,
