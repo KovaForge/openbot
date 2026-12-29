@@ -46,6 +46,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "允许所选助手在收到队友回复、等待、自动化任务或与你请求关联的后台任务后继续使用这台电脑。",
   "computers.policy.continueEmpty": "没有可用的助手。",
+  "computers.policy.allAgents": "所有助手",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "无法更新共享设置。",
   "computers.activity.title": "最近活动",
   "computers.activity.empty": "暂无活动。",
   "computers.activity.viaDirect": "直接",

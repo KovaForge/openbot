@@ -769,6 +769,10 @@ describe("TeamComputersService access rules and restart persistence", () => {
         { computerId: "comp-lionel", shareWithOwner: false, continueAgentIds: ["agent-lion", "agent-hidden"] },
       ),
     ).toBe(true);
+    await Effect.runPromise(policy.persist());
+    const reloadedPolicy = new ClientComputerPolicyStore(join(dir, CLIENT_COMPUTER_POLICY_FILE));
+    await Effect.runPromise(reloadedPolicy.load());
+    expect(reloadedPolicy.continueAgentIds("member-1", "comp-lionel")).toEqual(["agent-lion"]);
     expect(hub.canContinueWithAgent("member-1", "comp-lionel", "agent-lion")).toBe(true);
     expect(hub.canContinueWithAgent("member-1", "comp-lionel", "agent-hidden")).toBe(false);
     const snap = await service.read({ memberId: "member-1", isOwner: false });

@@ -46,6 +46,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "לאפשר לסוכנים שנבחרו להמשיך להשתמש במחשב הזה אחרי תגובה של חבר צוות, המתנה, שגרה או עבודת רקע שקשורה לבקשה שלך.",
   "computers.policy.continueEmpty": "אין סוכנים זמינים.",
+  "computers.policy.allAgents": "כל הסוכנים",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "לא ניתן לעדכן את הגדרות השיתוף.",
   "computers.activity.title": "פעילות אחרונה",
   "computers.activity.empty": "אין פעילות עדיין.",
   "computers.activity.viaDirect": "ישיר",

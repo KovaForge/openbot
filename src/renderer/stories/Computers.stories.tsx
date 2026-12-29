@@ -1,4 +1,4 @@
-import type { TeamComputersView } from "@openbot/contracts/ipc";
+import type { SetComputerSharingPolicyInput, TeamComputersView } from "@openbot/contracts/ipc";
 import { Button } from "@openbot/ui";
 import { ComputersPanel } from "@openbot/ui/features/computers/ComputersPanel";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
@@ -10,10 +10,23 @@ import { useMockOpenBot } from "./use-mock-openbot";
 
 type ComputersStoryState = "owner" | "member" | "empty" | "error";
 
+const SAMPLE_AGENTS = [
+  { id: "agent-atlas", name: "Atlas" },
+  { id: "agent-bram", name: "Bram" },
+  { id: "agent-cleo", name: "Cleo" },
+  { id: "agent-dara", name: "Dara" },
+  { id: "agent-elias", name: "Elias" },
+  { id: "agent-faye", name: "Faye" },
+  { id: "agent-gideon", name: "Gideon" },
+  { id: "agent-hana", name: "Hana" },
+];
+
 const SAMPLE_VIEWS: Record<Exclude<ComputersStoryState, "error">, TeamComputersView> = {
   owner: {
     currentComputerId: "comp-studio-client",
+    canEditPolicy: true,
     snapshot: {
+      availableAgents: SAMPLE_AGENTS,
       server: {
         name: "studio-desktop",
         platform: "linux",
@@ -28,6 +41,19 @@ const SAMPLE_VIEWS: Record<Exclude<ComputersStoryState, "error">, TeamComputersV
         access: "full",
         isOwn: true,
         computerUse: true,
+        shareWithOwner: true,
+        continueAgentIds: ["agent-atlas", "agent-cleo", "agent-faye"],
+        recentUsage: [
+          {
+            at: "2026-12-28T09:15:00.000Z",
+            requesterMemberId: "owner-1",
+            requesterName: "Alex",
+            agentId: "agent-atlas",
+            agentName: "Atlas",
+            action: "read_file",
+            via: "teammate-reply",
+          },
+        ],
       },
       shared: [
         {
@@ -41,6 +67,9 @@ const SAMPLE_VIEWS: Record<Exclude<ComputersStoryState, "error">, TeamComputersV
           access: "ask",
           isOwn: true,
           computerUse: false,
+          shareWithOwner: false,
+          continueAgentIds: ["agent-bram"],
+          recentUsage: [],
         },
         {
           id: "comp-notebook",
@@ -121,24 +150,56 @@ const SAMPLE_VIEWS: Record<Exclude<ComputersStoryState, "error">, TeamComputersV
   },
 };
 
+function applyPolicyUpdate(view: TeamComputersView, input: SetComputerSharingPolicyInput): TeamComputersView {
+  const { server, shared } = view.snapshot;
+  const nextServer =
+    server.sharedComputerId === input.computerId
+      ? {
+          ...server,
+          shareWithOwner: input.shareWithOwner,
+          ...(input.continueAgentIds === undefined ? {} : { continueAgentIds: input.continueAgentIds }),
+        }
+      : server;
+  const nextShared = shared.map((computer) =>
+    computer.id === input.computerId
+      ? {
+          ...computer,
+          shareWithOwner: input.shareWithOwner,
+          ...(input.continueAgentIds === undefined ? {} : { continueAgentIds: input.continueAgentIds }),
+        }
+      : computer,
+  );
+  return {
+    ...view,
+    snapshot: {
+      ...view.snapshot,
+      server: nextServer,
+      shared: nextShared,
+    },
+  };
+}
+
 function ComputersStory(props: { state: ComputersStoryState; narrow?: boolean }) {
   const { t, errorMessage } = useText();
   const mock = useMockOpenBot();
   const [view, setView] = createSignal<TeamComputersView | null>(null);
   const [loading, setLoading] = createSignal(false);
+  const [policyBusy, setPolicyBusy] = createSignal(false);
+  const [policyError, setPolicyError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const openSharingSettings = fn();
   let generation = 0;
 
   mock.api.agent.getComputers = async () => {
     if (props.state === "error") throw new Error("Could not reach the server.");
-    return SAMPLE_VIEWS[props.state];
+    return structuredClone(SAMPLE_VIEWS[props.state]);
   };
 
   function load() {
     const current = ++generation;
     setLoading(true);
     setError(null);
+    setPolicyError(null);
     window.openbot.agent.getComputers("sample-server").then(
       (next) => {
         if (current !== generation) return;
@@ -153,10 +214,20 @@ function ComputersStory(props: { state: ComputersStoryState; narrow?: boolean })
     );
   }
 
+  function updatePolicy(input: SetComputerSharingPolicyInput) {
+    const current = view();
+    if (!current) return;
+    setPolicyBusy(true);
+    setPolicyError(null);
+    setView(applyPolicyUpdate(current, input));
+    setPolicyBusy(false);
+  }
+
   createEffect(
     () => props.state,
     () => {
       setView(null);
+      setPolicyError(null);
       untrack(load);
     },
   );
@@ -182,6 +253,9 @@ function ComputersStory(props: { state: ComputersStoryState; narrow?: boolean })
             loading={loading()}
             error={error()}
             onRetry={load}
+            policyBusy={policyBusy()}
+            policyError={policyError()}
+            onUpdatePolicy={view()?.canEditPolicy ? updatePolicy : undefined}
             onOpenSharingSettings={openSharingSettings}
           />
         </div>

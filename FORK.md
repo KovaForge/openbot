@@ -745,6 +745,12 @@ whether it could go upstream as a pull request). Update its status when it merge
   blocks the next call and cancels in-flight continued calls immediately, and usage entries record
   `via` without command output. Tests: `src/backend/agent/computer-requester-origin.test.ts`,
   `src/main/team-computers.test.ts`, and `scripts/client-computer-e2e.ts`.
+  A master **All agents** switch at the top of the list (`ComputersPanel.tsx`, `computers.css`,
+  `ComputersPage.tsx`, `WebComputersPage.tsx`, `ComputersPage.test.tsx`) shows a muted
+  `selected / total` count, enables or disables all unique listed agents in one atomic
+  `setComputerSharingPolicy` call while preserving non-listed IDs and `shareWithOwner`, and renders
+  policy-save errors inline (`policyError`, `role="alert"`) so cards stay visible and switches roll
+  back cleanly to the server state.
 - Persistent 7-day queue for offline channel computer handoffs
   (`src/backend/agent/channel-computer-handoff.ts`,
   `src/backend/agent/channel-computer-handoff.test.ts`, `src/backend/agent-service.ts`,

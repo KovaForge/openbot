@@ -48,6 +48,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Permita que os agentes selecionados continuem usando este computador após uma resposta de colega, espera, rotina ou tarefa em segundo plano ligada ao seu pedido.",
   "computers.policy.continueEmpty": "Nenhum agente disponível.",
+  "computers.policy.allAgents": "Todos os agentes",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Não foi possível atualizar as configurações de compartilhamento.",
   "computers.activity.title": "Atividade recente",
   "computers.activity.empty": "Nenhuma atividade ainda.",
   "computers.activity.viaDirect": "direto",

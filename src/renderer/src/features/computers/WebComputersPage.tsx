@@ -16,13 +16,16 @@ export function WebComputersPage(props: {
   const [snapshot, setSnapshot] = createSignal<TeamComputersSnapshot | null>(null);
   const [loading, setLoading] = createSignal(false);
   const [policyBusy, setPolicyBusy] = createSignal(false);
+  const [policyError, setPolicyError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   let generation = 0;
+  let policyGeneration = 0;
 
   function fetchComputers(serverId: string) {
     const current = ++generation;
     setLoading(true);
     setError(null);
+    setPolicyError(null);
     props.load(serverId).then(
       (next) => {
         if (current !== generation) return;
@@ -41,16 +44,19 @@ export function WebComputersPage(props: {
     const update = props.updatePolicy;
     if (!update) return;
     const serverId = props.serverId;
+    const currentPolicy = ++policyGeneration;
     setPolicyBusy(true);
-    setError(null);
+    setPolicyError(null);
     update(serverId, input).then(
       () => {
+        if (currentPolicy !== policyGeneration) return;
         setPolicyBusy(false);
         fetchComputers(serverId);
       },
       (cause: unknown) => {
+        if (currentPolicy !== policyGeneration) return;
         setPolicyBusy(false);
-        setError(errorMessage(cause, t("computers.page.loadFailed")));
+        setPolicyError(errorMessage(cause, t("computers.policy.updateFailed")));
       },
     );
   }
@@ -58,6 +64,9 @@ export function WebComputersPage(props: {
   createEffect(
     () => props.serverId,
     (serverId) => {
+      policyGeneration += 1;
+      setPolicyBusy(false);
+      setPolicyError(null);
       setSnapshot(null);
       untrack(() => fetchComputers(serverId));
     },
@@ -89,6 +98,7 @@ export function WebComputersPage(props: {
           error={error()}
           onRetry={() => fetchComputers(props.serverId)}
           policyBusy={policyBusy()}
+          policyError={policyError()}
           onUpdatePolicy={props.updatePolicy ? handleUpdatePolicy : undefined}
         />
       </div>

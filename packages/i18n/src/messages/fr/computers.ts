@@ -48,6 +48,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Autoriser les agents sélectionnés à continuer d'utiliser cet ordinateur après une réponse d'un coéquipier, une attente, une routine ou une tâche en arrière-plan liée à votre demande.",
   "computers.policy.continueEmpty": "Aucun agent disponible.",
+  "computers.policy.allAgents": "Tous les agents",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Impossible de mettre à jour les réglages de partage.",
   "computers.activity.title": "Activité récente",
   "computers.activity.empty": "Aucune activité pour le moment.",
   "computers.activity.viaDirect": "direct",

@@ -48,6 +48,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Erlaube ausgewählten Agenten, diesen Computer nach einer Teamantwort, einer Wartezeit, einer Routine oder einem Hintergrundjob zu deiner Anfrage weiter zu nutzen.",
   "computers.policy.continueEmpty": "Keine Agenten verfügbar.",
+  "computers.policy.allAgents": "Alle Agenten",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Freigabe-Einstellungen konnten nicht aktualisiert werden.",
   "computers.activity.title": "Letzte Aktivitäten",
   "computers.activity.empty": "Noch keine Aktivitäten.",
   "computers.activity.viaDirect": "direkt",

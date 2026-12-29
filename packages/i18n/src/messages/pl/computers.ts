@@ -48,6 +48,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Pozwól wybranym agentom dalej korzystać z tego komputera po odpowiedzi kolegi z zespołu, oczekiwaniu, rutynie lub zadaniu w tle powiązanym z Twoją prośbą.",
   "computers.policy.continueEmpty": "Brak dostępnych agentów.",
+  "computers.policy.allAgents": "Wszyscy agenci",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Nie udało się zaktualizować ustawień udostępniania.",
   "computers.activity.title": "Ostatnia aktywność",
   "computers.activity.empty": "Brak aktywności.",
   "computers.activity.viaDirect": "bezpośrednio",

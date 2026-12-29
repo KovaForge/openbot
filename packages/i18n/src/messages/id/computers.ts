@@ -47,6 +47,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Izinkan agen terpilih terus menggunakan komputer ini setelah balasan rekan, menunggu, rutinitas, atau tugas latar belakang yang terkait dengan permintaan Anda.",
   "computers.policy.continueEmpty": "Tidak ada agen tersedia.",
+  "computers.policy.allAgents": "Semua agen",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Tidak dapat memperbarui pengaturan berbagi.",
   "computers.activity.title": "Aktivitas terbaru",
   "computers.activity.empty": "Belum ada aktivitas.",
   "computers.activity.viaDirect": "langsung",

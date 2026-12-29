@@ -47,6 +47,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Permite que los agentes seleccionados sigan usando este equipo tras una respuesta de un compañero, espera, rutina o tarea en segundo plano vinculada a tu solicitud.",
   "computers.policy.continueEmpty": "No hay agentes disponibles.",
+  "computers.policy.allAgents": "Todos los agentes",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "No se pudieron actualizar los ajustes de uso compartido.",
   "computers.activity.title": "Actividad reciente",
   "computers.activity.empty": "Aún no hay actividad.",
   "computers.activity.viaDirect": "directo",

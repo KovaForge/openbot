@@ -46,6 +46,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "อนุญาตให้เอเจนต์ที่เลือกใช้คอมพิวเตอร์นี้ต่อได้หลังมีการตอบกลับจากสมาชิกทีม การรอ งานประจำ หรืองานเบื้องหลังที่เกี่ยวกับคำขอของคุณ",
   "computers.policy.continueEmpty": "ไม่มีเอเจนต์ที่ใช้งานได้",
+  "computers.policy.allAgents": "เอเจนต์ทั้งหมด",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "ไม่สามารถอัปเดตการตั้งค่าการแชร์ได้",
   "computers.activity.title": "กิจกรรมล่าสุด",
   "computers.activity.empty": "ยังไม่มีกิจกรรม",
   "computers.activity.viaDirect": "โดยตรง",

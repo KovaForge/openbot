@@ -48,6 +48,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Sta geselecteerde agenten toe deze computer te blijven gebruiken na een reactie van een teamlid, wachttijd, routine of achtergrondtaak bij jouw verzoek.",
   "computers.policy.continueEmpty": "Geen agenten beschikbaar.",
+  "computers.policy.allAgents": "Alle agenten",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Kon deelinstellingen niet bijwerken.",
   "computers.activity.title": "Recente activiteit",
   "computers.activity.empty": "Nog geen activiteit.",
   "computers.activity.viaDirect": "direct",

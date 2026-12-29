@@ -13,14 +13,17 @@ export function ComputersPage(props: { serverId: string; hostName: string; onBac
   const [view, setView] = createSignal<TeamComputersView | null>(null);
   const [loading, setLoading] = createSignal(false);
   const [policyBusy, setPolicyBusy] = createSignal(false);
+  const [policyError, setPolicyError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const headerFrame = createPageHeaderFrame();
   let generation = 0;
+  let policyGeneration = 0;
 
   function load(serverId: string) {
     const current = ++generation;
     setLoading(true);
     setError(null);
+    setPolicyError(null);
     window.openbot.agent.getComputers(serverId).then(
       (next) => {
         if (current !== generation) return;
@@ -37,16 +40,19 @@ export function ComputersPage(props: { serverId: string; hostName: string; onBac
 
   function updatePolicy(input: SetComputerSharingPolicyInput) {
     const serverId = props.serverId;
+    const currentPolicy = ++policyGeneration;
     setPolicyBusy(true);
-    setError(null);
+    setPolicyError(null);
     window.openbot.agent.setComputerSharingPolicy(input, serverId).then(
       () => {
+        if (currentPolicy !== policyGeneration) return;
         setPolicyBusy(false);
         load(serverId);
       },
       (cause: unknown) => {
+        if (currentPolicy !== policyGeneration) return;
         setPolicyBusy(false);
-        setError(errorMessage(cause, t("computers.page.loadFailed")));
+        setPolicyError(errorMessage(cause, t("computers.policy.updateFailed")));
       },
     );
   }
@@ -54,6 +60,9 @@ export function ComputersPage(props: { serverId: string; hostName: string; onBac
   createEffect(
     () => props.serverId,
     (serverId) => {
+      policyGeneration += 1;
+      setPolicyBusy(false);
+      setPolicyError(null);
       setView(null);
       untrack(() => load(serverId));
     },
@@ -80,6 +89,7 @@ export function ComputersPage(props: { serverId: string; hostName: string; onBac
           error={error()}
           onRetry={() => load(props.serverId)}
           policyBusy={policyBusy()}
+          policyError={policyError()}
           onUpdatePolicy={view()?.canEditPolicy ? updatePolicy : undefined}
           onOpenSharingSettings={
             props.serverId !== LOCAL_SERVER_ID

@@ -47,6 +47,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "選択したエージェントが、あなたのリクエストに紐づくメンバーの返信・待機・ルーティン・バックグラウンドジョブの後もこのコンピューターを使い続けられるようにします。",
   "computers.policy.continueEmpty": "利用できるエージェントがありません。",
+  "computers.policy.allAgents": "すべてのエージェント",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "共有設定を更新できませんでした。",
   "computers.activity.title": "最近のアクティビティ",
   "computers.activity.empty": "まだアクティビティはありません。",
   "computers.activity.viaDirect": "直接",

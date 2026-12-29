@@ -46,6 +46,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "선택한 에이전트가 내 요청과 연결된 팀원 답장, 대기, 루틴 또는 백그라운드 작업 이후에도 이 컴퓨터를 계속 사용할 수 있게 허용해요.",
   "computers.policy.continueEmpty": "사용 가능한 에이전트가 없어요.",
+  "computers.policy.allAgents": "모든 에이전트",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "공유 설정을 업데이트하지 못했어요.",
   "computers.activity.title": "최근 활동",
   "computers.activity.empty": "아직 활동이 없어요.",
   "computers.activity.viaDirect": "직접",

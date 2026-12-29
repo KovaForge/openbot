@@ -47,6 +47,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Разрешите выбранным агентам продолжать работу на этом компьютере после ответа коллеги, ожидания, регулярной задачи или фонового задания по вашему запросу.",
   "computers.policy.continueEmpty": "Нет доступных агентов.",
+  "computers.policy.allAgents": "Все агенты",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Не удалось обновить настройки доступа.",
   "computers.activity.title": "Недавняя активность",
   "computers.activity.empty": "Активности пока нет.",
   "computers.activity.viaDirect": "напрямую",

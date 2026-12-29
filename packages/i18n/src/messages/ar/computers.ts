@@ -46,6 +46,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "اسمح للوكلاء المحددين بمواصلة استخدام هذا الحاسوب بعد رد زميل أو انتظار أو مهمة دورية أو مهمة في الخلفية مرتبطة بطلبك.",
   "computers.policy.continueEmpty": "لا يوجد وكلاء متاحون.",
+  "computers.policy.allAgents": "كل الوكلاء",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "تعذّر تحديث إعدادات مشاركة الحاسوب.",
   "computers.activity.title": "النشاط الأخير",
   "computers.activity.empty": "لا يوجد نشاط بعد.",
   "computers.activity.viaDirect": "مباشر",

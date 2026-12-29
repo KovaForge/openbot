@@ -46,6 +46,9 @@ export const messages = {
   "computers.policy.continueDescription":
     "Seçili ajanların, isteğine bağlı bir ekip yanıtı, bekleme, rutin veya arka plan işinden sonra bu bilgisayarı kullanmaya devam etmesine izin ver.",
   "computers.policy.continueEmpty": "Kullanılabilir ajan yok.",
+  "computers.policy.allAgents": "Tüm ajanlar",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Paylaşım ayarları güncellenemedi.",
   "computers.activity.title": "Son etkinlikler",
   "computers.activity.empty": "Henüz etkinlik yok.",
   "computers.activity.viaDirect": "doğrudan",

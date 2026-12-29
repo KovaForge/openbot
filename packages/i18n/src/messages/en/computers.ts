@@ -45,6 +45,9 @@ export const messages = defineMessages("computers", {
   "computers.policy.continueDescription":
     "Allow selected agents to keep using this computer after a teammate reply, wait, routine, or background job tied to your request.",
   "computers.policy.continueEmpty": "No agents available.",
+  "computers.policy.allAgents": "All agents",
+  "computers.policy.selectedCount": "{selected} / {total}",
+  "computers.policy.updateFailed": "Could not update computer sharing settings.",
   "computers.activity.title": "Recent activity",
   "computers.activity.empty": "No activity yet.",
   "computers.activity.viaDirect": "direct",

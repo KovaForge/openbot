@@ -11,7 +11,7 @@ import type {
 import { Button, Cpu, Laptop, Monitor, Server, Smartphone, Switch } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { Dynamic } from "@solidjs/web";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
 const PLATFORM_LABEL = {
   linux: "computers.platform.linux",
@@ -92,13 +92,34 @@ function ComputerOwnerControls(props: {
   busy: boolean;
   onUpdatePolicy?: ((input: SetComputerSharingPolicyInput) => void) | undefined;
 }) {
-  const { t } = useText();
+  const { t, format } = useText();
   const hasContinue = () => props.continueAgentIds !== undefined && props.availableAgents !== undefined;
+  const availableIds = createMemo(() => [...new Set((props.availableAgents ?? []).map((agent) => agent.id))]);
+  const availableIdSet = createMemo(() => new Set(availableIds()));
+  const selectedCount = createMemo(() => {
+    const selected = props.continueAgentIds ?? [];
+    return availableIds().filter((id) => selected.includes(id)).length;
+  });
+  const allSelected = () => availableIds().length > 0 && selectedCount() === availableIds().length;
   const toggleAgent = (agentId: string, enabled: boolean) => {
     const update = props.onUpdatePolicy;
     if (!update) return;
     const current = props.continueAgentIds ?? [];
     const next = enabled ? [...new Set([...current, agentId])] : current.filter((id) => id !== agentId);
+    update({
+      computerId: props.computerId,
+      shareWithOwner: props.shareWithOwner === true,
+      continueAgentIds: next,
+    });
+  };
+  const toggleAllAgents = (enabled: boolean) => {
+    const update = props.onUpdatePolicy;
+    if (!update) return;
+    const ids = availableIds();
+    if (ids.length === 0) return;
+    const current = props.continueAgentIds ?? [];
+    const idSet = availableIdSet();
+    const next = enabled ? [...new Set([...current, ...ids])] : current.filter((id) => !idSet.has(id));
     update({
       computerId: props.computerId,
       shareWithOwner: props.shareWithOwner === true,
@@ -145,27 +166,49 @@ function ComputerOwnerControls(props: {
               when={(props.availableAgents?.length ?? 0) > 0}
               fallback={<p class="computers-activity-empty">{t("computers.policy.continueEmpty")}</p>}
             >
-              <ul class="computers-agent-list">
-                <For each={props.availableAgents ?? []}>
-                  {(agent) => {
-                    const labelId = `computers-continue-${props.computerId}-${agent.id}`;
-                    const checked = () => props.continueAgentIds?.includes(agent.id) === true;
-                    return (
-                      <li class="computers-agent-row">
-                        <span id={labelId} class="computers-agent-name">
-                          {agent.name}
-                        </span>
-                        <Switch
-                          checked={checked()}
-                          disabled={props.busy}
-                          aria-labelledby={labelId}
-                          onChange={(enabled) => toggleAgent(agent.id, enabled)}
-                        />
-                      </li>
-                    );
-                  }}
-                </For>
-              </ul>
+              <>
+                <div class="computers-agent-row computers-agent-row-all">
+                  <span class="computers-agent-all-copy">
+                    <span id={`computers-continue-all-${props.computerId}`} class="computers-agent-all-label">
+                      {t("computers.policy.allAgents")}
+                    </span>
+                    <span id={`computers-continue-count-${props.computerId}`} class="computers-agent-count" dir="ltr">
+                      {t("computers.policy.selectedCount", {
+                        selected: format.number(selectedCount()),
+                        total: format.number(availableIds().length),
+                      })}
+                    </span>
+                  </span>
+                  <Switch
+                    checked={allSelected()}
+                    disabled={props.busy}
+                    aria-labelledby={`computers-continue-all-${props.computerId}`}
+                    aria-describedby={`computers-continue-count-${props.computerId}`}
+                    onChange={toggleAllAgents}
+                  />
+                </div>
+                <ul class="computers-agent-list">
+                  <For each={props.availableAgents ?? []}>
+                    {(agent) => {
+                      const labelId = `computers-continue-${props.computerId}-${agent.id}`;
+                      const checked = () => props.continueAgentIds?.includes(agent.id) === true;
+                      return (
+                        <li class="computers-agent-row">
+                          <span id={labelId} class="computers-agent-name">
+                            {agent.name}
+                          </span>
+                          <Switch
+                            checked={checked()}
+                            disabled={props.busy}
+                            aria-labelledby={labelId}
+                            onChange={(enabled) => toggleAgent(agent.id, enabled)}
+                          />
+                        </li>
+                      );
+                    }}
+                  </For>
+                </ul>
+              </>
             </Show>
           </div>
         </Show>
@@ -432,6 +475,7 @@ export interface ComputersPanelProps {
   error: string | null;
   onRetry: () => void;
   policyBusy?: boolean;
+  policyError?: string | null;
   onUpdatePolicy?: ((input: SetComputerSharingPolicyInput) => void) | undefined;
   onOpenSharingSettings?: ((trigger: HTMLElement) => void) | undefined;
 }
@@ -463,6 +507,13 @@ export function ComputersPanel(props: ComputersPanelProps) {
           const hasSharedAny = () => shared().length > 0 || snapshot().server.sharedComputerId !== null;
           return (
             <>
+              <Show when={props.policyError}>
+                {(message) => (
+                  <div class="computers-message computers-message-error computers-policy-error" role="alert">
+                    <span>{message()}</span>
+                  </div>
+                )}
+              </Show>
               <section class="computers-group" aria-labelledby="computers-group-shared">
                 <div class="computers-group-header">
                   <h2 id="computers-group-shared" class="computers-group-title">
