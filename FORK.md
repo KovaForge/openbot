@@ -811,4 +811,5 @@ whether it could go upstream as a pull request). Update its status when it merge
   single-flight coalescing, and secondary-window suppression. Pins **Approvals** (`ShieldCheck`)
   in the rail with a live numeric badge (`99+` cap), filter pills (`Pending`, `Approvals`,
   `Decisions`, `Resolved`), inline confirm/choice/approval actions, Open chat thread focus, and
-  translations across all 18 locales.
+  translations across all 18 locales. Upstream PR: `openbot-hub/openbot#44453` (branch
+  `KovaForge:feat/approvals-inbox-upstream`).
