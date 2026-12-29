@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "この接続は承認受信トレイに対応していません。",
+  "error.team.approvalsInboxInvalid": "承認受信トレイのリクエストが無効です。",
+  "error.team.approvalsInboxNotFound": "承認項目が見つかりません。",
   "error.team.ownerNotLinked": "このホストは OpenBot のオーナーアカウントにリンクされていません。",
   "error.team.ownerEmailRequired": "このホストを作成した OpenBot のメールアドレスでサインインしてください。",
   "error.team.hostNotConfigured": "チームのホストが設定されていません。",

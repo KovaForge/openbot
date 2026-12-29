@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Koneksi ini tidak mendukung kotak masuk persetujuan.",
+  "error.team.approvalsInboxInvalid": "Permintaan kotak masuk persetujuan tidak valid.",
+  "error.team.approvalsInboxNotFound": "Item persetujuan tidak ditemukan.",
   "error.team.ownerNotLinked": "Host ini belum ditautkan ke akun pemilik OpenBot.",
   "error.team.ownerEmailRequired": "Masuk dengan email OpenBot yang digunakan untuk membuat host ini.",
   "error.team.hostNotConfigured": "Host tim belum dikonfigurasi.",

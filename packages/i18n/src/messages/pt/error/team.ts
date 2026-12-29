@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Esta conexão não oferece suporte à caixa de aprovações.",
+  "error.team.approvalsInboxInvalid": "A solicitação da caixa de aprovações é inválida.",
+  "error.team.approvalsInboxNotFound": "Item de aprovação não encontrado.",
   "error.team.ownerNotLinked": "Este anfitrião não está vinculado a uma conta de proprietário do OpenBot.",
   "error.team.ownerEmailRequired": "Entre com o e-mail do OpenBot que criou este anfitrião.",
   "error.team.hostNotConfigured": "O anfitrião da equipe não está configurado.",

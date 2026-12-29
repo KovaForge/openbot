@@ -71,6 +71,10 @@ export const messages = {
   "app.rail.creditsSwitchTo": "สลับ · {name}",
   "app.rail.creditsViewAll": "ดูยอดคงเหลือทั้งหมด",
   "app.rail.library": "คลัง",
+  "app.rail.approvals": "การอนุมัติ",
+  "app.rail.approvalsPending": {
+    other: "การอนุมัติ (รอ {amount} รายการ)",
+  },
   "app.rail.providers": "ผู้ให้บริการ",
   "app.rail.crm": "CRM",
   "app.rail.email": "อีเมล",

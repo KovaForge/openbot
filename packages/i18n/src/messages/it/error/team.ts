@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Questa connessione non supporta la casella delle approvazioni.",
+  "error.team.approvalsInboxInvalid": "La richiesta della casella delle approvazioni non è valida.",
+  "error.team.approvalsInboxNotFound": "Elemento di approvazione non trovato.",
   "error.team.ownerNotLinked": "Questo host non è collegato a un account proprietario OpenBot.",
   "error.team.ownerEmailRequired": "Accedi con l’email di OpenBot che ha creato questo host.",
   "error.team.hostNotConfigured": "L’host del team non è configurato.",

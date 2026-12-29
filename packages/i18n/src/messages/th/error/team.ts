@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "การเชื่อมต่อนี้ไม่รองรับกล่องขาเข้าการอนุมัติ",
+  "error.team.approvalsInboxInvalid": "คำขอกล่องขาเข้าการอนุมัติไม่ถูกต้อง",
+  "error.team.approvalsInboxNotFound": "ไม่พบรายการอนุมัติ",
   "error.team.ownerNotLinked": "โฮสต์นี้ไม่ได้ลิงก์กับบัญชีเจ้าของ OpenBot",
   "error.team.ownerEmailRequired": "ลงชื่อเข้าใช้ด้วยอีเมล OpenBot ที่สร้างโฮสต์นี้",
   "error.team.hostNotConfigured": "ยังไม่ได้ตั้งค่าโฮสต์ทีม",

@@ -3,6 +3,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "此連線不支援審批收件箱。",
+  "error.team.approvalsInboxInvalid": "審批收件箱請求無效。",
+  "error.team.approvalsInboxNotFound": "未找到審批項。",
   "error.team.ownerNotLinked": "該主機尚未關聯到 OpenBot 所有者帳戶。",
   "error.team.ownerEmailRequired": "請使用建立此主機的 OpenBot 電子郵件登入。",
   "error.team.hostNotConfigured": "團隊主機尚未配置。",

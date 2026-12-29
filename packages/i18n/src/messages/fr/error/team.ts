@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Cette connexion ne prend pas en charge la boîte des approbations.",
+  "error.team.approvalsInboxInvalid": "La requête de la boîte des approbations est invalide.",
+  "error.team.approvalsInboxNotFound": "Élément d'approbation introuvable.",
   "error.team.ownerNotLinked": "Cet hôte n’est pas lié à un compte propriétaire OpenBot.",
   "error.team.ownerEmailRequired": "Connectez-vous avec l’adresse e-mail OpenBot qui a créé cet hôte.",
   "error.team.hostNotConfigured": "L’hôte de l’équipe n’est pas configuré.",

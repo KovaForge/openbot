@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Diese Verbindung unterstützt den Freigaben-Posteingang nicht.",
+  "error.team.approvalsInboxInvalid": "Die Anfrage für den Freigaben-Posteingang ist ungültig.",
+  "error.team.approvalsInboxNotFound": "Freigabe-Eintrag nicht gefunden.",
   "error.team.ownerNotLinked": "Dieser Host ist nicht mit einem OpenBot-Eigentümerkonto verknüpft.",
   "error.team.ownerEmailRequired": "Melde dich mit der OpenBot-E-Mail-Adresse an, mit der dieser Host erstellt wurde.",
   "error.team.hostNotConfigured": "Der Teamhost ist nicht eingerichtet.",

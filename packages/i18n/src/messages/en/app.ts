@@ -73,6 +73,11 @@ export const messages = defineMessages("app", {
   "app.rail.creditsSwitchTo": "Switch to {name}",
   "app.rail.creditsViewAll": "View all balances",
   "app.rail.library": "Library",
+  "app.rail.approvals": "Approvals",
+  "app.rail.approvalsPending": {
+    one: "Approvals ({amount} waiting)",
+    other: "Approvals ({amount} waiting)",
+  },
   "app.rail.providers": "Providers",
   "app.rail.crm": "CRM",
   "app.rail.email": "Email",

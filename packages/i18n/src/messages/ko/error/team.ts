@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "이 연결은 승인 받은편지함을 지원하지 않습니다.",
+  "error.team.approvalsInboxInvalid": "승인 받은편지함 요청이 올바르지 않습니다.",
+  "error.team.approvalsInboxNotFound": "승인 항목을 찾을 수 없습니다.",
   "error.team.ownerNotLinked": "이 호스트는 OpenBot 소유자 계정에 연결되어 있지 않아요.",
   "error.team.ownerEmailRequired": "이 호스트를 만든 OpenBot 이메일로 로그인해 주세요.",
   "error.team.hostNotConfigured": "팀 호스트가 설정되지 않았어요.",

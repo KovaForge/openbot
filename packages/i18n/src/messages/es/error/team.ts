@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Esta conexión no admite la bandeja de aprobaciones.",
+  "error.team.approvalsInboxInvalid": "La solicitud de la bandeja de aprobaciones no es válida.",
+  "error.team.approvalsInboxNotFound": "No se encontró el elemento de aprobación.",
   "error.team.ownerNotLinked": "Este host no está vinculado a una cuenta de propietario de OpenBot.",
   "error.team.ownerEmailRequired": "Inicia sesión con el correo de OpenBot que creó este host.",
   "error.team.hostNotConfigured": "El host del equipo no está configurado.",

@@ -73,6 +73,7 @@ import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-t
 import { AGENT_THREAD_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/agent-thread-files-v1";
 import { AGENT_USAGE_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/agent-usage-limit-v1";
 import { AGENT_WAITS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-waits-v1";
+import { APPROVALS_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/approvals-inbox-v1";
 import { ATTACHMENT_PREVIEW_CAPABILITY } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
@@ -354,6 +355,8 @@ import { createShortcut } from "../../keyboard-shortcut-preference";
 import { LatePage, LateWindow } from "../../LateScreen";
 import { queuedDeliveriesInOrder } from "../../queue-reconciliation";
 import { createHostCreationDefault } from "../agents/host-creation-default";
+import { createApprovalsFeed } from "../approvals/approvals-feed";
+import { WebApprovalsPage } from "../approvals/WebApprovalsPage";
 import { sendToChannelTargets } from "../channels/send-to-channel-targets";
 import { WebComputersPage } from "../computers/WebComputersPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
@@ -1824,6 +1827,52 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const computerPolicyAllowed = () => workspace.state.capabilities.includes(TEAM_COMPUTER_SHARING_POLICY_CAPABILITY);
   closePageWhen("computers", () => !computersAllowed());
   const computersRailAction = () => hostPageAction("computers", computersAllowed());
+  const approvalsInboxSupported = () => workspace.state.capabilities.includes(APPROVALS_INBOX_CAPABILITY);
+  const approvalsFeed = createApprovalsFeed({
+    serverId: () => server()?.id,
+    inboxSupported: approvalsInboxSupported,
+    ready: () => workspace.state.status === "online",
+    listInbox: () => workspace.runtime.listApprovalsInbox?.() ?? Promise.resolve({ items: [] }),
+    resolveInboxItem: (_serverId, input) => {
+      const resolve = workspace.runtime.resolveApprovalInboxItem;
+      if (!resolve) return Promise.reject(new Error(text.t("error.team.approvalsInboxUnsupported")));
+      return resolve(input);
+    },
+    listLiveAttention: async () => {
+      if (approvalsInboxSupported() && workspace.runtime.listApprovalsLiveAttention) {
+        return workspace.runtime.listApprovalsLiveAttention();
+      }
+      const pendingPrompts = (await workspace.runtime.listPendingPrompts?.().catch(() => [])) ?? [];
+      return {
+        pendingPrompts,
+        pendingApprovals: workspace.state.approvals.map((approval) =>
+          "truncated" in approval ? approval : { ...approval, truncated: false },
+        ),
+        pendingBrowserTakeovers: workspace.state.takeovers,
+      };
+    },
+    respondToPrompt: (_serverId, input) => workspace.runtime.answer(input),
+    respondToApproval: (_serverId, input) => workspace.runtime.approve(input),
+    respondToBrowserTakeover: (_serverId, input) => workspace.runtime.respondToTakeover(input),
+    subscribe: (_serverId, handlers) =>
+      workspace.onHostEvent((event) => {
+        if (event.type === "approvals-inbox-changed") {
+          handlers.onInboxChanged();
+          return;
+        }
+        if (
+          event.type === "prompt" ||
+          event.type === "approval" ||
+          event.type === "agent-input-resolved" ||
+          event.type === "browser-takeover-requested" ||
+          event.type === "browser-takeover-resolved" ||
+          event.type === "runtime-snapshot"
+        ) {
+          handlers.onLiveChanged();
+        }
+      }),
+  });
+  const approvalsRailAction = () => hostPageAction("approvals", true);
   const loadWebComputers = (serverId: string) =>
     hostRequest(serverId)("POST", TEAM_COMPUTERS_ROUTES.read, decodeTeamComputersSnapshot, {});
   const updateWebComputerPolicy = (serverId: string, input: SetComputerSharingPolicyInput) =>
@@ -4223,6 +4272,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               onEmail={emailRailAction()}
               emailNotice={emailNotice()}
               onDashboard={dashboardRailAction()}
+              onApprovals={approvalsRailAction()}
+              approvalsBadgeCount={approvalsFeed.pendingCount()}
               onBoard={boardRailAction()}
               onComputers={computersRailAction()}
               onUsage={(button) => openActiveHostPage("usage", button)}
@@ -4344,6 +4395,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     page() === "email" ||
                     page() === "dashboard" ||
                     page() === "board" ||
+                    page() === "approvals" ||
                     page() === "computers"
                       ? server()
                       : undefined
@@ -4598,6 +4650,38 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                                 hostName={server()?.name ?? text.t("app.page.serverFallback")}
                                 load={loadWebComputers}
                                 updatePolicy={computerPolicyAllowed() ? updateWebComputerPolicy : undefined}
+                                onBack={closeHostPage}
+                              />
+                            </LatePage>
+                          )}
+                        </Show>
+                      </Match>
+                      <Match when={page() === "approvals"}>
+                        <Show when={target().id} keyed>
+                          {(serverId) => (
+                            <LatePage onClose={closeHostPage}>
+                              <WebApprovalsPage
+                                serverId={serverId}
+                                hostName={server()?.name ?? text.t("app.page.serverFallback")}
+                                feed={approvalsFeed}
+                                agents={workspace.profiles().map((profile) => ({ id: profile.id, name: profile.name }))}
+                                channels={channels.state.channels
+                                  .filter((channel) => !channel.archived)
+                                  .map((channel) => ({
+                                    id: channel.id,
+                                    title: channel.name.trim() || channel.title.trim() || channel.id,
+                                  }))}
+                                onOpenChat={(chat) => {
+                                  setHostPage(null);
+                                  setMobilePane("conversation");
+                                  if (chat.channelId) {
+                                    openChannel(chat.channelId);
+                                    return;
+                                  }
+                                  if (chat.agentId) {
+                                    void select(chat.agentId);
+                                  }
+                                }}
                                 onBack={closeHostPage}
                               />
                             </LatePage>

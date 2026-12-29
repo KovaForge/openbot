@@ -13,6 +13,7 @@ import {
   WorkflowsPage,
 } from "../../lazy-views";
 import { SkillsMarketplace } from "../../WorkspaceOverlays";
+import { ApprovalsPage } from "../approvals/ApprovalsPage";
 import { ComputersPage } from "../computers/ComputersPage";
 import type { FollowUpSearch } from "../follow-ups/FollowUps";
 import { SchedulePanel } from "../schedule/SchedulePanel";
@@ -69,6 +70,9 @@ export function WindowPageView(props: { followUps: FollowUpSearch | undefined })
               </Match>
               <Match when={usage.state.view === "computers"}>
                 <ComputersPage serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />
+              </Match>
+              <Match when={usage.state.view === "approvals"}>
+                <ApprovalsPage serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />
               </Match>
               <Match when={usage.state.view === "schedule"}>
                 <SchedulePanel serverId={serverId()} hostName={hostName(serverId())} onBack={usage.closeUsage} />

@@ -73,6 +73,11 @@ export const messages = {
   "app.rail.creditsSwitchTo": "Wisselen naar {name}",
   "app.rail.creditsViewAll": "Alle saldo’s bekijken",
   "app.rail.library": "Bibliotheek",
+  "app.rail.approvals": "Goedkeuringen",
+  "app.rail.approvalsPending": {
+    one: "Goedkeuringen ({amount} open)",
+    other: "Goedkeuringen ({amount} open)",
+  },
   "app.rail.providers": "Aanbieders",
   "app.rail.crm": "CRM",
   "app.rail.email": "E-mail",

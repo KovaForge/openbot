@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Bu bağlantı onay gelen kutusunu desteklemiyor.",
+  "error.team.approvalsInboxInvalid": "Onay gelen kutusu isteği geçersiz.",
+  "error.team.approvalsInboxNotFound": "Onay öğesi bulunamadı.",
   "error.team.ownerNotLinked": "Bu ana makine bir OpenBot sahip hesabına bağlı değil.",
   "error.team.ownerEmailRequired": "Bu ana makineyi oluşturan OpenBot e-postasıyla oturum açın.",
   "error.team.hostNotConfigured": "Ekip ana makinesi yapılandırılmadı.",

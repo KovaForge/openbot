@@ -16,6 +16,7 @@ import { useServers } from "../servers/servers-context";
 export type HostPaneView =
   | "team"
   | "computers"
+  | "approvals"
   | "usage"
   | "schedule"
   | "tasks"
@@ -106,6 +107,10 @@ const context = createSimpleContext({
       open("computers", serverId, source);
     }
 
+    function openApprovals(serverId: string, source: HTMLElement | null) {
+      open("approvals", serverId, source);
+    }
+
     function openSchedule(serverId: string, source: HTMLElement | null) {
       open("schedule", serverId, source);
     }
@@ -175,6 +180,7 @@ const context = createSimpleContext({
       state,
       openTeam,
       openComputers,
+      openApprovals,
       openUsage,
       openSchedule,
       openTasks,

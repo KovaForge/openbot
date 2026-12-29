@@ -15,6 +15,7 @@ import {
   Pin,
   PinOff,
   Plug,
+  ShieldCheck,
   toast,
   UsersRound,
 } from "@openbot/ui";
@@ -260,6 +261,7 @@ function MediaCreditsButton(props: { row: MediaCreditsRailRow; onOpen: (button: 
 export type PageRailPage =
   | "agents"
   | "dashboard"
+  | "approvals"
   | "board"
   | "workflows"
   | "tasks"
@@ -278,6 +280,7 @@ export type PageRailPage =
 
 export const PAGE_RAIL_PINNABLE_PAGES = [
   "dashboard",
+  "approvals",
   "board",
   "workflows",
   "tasks",
@@ -311,6 +314,8 @@ export interface PageRailProps {
   onAgents: () => void;
   onDashboard?: ((button: HTMLElement) => void) | undefined;
   onDashboardWindow?: (() => void) | undefined;
+  onApprovals?: ((button: HTMLElement) => void) | undefined;
+  approvalsBadgeCount?: number | undefined;
   onBoard?: ((button: HTMLElement) => void) | undefined;
   onWorkflows?: (() => void) | undefined;
   onPreloadWorkflows?: (() => void) | undefined;
@@ -353,18 +358,37 @@ interface RailPage {
   id: PageRailPinnablePage;
   label: string;
   notice?: string | undefined;
+  badgeCount?: number | undefined;
   open: (button: HTMLElement) => void;
   preload?: (() => void) | undefined;
   menu?: readonly RailMenuItem[] | undefined;
 }
 
+function formatRailBadgeCount(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
 function PageIcon(props: { name: PageRailPinnablePage; class?: string }) {
   return (
     <Show
-      when={props.name !== "board" && props.name !== "team" && props.name !== "computers" && props.name}
+      when={
+        props.name !== "approvals" &&
+        props.name !== "board" &&
+        props.name !== "team" &&
+        props.name !== "computers" &&
+        props.name
+      }
       fallback={
         <Dynamic
-          component={props.name === "board" ? LayoutGrid : props.name === "computers" ? Monitor : UsersRound}
+          component={
+            props.name === "approvals"
+              ? ShieldCheck
+              : props.name === "board"
+                ? LayoutGrid
+                : props.name === "computers"
+                  ? Monitor
+                  : UsersRound
+          }
           class={`rail-icon ${props.class ?? ""}`}
           aria-hidden="true"
         />
@@ -586,6 +610,20 @@ export function PageRail(props: PageRailProps) {
         ],
       });
     }
+    const onApprovals = props.onApprovals;
+    if (onApprovals) {
+      const count = props.approvalsBadgeCount ?? 0;
+      const badgeCount = count > 0 ? count : undefined;
+      list.push({
+        id: "approvals",
+        label: t("app.rail.approvals"),
+        notice: badgeCount
+          ? t("app.rail.approvalsPending", { count: badgeCount, amount: formatRailBadgeCount(badgeCount) })
+          : undefined,
+        badgeCount,
+        open: onApprovals,
+      });
+    }
     const onBoard = props.onBoard;
     if (onBoard) {
       list.push({
@@ -709,8 +747,19 @@ export function PageRail(props: PageRailProps) {
                 onPreload={page().preload}
               >
                 <PageIcon name={page().id} />
-                <Show when={page().notice}>
-                  <span class="window-rail-notice" aria-hidden="true" />
+                <Show
+                  when={page().badgeCount}
+                  fallback={
+                    <Show when={page().notice}>
+                      <span class="window-rail-notice" aria-hidden="true" />
+                    </Show>
+                  }
+                >
+                  {(count) => (
+                    <span class="window-rail-count-badge" aria-hidden="true">
+                      {formatRailBadgeCount(count())}
+                    </span>
+                  )}
                 </Show>
               </RailButton>
             )}

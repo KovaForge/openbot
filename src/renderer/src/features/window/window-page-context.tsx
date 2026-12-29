@@ -21,6 +21,7 @@ export type WindowPage =
   | "workflows"
   | "team"
   | "computers"
+  | "approvals"
   | "usage"
   | "library"
   | "game-studio"
@@ -284,6 +285,11 @@ const context = createSimpleContext({
         leavePricing();
         const serverId = activeServerId();
         if (serverId) usage.openComputers(serverId, source);
+      },
+      openApprovals(source: HTMLElement | null) {
+        leavePricing();
+        const serverId = activeServerId();
+        if (serverId) usage.openApprovals(serverId, source);
       },
       openSettings(source: HTMLElement | null) {
         leavePricing();

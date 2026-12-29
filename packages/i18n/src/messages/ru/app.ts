@@ -80,6 +80,13 @@ export const messages = {
   "app.rail.creditsSwitchTo": "Перейти на {name}",
   "app.rail.creditsViewAll": "Все балансы",
   "app.rail.library": "Библиотека",
+  "app.rail.approvals": "Одобрения",
+  "app.rail.approvalsPending": {
+    one: "Одобрения ({amount} ожидает)",
+    few: "Одобрения ({amount} ожидают)",
+    many: "Одобрения ({amount} ожидают)",
+    other: "Одобрения ({amount} ожидают)",
+  },
   "app.rail.providers": "Провайдеры",
   "app.rail.crm": "CRM",
   "app.rail.email": "Почта",

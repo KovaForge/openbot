@@ -72,6 +72,10 @@ export const messages = {
   "app.rail.creditsSwitchTo": "{name} に切り替え",
   "app.rail.creditsViewAll": "すべての残高を表示",
   "app.rail.library": "ライブラリ",
+  "app.rail.approvals": "承認",
+  "app.rail.approvalsPending": {
+    other: "承認 ({amount} 件待ち)",
+  },
   "app.rail.providers": "プロバイダー",
   "app.rail.crm": "CRM",
   "app.rail.email": "メール",

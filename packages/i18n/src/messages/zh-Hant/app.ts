@@ -71,6 +71,10 @@ export const messages = {
   "app.rail.creditsSwitchTo": "切換到{name}",
   "app.rail.creditsViewAll": "檢視所有餘額",
   "app.rail.library": "檔案庫",
+  "app.rail.approvals": "審批",
+  "app.rail.approvalsPending": {
+    other: "審批 ({amount} 項待處理)",
+  },
   "app.rail.providers": "供應商",
   "app.rail.crm": "CRM",
   "app.rail.email": "郵件",

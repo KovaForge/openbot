@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Это подключение не поддерживает входящие одобрения.",
+  "error.team.approvalsInboxInvalid": "Недопустимый запрос входящих одобрений.",
+  "error.team.approvalsInboxNotFound": "Элемент одобрения не найден.",
   "error.team.ownerNotLinked": "Этот хост не привязан к аккаунту владельца OpenBot.",
   "error.team.ownerEmailRequired": "Войдите с адресом электронной почты OpenBot, с которым создан этот хост.",
   "error.team.hostNotConfigured": "Хост команды ещё не настроен.",

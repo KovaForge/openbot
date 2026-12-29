@@ -459,6 +459,8 @@
     "./features/team/team.css": "./src/features/team/team.css",
     "./features/computers/ComputersPanel": "./src/features/computers/ComputersPanel.tsx",
     "./features/computers/computers.css": "./src/features/computers/computers.css",
+    "./features/approvals/ApprovalsPanel": "./src/features/approvals/ApprovalsPanel.tsx",
+    "./features/approvals/approvals.css": "./src/features/approvals/approvals.css",
     "./features/files/AgentFilesView": "./src/features/files/AgentFilesView.tsx",
     "./features/files/ConversationFilesPanel": "./src/features/files/ConversationFilesPanel.tsx",
     "./features/files/FileList": "./src/features/files/FileList.tsx",

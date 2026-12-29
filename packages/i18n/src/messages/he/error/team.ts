@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "החיבור הזה לא תומך בתיבת האישורים.",
+  "error.team.approvalsInboxInvalid": "בקשת תיבת האישורים אינה תקינה.",
+  "error.team.approvalsInboxNotFound": "פריט האישור לא נמצא.",
   "error.team.ownerNotLinked": "המארח הזה אינו מקושר לחשבון בעלים של OpenBot.",
   "error.team.ownerEmailRequired": "יש להתחבר עם האימייל של OpenBot שיצר את המארח הזה.",
   "error.team.hostNotConfigured": "מארח הצוות אינו מוגדר.",

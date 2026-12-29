@@ -193,11 +193,14 @@ function RailPreview(props: {
   crm?: boolean;
   email?: boolean;
   emailNotice?: boolean;
+  approvals?: boolean;
+  approvalsBadgeCount?: number;
   serverLoad?: ServerLoad;
 }) {
   const { t } = useText();
   const [current, setCurrent] = createSignal<PageRailPage | null>("agents");
   const [pinned, setPinned] = createSignal<readonly PageRailPinnablePage[]>([
+    ...(props.approvals ? (["approvals"] as const) : []),
     "usage",
     ...(props.crm ? (["crm"] as const) : []),
     ...(props.email ? (["email"] as const) : []),
@@ -254,6 +257,8 @@ function RailPreview(props: {
           mediaCredits={props.mediaCredits}
           onMediaCredits={fn()}
           onAgents={() => setCurrent("agents")}
+          onApprovals={props.approvals ? () => setCurrent("approvals") : undefined}
+          approvalsBadgeCount={props.approvalsBadgeCount}
           onSchedule={() => setCurrent("schedule")}
           onUsage={() => setCurrent("usage")}
           onCrm={crmAction()}
@@ -416,6 +421,14 @@ export const CreditsAgentsOff: Story = {
 
 export const CreditsLarge: Story = {
   args: { creditBalance: 48_250.5, creditAgents: true },
+};
+
+export const ApprovalsBadge: Story = {
+  args: { approvals: true, approvalsBadgeCount: 4 },
+};
+
+export const ApprovalsBadgeOverflow: Story = {
+  args: { approvals: true, approvalsBadgeCount: 142 },
 };
 
 export const HiddenItems: Story = {

@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "لا يدعم هذا الاتصال صندوق الموافقات.",
+  "error.team.approvalsInboxInvalid": "طلب صندوق الموافقات غير صالح.",
+  "error.team.approvalsInboxNotFound": "عنصر الموافقة غير موجود.",
   "error.team.ownerNotLinked": "هذا المضيف غير مرتبط بحساب مالك في OpenBot.",
   "error.team.ownerEmailRequired": "سجّل الدخول بالبريد الإلكتروني في OpenBot الذي أنشأ هذا المضيف.",
   "error.team.hostNotConfigured": "مضيف الفريق غير مُعَدّ.",
