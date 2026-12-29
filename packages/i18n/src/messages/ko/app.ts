@@ -69,6 +69,10 @@ export const messages = {
   "app.rail.creditsSwitchTo": "{name}(으)로 전환",
   "app.rail.creditsViewAll": "모든 잔액 보기",
   "app.rail.library": "라이브러리",
+  "app.rail.approvals": "승인",
+  "app.rail.approvalsPending": {
+    other: "승인 ({amount}건 대기)",
+  },
   "app.rail.providers": "제공자",
   "app.rail.crm": "CRM",
   "app.rail.email": "이메일",

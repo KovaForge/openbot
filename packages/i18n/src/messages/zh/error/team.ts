@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "此连接不支持审批收件箱。",
+  "error.team.approvalsInboxInvalid": "审批收件箱请求无效。",
+  "error.team.approvalsInboxNotFound": "未找到审批项。",
   "error.team.ownerNotLinked": "该主机尚未关联到 OpenBot 所有者账户。",
   "error.team.ownerEmailRequired": "请使用创建此主机的 OpenBot 邮箱登录。",
   "error.team.hostNotConfigured": "团队主机尚未配置。",

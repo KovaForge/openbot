@@ -5,6 +5,7 @@ import { messages as agent } from "./agent";
 import { messages as agentSettings } from "./agentSettings";
 import { messages as agentTemplate } from "./agentTemplate";
 import { messages as app } from "./app";
+import { messages as approvals } from "./approvals";
 import { messages as attachment } from "./attachment";
 import { messages as billing } from "./billing";
 import { messages as browser } from "./browser";
@@ -70,6 +71,7 @@ export const ja = {
   ...billing,
   ...provider,
   ...app,
+  ...approvals,
   ...composer,
   ...attachment,
   ...chat,

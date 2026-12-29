@@ -25,6 +25,9 @@ import type {
   AgentVoiceChanges,
   AgentVoices,
   AgentWaitsSnapshot,
+  ApprovalInboxItem,
+  ApprovalsInboxListResponse,
+  ApprovalsLiveAttentionResponse,
   AttachmentDataInput,
   AttachmentSummary,
   AvatarImageInput,
@@ -71,6 +74,7 @@ import type {
   ReadPendingApprovalInput,
   RemoveNotificationExceptionInput,
   ReorderQueueInput,
+  ResolveApprovalInboxItemInput,
   RespondToApprovalInput,
   RespondToBrowserTakeoverInput,
   RespondToCreditsHoldInput,
@@ -106,6 +110,9 @@ import {
   decodeAgentModelInputs,
   decodeAgentModelListings,
   decodeAgentSteeringModels,
+  decodeApprovalInboxItem,
+  decodeApprovalsInboxListResponse,
+  decodeApprovalsLiveAttentionResponse,
   decodeCreditsAskMuted,
   decodeFoundWorkspacePath,
   decodeMediaApprovalRead,
@@ -181,6 +188,10 @@ import {
   AGENT_WAITS_ROUTES,
   decodeAgentWaitsResponse,
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
+import {
+  APPROVALS_INBOX_CAPABILITY,
+  APPROVALS_INBOX_ROUTES,
+} from "@openbot/contracts/team-protocol/approvals-inbox-v1";
 import { attachmentPosterPath } from "@openbot/contracts/team-protocol/attachment-preview-v1";
 import {
   BROWSER_ELEMENT_NOTES_CAPABILITY,
@@ -567,6 +578,9 @@ export interface WebWorkspaceRuntime {
   setCreditsAskMuted?: (input: { muted: boolean }) => Promise<void>;
   readCreditsAskMuted?: () => Promise<{ muted: boolean }>;
   listPendingPrompts?: () => Promise<AgentRuntimePrompt[]>;
+  listApprovalsInbox?: () => Promise<ApprovalsInboxListResponse>;
+  resolveApprovalInboxItem?: (input: ResolveApprovalInboxItemInput) => Promise<ApprovalInboxItem>;
+  listApprovalsLiveAttention?: () => Promise<ApprovalsLiveAttentionResponse>;
   focusUse(): Promise<void>;
   send(
     agentId: string,
@@ -2039,6 +2053,22 @@ export function createWebWorkspaceRuntime(
     async listPendingPrompts() {
       if (!capabilities.includes(PENDING_PROMPTS_CAPABILITY)) return [];
       return decodePendingPromptsResponse(await request("POST", PENDING_PROMPTS_ROUTES.list, {}));
+    },
+    async listApprovalsInbox() {
+      if (!capabilities.includes(APPROVALS_INBOX_CAPABILITY)) return { items: [] };
+      return decodeApprovalsInboxListResponse(await request("POST", APPROVALS_INBOX_ROUTES.list, {}));
+    },
+    async resolveApprovalInboxItem(input) {
+      if (!capabilities.includes(APPROVALS_INBOX_CAPABILITY)) {
+        throw new Error(currentText().t("error.team.approvalsInboxUnsupported"));
+      }
+      return decodeApprovalInboxItem(await request("POST", APPROVALS_INBOX_ROUTES.resolve, { ...input }));
+    },
+    async listApprovalsLiveAttention() {
+      if (!capabilities.includes(APPROVALS_INBOX_CAPABILITY)) {
+        return { pendingPrompts: [], pendingApprovals: [], pendingBrowserTakeovers: [] };
+      }
+      return decodeApprovalsLiveAttentionResponse(await request("POST", APPROVALS_INBOX_ROUTES.live, {}));
     },
     async cancelWait(agentId, waitId) {
       if (!capabilities.includes(AGENT_WAITS_CAPABILITY))

@@ -72,6 +72,10 @@ export const messages = {
   "app.rail.creditsSwitchTo": "Beralih ke {name}",
   "app.rail.creditsViewAll": "Lihat semua saldo",
   "app.rail.library": "Pustaka",
+  "app.rail.approvals": "Persetujuan",
+  "app.rail.approvalsPending": {
+    other: "Persetujuan ({amount} menunggu)",
+  },
   "app.rail.providers": "Penyedia",
   "app.rail.crm": "CRM",
   "app.rail.email": "Email",

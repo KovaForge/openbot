@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "Deze verbinding ondersteunt het goedkeuringenpostvak niet.",
+  "error.team.approvalsInboxInvalid": "Het verzoek voor het goedkeuringenpostvak is ongeldig.",
+  "error.team.approvalsInboxNotFound": "Goedkeuringsitem niet gevonden.",
   "error.team.ownerNotLinked": "Deze host is niet gekoppeld aan een OpenBot-eigenaarsaccount.",
   "error.team.ownerEmailRequired": "Log in met het OpenBot-e-mailadres waarmee deze host is gemaakt.",
   "error.team.hostNotConfigured": "De teamhost is niet geconfigureerd.",

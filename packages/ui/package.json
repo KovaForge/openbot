@@ -455,6 +455,8 @@
     "./features/usage/UsageSavingsBand": "./src/features/usage/UsageSavingsBand.tsx",
     "./features/usage/usage-format": "./src/features/usage/usage-format.ts",
     "./features/usage/usage-savings": "./src/features/usage/usage-savings.ts",
+    "./features/approvals/ApprovalsPanel": "./src/features/approvals/ApprovalsPanel.tsx",
+    "./features/approvals/approvals.css": "./src/features/approvals/approvals.css",
     "./features/files/AgentFilesView": "./src/features/files/AgentFilesView.tsx",
     "./features/files/ConversationFilesPanel": "./src/features/files/ConversationFilesPanel.tsx",
     "./features/files/FileList": "./src/features/files/FileList.tsx",

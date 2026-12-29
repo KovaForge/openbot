@@ -1104,7 +1104,7 @@ export function toolProgressText(
   if (openBot === "dashboard" || openBot === "dashboard_page")
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.dashboardUpdating");
   if (openBot === "set_backdrop") return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.backdropSetting");
-  if (openBot === "proactivity_items")
+  if (openBot === "proactivity_items" || openBot === "approval_items")
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.followUpsUpdating");
   if (openBot === "home_screen_widget")
     return completed ? TOOL_RESULT_PROGRESS : sourceText("status.agent.widgetUpdating");

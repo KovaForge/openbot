@@ -17,6 +17,9 @@ import {
   decodeAgentModelInputs,
   decodeAgentModelListings,
   decodeAgentSteeringModels,
+  decodeApprovalInboxItem,
+  decodeApprovalsInboxListResponse,
+  decodeApprovalsLiveAttentionResponse,
   decodeChannel,
   decodeChannelPage,
   decodeChannelSummaries,
@@ -42,6 +45,7 @@ import {
   parseReadMediaApprovalInput,
   parseRemoveNotificationExceptionInput,
   parseResetAgentSessionSetting,
+  parseResolveApprovalInboxItemInput,
   parseRespondToCreditsHoldInput,
   parseRespondToMediaApprovalInput,
   parseSaveAgentProfile,
@@ -164,6 +168,10 @@ import {
   AGENT_WAITS_ROUTES,
   decodeAgentWaitsResponse,
 } from "@openbot/contracts/team-protocol/agent-waits-v1";
+import {
+  APPROVALS_INBOX_CAPABILITY,
+  APPROVALS_INBOX_ROUTES,
+} from "@openbot/contracts/team-protocol/approvals-inbox-v1";
 import {
   ATTENTION_QUEUE_CAPABILITY,
   ATTENTION_QUEUE_ROUTES,
@@ -309,7 +317,7 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { decodeChannelThreadPage, readChannelThreadPages } from "@openbot/team-client/channel-thread-pages";
 import { meetActionSupported, meetCommand } from "@openbot/team-client/meet-transcript";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import { duplicateAgentIntoLayout } from "../../backend/agent/duplication-gate";
 import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -2416,6 +2424,52 @@ export function agentIpcHandlers({
           if (!remoteServers.supportsCapability(serverId, PENDING_PROMPTS_CAPABILITY)) return [];
           return runCauseEffect(
             remoteServers.request(serverId, PENDING_PROMPTS_ROUTES.list, decodePendingPromptsResponse, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      listApprovalsInbox: scopedQueryHandler({
+        local: () => service.listApprovalsInbox(host.channelActor().id),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, APPROVALS_INBOX_CAPABILITY)) return { items: [] };
+          return runCauseEffect(
+            remoteServers.request(serverId, APPROVALS_INBOX_ROUTES.list, decodeApprovalsInboxListResponse, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      resolveApprovalInboxItem: scopedHandler(parseResolveApprovalInboxItemInput, {
+        local: async (parsed) => {
+          const outcome = await Effect.runPromise(
+            Effect.result(service.resolveApprovalInboxItem(host.channelActor().id, parsed)),
+          );
+          if (Result.isFailure(outcome)) throw outcome.failure;
+          return outcome.success;
+        },
+        remote: (parsed, serverId) => {
+          if (!remoteServers.supportsCapability(serverId, APPROVALS_INBOX_CAPABILITY)) {
+            throw new Error(sourceText("error.team.approvalsInboxUnsupported"));
+          }
+          return runCauseEffect(
+            remoteServers.request(serverId, APPROVALS_INBOX_ROUTES.resolve, decodeApprovalInboxItem, {
+              method: "POST",
+              body: parsed,
+            }),
+          );
+        },
+      }),
+      listApprovalsLiveAttention: scopedQueryHandler({
+        local: () => service.listApprovalsLiveAttention(new Set(service.listAgents().map((agent) => agent.id))),
+        remote: (serverId) => {
+          if (!remoteServers.supportsCapability(serverId, APPROVALS_INBOX_CAPABILITY)) {
+            return { pendingPrompts: [], pendingApprovals: [], pendingBrowserTakeovers: [] };
+          }
+          return runCauseEffect(
+            remoteServers.request(serverId, APPROVALS_INBOX_ROUTES.live, decodeApprovalsLiveAttentionResponse, {
               method: "POST",
               body: {},
             }),

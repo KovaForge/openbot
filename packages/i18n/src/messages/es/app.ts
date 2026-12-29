@@ -73,6 +73,11 @@ export const messages = {
   "app.rail.creditsSwitchTo": "Cambiar a {name}",
   "app.rail.creditsViewAll": "Ver todos los saldos",
   "app.rail.library": "Biblioteca",
+  "app.rail.approvals": "Aprobaciones",
+  "app.rail.approvalsPending": {
+    one: "Aprobaciones ({amount} pendiente)",
+    other: "Aprobaciones ({amount} pendientes)",
+  },
   "app.rail.providers": "Proveedores",
   "app.rail.crm": "CRM",
   "app.rail.email": "Correo",

@@ -30,6 +30,11 @@ import pluginCatalog from "../../resources/plugin-catalog/catalog.json";
 import { advertisedJsonSchema } from "./agent/advertised-json-schema";
 import { addAgentFoldersToolSchema } from "./agent/agent-folders-tool";
 import { interruptAgentToolSchema } from "./agent/agent-interrupt-tool";
+import {
+  APPROVAL_ITEMS_TOOL,
+  APPROVAL_ITEMS_TOOL_DESCRIPTION,
+  approvalItemsToolSchema,
+} from "./agent/approval-items-tools";
 import { setBrowserProfileToolSchema } from "./agent/browser-profile-tool";
 import { createChannelToolSchema, listChannelsToolSchema, updateChannelToolSchema } from "./agent/channel-agent-tools";
 import { USER_COMPUTER_ACTIONS, USER_COMPUTER_TOOL } from "./agent/client-computer-tools";
@@ -499,6 +504,11 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     name: PROACTIVITY_TOOL,
     description: PROACTIVITY_TOOL_DESCRIPTION,
     shape: proactivityToolSchema.shape,
+  },
+  {
+    name: APPROVAL_ITEMS_TOOL,
+    description: APPROVAL_ITEMS_TOOL_DESCRIPTION,
+    shape: approvalItemsToolSchema.shape,
   },
   {
     name: CUSTOM_WIDGET_TOOL,

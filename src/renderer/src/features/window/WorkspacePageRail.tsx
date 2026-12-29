@@ -19,6 +19,7 @@ import { usePlatform } from "../../platform";
 import { useAuth } from "../account/account-context";
 import { accountPort } from "../account/account-port";
 import { useAgents } from "../agents/agents-context";
+import { useApprovals } from "../approvals/approvals-context";
 import { useCreditModels } from "../credits/credits-context";
 import { useCustomAgents } from "../custom-agents/custom-agents-context";
 import { serverHasDashboard } from "../dashboard/dashboard-access";
@@ -67,6 +68,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const layout = useLayout();
   const whatsNew = useWhatsNew();
   const { activeServer } = useServers();
+  const approvals = useApprovals();
   const platform = usePlatform();
   const serverActions = useServerActions();
   const { selectAccount } = useServerSelection();
@@ -252,6 +254,8 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
       }}
       onDashboard={dashboardRailAction()}
       onDashboardWindow={dashboardWindowAction()}
+      onApprovals={windowPage.openApprovals}
+      approvalsBadgeCount={approvals.pendingCount()}
       onWorkflows={() => windowPage.openWorkflows(null)}
       onPreloadWorkflows={() => void WorkflowsPage.preload()}
       onSchedule={windowPage.openSchedule}

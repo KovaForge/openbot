@@ -2,6 +2,9 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/error/team";
 
 export const messages = {
+  "error.team.approvalsInboxUnsupported": "To połączenie nie obsługuje skrzynki zatwierdzeń.",
+  "error.team.approvalsInboxInvalid": "Żądanie skrzynki zatwierdzeń jest nieprawidłowe.",
+  "error.team.approvalsInboxNotFound": "Nie znaleziono elementu zatwierdzenia.",
   "error.team.ownerNotLinked": "Ten host nie jest powiązany z kontem właściciela OpenBot.",
   "error.team.ownerEmailRequired": "Zaloguj się adresem e-mail OpenBot, którym utworzono tego hosta.",
   "error.team.hostNotConfigured": "Host zespołu nie jest skonfigurowany.",

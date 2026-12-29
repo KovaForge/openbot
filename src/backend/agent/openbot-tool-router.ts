@@ -145,6 +145,7 @@ import {
 } from "../agent-tasks/agent-tasks";
 import { ARCHIVE_THREADS_ACTION_ID, archiveThreadsCardSpec } from "../agent-tasks/archive-threads-card";
 import { type AgentWaits, AWAIT_EVENT_TOOL } from "../agent-waits/agent-waits";
+import type { ApprovalsInboxService } from "../approvals/service";
 import { attachmentCall } from "../attachment-effects";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
@@ -239,6 +240,7 @@ import type { AgentMemories } from "./agent-memories";
 import { AgentSettingsRefused } from "./agent-settings-refused";
 import { type AgentAppLinks, agentChatUrlPattern } from "./app-links";
 import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approval-automation";
+import { APPROVAL_ITEMS_TOOL, approvalItemsToolSchema, runApprovalItemsTool } from "./approval-items-tools";
 import type { AttachmentGateway } from "./attachment-gateway";
 import type { AgentPersonWait, AttentionRegistry, CodexSubagentLookup, SurfacedUiBlock } from "./attention-registry";
 import { type AvatarImageDecoder, loadAvatarFile } from "./avatar-file";
@@ -868,6 +870,8 @@ export interface OpenBotToolRouterOptions {
   dashboardPages?: AgentDashboardPages | null | undefined;
   customWidgets?: AgentCustomWidgets | null | undefined;
   proactivity: () => AgentProactivity;
+  approvalsInbox?: ApprovalsInboxService | null | undefined;
+  approvalsOwnerMemberId?: (() => string | null) | undefined;
   localSkillTools?: (() => LocalSkillTools) | undefined;
   routineFlowTools?: (() => RoutineFlowTools) | undefined;
   workflowTools?: (() => WorkflowTools) | undefined;
@@ -1011,6 +1015,8 @@ export class OpenBotToolRouter {
   readonly #dashboardPages: AgentDashboardPages | null;
   readonly #customWidgets: AgentCustomWidgets | null;
   readonly #proactivity: () => AgentProactivity;
+  readonly #approvalsInbox: ApprovalsInboxService | null;
+  readonly #approvalsOwnerMemberId: () => string | null;
   readonly #localSkillTools: (() => LocalSkillTools) | undefined;
   readonly #routineFlowTools: (() => RoutineFlowTools) | undefined;
   readonly #workflowTools: (() => WorkflowTools) | undefined;
@@ -1127,6 +1133,8 @@ export class OpenBotToolRouter {
     this.#dashboardPages = options.dashboardPages ?? null;
     this.#customWidgets = options.customWidgets ?? null;
     this.#proactivity = options.proactivity;
+    this.#approvalsInbox = options.approvalsInbox ?? null;
+    this.#approvalsOwnerMemberId = options.approvalsOwnerMemberId ?? (() => null);
     this.#localSkillTools = options.localSkillTools;
     this.#routineFlowTools = options.routineFlowTools;
     this.#workflowTools = options.workflowTools;
@@ -1722,6 +1730,7 @@ export class OpenBotToolRouter {
               tool === "dashboard_page" ||
               tool === CUSTOM_WIDGET_TOOL ||
               tool === PROACTIVITY_TOOL ||
+              tool === APPROVAL_ITEMS_TOOL ||
               tool === "send_message" ||
               tool === ANSWER_TEAMMATE_QUESTION_TOOL ||
               tool === "messaging_post" ||
@@ -3471,6 +3480,44 @@ export class OpenBotToolRouter {
         memberId,
         agentId: senderAgentId,
         agentName: (id) => names.get(id) ?? id,
+      });
+    }
+
+    if (params.tool === APPROVAL_ITEMS_TOOL) {
+      const args = approvalItemsToolSchema.parse(params.arguments ?? {}, { reportInput: true });
+      const inbox = this.#approvalsInbox;
+      if (!inbox) return openBotToolFailure("The Approvals inbox is not available on this OpenBot.");
+      if (
+        this.#messaging.store.linkForThread(executionThreadId) ||
+        this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId)
+      ) {
+        return openBotToolFailure("Approvals inbox items are private to OpenBot members.");
+      }
+      const requesters = this.#turnRequesters(senderAgentId, params.turnId);
+      let targetMemberId: string | null = null;
+      if (requesters.length === 1) {
+        targetMemberId = requesters[0] ?? null;
+      } else if (requesters.length === 0) {
+        if (this.#routineTurn(senderAgentId, params.turnId)) {
+          targetMemberId = this.#approvalsOwnerMemberId();
+        }
+      } else {
+        return openBotToolFailure("Ask in a single-member turn to update the private approvals inbox.");
+      }
+      if (!targetMemberId) {
+        return openBotToolFailure("Could not determine which member owns this approvals inbox.");
+      }
+      const sourceChannelId = this.#channels.store.channelForThread(executionThreadId);
+      const sourceLabel =
+        sourceChannelId && this.#channels.store.exists(sourceChannelId)
+          ? this.#channels.store.get(sourceChannelId).name
+          : (this.#hooks.listAgents().find((agent) => agent.id === senderAgentId)?.name ?? null);
+      return yield* runApprovalItemsTool(inbox, args, {
+        targetMemberId,
+        sourceAgentId: senderAgentId,
+        sourceChannelId,
+        sourceThreadId: executionThreadId,
+        sourceLabel: sourceLabel ? sourceLabel.slice(0, 80) : null,
       });
     }
 

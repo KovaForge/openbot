@@ -93,6 +93,7 @@ import { AGENT_WORKING_LIST_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { ANTIGRAVITY_ACCOUNT_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-account-code-sign-in-v1";
 import { ANTIGRAVITY_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/antigravity-code-sign-in-v1";
 import { APP_STUDIO_SETTING_CAPABILITY } from "@openbot/contracts/team-protocol/app-studio-setting-v1";
+import { APPROVALS_INBOX_CAPABILITY } from "@openbot/contracts/team-protocol/approvals-inbox-v1";
 import {
   type AttachmentSizeLookup,
   addAttachmentDimensions,
@@ -746,6 +747,7 @@ import { agentVoicesOf, routeAgentVoices, visibleAgentVoices } from "./team-api/
 import { routeAgentWaits } from "./team-api/route-agent-waits";
 import { routeAgents } from "./team-api/route-agents";
 import { routeAppStudio } from "./team-api/route-app-studio-setting";
+import { routeApprovalsInbox } from "./team-api/route-approvals-inbox";
 import { routeAttentionQueue } from "./team-api/route-attention-queue";
 import { routeBackgroundCompaction } from "./team-api/route-background-compaction";
 import { routeBackgroundProcesses } from "./team-api/route-background-processes";
@@ -2257,6 +2259,7 @@ export class TeamApiServer {
       )
         return;
       if ((await routePendingPrompts(context, this.#options.agents, hidden)) === "handled") return;
+      if ((await routeApprovalsInbox(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeFollowUps(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routeAttentionQueue(context, this.#options.agents, hidden)) === "handled") return;
       if ((await routePhoneFeedback(context, this.#options.agents)) === "handled") return;
@@ -5200,6 +5203,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "near-wallet-changed") return NEAR_WALLET_CAPABILITY;
   if (event.type === "browser-profiles-changed") return BROWSER_PROFILES_EVENTS_CAPABILITY;
   if (event.type === "host-turn-limits-changed") return HOST_TURN_LIMITS_EVENTS_CAPABILITY;
+  if (event.type === "approvals-inbox-changed") return APPROVALS_INBOX_CAPABILITY;
   if (event.type === "provider-accounts-changed") return PROVIDER_ACCOUNTS_EVENTS_CAPABILITY;
   if (event.type === "library-folders-changed") return LIBRARY_FOLDERS_EVENTS_CAPABILITY;
   if (event.type === "mcp-servers-changed") return MCP_SERVERS_EVENTS_CAPABILITY;

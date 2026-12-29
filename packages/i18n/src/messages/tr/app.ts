@@ -73,6 +73,11 @@ export const messages = {
   "app.rail.creditsSwitchTo": "{name} sunucusuna geç",
   "app.rail.creditsViewAll": "Tüm bakiyeleri göster",
   "app.rail.library": "Kitaplık",
+  "app.rail.approvals": "Onaylar",
+  "app.rail.approvalsPending": {
+    one: "Onaylar ({amount} bekliyor)",
+    other: "Onaylar ({amount} bekliyor)",
+  },
   "app.rail.providers": "Sağlayıcılar",
   "app.rail.crm": "CRM",
   "app.rail.email": "E-posta",

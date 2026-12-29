@@ -3061,6 +3061,9 @@ const fakeAgents: TeamApiAgents = {
       chatOnly: true,
     }));
   },
+  listApprovalsInbox: unused("listApprovalsInbox"),
+  resolveApprovalInboxItem: unused("resolveApprovalInboxItem"),
+  listApprovalsLiveAttention: unused("listApprovalsLiveAttention"),
   pendingPrompts: () => {
     record("pendingPrompts");
     if (largePendingPrompts)

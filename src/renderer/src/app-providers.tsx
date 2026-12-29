@@ -18,6 +18,7 @@ import { AgentActionsProvider } from "./features/agents/agent-actions";
 import { AgentEventBridge } from "./features/agents/agent-event-bridge";
 import { AgentReadTrackingProvider } from "./features/agents/agent-read-tracking";
 import { AgentsProvider } from "./features/agents/agents-context";
+import { ApprovalsProvider } from "./features/approvals/approvals-context";
 import { PaymentDueProvider } from "./features/billing/payment-due-context";
 import { BrowserTabsProvider } from "./features/browser/browser-context";
 import { ServerBrowserWindowBridge } from "./features/browser/ServerBrowserWindowBridge";
@@ -110,26 +111,28 @@ export function AppProviders(props: ParentProps<AppProps>): JSX.Element {
                                     <AnsweredPromptsProvider>
                                       <UiErrorsProvider>
                                         <UsageProvider>
-                                          <CreditModelsProvider models={creditModels}>
-                                            <PaymentDueProvider>
-                                              <WindowPageProvider>
-                                                <AgentReadTrackingProvider>
-                                                  <Show when={!secondaryWindow}>
-                                                    <AppBootstrap />
-                                                    <AddAccountScreen />
-                                                  </Show>
-                                                  <RestartServer />
-                                                  <ChatChartProvider>
-                                                    <ServerScopeBoundary stableConversation={stableConversation}>
-                                                      <UnsavedEditsReport value={reportUnsavedEdits}>
-                                                        {props.children}
-                                                      </UnsavedEditsReport>
-                                                    </ServerScopeBoundary>
-                                                  </ChatChartProvider>
-                                                </AgentReadTrackingProvider>
-                                              </WindowPageProvider>
-                                            </PaymentDueProvider>
-                                          </CreditModelsProvider>
+                                          <ApprovalsProvider>
+                                            <CreditModelsProvider models={creditModels}>
+                                              <PaymentDueProvider>
+                                                <WindowPageProvider>
+                                                  <AgentReadTrackingProvider>
+                                                    <Show when={!secondaryWindow}>
+                                                      <AppBootstrap />
+                                                      <AddAccountScreen />
+                                                    </Show>
+                                                    <RestartServer />
+                                                    <ChatChartProvider>
+                                                      <ServerScopeBoundary stableConversation={stableConversation}>
+                                                        <UnsavedEditsReport value={reportUnsavedEdits}>
+                                                          {props.children}
+                                                        </UnsavedEditsReport>
+                                                      </ServerScopeBoundary>
+                                                    </ChatChartProvider>
+                                                  </AgentReadTrackingProvider>
+                                                </WindowPageProvider>
+                                              </PaymentDueProvider>
+                                            </CreditModelsProvider>
+                                          </ApprovalsProvider>
                                         </UsageProvider>
                                       </UiErrorsProvider>
                                     </AnsweredPromptsProvider>

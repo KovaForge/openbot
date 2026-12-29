@@ -53,6 +53,7 @@ import { AGENT_USAGE_LIMIT_CODECS } from "./agent-usage-limit-v1";
 import { AGENT_VOICES_CODECS } from "./agent-voices-v1";
 import { AGENT_WAITS_CODECS } from "./agent-waits-v1";
 import { APP_STUDIO_SETTING_CODECS } from "./app-studio-setting-v1";
+import { APPROVALS_INBOX_CODECS } from "./approvals-inbox-v1";
 import { ATTENTION_QUEUE_CODECS } from "./attention-queue-v1";
 import { BACKGROUND_COMPACTION_CODECS } from "./background-compaction-v1";
 import { BACKGROUND_PROCESSES_CODECS } from "./background-processes-v1";
@@ -410,6 +411,7 @@ const CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   ...CACHE_EXPIRY_COMPACTION_CODECS,
   ...BACKGROUND_COMPACTION_CODECS,
   ...APP_STUDIO_SETTING_CODECS,
+  ...APPROVALS_INBOX_CODECS,
   ...PROMPT_SUGGESTION_CODECS,
   ...MEDIA_APPROVAL_CREDITS_CODECS,
   ...GOOGLE_APPS_USAGE_CODECS,

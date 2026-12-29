@@ -16,6 +16,7 @@ import { type AgentThreadReadsEvent, agentThreadReadsEvent } from "./agent-threa
 import { type AgentThreadRequestsEvent, agentThreadRequestsEvent } from "./agent-thread-requests-events-v1";
 import { type AgentVoicesEvent, agentVoicesEvent } from "./agent-voices-v1";
 import { type AgentWaitsInvalidatedEvent, agentWaitsInvalidatedEvent } from "./agent-waits-events-v1";
+import { type ApprovalsInboxEvent, approvalsInboxEvent } from "./approvals-inbox-v1";
 import { type BrowserElementNotesEvent, browserElementNotesEvent } from "./browser-element-notes-v1";
 import { type BrowserHttpSignInEvent, browserHttpSignInEvent } from "./browser-http-sign-in-v1";
 import { type BrowserPageStateEvent, browserPageStateEvent } from "./browser-page-state-v1";
@@ -86,6 +87,7 @@ export type OptionalTeamEvent =
   | AgentNotificationLevelsEvent
   | NotificationRulesEvent
   | FollowUpsEvent
+  | ApprovalsInboxEvent
   | AgentSessionSettingsEvent
   | AgentVoicesEvent
   | AgentThreadReadsEvent
@@ -164,6 +166,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     agentNotificationLevelsEvent(value) ??
     notificationRulesEvent(value) ??
     followUpsEvent(value) ??
+    approvalsInboxEvent(value) ??
     agentSessionSettingsEvent(value) ??
     agentVoicesEvent(value) ??
     chatColorsEvent(value) ??
@@ -270,6 +273,7 @@ const SCALAR_EVENT_TYPES_WITHOUT_MESSAGE_EXTENSIONS: ReadonlySet<string> = new S
   "channels-changed",
   "channel-memories-changed",
   "channel-routines-changed",
+  "approvals-inbox-changed",
   "memories-changed",
   "routines-changed",
   "skills-changed",

@@ -19,6 +19,7 @@ export type WindowPage =
   | "tasks"
   | "schedule"
   | "workflows"
+  | "approvals"
   | "usage"
   | "library"
   | "game-studio"
@@ -266,6 +267,9 @@ const context = createSimpleContext({
       },
       openDashboard(source: HTMLElement | null) {
         openOnActiveServer((serverId) => usage.openDashboard(serverId, source));
+      },
+      openApprovals(source: HTMLElement | null) {
+        openOnActiveServer((serverId) => usage.openApprovals(serverId, source));
       },
       openSettings(source: HTMLElement | null) {
         leavePricing();

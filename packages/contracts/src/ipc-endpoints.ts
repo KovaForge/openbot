@@ -259,6 +259,12 @@ import type {
   RespondToBrowserTakeoverInput,
 } from "./ipc-approvals";
 import type {
+  ApprovalInboxItem,
+  ApprovalsInboxListResponse,
+  ApprovalsLiveAttentionResponse,
+  ResolveApprovalInboxItemInput,
+} from "./ipc-approvals-inbox";
+import type {
   AttachmentDataInput,
   AttachmentDownloadProgress,
   AttachmentImportProgress,
@@ -2128,6 +2134,11 @@ export const IPC_ENDPOINTS = {
     setCreditsAskMuted: scopedRequest<{ muted: boolean }, void>()("agent:set-credits-ask-muted"),
     readCreditsAskMuted: scopedQuery<{ muted: boolean }>()("agent:read-credits-ask-muted"),
     listPendingPrompts: scopedQuery<AgentRuntimePrompt[]>()("agent:list-pending-prompts"),
+    listApprovalsInbox: scopedQuery<ApprovalsInboxListResponse>()("agent:approvals-inbox:list"),
+    resolveApprovalInboxItem: scopedRequest<ResolveApprovalInboxItemInput, ApprovalInboxItem>()(
+      "agent:approvals-inbox:resolve",
+    ),
+    listApprovalsLiveAttention: scopedQuery<ApprovalsLiveAttentionResponse>()("agent:approvals-inbox:live"),
     respondToBrowserSecret: scopedRequest<LocalBrowserSecretResponse, void>()("agent:respond-to-browser-secret"),
     respondToBrowserTakeover: scopedRequest<RespondToBrowserTakeoverInput, void>()("agent:respond-to-browser-takeover"),
     scopedEvent: event<ScopedAgentEvent>()("agent:event"),

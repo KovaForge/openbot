@@ -13,6 +13,7 @@ import {
   Pin,
   PinOff,
   Plug,
+  ShieldCheck,
   toast,
 } from "@openbot/ui";
 import { AccountUsageWindowList } from "@openbot/ui/features/account/AccountUsageDetails";
@@ -257,6 +258,7 @@ function MediaCreditsButton(props: { row: MediaCreditsRailRow; onOpen: (button: 
 export type PageRailPage =
   | "agents"
   | "dashboard"
+  | "approvals"
   | "workflows"
   | "tasks"
   | "schedule"
@@ -272,6 +274,7 @@ export type PageRailPage =
 
 export const PAGE_RAIL_PINNABLE_PAGES = [
   "dashboard",
+  "approvals",
   "workflows",
   "tasks",
   "schedule",
@@ -302,6 +305,8 @@ export interface PageRailProps {
   onAgents: () => void;
   onDashboard?: ((button: HTMLElement) => void) | undefined;
   onDashboardWindow?: (() => void) | undefined;
+  onApprovals?: ((button: HTMLElement) => void) | undefined;
+  approvalsBadgeCount?: number | undefined;
   onWorkflows?: (() => void) | undefined;
   onPreloadWorkflows?: (() => void) | undefined;
   onTasks?: ((button: HTMLElement) => void) | undefined;
@@ -341,11 +346,26 @@ interface RailPage {
   id: PageRailPinnablePage;
   label: string;
   notice?: string | undefined;
+  badgeCount?: number | undefined;
   open: (button: HTMLElement) => void;
   preload?: (() => void) | undefined;
   menu?: readonly RailMenuItem[] | undefined;
 }
 
+function formatRailBadgeCount(count: number): string {
+  return count > 99 ? "99+" : String(count);
+}
+
+function PageIcon(props: { name: PageRailPinnablePage; class?: string }) {
+  return (
+    <Show
+      when={props.name !== "approvals" && props.name}
+      fallback={<ShieldCheck class={`rail-icon ${props.class ?? ""}`} aria-hidden="true" />}
+    >
+      {(name) => <RailIcon name={name()} class={props.class ?? ""} />}
+    </Show>
+  );
+}
 function RailMoreMenu(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -399,7 +419,7 @@ function RailMoreMenu(props: {
                   onFocus={() => page().preload?.()}
                   onSelectAfterClose={() => trigger && page().open(trigger)}
                 >
-                  <RailIcon name={page().id} class="agent-context-icon size-4" />
+                  <PageIcon name={page().id} class="agent-context-icon size-4" />
                   <span>{page().notice ?? page().label}</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.CheckboxItem
@@ -557,6 +577,20 @@ export function PageRail(props: PageRailProps) {
         ],
       });
     }
+    const onApprovals = props.onApprovals;
+    if (onApprovals) {
+      const count = props.approvalsBadgeCount ?? 0;
+      const badgeCount = count > 0 ? count : undefined;
+      list.push({
+        id: "approvals",
+        label: t("app.rail.approvals"),
+        notice: badgeCount
+          ? t("app.rail.approvalsPending", { count: badgeCount, amount: formatRailBadgeCount(badgeCount) })
+          : undefined,
+        badgeCount,
+        open: onApprovals,
+      });
+    }
     if (onWorkflows) {
       list.push({
         id: "workflows",
@@ -663,9 +697,20 @@ export function PageRail(props: PageRailProps) {
                 onClick={page().open}
                 onPreload={page().preload}
               >
-                <RailIcon name={page().id} />
-                <Show when={page().notice}>
-                  <span class="window-rail-notice" aria-hidden="true" />
+                <PageIcon name={page().id} />
+                <Show
+                  when={page().badgeCount}
+                  fallback={
+                    <Show when={page().notice}>
+                      <span class="window-rail-notice" aria-hidden="true" />
+                    </Show>
+                  }
+                >
+                  {(count) => (
+                    <span class="window-rail-count-badge" aria-hidden="true">
+                      {formatRailBadgeCount(count())}
+                    </span>
+                  )}
                 </Show>
               </RailButton>
             )}

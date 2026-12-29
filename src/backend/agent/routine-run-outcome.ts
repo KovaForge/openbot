@@ -23,6 +23,7 @@ const OUTCOME_TOOLS: ReadonlyMap<string, OutcomeTool> = new Map([
   ["dashboard", { outcome: "shown", readActions: new Set(["list"]) }],
   ["dashboard_page", { outcome: "shown", readActions: new Set(["list", "read"]) }],
   ["home_screen_widget", { outcome: "shown", readActions: new Set(["list", "preview"]) }],
+  ["approval_items", { outcome: "shown", readActions: new Set(["list"]) }],
   ["set_backdrop", shown],
   ["publish_site", shown],
   ["replace_site", shown],

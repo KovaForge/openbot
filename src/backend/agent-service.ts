@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   AGENT_PROVIDERS,
   agentProviderDescriptor,
@@ -182,6 +182,10 @@ import {
   type AgentBackupModelChoice,
   type AgentDefaults,
   type AgentModelChoice,
+  APPROVAL_INBOX_LIMITS,
+  type ApprovalInboxItem,
+  type ApprovalsInboxListResponse,
+  type ApprovalsLiveAttentionResponse,
   agentAutomationAllowed,
   agentBrowserProfile,
   agentComputerUseEnabled,
@@ -218,6 +222,7 @@ import {
   type ModelSwitchReason,
   poolsProviderAccounts,
   type QueueSteerFallback,
+  type ResolveApprovalInboxItemInput,
   type RespondToCreditsHoldInput,
   type RespondToMediaApprovalInput,
   type ResponseStyle,
@@ -490,7 +495,7 @@ import {
   toRoutineOperationFailed,
 } from "./agent/routine-scheduler";
 import { localTimezone } from "./agent/routine-tools";
-import { buildRuntimeSnapshot } from "./agent/runtime-snapshot";
+import { buildRuntimeSnapshot, compactRuntimeApproval } from "./agent/runtime-snapshot";
 import type { ScreenCaptureHost } from "./agent/screen-capture";
 import { SessionSettings } from "./agent/session-settings";
 import { generateSetupAgents, SETUP_AGENT_MIN_PROMPTS, setupAgentHistory, setupAgentModel } from "./agent/setup-agents";
@@ -578,6 +583,7 @@ import { type AgentTaskBranchFailed, AgentTasks, publicHold, type ShownTaskRepor
 import { type AgentThreadRecord, AgentThreadStore } from "./agent-threads/agent-thread-store";
 import { AgentWaitStore } from "./agent-waits/agent-wait-store";
 import { AgentWaits } from "./agent-waits/agent-waits";
+import { APPROVALS_INBOX_FILE, ApprovalsInboxService, createApprovalsInboxFileStore } from "./approvals/service";
 import { automationRunCommand } from "./automation-command";
 import type { BrowserOperationError } from "./browser-effects";
 import { channelSync, toChannelOperationError } from "./channel-effects";
@@ -854,6 +860,7 @@ export interface AgentServiceOptions {
   extraRoutineSources?: () => Iterable<RoutineDueSource>;
   channelPersonAgentLevel?: (personId: string, agentId: string) => AgentAccessLevel;
   channelRemotePerson?: (personId: string) => boolean;
+  approvalsOwnerMemberId?: () => string | null;
   deleteWithRevokedApproval?: (
     agentId: string,
     remove: () => Effect.Effect<void, AgentRemovalFailed>,
@@ -1086,6 +1093,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #fromChrome = new Set<string>();
   readonly #channelPeople = new Map<string, Set<string>>();
   readonly #clientComputer: ClientComputer | null;
+  readonly #approvalsInbox: ApprovalsInboxService;
   readonly #personRole: ((personId: string) => TeamRole | null) | undefined;
   readonly #sentFromThisApp: (sender: ConversationMessageSender) => boolean;
   readonly #sentHere = new Set<string>();
@@ -1214,6 +1222,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         })
       : undefined;
     this.#clientComputer = options.clientComputer ?? null;
+    this.#approvalsInbox = new ApprovalsInboxService({
+      store: createApprovalsInboxFileStore(join(dirname(options.store.database.path), APPROVALS_INBOX_FILE)),
+      changed: (memberId) => this.#emit({ type: "approvals-inbox-changed" }, memberId),
+    });
     this.#personRole = options.personRole;
     this.#sentFromThisApp = options.sentFromThisApp ?? (() => false);
     this.#mcpAgentAccess = options.mcpAgentAccess;
@@ -3684,6 +3696,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       dashboardPages: this.#dashboardPages,
       customWidgets: this.#customWidgets,
       proactivity: () => this.followUps,
+      approvalsInbox: this.#approvalsInbox,
+      approvalsOwnerMemberId: () => options.approvalsOwnerMemberId?.() ?? null,
       localSkillTools: this.#localSkillTools,
       routineFlowTools: this.#routineFlowTools,
       workflowTools: this.#workflowTools,
@@ -4177,6 +4191,33 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   pendingPrompts(): AgentRuntimePrompt[] {
     return this.#attention.pendingPrompts();
+  }
+
+  listApprovalsInbox(memberId: string): ApprovalsInboxListResponse {
+    return { items: this.#approvalsInbox.list(memberId) };
+  }
+
+  resolveApprovalInboxItem(
+    memberId: string,
+    input: ResolveApprovalInboxItemInput,
+  ): Effect.Effect<ApprovalInboxItem, unknown> {
+    return this.#approvalsInbox.resolve(memberId, input);
+  }
+
+  listApprovalsLiveAttention(agentIds: ReadonlySet<string>): ApprovalsLiveAttentionResponse {
+    const raw = this.#attention.pendingAttention();
+    return {
+      pendingPrompts: raw.prompts
+        .filter((prompt) => agentIds.has(prompt.agentId))
+        .slice(0, APPROVAL_INBOX_LIMITS.liveAttention),
+      pendingApprovals: raw.approvals
+        .filter((approval) => agentIds.has(approval.agentId))
+        .slice(0, APPROVAL_INBOX_LIMITS.liveAttention)
+        .map(compactRuntimeApproval),
+      pendingBrowserTakeovers: raw.takeovers
+        .filter((takeover) => agentIds.has(takeover.agentId))
+        .slice(0, APPROVAL_INBOX_LIMITS.liveAttention),
+    };
   }
 
   attentionQueue(
@@ -9325,6 +9366,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#channelRoutines
       .resumePendingRuns(this.#forkRoutineRun)
       .pipe(toLifecycleFailed("resume channel routines"));
+    yield* this.#approvalsInbox.restore();
     yield* lifecycleStep("arm routines", () => {
       this.#routineReports.restore();
       this.#channelRoutines.reconcileAll();
@@ -10139,6 +10181,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#turn.dispose();
     yield* this.#usageLimits.dispose();
     this.#drain.dispose();
+    yield* this.#approvalsInbox.flush();
     this.#queue.dispose();
     this.#planContinuation.dispose();
     this.#browser.clearControls();
