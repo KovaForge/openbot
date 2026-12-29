@@ -174,6 +174,7 @@ export interface ChannelSideThread {
   unreadCount: number;
   activeTasks: number;
   openTasks: number;
+  workingAgentIds?: string[] | undefined;
   stoppedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads: ChannelThread[];
@@ -266,6 +267,7 @@ export interface ChannelSummary extends Channel {
   unreadCount: number;
   activeTasks: number;
   openTasks?: number;
+  workingAgentIds?: string[] | undefined;
   stoppedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads?: ChannelThread[];
@@ -683,6 +685,7 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
     isCount(value.unreadCount) &&
     isCount(value.activeTasks) &&
     (value.openTasks === undefined || isCount(value.openTasks)) &&
+    (value.workingAgentIds === undefined || isChannelWorkingAgentIds(value.workingAgentIds)) &&
     (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     (value.threads === undefined ||
@@ -694,6 +697,10 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
 
 function isChannelThread(value: unknown): value is ChannelThread {
   return isDynamicRecord(value) && isIdentifier(value.agentId) && isIdentifier(value.threadId);
+}
+
+function isChannelWorkingAgentIds(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length <= INPUT_LIMITS.hostAgents && value.every(isIdentifier);
 }
 
 function isChannelStoppedWork(value: unknown): value is ChannelStoppedWork[] {
@@ -734,6 +741,7 @@ function isChannelSideThread(value: unknown): value is ChannelSideThread {
     isCount(value.unreadCount) &&
     isCount(value.activeTasks) &&
     isCount(value.openTasks) &&
+    (value.workingAgentIds === undefined || isChannelWorkingAgentIds(value.workingAgentIds)) &&
     (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     Array.isArray(value.threads) &&

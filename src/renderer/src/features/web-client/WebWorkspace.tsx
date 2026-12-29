@@ -325,6 +325,12 @@ import { createSettingsHostedServersStore } from "@openbot/ui/features/settings/
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
 import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommunityCard";
 import { SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
+import {
+  computeGlobalAgentActivity,
+  type GlobalActivityEntry,
+  type GlobalActivityRunningTask,
+  keepEqualActivityEntries,
+} from "@openbot/ui/features/sidebar/sidebar-activity-status";
 import { sidebarAgentJumpOrder, sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import {
   computeSidebarAgentStates,
@@ -3683,12 +3689,47 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     pausedAgentIds,
     usageLimits: () => (usageLimitsShown() ? (hostUsageLimits()?.usageLimits() ?? {}) : {}),
   };
-  const visibleChannels = createMemo(() =>
-    withThreadActivity(
-      sidebarChannels().filter((channel) => !channel.archived),
-      channels.state.threads,
-    ),
-  );
+  const activeSidebarChannels = createMemo(() => sidebarChannels().filter((channel) => !channel.archived));
+  const visibleChannels = createMemo(() => withThreadActivity(activeSidebarChannels(), channels.state.threads));
+  const globalActivity = createMemo((previous?: GlobalActivityEntry[]) => {
+    const activity = sidebarActivity();
+    const tasksStore = agentThreads()?.tasks;
+    const runningTasks: Record<string, GlobalActivityRunningTask[]> = {};
+    if (tasksStore) {
+      for (const agent of workspace.profiles()) {
+        const running = tasksStore
+          .snapshot(agent.id)
+          ?.tasks.filter((task) => task.state === "running")
+          .map((task) => ({ id: task.id, title: task.title }));
+        if (running && running.length > 0) runningTasks[agent.id] = running;
+      }
+    }
+    const page = channels.state.page;
+    return keepEqualActivityEntries(
+      previous,
+      computeGlobalAgentActivity({
+        agents: workspace.profiles(),
+        activeTurns: activity.activeTurns,
+        subagentTurns: workspace.state.status === "online" ? workspace.state.subagentTurns : {},
+        backgroundWork: workspace.state.status === "online" ? workspace.state.backgroundWork : {},
+        queues: activity.queues,
+        workingAgentIds: activity.workingAgentIds,
+        runningTasks,
+        channels: activeSidebarChannels(),
+        channelThreads: channels.state.threads,
+        openChannel: page ? { channelId: page.channel.id, tasks: page.tasks } : null,
+      }),
+    );
+  });
+  function openActivityTarget(entry: GlobalActivityEntry): void {
+    if (entry.target.kind === "channel") {
+      openChannel(entry.target.channelId);
+      return;
+    }
+    agentThreads()?.tabs.open(entry.target.agentId, entry.target.threadId ?? MAIN_THREAD_ID);
+    setMobilePane("conversation");
+    void select(entry.target.agentId);
+  }
   const channelThreadsInput = () => {
     const tabs = channelThreadTabs();
     return tabs ? { channels, tabs, waits: threadWaits } : undefined;
@@ -4967,6 +5008,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       onHideAgent={hideSupported() ? (agentId) => setAgentHidden(agentId, true) : undefined}
                       onRestoreAgent={hideSupported() ? (agentId) => setAgentHidden(agentId, false) : undefined}
                       compact={compact()}
+                      activityStatus={globalActivity()}
+                      onSelectActivity={openActivityTarget}
                       onExpand={layout.expandSidebar}
                       onCollapse={collapseSidebar()}
                       onOpenSearch={searchVisibility.openFromSidebar}

@@ -10,6 +10,7 @@ import { SidebarChromeExtensionCard } from "@openbot/ui/features/sidebar/Sidebar
 import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommunityCard";
 import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobileAppCard";
 import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
+import type { GlobalActivityEntry } from "@openbot/ui/features/sidebar/sidebar-activity-status";
 import { sidebarAgentJumpOrder, sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarPrimaryAgent } from "@openbot/ui/features/sidebar/sidebar-types";
@@ -272,14 +273,41 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
       : channels.supported()
         ? channels.state.channels
         : [];
+  const activeSidebarChannels = createMemo(() => sidebarChannels().filter((channel) => !channel.archived));
   const visibleChannels = createMemo(() =>
-    withThreadActivity(
-      sidebarChannels().filter((channel) => !channel.archived),
-      platform.secondaryWindow ? [] : channels.state.threads,
-    ),
+    withThreadActivity(activeSidebarChannels(), platform.secondaryWindow ? [] : channels.state.threads),
+  );
+  const openChannelActivity = createMemo(
+    (
+      previous?: {
+        channelId: string;
+        tasks: typeof channels.state.page extends { tasks: infer T } | null ? T : never;
+      } | null,
+    ) => {
+      const page = channels.state.page;
+      if (!page) return null;
+      if (previous && previous.channelId === page.channel.id && previous.tasks === page.tasks) return previous;
+      return { channelId: page.channel.id, tasks: page.tasks };
+    },
   );
 
-  const { agentStates: sidebarAgentStates, agentMoods } = createAgentActivity();
+  const {
+    agentStates: sidebarAgentStates,
+    agentMoods,
+    globalActivity,
+  } = createAgentActivity({
+    channels: activeSidebarChannels,
+    channelThreads: () => (platform.secondaryWindow ? [] : channels.state.threads),
+    openChannel: openChannelActivity,
+  });
+
+  const openActivityTarget = (entry: GlobalActivityEntry) => {
+    if (entry.target.kind === "channel") {
+      void channels.open(entry.target.channelId);
+      return;
+    }
+    void selectAgent(entry.target.agentId, entry.target.threadId ?? MAIN_THREAD_ID);
+  };
 
   const waits = createMemo(() => threadWaitsOf(pendingPrompts(), approvals()));
   createSideThreadWaitLoading({ tasks: () => agentTasks, agents: agentList, waits });
@@ -492,6 +520,8 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?:
         }
         windowChannelIds={windowChannelIds()}
         compact={layout.leftPanelCompact()}
+        activityStatus={globalActivity()}
+        onSelectActivity={openActivityTarget}
         onExpand={layout.expandSidebar}
         onCollapse={() => layout.setSidebarClosed(true)}
         onOpenSearch={openSearchFromSidebar}

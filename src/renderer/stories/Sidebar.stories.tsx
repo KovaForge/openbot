@@ -9,6 +9,7 @@ import { SidebarMachineCard } from "@openbot/ui/features/sidebar/SidebarMachineC
 import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobileAppCard";
 import { SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { SidebarStorageCard } from "@openbot/ui/features/sidebar/SidebarStorageCard";
+import type { GlobalActivityEntry } from "@openbot/ui/features/sidebar/sidebar-activity-status";
 import { normalizeSidebarPinnedItems, type SidebarPinnedItem } from "@openbot/ui/features/sidebar/sidebar-pins";
 import {
   SIDEBAR_HIDDEN_GROUP_OPEN_ID,
@@ -986,4 +987,59 @@ function FeltBadgeTransitions(props: Parameters<typeof Sidebar>[0]) {
 export const FeltBadgeMotion: Story = {
   args: { pinnedItems: [{ kind: "agent", id: "chief" }], activeAgentId: "research" },
   render: (storyArgs) => <SettledArgs>{() => <FeltBadgeTransitions {...storyArgs} />}</SettledArgs>,
+};
+
+const cctvActivityEntries: GlobalActivityEntry[] = [
+  {
+    id: "channel:channel-6:chief",
+    agentId: "chief",
+    agentName: "Chief",
+    avatarSeed: "chief",
+    location: { kind: "channel", name: "All hands" },
+    target: { kind: "channel", channelId: "channel-6" },
+  },
+  {
+    id: "channel:channel-2:research",
+    agentId: "research",
+    agentName: "Research",
+    avatarSeed: "research",
+    location: { kind: "channel", name: "Pair" },
+    target: { kind: "channel", channelId: "channel-2" },
+  },
+  {
+    id: "agent:sales",
+    agentId: "sales",
+    agentName: "Sales",
+    avatarSeed: "sales",
+    location: { kind: "direct" },
+    target: { kind: "agent", agentId: "sales" },
+  },
+];
+
+export const ActivityStatusIdle: Story = {
+  args: {
+    ...Channels.args,
+    activityStatus: [],
+    onSelectActivity: fn(),
+  },
+  decorators: [(Story) => <div style={{ display: "grid", width: "280px", height: "100vh" }}>{Story()}</div>],
+};
+
+export const ActivityStatusCctv: Story = {
+  args: {
+    ...Channels.args,
+    activityStatus: cctvActivityEntries,
+    onSelectActivity: fn(),
+  },
+  decorators: [(Story) => <div style={{ display: "grid", width: "280px", height: "100vh" }}>{Story()}</div>],
+};
+
+export const ActivityStatusCompact: Story = {
+  args: {
+    ...Channels.args,
+    compact: true,
+    activityStatus: cctvActivityEntries,
+    onSelectActivity: fn(),
+  },
+  decorators: [(Story) => <div style={{ display: "grid", width: "76px", height: "100vh" }}>{Story()}</div>],
 };

@@ -813,3 +813,32 @@ whether it could go upstream as a pull request). Update its status when it merge
   `Decisions`, `Resolved`), inline confirm/choice/approval actions, Open chat thread focus, and
   translations across all 18 locales. Upstream PR: `openbot-hub/openbot#44453` (branch
   `KovaForge:feat/approvals-inbox-upstream`).
+- Event-driven global agent activity status pill with CCTV-style active feed rotation
+  (`packages/contracts/src/ipc-chat-channels.ts`,
+  `packages/contracts/src/team-protocol/channel-working-agents-v1.ts`,
+  `packages/contracts/src/team-protocol/current.ts`,
+  `packages/contracts/src/team-protocol/side-routes.ts`,
+  `src/backend/channel-store.ts`, `src/main/team-api-server.ts`,
+  `src/main/team-webrtc-host-peer.ts`,
+  `packages/ui/src/features/sidebar/sidebar-activity-status.ts`,
+  `packages/ui/src/features/sidebar/SidebarActivityStatus.tsx`,
+  `packages/ui/src/features/sidebar/sidebar-activity-status.css`,
+  `packages/ui/src/features/sidebar/Sidebar.tsx`,
+  `src/renderer/src/features/agents/agent-activity.ts`,
+  `src/renderer/src/features/sidebar/WorkspaceSidebar.tsx`,
+  `src/renderer/src/features/web-client/WebWorkspace.tsx`,
+  `src/renderer/src/features/web-client/web-client-context.tsx`,
+  `packages/i18n/src/messages/*/sidebar.ts`):
+  Adds a compact global activity status pill pinned to the bottom of the sidebar across Desktop
+  (expanded, collapsed rail, and narrow `390px` layouts) and Web. Backed strictly by the reactive
+  `createAgentActivity()` store and existing channel summaries with zero polling and zero extra
+  IPC/HTTP calls. Optional V10 fork capability `channel-working-agents-v1` exposes `workingAgentIds`
+  directly from `ChannelStore`'s existing `TASK_COUNTS_SQL` query on `ChannelSummary` and
+  `ChannelSideThread` (gracefully falling back on older hosts). Shows **All caught up** when 0
+  agents are active, displays `Agent · Location` directly when 1 agent works, and rotates through
+  active `(agent, location)` feeds every 3.8s with a `current/total` indicator when multiple agents
+  work (local component state only, paused on hover/focus/open popover, visibility-gated, and
+  `prefers-reduced-motion` aware). Clicking opens a compact popover listing every active agent and
+  location to jump straight to that chat, side thread, or channel. Checked by
+  `src/renderer/src/features/sidebar/sidebar-activity-status.test.tsx` and
+  `src/backend/channel-working-agents.test.ts`.

@@ -151,6 +151,7 @@ import { CHANNEL_TASK_WAITS_CAPABILITY } from "./channel-task-waits-v1";
 import { CHANNEL_TASK_WAITS_V2_CAPABILITY } from "./channel-task-waits-v2";
 import { CHANNEL_TASK_WAITS_V3_CAPABILITY } from "./channel-task-waits-v3";
 import { CHANNEL_THREADS_CAPABILITY } from "./channel-threads-v1";
+import { CHANNEL_WORKING_AGENTS_CAPABILITY } from "./channel-working-agents-v1";
 import { CHAT_COLORS_CAPABILITY } from "./chat-colors-v1";
 import { CHAT_HISTORY_CAPABILITY } from "./chat-history-v1";
 import { CLAUDE_API_KEY_CAPABILITY } from "./claude-api-key-v1";
@@ -1406,6 +1407,7 @@ const TEAM_CAPABILITY_REGISTRY = [
   [TEAM_COMPUTERS_CAPABILITY, V10],
   [TEAM_COMPUTER_SHARING_POLICY_CAPABILITY, V10],
   [CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY, V10],
+  [CHANNEL_WORKING_AGENTS_CAPABILITY, V10],
 ] as const satisfies readonly (readonly [string, TeamCapabilityPlacement])[];
 
 export const TEAM_CURRENT_CAPABILITIES = TEAM_CAPABILITY_REGISTRY.map(([capability]) => capability);
@@ -1529,6 +1531,7 @@ const TEAM_FORK_CAPABILITIES: readonly string[] = [
   TEAM_COMPUTER_SHARING_POLICY_CAPABILITY,
   CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY,
   APPROVALS_INBOX_CAPABILITY,
+  CHANNEL_WORKING_AGENTS_CAPABILITY,
 ];
 const TEAM_FORK_CAPABILITY_SET = /^kovaforge-caps-([0-9a-f]{1,8})$/u;
 

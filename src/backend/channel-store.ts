@@ -99,6 +99,9 @@ const CHANNEL_SUMMARY_ROWS_BY_ID_SQL = `${CHANNEL_SUMMARY_SELECT}
 const TASK_COUNTS_SQL = `SELECT
     COALESCE(SUM(json_extract(task_json, '$.state') = 'running'), 0) AS running,
     COALESCE(SUM(json_extract(task_json, '$.state') IN ('queued', 'waiting', 'running')), 0) AS open,
+    json_group_array(DISTINCT json_extract(task_json, '$.ownerAgentId'))
+      FILTER (WHERE json_extract(task_json, '$.state') = 'running'
+        AND json_extract(task_json, '$.ownerAgentId') IS NOT NULL) AS working_agents,
     json_group_array(json_object(
       'agentId', json_extract(task_json, '$.ownerAgentId'), 'at', json_extract(task_json, '$.unexpectedStop.at')
     )) FILTER (WHERE json_extract(task_json, '$.state') = 'paused'
@@ -111,7 +114,23 @@ const TASK_COUNTS_WITHOUT_AGENTS_SQL = `${TASK_COUNTS_SQL}
 interface TaskCounts {
   running: number;
   open: number;
+  workingAgentIds: string[];
   stoppedWork: ChannelStoppedWork[];
+}
+
+function workingAgentIdsOf(value: unknown): string[] {
+  if (!isString(value)) return [];
+  const parsed = JSON.parse(value);
+  if (!isValueArray(parsed)) return [];
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const item of parsed) {
+    if (!isString(item) || !item.length || seen.has(item)) continue;
+    seen.add(item);
+    ids.push(item);
+    if (ids.length >= INPUT_LIMITS.hostAgents) break;
+  }
+  return ids;
 }
 
 function stoppedWorkOf(stopped: unknown): ChannelStoppedWork[] {
@@ -546,6 +565,7 @@ export class ChannelStore {
     const counts = {
       running: Number(row?.running ?? 0),
       open: Number(row?.open ?? 0),
+      workingAgentIds: workingAgentIdsOf(row?.working_agents),
       stoppedWork: stoppedWorkOf(row?.stopped),
     };
     if (keep) this.#taskCounts.set(channelId, (this.#taskCounts.get(channelId) ?? new Map()).set(key, counts));
@@ -667,6 +687,7 @@ export class ChannelStore {
           unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
           activeTasks: tasks.running,
           openTasks: tasks.open,
+          ...(tasks.workingAgentIds.length ? { workingAgentIds: tasks.workingAgentIds } : {}),
           ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
           lastMessage: latest ? channelPreview(latest, names, this.memberName) : null,
           threads: channel.archived
@@ -782,6 +803,7 @@ export class ChannelStore {
         unreadCount: this.#unreadCount(channel.id, memberId, excludedId, hiddenAgentIdsJson, keepsCounts),
         activeTasks: tasks.running,
         openTasks: tasks.open,
+        ...(tasks.workingAgentIds.length ? { workingAgentIds: tasks.workingAgentIds } : {}),
         ...(tasks.stoppedWork.length ? { stoppedWork: tasks.stoppedWork } : {}),
         lastMessage: latest ? channelPreview(latest, names, this.memberName) : null,
         threads: (threads.get(channel.id) ?? []).filter((thread) =>

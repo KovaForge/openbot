@@ -237,6 +237,7 @@
     "./team-protocol/channel-stopped-work-v1": "./src/team-protocol/channel-stopped-work-v1.ts",
     "./team-protocol/channel-task-starts-v1": "./src/team-protocol/channel-task-starts-v1.ts",
     "./team-protocol/channel-threads-v1": "./src/team-protocol/channel-threads-v1.ts",
+    "./team-protocol/channel-working-agents-v1": "./src/team-protocol/channel-working-agents-v1.ts",
     "./team-protocol/claude-api-key-v1": "./src/team-protocol/claude-api-key-v1.ts",
     "./team-protocol/codex-api-key-v1": "./src/team-protocol/codex-api-key-v1.ts",
     "./team-protocol/mistral-code-sign-in-v1": "./src/team-protocol/mistral-code-sign-in-v1.ts",

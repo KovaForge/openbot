@@ -20,6 +20,7 @@ import { withChannelTaskStarts } from "./channel-task-starts-v1";
 import { withChannelTaskWaits } from "./channel-task-waits-v1";
 import { withChannelTaskWaitsV2 } from "./channel-task-waits-v2";
 import { withChannelTaskWaitsV3 } from "./channel-task-waits-v3";
+import { withChannelWorkingAgents } from "./channel-working-agents-v1";
 import { CHANNEL_ROUTES, channelRequest, channelResponse, isChannelRoute } from "./channels-v1";
 import { isChannelHistoryExtentRoute, withChannelHistoryExtent } from "./history-extent-v1";
 import { isMcpSignInListRoute, mcpManyServersResponse, mcpManySignInsResponse } from "./mcp-many-servers-v1";
@@ -59,6 +60,7 @@ export interface TeamSideRouteOptions {
   channelTaskWaitsV3?: boolean;
   channelTaskStarts?: boolean;
   channelStoppedWork?: boolean;
+  channelWorkingAgents?: boolean;
   mcpManyServers?: boolean;
   providerManyAccounts?: boolean;
   providerManyAccountsV2?: boolean;
@@ -93,6 +95,7 @@ export const TEAM_SIDE_ROUTE_RESPONSE_OPTIONS: TeamSideRouteOptions = {
   channelTaskWaitsV3: true,
   channelTaskStarts: true,
   channelStoppedWork: true,
+  channelWorkingAgents: true,
   mcpManyServers: true,
   providerAccountUsage: "receive",
   routineResultsWhatsApp: true,
@@ -153,7 +156,9 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
       options?.channelAttention && status < 400 && isChannelAttentionRoute(path)
         ? withChannelAttention(path, multiSelect, value)
         : multiSelect;
-    return options?.channelStoppedWork && status < 400 ? withChannelStoppedWork(path, attention, value) : attention;
+    const stopped =
+      options?.channelStoppedWork && status < 400 ? withChannelStoppedWork(path, attention, value) : attention;
+    return options?.channelWorkingAgents && status < 400 ? withChannelWorkingAgents(path, stopped, value) : stopped;
   },
 };
 const CHANNEL_PICTURE_CODEC: TeamSideRouteCodec = {
@@ -248,9 +253,13 @@ export function teamSideRouteCodec(path: string): TeamSideRouteCodec | null {
             options?.promptMultiSelect && status < 400
               ? withAgentTaskPromptMultiSelect(path, withBlocks, value)
               : withBlocks;
-          return options?.channelStoppedWork && status < 400
-            ? withChannelStoppedWork(path, multiSelect, value)
-            : multiSelect;
+          const stopped =
+            options?.channelStoppedWork && status < 400
+              ? withChannelStoppedWork(path, multiSelect, value)
+              : multiSelect;
+          return options?.channelWorkingAgents && status < 400
+            ? withChannelWorkingAgents(path, stopped, value)
+            : stopped;
         },
       }
     : null;

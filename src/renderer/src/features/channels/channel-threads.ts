@@ -70,10 +70,15 @@ export function withThreadActivity<Channel extends ChannelSummary>(
   return channels.map((channel) => {
     const own = byParent.get(channel.id);
     if (!own) return channel;
+    const workingIds = new Set(channel.workingAgentIds ?? []);
+    for (const thread of own) {
+      for (const agentId of thread.workingAgentIds ?? []) workingIds.add(agentId);
+    }
     return {
       ...channel,
       unreadCount: own.reduce((total, thread) => total + thread.unreadCount, channel.unreadCount),
       activeTasks: own.reduce((total, thread) => total + thread.activeTasks, channel.activeTasks),
+      ...(workingIds.size > 0 ? { workingAgentIds: [...workingIds] } : {}),
       threads: [...(channel.threads ?? []), ...own.flatMap((thread) => thread.threads)],
     };
   });

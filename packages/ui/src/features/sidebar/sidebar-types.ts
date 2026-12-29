@@ -16,6 +16,7 @@ import type { AgentProfile } from "../../data";
 import type { ChatLinkCopy } from "../chat-links/chat-link-copy";
 import type { ThreadItem } from "../conversation/threads/thread-types";
 import type { ServerMenuProps } from "../servers/ServerMenu";
+import type { GlobalActivityEntry } from "./sidebar-activity-status";
 import type { SidebarPinnedItem } from "./sidebar-pins";
 
 export const SIDEBAR_HIDDEN_GROUP_OPEN_ID = "hidden-agents:open";
@@ -117,6 +118,8 @@ export interface SidebarProps {
   onOpenChannelWindow?: ((channelId: string) => void) | undefined;
   windowChannelIds?: ReadonlySet<string> | undefined;
   compact: boolean;
+  activityStatus?: readonly GlobalActivityEntry[] | undefined;
+  onSelectActivity?: ((entry: GlobalActivityEntry) => void) | undefined;
   footer?: JSX.Element;
   onExpand: () => void;
   onCollapse?: (() => void) | undefined;

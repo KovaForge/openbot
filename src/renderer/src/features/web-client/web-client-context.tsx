@@ -229,6 +229,7 @@ interface WebWorkspaceState {
   takeovers: BrowserTakeoverRequest[];
   contextStates: Record<string, AgentContextState>;
   threadContextStates: Record<string, AgentContextState>;
+  subagentTurns: Record<string, string>;
   backgroundWork: Record<string, number>;
   workingAgentIds: string[];
   browserTabs: BrowserTab[];
@@ -282,6 +283,7 @@ function clearLiveRequests(draft: WebWorkspaceState): void {
   draft.approvals = [];
   draft.approvalsComplete = false;
   draft.contextStates = {};
+  draft.subagentTurns = {};
   draft.backgroundWork = {};
   draft.workingAgentIds = [];
   draft.threadContextStates = {};
@@ -361,6 +363,7 @@ export function createWebWorkspace(
     takeovers: [],
     contextStates: {},
     threadContextStates: {},
+    subagentTurns: {},
     backgroundWork: {},
     workingAgentIds: [],
     browserTabs: [],
@@ -870,6 +873,9 @@ export function createWebWorkspace(
             );
             draft.threadContextStates = Object.fromEntries(
               (event.snapshot.threadContextStates ?? []).map((context) => [context.threadId, context]),
+            );
+            draft.subagentTurns = Object.fromEntries(
+              (event.snapshot.subagentTurns ?? []).map((turn) => [turn.agentId, turn.turnId]),
             );
             draft.backgroundWork = Object.fromEntries(
               (event.snapshot.backgroundWork ?? []).map((work) => [

@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 29 December 2026
 
+### Global agent activity status pill with CCTV-style active feed
+
+Added a compact, event-driven activity status pill at the bottom of the sidebar on Desktop (expanded, collapsed rail, and narrow 390px layouts) and Web. When nothing is running, it flips immediately to **All caught up**. When one agent is working, it shows who is working and where (for example `Mikhail · OpenBot Dev` or `Vladislava · Direct chat`). When multiple agents are active, it rotates cleanly through each live agent and location with a `1/3` position badge, pausing on hover, focus, hidden tabs, reduced motion, or while open. Clicking the pill opens a compact popover listing every active agent so you can jump straight to that chat, side thread, or channel. Translated across all 18 locales with zero polling and zero extra server calls.
+
+**Status**: Merged. **Upstream PR**: Yes (self-contained global activity status indicator and optional channel working-agent attribution).
+
 ### Stop short saved Vault passwords from false-blocking settings backups
 
 Settings backup (`config-sync`) now ignores short (under 8 characters) Vault passwords and API keys during naked substring scanning so ordinary folder paths and hyphenated identifiers no longer trigger `blocked-secret` errors. All labeled secrets of any length (such as `password: ...`, `token=...`, secret JSON keys, headers, and URL credentials), all secret format rules, and all saved secrets of 8 or more characters continue to block uploads.

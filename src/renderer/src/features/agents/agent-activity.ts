@@ -1,5 +1,13 @@
+import type { ChannelSideThread, ChannelSummary } from "@openbot/contracts/ipc";
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { computeAgentAvatarMoods } from "@openbot/ui/features/agents/agent-avatar-mood";
+import {
+  computeGlobalAgentActivity,
+  type GlobalActivityEntry,
+  type GlobalActivityOpenChannel,
+  type GlobalActivityRunningTask,
+  keepEqualActivityEntries,
+} from "@openbot/ui/features/sidebar/sidebar-activity-status";
 import { computeSidebarAgentStates } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarAgentState } from "@openbot/ui/features/sidebar/sidebar-types";
 import { createMemo } from "solid-js";
@@ -11,10 +19,27 @@ import { attentionByAgent, keepEqualRecord } from "./agent-runtime-snapshot";
 import { agentThreadAttention, threadWaitsOf, withSideThreadAttention } from "./agent-thread-attention";
 import { useAgents } from "./agents-context";
 
-export function createAgentActivity() {
+interface CreateAgentActivityOptions {
+  channels?: () => readonly ChannelSummary[];
+  channelThreads?: () => readonly ChannelSideThread[];
+  openChannel?: () => GlobalActivityOpenChannel | null;
+}
+
+export function createAgentActivity(options?: CreateAgentActivityOptions) {
   const { agentList, mutedAgentIds } = useAgents();
   const { activeServerSupportsCapability } = useServers();
-  const { queues, workingAgentIds, failedTurns, usageLimits, pendingPrompts, pendingApprovals, approvals } = useTurns();
+  const {
+    activeTurns,
+    subagentTurns,
+    backgroundWork,
+    queues,
+    workingAgentIds,
+    failedTurns,
+    usageLimits,
+    pendingPrompts,
+    pendingApprovals,
+    approvals,
+  } = useTurns();
   const workingIds = createMemo(() => new Set(workingAgentIds()));
   const { unreadReplies, recentReplies } = useConversation();
   const agentTasks = useAgentTasks();
@@ -63,7 +88,34 @@ export function createAgentActivity() {
     ),
   );
 
-  return { workingTurns, agentStates, agentMoods };
+  const globalActivity = createMemo((previous?: GlobalActivityEntry[]) => {
+    const agents = agentList();
+    const runningTasks: Record<string, GlobalActivityRunningTask[]> = {};
+    for (const agent of agents) {
+      const running = agentTasks
+        .snapshot(agent.id)
+        ?.tasks.filter((task) => task.state === "running")
+        .map((task) => ({ id: task.id, title: task.title }));
+      if (running && running.length > 0) runningTasks[agent.id] = running;
+    }
+    return keepEqualActivityEntries(
+      previous,
+      computeGlobalAgentActivity({
+        agents,
+        activeTurns: activeTurns(),
+        subagentTurns: subagentTurns(),
+        backgroundWork: backgroundWork(),
+        queues: queues(),
+        workingAgentIds: workingIds(),
+        runningTasks,
+        channels: options?.channels?.(),
+        channelThreads: options?.channelThreads?.(),
+        openChannel: options?.openChannel?.(),
+      }),
+    );
+  });
+
+  return { workingTurns, agentStates, agentMoods, globalActivity };
 }
 
 export function createWorkingTurns() {
