@@ -211,7 +211,7 @@
   opacity: 1;
 }
 
-.computers-page .ui-button-size-sm {
+.computers-page .ui-button-size-sm:not(.computers-filter-pill) {
   font-size: var(--openbot-text-sm);
 }
 

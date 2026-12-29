@@ -191,7 +191,7 @@ function ComputerOwnerControls(props: {
             >
               <span class="computers-drawer-title">{t("computers.policy.continueTitle")}</span>
               <span class="computers-drawer-meta">
-                <span class="computers-drawer-count" dir="ltr">
+                <span class="computers-drawer-count">
                   {t("computers.policy.agentCount", {
                     selected: format.number(selectedCount()),
                     total: format.number(availableIds().length),
