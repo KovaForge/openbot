@@ -62,6 +62,7 @@ export function serverSupportsCapability(
       capability === "channel-attention-v1" ||
       capability === "channel-isolation-v1" ||
       capability === "channel-mixed-models-v1" ||
+      capability === "channel-model-families-status-v1" ||
       capability === "free-reset-mode-v1" ||
       capability === "atomic-commits-v1" ||
       capability === "cli-settings-v1" ||

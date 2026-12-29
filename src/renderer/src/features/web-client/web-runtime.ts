@@ -233,7 +233,10 @@ import {
   type ChannelCompactAvailability,
   decodeChannelCompactAvailability,
 } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
-import { CHANNEL_MODEL_FAMILIES_ROUTE } from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
+import {
+  CHANNEL_MODEL_FAMILIES_ROUTE,
+  CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
 import {
   CHANNEL_PICTURE_CAPABILITY,
   CHANNEL_PICTURE_ROUTES,
@@ -1992,6 +1995,9 @@ export function createWebWorkspaceRuntime(
       await request("POST", CHAT_HISTORY_ROUTES.channelCompact, { channelId });
     },
     async channelModelFamilies(channelId) {
+      if (!capabilities.includes(CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY)) {
+        return { requireMixedModelFamilies: false, availableFamilies: [], mixedAvailable: false, nextResetAt: null };
+      }
       return decodeChannelModelFamilyStatus(await request("POST", CHANNEL_MODEL_FAMILIES_ROUTE, { channelId }));
     },
     async channelCompactAvailability(channelId) {

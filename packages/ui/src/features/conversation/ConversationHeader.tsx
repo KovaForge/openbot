@@ -154,6 +154,7 @@ function fitHeaderPicker(header: HTMLElement) {
     const row = header.querySelector(":scope > .conversation-heading-group > .agent-threads-header");
     if (row) observer.observe(row);
     if (header.querySelector('.agent-threads-tabs, .agent-threads-header:not([data-mode="tabs"])')) {
+      delete header.dataset.modeFit;
       header.toggleAttribute("data-mode-compact", header.clientWidth < THREADS_MODE_LABEL_MIN_PX);
       return;
     }
