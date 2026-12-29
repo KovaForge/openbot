@@ -15,7 +15,7 @@ import type {
   SidebarLayoutSnapshot,
 } from "@openbot/contracts/ipc";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
-import { redactSecrets, toSecretSafeValue } from "@openbot/logging";
+import { redactSecretsIgnoringShortSavedValues, toSecretSafeValueIgnoringShortSavedValues } from "@openbot/logging";
 import { type ConfigJson, PREFERENCE_DOCUMENTS, scrubValue, shapePreferenceDocument } from "./config-sync-preferences";
 import type { TransferServerPreferences } from "./instance-transfer-server-preferences";
 import { createRedaction } from "./instance-transfer-service";
@@ -107,14 +107,18 @@ const HIDDEN_PAIR_HINT =
   /header|\b(?:name|key)\b["']?\s*[:=]\s*["'`][^"'`]*(?:token|secret|passw|api.?key|auth|cookie|credential)/iu;
 
 function hasUnreadHeaders(value: Json): boolean {
-  if (typeof value === "string") return HIDDEN_PAIR_HINT.test(value) && redactSecrets(value) !== value;
+  if (typeof value === "string")
+    return HIDDEN_PAIR_HINT.test(value) && redactSecretsIgnoringShortSavedValues(value) !== value;
   if (value === null || typeof value !== "object") return false;
   return Object.values(value).some(hasUnreadHeaders);
 }
 
 function looksSecret(value: Json): boolean {
   const checked = textForm(value);
-  return JSON.stringify(toSecretSafeValue(checked)) !== JSON.stringify(checked) || hasUnreadHeaders(checked);
+  return (
+    JSON.stringify(toSecretSafeValueIgnoringShortSavedValues(checked)) !== JSON.stringify(checked) ||
+    hasUnreadHeaders(checked)
+  );
 }
 
 export function canonicalJson(value: unknown): string {

@@ -14,7 +14,7 @@ import {
 } from "@openbot/contracts/ipc";
 import { CONFIG_SYNC_CAPABILITY, CONFIG_SYNC_ROUTES } from "@openbot/contracts/team-protocol/config-sync-v1";
 import { translateFor } from "@openbot/i18n";
-import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
+import { createOpenBotLogger, registerSecretValue, replaceSecretValueGroup } from "@openbot/logging";
 import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@openbot/team-client/live-activity-seal";
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -903,6 +903,55 @@ async function main(): Promise<void> {
       });
       assert.deepEqual(elsewhere.blocked, ["server-preferences.json"]);
     });
+
+    await check(
+      "short allowShort vault passwords do not block paths or compound identifiers, while labeled short and long saved secrets still block",
+      async () => {
+        replaceSecretValueGroup("vault-short-test", [
+          { values: ["deskapp", "long-vault-secret-88"], allowShort: true },
+        ]);
+        try {
+          const clean = await buildConfigSnapshot({
+            ...richSource,
+            agents: () => [{ ...agentFixture, additionalFolders: ["/home/user/Work/deskapp"] }],
+            agentInstructions: async () => "Use `deskapp-laptop` and keep the header compact.",
+            routines: () => [{ ...routineFixture, instruction: "Check `deskapp-config` header status." }],
+            channels: () => [
+              {
+                id: "chan-short",
+                name: "Workspace",
+                title: "Workspace",
+                instructions: "Run builds on `deskapp-laptop`.",
+                members: [{ agentId: "agent-one" }],
+                leadAgentId: "agent-one",
+                folders: ["/home/user/Work/deskapp", "/home/user/Work/deskapp-spaces"],
+                archived: false,
+                revision: 1,
+                createdAt: "2026-12-01T00:00:00.000Z",
+              },
+            ],
+          });
+          assert.deepEqual(clean.blocked, []);
+          const agent = clean.files.find((file) => file.path === "agents/agent-one.json");
+          assert(agent);
+          assert.equal(JSON.parse(agent.content).instructionsOmitted, null);
+
+          const labeledShort = await buildConfigSnapshot({
+            ...richSource,
+            routines: () => [{ ...routineFixture, instruction: "Sign in with password: deskapp" }],
+          });
+          assert.deepEqual(labeledShort.blocked, ["agents/agent-one.json"]);
+
+          const longSaved = await buildConfigSnapshot({
+            ...richSource,
+            routines: () => [{ ...routineFixture, instruction: "Use long-vault-secret-88 for deploys." }],
+          });
+          assert.deepEqual(longSaved.blocked, ["agents/agent-one.json"]);
+        } finally {
+          replaceSecretValueGroup("vault-short-test", []);
+        }
+      },
+    );
 
     await check("a result that arrives after the target changed never updates or writes the new target", async () => {
       const racing = newService("racing");

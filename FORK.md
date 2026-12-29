@@ -371,8 +371,8 @@ whether it could go upstream as a pull request). Update its status when it merge
   workspace instructions and webhook definitions without URL or secret; integration and plugin settings,
   sidebar, workflows, and allowlisted policy and owner desktop preference files in
   `config-sync-preferences.ts`, scrubbed of secret-named keys, volatile timestamps and every member but
-  `owner`) with no timestamps, refuses any file in which `toSecretSafeValue` finds a secret (`tokens` in a context compaction size is a size, numbers are checked as
-  text, a plain number after a token limit name such as `max_tokens` is not a secret, and text in braces that is not JSON counts only when a rule finds a secret in it or it names a header
+  `owner`) with no timestamps, refuses any file in which `toSecretSafeValueIgnoringShortSavedValues` finds a secret (`tokens` in a context compaction size is a size, numbers are checked as
+  text, a plain number after a token limit name such as `max_tokens` is not a secret, short `< 8`-char `allowShort` saved Vault values do not cause substring collisions on paths or prose while labeled short secrets and all `>= 8`-char saved secrets still block, and text in braces that is not JSON counts only when a rule finds a secret in it or it names a header
   or a secret pair), and pushes through the
   GitHub REST Git Data API with the GitHub connector's token (`repositoryTokens`). It requires
   `private: true` and `visibility: "private"`, pins the repository id before the first write and keeps it

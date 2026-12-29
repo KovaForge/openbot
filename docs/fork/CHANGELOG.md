@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 29 December 2026
 
+### Stop short saved Vault passwords from false-blocking settings backups
+
+Settings backup (`config-sync`) now ignores short (under 8 characters) Vault passwords and API keys during naked substring scanning so ordinary folder paths and hyphenated identifiers no longer trigger `blocked-secret` errors. All labeled secrets of any length (such as `password: ...`, `token=...`, secret JSON keys, headers, and URL credentials), all secret format rules, and all saved secrets of 8 or more characters continue to block uploads.
+
+**Status**: Merged. **Upstream PR**: Yes (self-contained logging and config-sync false-positive fix).
+
 ### Top-level Approvals page with live rail badge
 
 Added a top-level **Approvals** page pinned alongside **Dashboard**, **Board**, and **Devices** in the left rail (desktop and web), with a live numeric pending count badge (capped at `99+`) whenever approvals or decisions wait on you. It brings together live interactive cards from every agent and channel (`ask_ui` confirm cards, `ask_user` decision cards, tool approvals, and browser takeovers, untruncated up to 64 per category) and persistent agent/routine approval cards via the new `openbot.approval_items` tool (for items like GitHub deployment gates or release go-aheads, with recommendation callouts, validated `http:`/`https:` links, Approve / Decline / Mark done actions, and Open chat jump links). Includes `Pending`, `Approvals`, `Decisions`, and `Resolved` filters, strict per-member privacy isolation, zero-round-trip updates from complete runtime snapshots, and translations across all 18 locales.

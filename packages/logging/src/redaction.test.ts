@@ -6,6 +6,7 @@ import {
   type LogValue,
   redactPostText,
   redactSecrets,
+  redactSecretsIgnoringShortSavedValues,
   redactText,
   redactTextKeepingUnscanned,
   registerPublicValues,
@@ -13,6 +14,8 @@ import {
   replaceSecretValueGroup,
   resolveLogLevel,
   toLogValue,
+  toSecretSafeValue,
+  toSecretSafeValueIgnoringShortSavedValues,
 } from "./index";
 
 function run64(length: number): string {
@@ -693,6 +696,38 @@ describe("containsSecretBesidesSavedValues", () => {
     expect(containsSecretBesidesSavedValues(`${prose} key sk-ant-abcdefgh1234`)).toBe(true);
     expect(containsSecret(prose)).toBe(true);
     replaceSecretValueGroup("test-publish", []);
+  });
+});
+
+describe("ignoring short saved values", () => {
+  it("ignores short allowShort saved values in plain text and paths while keeping long saved values and secret rules", () => {
+    replaceSecretValueGroup("test-short-saved", [
+      { values: ["deskapp", "a b c d", "long-saved-secret-99"], allowShort: true },
+    ]);
+    try {
+      const value = {
+        folders: ["/home/user/Work/deskapp", "/home/user/Work/deskapp-spaces"],
+        note: 'Run on `deskapp-laptop` with {"folder": "/work/deskapp"} and a%20b%20c%20d.',
+      };
+      expect(toSecretSafeValue(value)).not.toEqual(value);
+      expect(toSecretSafeValueIgnoringShortSavedValues(value)).toEqual(value);
+      expect(redactSecretsIgnoringShortSavedValues("header note for deskapp-laptop")).toBe(
+        "header note for deskapp-laptop",
+      );
+
+      expect(toSecretSafeValueIgnoringShortSavedValues({ note: "token=deskapp" })).toEqual({
+        note: "token=[redacted]",
+      });
+      expect(toSecretSafeValueIgnoringShortSavedValues({ note: '{"headers":{"X-Auth":"deskapp"}}' })).not.toEqual({
+        note: '{"headers":{"X-Auth":"deskapp"}}',
+      });
+      expect(toSecretSafeValueIgnoringShortSavedValues({ note: "Use long-saved-secret-99 here." })).toEqual({
+        note: "Use [redacted] here.",
+      });
+      expect(redactSecretsIgnoringShortSavedValues("header with long-saved-secret-99")).toBe("header with [redacted]");
+    } finally {
+      replaceSecretValueGroup("test-short-saved", []);
+    }
   });
 });
 

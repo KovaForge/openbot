@@ -50,7 +50,9 @@ const VALUE_MARKER = "__openbot_registered_value__";
 const LABEL_MARKER = "__openbot_registered_secret_authorization";
 const MARKERS = new RegExp(`${VALUE_MARKER}|${LABEL_MARKER}`, "gu");
 const registeredSecrets = new Set<string>();
+const registeredLongSecrets = new Set<string>();
 let registeredSecretPattern: RegExp | null = null;
+let longRegisteredSecretPattern: RegExp | null = null;
 let registeredSecretValues: readonly string[] = [];
 let longestSpacedSecret = 0;
 const publicValues = new Set<string>();
@@ -75,8 +77,9 @@ export function registerSecretValue(value: string, options: { allowShort?: boole
 
 export function registerSecretValues(values: Iterable<string>, options: { allowShort?: boolean } = {}): void {
   const size = registeredSecrets.size;
-  addSecretForms(registeredSecrets, values, options);
-  if (registeredSecrets.size !== size) rebuildRegisteredSecretPattern();
+  const longSize = registeredLongSecrets.size;
+  addSecretForms(registeredSecrets, registeredLongSecrets, values, options);
+  if (registeredSecrets.size !== size || registeredLongSecrets.size !== longSize) rebuildRegisteredSecretPattern();
 }
 
 export interface SecretValueSet {
@@ -84,21 +87,31 @@ export interface SecretValueSet {
   allowShort?: boolean;
 }
 
-const secretGroups = new Map<string, Set<string>>();
+const secretGroups = new Map<string, { all: Set<string>; long: Set<string> }>();
 
 export function replaceSecretValueGroup(group: string, sets: readonly SecretValueSet[]): void {
-  const forms = new Set<string>();
-  for (const set of sets) addSecretForms(forms, set.values, set);
-  if (forms.size > 0) secretGroups.set(group, forms);
+  const all = new Set<string>();
+  const long = new Set<string>();
+  for (const set of sets) addSecretForms(all, long, set.values, set);
+  if (all.size > 0) secretGroups.set(group, { all, long });
   else if (!secretGroups.delete(group)) return;
   rebuildRegisteredSecretPattern();
 }
 
-function addSecretForms(forms: Set<string>, values: Iterable<string>, options: { allowShort?: boolean }): void {
+function addSecretForms(
+  allForms: Set<string>,
+  longForms: Set<string>,
+  values: Iterable<string>,
+  options: { allowShort?: boolean },
+): void {
   for (const value of values) {
-    if (!value || (!options.allowShort && value.length < MIN_REGISTERED_SECRET_LENGTH)) continue;
+    if (!value) continue;
+    const isLong = value.length >= MIN_REGISTERED_SECRET_LENGTH;
+    if (!options.allowShort && !isLong) continue;
     for (const form of [value, JSON.stringify(value).slice(1, -1), uriEncoded(value), ...tokenLines(value)]) {
-      if (form) forms.add(form);
+      if (!form) continue;
+      allForms.add(form);
+      if (isLong) longForms.add(form);
     }
   }
 }
@@ -137,9 +150,14 @@ function neighborForms(lines: readonly string[], index: number): string[] {
 
 function rebuildRegisteredSecretPattern(): void {
   const secrets = new Set(registeredSecrets);
-  for (const forms of secretGroups.values()) for (const form of forms) secrets.add(form);
+  const longSecrets = new Set(registeredLongSecrets);
+  for (const forms of secretGroups.values()) {
+    for (const form of forms.all) secrets.add(form);
+    for (const form of forms.long) longSecrets.add(form);
+  }
   registeredSecretValues = longestFirst(secrets);
   registeredSecretPattern = valuePattern(registeredSecretValues);
+  longRegisteredSecretPattern = valuePattern(longestFirst(longSecrets));
   longestSpacedSecret = longestSpacedValue(secrets);
 }
 
@@ -184,6 +202,10 @@ export function redactTextKeepingUnscanned(value: string): string {
 
 export function redactSecrets(value: string): string {
   return redact(value, false, "keepPastScanBound");
+}
+
+export function redactSecretsIgnoringShortSavedValues(value: string): string {
+  return redact(value, false, "keepPastScanBound", false);
 }
 
 export function redactSecretsKeepingUnscanned(value: string): string {
@@ -277,15 +299,21 @@ function isWholeToken(value: string, start: number, end: number): boolean {
 
 type UnscannedText = "drop" | "keepPastScanBound" | "keep";
 
-function redact(value: string, emails: boolean, unscanned: UnscannedText = "drop"): string {
-  const marked = markRegisteredSecrets(value);
+function redact(
+  value: string,
+  emails: boolean,
+  unscanned: UnscannedText = "drop",
+  includeShortSavedValues = true,
+): string {
+  const marked = markRegisteredSecrets(value, includeShortSavedValues);
   const redacted =
-    redactSerializedJson(marked, emails) ?? applyTextRules(redactEmbeddedJson(marked, emails, unscanned), emails);
+    redactSerializedJson(marked, emails, includeShortSavedValues) ??
+    applyTextRules(redactEmbeddedJson(marked, emails, unscanned, includeShortSavedValues), emails);
   return marked === value ? redacted : redacted.replace(MARKERS, "[redacted]");
 }
 
-function markRegisteredSecrets(value: string): string {
-  const pattern = registeredSecretPattern;
+function markRegisteredSecrets(value: string, includeShortSavedValues = true): string {
+  const pattern = includeShortSavedValues ? registeredSecretPattern : longRegisteredSecretPattern;
   if (!pattern) return value;
   pattern.lastIndex = 0;
   const ranges: Array<{ start: number; end: number }> = [];
@@ -407,7 +435,12 @@ function keptOrUnscanned(text: string, emails: boolean): string {
   return hidesSecret(text, emails) ? UNSCANNED : text;
 }
 
-function redactEmbeddedJson(value: string, emails: boolean, unscanned: UnscannedText): string {
+function redactEmbeddedJson(
+  value: string,
+  emails: boolean,
+  unscanned: UnscannedText,
+  includeShortSavedValues: boolean,
+): string {
   let result = "";
   let index = 0;
   let scans = 0;
@@ -425,7 +458,7 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
       if (unscanned !== "keep" || hidesSecret(value.slice(start), emails))
         return `${result + value.slice(index, start)}${UNSCANNED}`;
     }
-    const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), emails);
+    const parsed = end < 0 ? null : parseRedacted(value.slice(start, end), emails, includeShortSavedValues);
     if (parsed === null) {
       if (end >= 0 && startsLikeJson(value, start)) {
         result +=
@@ -448,10 +481,14 @@ function redactEmbeddedJson(value: string, emails: boolean, unscanned: Unscanned
 
 const parseLogValue: (text: string) => LogValue = JSON.parse;
 
-function parseRedacted(candidate: string, emails: boolean): string | null {
+function parseRedacted(candidate: string, emails: boolean, includeShortSavedValues: boolean): string | null {
   try {
     const parsed = parseLogValue(candidate);
-    const converted = convertValue(parsed, new Set<object>(), { emails, unscanned: "drop" });
+    const converted = convertValue(parsed, new Set<object>(), {
+      emails,
+      unscanned: "drop",
+      includeShortSavedValues,
+    });
     if (unchangedKeyCount(parsed, converted) === writtenKeyCount(candidate)) return candidate;
     return JSON.stringify(converted) ?? null;
   } catch {
@@ -534,10 +571,10 @@ function redactAssignedValue(_match: string, label: string, value: string): stri
   return `${label}${quote}[redacted]${quote}`;
 }
 
-function redactSerializedJson(value: string, emails: boolean): string | null {
+function redactSerializedJson(value: string, emails: boolean, includeShortSavedValues: boolean): string | null {
   const trimmed = value.trim();
   if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return null;
-  return parseRedacted(trimmed, emails);
+  return parseRedacted(trimmed, emails, includeShortSavedValues);
 }
 
 export function toLogValue(value: unknown): LogValue {
@@ -548,13 +585,19 @@ export function toSecretSafeValue(value: unknown): LogValue {
   return convertSafely(value, CHAT_RULES);
 }
 
+export function toSecretSafeValueIgnoringShortSavedValues(value: unknown): LogValue {
+  return convertSafely(value, LONG_SAVED_SECRET_RULES);
+}
+
 interface ConversionRules {
   emails: boolean;
   unscanned: UnscannedText;
+  includeShortSavedValues: boolean;
 }
 
-const LOG_RULES: ConversionRules = { emails: true, unscanned: "drop" };
-const CHAT_RULES: ConversionRules = { emails: false, unscanned: "keep" };
+const LOG_RULES: ConversionRules = { emails: true, unscanned: "drop", includeShortSavedValues: true };
+const CHAT_RULES: ConversionRules = { emails: false, unscanned: "keep", includeShortSavedValues: true };
+const LONG_SAVED_SECRET_RULES: ConversionRules = { emails: false, unscanned: "keep", includeShortSavedValues: false };
 
 function convertSafely<T>(value: T, rules = LOG_RULES): LogValue {
   try {
@@ -567,7 +610,7 @@ function convertSafely<T>(value: T, rules = LOG_RULES): LogValue {
 const MAX_CONVERSION_DEPTH = 32;
 
 function convertValue<T>(value: T, seen: Set<object>, rules: ConversionRules, depth = 0): LogValue {
-  const text = (input: string) => redact(input, rules.emails, rules.unscanned);
+  const text = (input: string) => redact(input, rules.emails, rules.unscanned, rules.includeShortSavedValues);
   if (typeof value === "string") return text(value);
   if (value === null) return null;
   if (value === undefined) return undefined;
