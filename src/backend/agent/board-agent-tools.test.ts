@@ -84,6 +84,7 @@ async function createHarness() {
   let quotaHold: BoardQuotaHold = { waiting: false, resetsAt: null };
   let boardRef: ChannelBoardService | null = null;
   let revisions = 0;
+  let mixedModelsAvailable = false;
 
   const channels = new ChannelService(database, mailbox, images, {
     agents: () => agents,
@@ -111,6 +112,8 @@ async function createHarness() {
       canAccessChannel: (_personId, channelId) =>
         channels.store.exists(channelId) && !channels.store.get(channelId).archived,
       quotaHold: () => quotaHold,
+      requireMixedModelFamilies: () => true,
+      mixedModelFamiliesAvailable: () => mixedModelsAvailable,
       localActor: () => ({ id: "local-owner", name: "Owner" }),
       now: () => now,
     },
@@ -170,6 +173,9 @@ async function createHarness() {
     revisions: () => revisions,
     setQuotaHold: (next: BoardQuotaHold) => {
       quotaHold = next;
+    },
+    setMixedModelsAvailable: (next: boolean) => {
+      mixedModelsAvailable = next;
     },
   };
 }
@@ -679,5 +685,229 @@ describe("board agent tools", () => {
       ),
     );
     expect(updatedByRoutine.card.tags).toEqual(["awaiting-mixed-models"]);
+  });
+
+  it("marks Backlog and not-yet-dispatched Scheduled cards complete with strict access and invariant checks", async () => {
+    const h = await createHarness();
+    const chA = await h.createChannel("Alpha", ["lead-1", "member-2"], "lead-1");
+
+    const deferredBacklog = parseOutput(
+      await h.invoke(
+        "board_create",
+        {
+          channelId: chA,
+          title: "Deferred backlog",
+          tags: ["awaiting-mixed-models", "cleanup"],
+          startAt: "2026-12-26T04:00:00.000Z",
+          released: false,
+        },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    );
+
+    const completedDeferred = parseOutput(
+      await h.invoke("board_update", { cardId: deferredBacklog.card.id, completed: true }, "lead-1", PERSON_ACCESS),
+    );
+    expect(completedDeferred.result).toBe("updated");
+    expect(completedDeferred.card.status).toBe("done");
+    expect(completedDeferred.card.completedAt).toBe("2026-12-26T01:00:00.000Z");
+    expect(completedDeferred.card.released).toBe(false);
+    expect(completedDeferred.card.startAt).toBeNull();
+    expect(completedDeferred.card.tags).toEqual(["cleanup"]);
+
+    h.setMixedModelsAvailable(true);
+    await Effect.runPromise(h.board.reconcileMixedModelDeferrals(chA));
+    expect(h.board.nextDueAt()).toBeNull();
+    await Effect.runPromise(h.board.processDue(new Date("2026-12-26T05:00:00.000Z"), () => true));
+    expect(h.channels.store.messages(chA)).toHaveLength(0);
+    expect(h.board.cardById(deferredBacklog.card.id)?.released).toBe(false);
+    expect(h.board.cardById(deferredBacklog.card.id)?.requestMessageId).toBeNull();
+
+    await expect(
+      h.invoke("board_update", { cardId: deferredBacklog.card.id, title: "Too late" }, "lead-1", PERSON_ACCESS),
+    ).rejects.toThrow(/already completed/i);
+
+    const routineBacklog = parseOutput(
+      await h.invoke(
+        "board_create",
+        { channelId: chA, title: "Routine backlog", tags: ["awaiting-mixed-models"], released: false },
+        "member-2",
+        LEAD_ROUTINE_ACCESS,
+      ),
+    );
+    await expect(
+      h.invoke("board_update", { cardId: routineBacklog.card.id, completed: true }, "lead-1", AGENT_ACCESS),
+    ).rejects.toThrow(/local person turn or a scheduled routine run/i);
+    await expect(
+      h.invoke("board_update", { cardId: routineBacklog.card.id, completed: true }, "lead-1", EXTERNAL_ACCESS),
+    ).rejects.toThrow(/external chat/i);
+    await expect(
+      h.invoke("board_update", { cardId: routineBacklog.card.id, completed: true }, "lead-1", {
+        localPerson: false,
+        routineRun: false,
+        externalChat: false,
+        outsideBoard: true,
+      }),
+    ).rejects.toThrow(/outside Board card/i);
+
+    const completedByRoutine = parseOutput(
+      await h.invoke(
+        "board_update",
+        { cardId: routineBacklog.card.id, completed: true },
+        "member-2",
+        LEAD_ROUTINE_ACCESS,
+      ),
+    );
+    expect(completedByRoutine.card.status).toBe("done");
+    expect(completedByRoutine.card.tags).toEqual([]);
+    expect(completedByRoutine.card.completedAt).toBe("2026-12-26T01:00:00.000Z");
+
+    const scheduledForLead = parseOutput(
+      await h.invoke(
+        "board_create",
+        {
+          channelId: chA,
+          title: "Scheduled lead card",
+          released: true,
+          startAt: "2026-12-26T06:00:00.000Z",
+        },
+        "lead-1",
+        LEAD_ROUTINE_ACCESS,
+      ),
+    );
+    await expect(
+      h.invoke("board_update", { cardId: scheduledForLead.card.id, completed: true }, "member-2", LEAD_ROUTINE_ACCESS),
+    ).rejects.toThrow(/lead agent/i);
+    await expect(
+      h.invoke("board_update", { cardId: scheduledForLead.card.id, completed: true }, "lead-1", AGENT_ACCESS),
+    ).rejects.toThrow(/local person turn/i);
+    const completedScheduledByLead = parseOutput(
+      await h.invoke(
+        "board_update",
+        { cardId: scheduledForLead.card.id, completed: true },
+        "lead-1",
+        LEAD_ROUTINE_ACCESS,
+      ),
+    );
+    expect(completedScheduledByLead.card.status).toBe("done");
+    expect(completedScheduledByLead.card.released).toBe(false);
+    expect(completedScheduledByLead.card.startAt).toBeNull();
+    expect(h.board.nextDueAt()).toBeNull();
+
+    const scheduledForPerson = parseOutput(
+      await h.invoke(
+        "board_create",
+        {
+          channelId: chA,
+          title: "Scheduled person card",
+          released: true,
+          startAt: "2026-12-26T07:00:00.000Z",
+        },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    );
+    const completedScheduledByPerson = parseOutput(
+      await h.invoke(
+        "board_update",
+        { cardId: scheduledForPerson.card.id, completed: true },
+        "member-2",
+        PERSON_ACCESS,
+      ),
+    );
+    expect(completedScheduledByPerson.card.status).toBe("done");
+    expect(completedScheduledByPerson.card.completedAt).toBe("2026-12-26T01:00:00.000Z");
+
+    const validationCard = parseOutput(
+      await h.invoke("board_create", { channelId: chA, title: "Validation card" }, "lead-1", PERSON_ACCESS),
+    );
+    await expect(
+      h.invoke("board_update", { cardId: validationCard.card.id, completed: false }, "lead-1", PERSON_ACCESS),
+    ).rejects.toThrow(/cannot be reopened/i);
+    await expect(
+      h.invoke(
+        "board_update",
+        { cardId: validationCard.card.id, completed: true, released: true },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    ).rejects.toThrow(/both release and complete/i);
+    await expect(
+      h.invoke(
+        "board_update",
+        { cardId: validationCard.card.id, completed: true, startAt: "2026-12-26T05:00:00.000Z" },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    ).rejects.toThrow(/Cannot set startAt/i);
+    await expect(
+      h.invoke(
+        "board_update",
+        { cardId: validationCard.card.id, completed: true, tags: ["awaiting-mixed-models"] },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    ).rejects.toThrow(/awaiting-mixed-models/i);
+
+    const dispatched = parseOutput(
+      await h.invoke(
+        "board_create",
+        {
+          channelId: chA,
+          title: "Already dispatched",
+          released: true,
+          startAt: "2026-12-26T00:00:00.000Z",
+        },
+        "lead-1",
+        PERSON_ACCESS,
+      ),
+    );
+    await expect(
+      h.invoke("board_update", { cardId: dispatched.card.id, completed: true }, "lead-1", PERSON_ACCESS),
+    ).rejects.toThrow();
+
+    const cancelled = parseOutput(
+      await h.invoke("board_create", { channelId: chA, title: "Cancelled card" }, "lead-1", PERSON_ACCESS),
+    );
+    await Effect.runPromise(h.board.cancel({ cardId: cancelled.card.id }, { personId: "local-owner", name: "Owner" }));
+    await expect(
+      h.invoke("board_update", { cardId: cancelled.card.id, completed: true }, "lead-1", PERSON_ACCESS),
+    ).rejects.toThrow();
+
+    const parent = await Effect.runPromise(
+      h.board.create(
+        { channelId: chA, title: "Parent rollup", description: "", released: false },
+        { personId: "local-owner", name: "Owner" },
+      ),
+    );
+    await Effect.runPromise(
+      h.board.create(
+        { parentId: parent.id, title: "Child step", description: "", released: false },
+        { personId: "local-owner", name: "Owner" },
+      ),
+    );
+    await expect(
+      h.invoke("board_update", { cardId: parent.id, completed: true }, "lead-1", PERSON_ACCESS),
+    ).rejects.toThrow(/roll up automatically/i);
+
+    const [imported] = h.board.importCards([
+      {
+        dedupeKey: "email:done:1",
+        source: { url: "https://example.com/mail/done", repo: null, number: null, action: null },
+        title: "External card",
+        description: "Body",
+        channelId: chA,
+      },
+    ]);
+    if (imported?.result !== "created") throw new Error("Expected imported card.");
+    await expect(
+      h.invoke("board_update", { cardId: imported.card.id, completed: true }, "lead-1", LEAD_ROUTINE_ACCESS),
+    ).rejects.toThrow(/local person turn/i);
+    const completedExternal = parseOutput(
+      await h.invoke("board_update", { cardId: imported.card.id, completed: true }, "lead-1", PERSON_ACCESS),
+    );
+    expect(completedExternal.card.status).toBe("done");
+    expect(completedExternal.card.completedAt).toBe("2026-12-26T01:00:00.000Z");
   });
 });

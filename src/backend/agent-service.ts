@@ -616,6 +616,7 @@ function compactBoardToolCard(card: BoardCard) {
     tags: card.tags,
     startAt: card.startAt,
     dueAt: card.dueAt,
+    completedAt: card.completedAt,
     external: card.external === true,
     ...(card.source ? { source: card.source } : {}),
   };
@@ -3071,8 +3072,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.map(compactBoardToolCard),
             Effect.mapError((failure) => failure.cause),
           ),
-        update: (channelId, input, actor) =>
-          this.board.updateForChannel(channelId, input, actor).pipe(
+        update: (channelId, input, actor, access) =>
+          this.board.updateForChannel(channelId, input, actor, access).pipe(
             Effect.map(compactBoardToolCard),
             Effect.mapError((failure) => failure.cause),
           ),

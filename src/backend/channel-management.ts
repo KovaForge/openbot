@@ -17,7 +17,6 @@ import {
   MAX_BOARD_TAG,
   MAX_BOARD_TAGS,
   MAX_BOARD_TITLE,
-  type UpdateBoardCardInput,
   type UpdateChannelRoutineInput,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runtime-values";
@@ -36,6 +35,7 @@ import {
   routineToolSchedule,
   routineToolString,
 } from "./agent/routine-tools";
+import type { ChannelBoardUpdateAccess, ServiceUpdateBoardCardInput } from "./channel-board-service";
 import type { ChannelModelFamilyAvailability } from "./channel-model-families";
 
 const ROUTINE_TOOLS: ReadonlySet<string> = new Set([
@@ -90,6 +90,7 @@ export interface ChannelBoardToolCard {
   tags: string[];
   startAt: string | null;
   dueAt: string | null;
+  completedAt: string | null;
   external?: boolean;
 }
 
@@ -105,8 +106,9 @@ export interface ChannelBoardToolPort {
   ): Effect.Effect<ChannelBoardToolCard, unknown>;
   update(
     channelId: string,
-    input: UpdateBoardCardInput,
+    input: ServiceUpdateBoardCardInput,
     actor: { personId: string; name: string },
+    access?: ChannelBoardUpdateAccess,
   ): Effect.Effect<ChannelBoardToolCard, unknown>;
 }
 
@@ -330,6 +332,7 @@ export function channelBoardTool(
   tool: string,
   value: unknown,
   actor: { personId: string; name: string },
+  access?: ChannelBoardUpdateAccess,
 ): Effect.Effect<unknown, Error> {
   if (tool === "channel_board_status") {
     return Effect.try({
@@ -375,9 +378,10 @@ export function channelBoardTool(
         "released",
         "startAt",
         "dueAt",
+        "completed",
       ]);
       const cardId = routineToolString(args.cardId, "cardId", INPUT_LIMITS.identifier, "cardId is required.");
-      const input: UpdateBoardCardInput = { cardId };
+      const input: ServiceUpdateBoardCardInput = { cardId };
       if (args.title !== undefined)
         input.title = routineToolString(args.title, "title", MAX_BOARD_TITLE, "A Board card title is required.");
       if (args.description !== undefined) {
@@ -393,9 +397,15 @@ export function channelBoardTool(
       if (args.startAt !== undefined)
         input.startAt = args.startAt === null ? null : parseBoardTimestamp(args.startAt, "startAt");
       if (args.dueAt !== undefined) input.dueAt = args.dueAt === null ? null : parseBoardTimestamp(args.dueAt, "dueAt");
+      if (args.completed !== undefined) {
+        if (!isBoolean(args.completed)) throw new Error("completed must be a boolean.");
+        input.completed = args.completed;
+      }
       if (Object.keys(input).length === 1) throw new Error("At least one Board card update is required.");
       return input;
     },
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),
-  }).pipe(Effect.flatMap((input) => board.update(channelId, input, actor).pipe(Effect.mapError(unwrapBoardError))));
+  }).pipe(
+    Effect.flatMap((input) => board.update(channelId, input, actor, access).pipe(Effect.mapError(unwrapBoardError))),
+  );
 }

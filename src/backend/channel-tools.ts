@@ -180,7 +180,7 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
   {
     name: "channel_board_update",
     description:
-      "Update an existing unreleased Board card belonging to this channel (for example to edit details, clear startAt with null, or in person tasks release it with automatic scheduling if startAt is unset). Rejects cards from other channels, already-dispatched cards, and released: true during scheduled routine runs. Works in person tasks and routine runs.",
+      "Update an unreleased Backlog card in this channel, or pass completed: true to mark an unreleased Backlog or not-yet-dispatched Scheduled card done (scheduled cards need a person turn or lead routine; outside cards need a local person turn). Rejects other channels, dispatched cards, and routine releases.",
     shape: {
       cardId: z.string().min(1).max(INPUT_LIMITS.identifier),
       title: z.string().min(1).max(MAX_BOARD_TITLE).optional(),
@@ -189,6 +189,7 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
       released: z.boolean().optional(),
       startAt: z.string().min(1).max(64).nullable().optional(),
       dueAt: z.string().min(1).max(64).nullable().optional(),
+      completed: z.boolean().optional(),
     },
   },
 ];

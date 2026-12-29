@@ -87,6 +87,7 @@ function compactCard(card: BoardCard) {
     tags: card.tags,
     startAt: card.startAt,
     dueAt: card.dueAt,
+    completedAt: card.completedAt,
   };
 }
 
@@ -140,9 +141,9 @@ async function createHarness(options?: {
         if (!boardRef) return Effect.fail(new Error("Board missing"));
         return boardRef.create(input, actor).pipe(Effect.map(compactCard));
       },
-      update: (channelId, input, actor) => {
+      update: (channelId, input, actor, access) => {
         if (!boardRef) return Effect.fail(new Error("Board missing"));
-        return boardRef.updateForChannel(channelId, input, actor).pipe(Effect.map(compactCard));
+        return boardRef.updateForChannel(channelId, input, actor, access).pipe(Effect.map(compactCard));
       },
     },
     changed: (channelId) => {
@@ -837,6 +838,418 @@ describe("channel Board tools and automatic release of deferred cards", () => {
     ).rejects.toThrow(
       /Board card has already been dispatched|This card was already posted to its channel|Only unreleased Backlog cards/,
     );
+  });
+
+  it("supports channel_board_update completed: true across person turns, routines, scheduled cards, and outside cards", async () => {
+    const h = await createHarness();
+    const actor = { id: "owner-1", name: "Mike" };
+
+    for (const id of ["ch-a", "ch-b"]) {
+      await Effect.runPromise(
+        h.channels.command(
+          {
+            type: "save",
+            operationId: `create-complete-${id}`,
+            channelId: id,
+            draft: {
+              name: id,
+              title: "",
+              instructions: "",
+              members: [{ agentId: "a-opus" }, { agentId: "a-helium" }],
+              leadAgentId: "a-opus",
+            },
+          },
+          actor,
+        ),
+      );
+    }
+
+    h.channels.store.update(h.channels.store.get("ch-a"), {
+      messages: [
+        {
+          id: "person-msg-1",
+          channelId: "ch-a",
+          sequence: 1,
+          author: { kind: "member", id: actor.id, name: actor.name },
+          taskId: "person-task-1",
+          superseded: false,
+          message: {
+            id: "person-msg-1",
+            author: "user",
+            text: "Clean up finished cards",
+            createdAt: h.now.toISOString(),
+            status: "completed",
+          },
+        },
+        {
+          id: "routine-msg-lead",
+          channelId: "ch-a",
+          sequence: 2,
+          author: { kind: "member", id: "routine:r-lead", name: "Lead check" },
+          taskId: "routine-task-lead",
+          superseded: false,
+          message: {
+            id: "routine-msg-lead",
+            author: "user",
+            text: "Lead routine",
+            createdAt: h.now.toISOString(),
+            status: "completed",
+          },
+        },
+        {
+          id: "routine-msg-member",
+          channelId: "ch-a",
+          sequence: 3,
+          author: { kind: "member", id: "routine:r-member", name: "Member check" },
+          taskId: "routine-task-member",
+          superseded: false,
+          message: {
+            id: "routine-msg-member",
+            author: "user",
+            text: "Member routine",
+            createdAt: h.now.toISOString(),
+            status: "completed",
+          },
+        },
+        {
+          id: "agent-msg-handoff",
+          channelId: "ch-a",
+          sequence: 4,
+          author: { kind: "member", id: "agent:a-sol", name: "Mikhail" },
+          taskId: "agent-task-handoff",
+          superseded: false,
+          message: {
+            id: "agent-msg-handoff",
+            author: "user",
+            text: "Agent handoff",
+            createdAt: h.now.toISOString(),
+            status: "completed",
+          },
+        },
+      ],
+      tasks: [
+        {
+          id: "person-task-1",
+          channelId: "ch-a",
+          parentTaskId: null,
+          rootTaskId: "person-task-1",
+          ownerAgentId: "a-helium",
+          requestMessageId: "person-msg-1",
+          instruction: "Clean up",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["person-msg-1"],
+          dependencies: [],
+          resources: [],
+          state: "running",
+          revision: 1,
+          assignmentCount: 0,
+          error: null,
+        },
+        {
+          id: "routine-task-lead",
+          channelId: "ch-a",
+          parentTaskId: null,
+          rootTaskId: "routine-task-lead",
+          ownerAgentId: "a-opus",
+          requestMessageId: "routine-msg-lead",
+          instruction: "Lead check",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["routine-msg-lead"],
+          dependencies: [],
+          resources: [],
+          state: "running",
+          revision: 1,
+          assignmentCount: 0,
+          error: null,
+        },
+        {
+          id: "routine-task-member",
+          channelId: "ch-a",
+          parentTaskId: null,
+          rootTaskId: "routine-task-member",
+          ownerAgentId: "a-helium",
+          requestMessageId: "routine-msg-member",
+          instruction: "Member check",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["routine-msg-member"],
+          dependencies: [],
+          resources: [],
+          state: "running",
+          revision: 1,
+          assignmentCount: 0,
+          error: null,
+        },
+        {
+          id: "agent-task-handoff",
+          channelId: "ch-a",
+          parentTaskId: null,
+          rootTaskId: "agent-task-handoff",
+          ownerAgentId: "a-opus",
+          requestMessageId: "agent-msg-handoff",
+          instruction: "Handoff",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["agent-msg-handoff"],
+          dependencies: [],
+          resources: [],
+          state: "running",
+          revision: 1,
+          assignmentCount: 0,
+          error: null,
+        },
+      ],
+      assignments: [
+        {
+          id: "assign-person",
+          channelId: "ch-a",
+          taskId: "person-task-1",
+          agentId: "a-helium",
+          taskRevision: 1,
+          requestMessageId: "person-msg-1",
+          resources: [],
+          deliveryId: "del-person",
+          turnId: "turn-person",
+          state: "running",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+        {
+          id: "assign-lead",
+          channelId: "ch-a",
+          taskId: "routine-task-lead",
+          agentId: "a-opus",
+          taskRevision: 1,
+          requestMessageId: "routine-msg-lead",
+          resources: [],
+          deliveryId: "del-lead",
+          turnId: "turn-lead",
+          state: "running",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+        {
+          id: "assign-member",
+          channelId: "ch-a",
+          taskId: "routine-task-member",
+          agentId: "a-helium",
+          taskRevision: 1,
+          requestMessageId: "routine-msg-member",
+          resources: [],
+          deliveryId: "del-member",
+          turnId: "turn-member",
+          state: "running",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+        {
+          id: "assign-agent",
+          channelId: "ch-a",
+          taskId: "agent-task-handoff",
+          agentId: "a-opus",
+          taskRevision: 1,
+          requestMessageId: "agent-msg-handoff",
+          resources: [],
+          deliveryId: "del-agent",
+          turnId: "turn-agent",
+          state: "running",
+          throughSequence: 0,
+          summaryVersion: 0,
+          awaitedTaskIds: [],
+          pendingRevision: null,
+          pendingOutcome: null,
+        },
+      ],
+    });
+
+    const deferredBacklog = await Effect.runPromise(
+      h.board.create(
+        {
+          channelId: "ch-a",
+          title: "Deferred backlog",
+          description: "Done elsewhere",
+          tags: [AWAITING_MIXED_MODELS_TAG, "keep"],
+          startAt: "2026-12-23T14:00:00.000Z",
+          released: false,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    const doneBacklog = expectRecord(
+      await runCauseEffect(
+        h.channels.tool("ch-a", "a-helium", "turn-member", "call-done-backlog", "channel_board_update", {
+          cardId: deferredBacklog.id,
+          completed: true,
+        }),
+      ),
+    );
+    expect(doneBacklog.status).toBe("done");
+    expect(doneBacklog.completedAt).toBe(h.now.toISOString());
+    expect(doneBacklog.released).toBe(false);
+    expect(doneBacklog.startAt).toBeNull();
+    expect(doneBacklog.tags).toEqual(["keep"]);
+
+    const scheduledCard = await Effect.runPromise(
+      h.board.create(
+        {
+          channelId: "ch-a",
+          title: "Scheduled future card",
+          description: "Superseded",
+          startAt: "2026-12-23T16:00:00.000Z",
+          released: true,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-helium", "turn-member", "call-member-sched", "channel_board_update", {
+          cardId: scheduledCard.id,
+          completed: true,
+        }),
+      ),
+    ).rejects.toThrow(/lead agent/i);
+
+    const doneScheduledByLead = expectRecord(
+      await runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-lead", "call-lead-sched", "channel_board_update", {
+          cardId: scheduledCard.id,
+          completed: true,
+        }),
+      ),
+    );
+    expect(doneScheduledByLead.status).toBe("done");
+    expect(doneScheduledByLead.released).toBe(false);
+    expect(doneScheduledByLead.startAt).toBeNull();
+
+    const scheduledForPerson = await Effect.runPromise(
+      h.board.create(
+        {
+          channelId: "ch-a",
+          title: "Scheduled for person",
+          description: "",
+          startAt: "2026-12-23T18:00:00.000Z",
+          released: true,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    const doneScheduledByPerson = expectRecord(
+      await runCauseEffect(
+        h.channels.tool("ch-a", "a-helium", "turn-person", "call-person-sched", "channel_board_update", {
+          cardId: scheduledForPerson.id,
+          completed: true,
+        }),
+      ),
+    );
+    expect(doneScheduledByPerson.status).toBe("done");
+
+    const [imported] = h.board.importCards([
+      {
+        dedupeKey: "outside:ch-a:1",
+        source: null,
+        title: "Outside task",
+        description: "Untrusted",
+        channelId: "ch-a",
+      },
+    ]);
+    if (imported?.result !== "created") throw new Error("Expected imported card.");
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-lead", "call-routine-outside", "channel_board_update", {
+          cardId: imported.card.id,
+          completed: true,
+        }),
+      ),
+    ).rejects.toThrow(/local person turn/i);
+    const doneOutside = expectRecord(
+      await runCauseEffect(
+        h.channels.tool("ch-a", "a-helium", "turn-person", "call-person-outside", "channel_board_update", {
+          cardId: imported.card.id,
+          completed: true,
+        }),
+      ),
+    );
+    expect(doneOutside.status).toBe("done");
+    expect(doneOutside.completedAt).toBe(h.now.toISOString());
+
+    const otherChannelCard = await Effect.runPromise(
+      h.board.create(
+        { channelId: "ch-b", title: "Other channel", description: "", released: false },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-helium", "turn-person", "call-other-ch", "channel_board_update", {
+          cardId: otherChannelCard.id,
+          completed: true,
+        }),
+      ),
+    ).rejects.toThrow(/No Board card with that cardId exists in this channel/);
+
+    const dispatchedCard = await Effect.runPromise(
+      h.board.create(
+        {
+          channelId: "ch-a",
+          title: "Dispatched card",
+          description: "",
+          startAt: "2026-12-23T09:00:00.000Z",
+          released: true,
+        },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-helium", "turn-person", "call-dispatched", "channel_board_update", {
+          cardId: dispatchedCard.id,
+          completed: true,
+        }),
+      ),
+    ).rejects.toThrow();
+
+    const cancelledCard = await Effect.runPromise(
+      h.board.create(
+        { channelId: "ch-a", title: "Cancelled card", description: "", released: false },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    await Effect.runPromise(h.board.cancel({ cardId: cancelledCard.id }, { personId: actor.id, name: actor.name }));
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-helium", "turn-person", "call-cancelled", "channel_board_update", {
+          cardId: cancelledCard.id,
+          completed: true,
+        }),
+      ),
+    ).rejects.toThrow();
+
+    const agentHandoffTarget = await Effect.runPromise(
+      h.board.create(
+        { channelId: "ch-a", title: "Handoff blocked", description: "", released: false },
+        { personId: actor.id, name: actor.name },
+      ),
+    );
+    await expect(
+      runCauseEffect(
+        h.channels.tool("ch-a", "a-opus", "turn-agent", "call-handoff-done", "channel_board_update", {
+          cardId: agentHandoffTarget.id,
+          completed: true,
+        }),
+      ),
+    ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
   });
 
   it("auto-releases awaiting-mixed-models cards when mixed quota returns or guard turns off, never touching manual Backlog", async () => {

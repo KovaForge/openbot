@@ -8,12 +8,11 @@ import {
   MAX_BOARD_TAG,
   MAX_BOARD_TAGS,
   MAX_BOARD_TITLE,
-  type UpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
-import type { BoardActor, ChannelBoardService } from "../channel-board-service";
+import type { BoardActor, ChannelBoardService, ServiceUpdateBoardCardInput } from "../channel-board-service";
 import type { BoardCardOrigin } from "../channel-board-store";
 import { AWAITING_MIXED_MODELS_TAG } from "../channel-model-families";
 import type { ChannelService } from "../channel-service";
@@ -111,6 +110,7 @@ export const boardUpdateToolSchema = z
       .describe("Updated ISO start timestamp, or null to clear on an unreleased Backlog card.")
       .optional(),
     dueAt: isoTimestampSchema.nullable().describe("Updated ISO due timestamp, or null to clear.").optional(),
+    completed: z.boolean().describe("Set true to mark a finished or superseded card complete (done).").optional(),
   })
   .refine(
     ({ cardId: _cardId, ...change }) => Object.values(change).some((value) => value !== undefined),
@@ -133,7 +133,7 @@ export const BOARD_AGENT_TOOL_DEFINITIONS = [
   {
     name: "board_update",
     description:
-      "Update an unreleased Backlog card or a not-yet-dispatched Scheduled card in an open channel where you are a member. Passing startAt: null clears the start time on an unreleased Backlog card; releasing without a start time auto-schedules a quota-aware slot. Releasing or editing a scheduled card requires a local person turn or a scheduled routine run of that channel's lead agent (cards with external: true require a local person turn only, never a routine), and neither released cards nor external cards can carry tag awaiting-mixed-models.",
+      "Update or complete (completed: true) an unreleased Backlog or not-yet-dispatched Scheduled card in an open member channel. startAt: null clears Backlog start; releasing without startAt auto-schedules. Releasing, editing, or completing a scheduled card needs a local person turn or lead routine (external: true cards need a local person turn only); released, completed, and external cards cannot carry awaiting-mixed-models.",
     shape: boardUpdateToolSchema.shape,
   },
 ] as const;
@@ -144,7 +144,8 @@ const BOARD_UPDATE_FIELDS = Object.keys(boardUpdateToolSchema.shape);
 const BOARD_SOURCE_FIELDS = Object.keys(boardSourceSchema.shape);
 
 export function boardAgentToolErrorMessage(tool: string, error: unknown): string {
-  return profileToolErrorMessage(error, (path) => {
+  const unwrapped = error instanceof Error && !error.message && error.cause !== undefined ? error.cause : error;
+  return profileToolErrorMessage(unwrapped, (path) => {
     if (path.length === 0) {
       const fields =
         tool === "board_list" ? BOARD_LIST_FIELDS : tool === "board_create" ? BOARD_CREATE_FIELDS : BOARD_UPDATE_FIELDS;
@@ -279,6 +280,7 @@ function toAgentBoardCard(card: BoardCard, origin: BoardCardOrigin | undefined) 
     released: card.released,
     startAt: card.startAt,
     dueAt: card.dueAt,
+    completedAt: card.completedAt,
     tags: card.tags,
     waitingForQuota: card.waitingForQuota,
     quotaResetAt: card.quotaResetAt,
@@ -357,19 +359,25 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
     }
     const origin: BoardCardOrigin | undefined =
       args.dedupeKey !== undefined ? { dedupeKey: args.dedupeKey, source: normalizeSource(args.source) } : undefined;
-    const created = yield* board.create(
-      {
-        channelId: args.channelId,
-        title: args.title,
-        description: args.description ?? "",
-        tags,
-        released,
-        startAt: args.startAt ?? null,
-        dueAt: args.dueAt ?? null,
-      },
-      actor,
-      origin ? { origin } : undefined,
-    );
+    const created = yield* board
+      .create(
+        {
+          channelId: args.channelId,
+          title: args.title,
+          description: args.description ?? "",
+          tags,
+          released,
+          startAt: args.startAt ?? null,
+          dueAt: args.dueAt ?? null,
+        },
+        actor,
+        origin ? { origin } : undefined,
+      )
+      .pipe(
+        Effect.mapError((failure) =>
+          failure.cause instanceof Error ? failure.cause : new Error(String(failure.cause)),
+        ),
+      );
     const card = toAgentBoardCard(created, origin);
     return openBotToolResult({ result: "created", card });
   }
@@ -385,39 +393,72 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
 
   const parentRow = existingRow.parentId ? board.cardById(existingRow.parentId) : null;
   const isExternal = existingRow.external || Boolean(parentRow?.external);
-  const nextReleased = args.released ?? existingRow.released;
+  if (args.completed === false) {
+    throw new Error("completed must be true; completed Board cards cannot be reopened.");
+  }
   const nextTags = args.tags !== undefined ? normalizeTags(args.tags) : existingRow.tags;
-  if (isExternal && args.tags !== undefined && nextTags.includes(AWAITING_MIXED_MODELS_TAG)) {
-    throw new Error(`Outside Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`);
-  }
-  if (
-    (nextTags.includes(AWAITING_MIXED_MODELS_TAG) || existingRow.tags.includes(AWAITING_MIXED_MODELS_TAG)) &&
-    !canUseDeferredTag(access)
-  ) {
-    throw new Error(
-      `Cannot add ${AWAITING_MIXED_MODELS_TAG} or edit a Board card carrying it from this turn. Use a local person turn or a scheduled routine run.`,
-    );
-  }
-  if (nextReleased || existingRow.released) {
-    assertReleaseAllowed(
-      channel,
-      senderAgentId,
-      access,
-      nextReleased ? nextTags : [],
-      args.released === true ? "release" : "update",
-      isExternal,
-    );
+  if (args.completed === true) {
+    if (args.released === true) {
+      throw new Error("Cannot both release and complete a Board card.");
+    }
+    if (args.startAt !== undefined && args.startAt !== null) {
+      throw new Error("Cannot set startAt when marking a Board card complete.");
+    }
+    if (args.tags !== undefined && nextTags.includes(AWAITING_MIXED_MODELS_TAG)) {
+      throw new Error(`Completed Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`);
+    }
+    if (!canUseDeferredTag(access)) {
+      throw new Error(
+        "Cannot mark a Board card complete from this turn. Use a local person turn or a scheduled routine run.",
+      );
+    }
+    if (isExternal && !access.localPerson) {
+      throw new Error("Outside Board cards can only be marked complete in a local person turn.");
+    }
+    if (existingRow.released && !canScheduleOrRelease(channel, senderAgentId, access, isExternal)) {
+      throw new Error(
+        "Only a person turn or this channel's lead agent during a scheduled routine run can mark a scheduled Board card complete.",
+      );
+    }
+  } else {
+    const nextReleased = args.released ?? existingRow.released;
+    if (isExternal && args.tags !== undefined && nextTags.includes(AWAITING_MIXED_MODELS_TAG)) {
+      throw new Error(`Outside Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`);
+    }
+    if (
+      (nextTags.includes(AWAITING_MIXED_MODELS_TAG) || existingRow.tags.includes(AWAITING_MIXED_MODELS_TAG)) &&
+      !canUseDeferredTag(access)
+    ) {
+      throw new Error(
+        `Cannot add ${AWAITING_MIXED_MODELS_TAG} or edit a Board card carrying it from this turn. Use a local person turn or a scheduled routine run.`,
+      );
+    }
+    if (nextReleased || existingRow.released) {
+      assertReleaseAllowed(
+        channel,
+        senderAgentId,
+        access,
+        nextReleased ? nextTags : [],
+        args.released === true ? "release" : "update",
+        isExternal,
+      );
+    }
   }
 
-  const patch: UpdateBoardCardInput = { cardId: args.cardId };
+  const patch: ServiceUpdateBoardCardInput = { cardId: args.cardId };
   if (args.title !== undefined) patch.title = args.title;
   if (args.description !== undefined) patch.description = args.description;
   if (args.tags !== undefined) patch.tags = nextTags;
   if (args.released !== undefined) patch.released = args.released;
   if (args.startAt !== undefined) patch.startAt = args.startAt;
   if (args.dueAt !== undefined) patch.dueAt = args.dueAt;
+  if (args.completed !== undefined) patch.completed = args.completed;
 
-  const updated = yield* board.update(patch, actor);
+  const updated = yield* board
+    .update(patch, actor)
+    .pipe(
+      Effect.mapError((failure) => (failure.cause instanceof Error ? failure.cause : new Error(String(failure.cause)))),
+    );
   const origin = board.cardOrigins().get(updated.id);
   return openBotToolResult({ result: "updated", card: toAgentBoardCard(updated, origin) });
 });

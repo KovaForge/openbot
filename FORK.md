@@ -316,7 +316,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   `channel-mixed-models-v1` carries `requireMixedModelFamilies?: boolean` (default `true` when
   omitted via `channelRequiresMixedModelFamilies`) across local, desktop remote, and web clients.
   Adds channel-scoped tools `channel_board_status`, `channel_board_create` (person-started tasks
-  only), and `channel_board_update` (unreleased cards in this channel only). Unreleased Backlog cards
+  and routine Backlog parking), and `channel_board_update` (edits unreleased Backlog cards in this
+  channel, or marks unreleased Backlog and not-yet-dispatched Scheduled cards complete with
+  `completed: true`). Unreleased Backlog cards
   tagged `awaiting-mixed-models` automatically release when at least two model families are available
   or when the setting is turned off (reconciled on `processDue`, setting change, usage-limit release,
   and account/credential changes); manual Backlog cards without that tag are untouched.
@@ -562,7 +564,11 @@ whether it could go upstream as a pull request). Update its status when it merge
   schedule Board cards during a local person turn or a genuine scheduled routine run (or a test run of a
   schedule-triggered routine). Excludes webhook routines, script runs, workflow/routine-flow handoffs, woken waits,
   and delegated channel-routine subtasks (`part="member"`). Rejects `released: true` with `awaiting-mixed-models`
-  and rejects `board_update` on cancelled, completed, or already-dispatched cards.
+  and rejects `board_update` on cancelled, completed, or already-dispatched cards. Both `board_update` and
+  `channel_board_update` accept `completed: true` to atomically mark a non-cancelled, not-yet-dispatched Backlog
+  or Scheduled leaf card complete (`status: "done"`), clearing `released`, `startAt`, and `awaiting-mixed-models`
+  and rolling up parent completion when all required subtasks are done; scheduled cards require a local person
+  turn or the channel lead's scheduled routine, and `external: true` cards require a local person turn only.
 - Waiting cards stay open after a message (Mike, 2026-12-28). `ask_ui` cards, `ask_user` and Claude
   `AskUserQuestion` questions and API key forms are no longer closed by a new message
   (`staysOpenAfterMessage` in `src/backend/agent/attention-registry.ts`). The agent is told that the

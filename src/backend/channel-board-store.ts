@@ -68,6 +68,7 @@ export interface UpdateBoardCardRowPatch {
   dueAt?: string | null;
   tags?: string[];
   released?: boolean;
+  completedAt?: string | null;
   dispatchError?: string | null;
   dispatchErrorKind?: BoardNeedsYouKind | null;
   nowIso: string;
@@ -353,6 +354,7 @@ export class ChannelBoardStore {
       const nextDueAt = patch.dueAt !== undefined ? patch.dueAt : existing.dueAt;
       const nextTags = patch.tags ?? existing.tags;
       const nextReleased = patch.released ?? existing.released;
+      const nextCompletedAt = patch.completedAt !== undefined ? patch.completedAt : existing.completedAt;
       const nextDispatchError = patch.dispatchError !== undefined ? patch.dispatchError : existing.dispatchError;
       const nextDispatchErrorKind =
         patch.dispatchErrorKind !== undefined ? patch.dispatchErrorKind : existing.dispatchErrorKind;
@@ -360,7 +362,7 @@ export class ChannelBoardStore {
         .prepare(
           `UPDATE board_cards
            SET title = ?, description = ?, channel_id = ?, start_at = ?, due_at = ?,
-               tags_json = ?, released = ?, dispatch_error = ?, dispatch_error_kind = ?, updated_at = ?
+               tags_json = ?, released = ?, completed_at = ?, dispatch_error = ?, dispatch_error_kind = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
@@ -371,6 +373,7 @@ export class ChannelBoardStore {
           nextDueAt,
           JSON.stringify(nextTags),
           nextReleased ? 1 : 0,
+          nextCompletedAt,
           nextDispatchError,
           nextDispatchErrorKind,
           patch.nowIso,
@@ -445,7 +448,7 @@ export class ChannelBoardStore {
   reserveDispatch(cardId: string, nowIso: string): BoardCardRow | null {
     return withTransaction(this.db, () => {
       const card = this.getCard(cardId);
-      if (!card || card.cancelledAt !== null || !card.released) return null;
+      if (!card || card.cancelledAt !== null || card.completedAt !== null || !card.released) return null;
       if (card.requestMessageId !== null && card.submissionId !== null) return card;
       const requestMessageId = card.requestMessageId ?? randomUUID();
       const submissionId = card.submissionId ?? `board-card:${card.id}`;
@@ -454,7 +457,7 @@ export class ChannelBoardStore {
           `UPDATE board_cards
            SET request_message_id = ?, submission_id = ?, dispatch_error = NULL,
                dispatch_error_kind = NULL, updated_at = ?
-           WHERE id = ? AND cancelled_at IS NULL AND released = 1`,
+           WHERE id = ? AND cancelled_at IS NULL AND completed_at IS NULL AND released = 1`,
         )
         .run(requestMessageId, submissionId, nowIso, cardId);
       return this.getCard(cardId);

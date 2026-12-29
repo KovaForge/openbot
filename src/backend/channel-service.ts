@@ -4639,9 +4639,19 @@ export class ChannelService {
         );
       }
       const actor = person ?? this.hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
-      return yield* channelBoardTool(board, channelId, tool, args, { personId: actor.id, name: actor.name }).pipe(
-        Effect.mapError(channelFailure),
-      );
+      const access = {
+        localPerson: person !== null,
+        routineRun: isRoutine,
+        isChannelLead: channel.leadAgentId === agentId,
+      };
+      return yield* channelBoardTool(
+        board,
+        channelId,
+        tool,
+        args,
+        { personId: actor.id, name: actor.name },
+        access,
+      ).pipe(Effect.mapError(channelFailure));
     }
     if (tool === "channel_history") {
       const reset = yield* channelSync(() => this.store.contextResetSequence(channelId));

@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Agent Board card completion (`completed: true`)](#agent-board-card-completion-completed-true) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
 | [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live (NDJSON logging staged next) | After 2-week soak (generalize first) |
 | [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | [OBIP014](../proposals/OBIP014-global-agent-activity-pill.md) | Live | Issue first |
 | [Stop short saved Vault passwords from false-blocking settings backups](#stop-short-saved-vault-passwords-from-false-blocking-settings-backups) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No (config-sync only) |
@@ -82,6 +83,19 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 
 ## 29 December 2026
+
+### Agent Board card completion (`completed: true`)
+
+Added `completed: true` to `openbot.board_update` and `openbot.channel_board_update` so agents can mark
+finished or superseded Backlog and not-yet-dispatched Scheduled Board cards complete (`status: "done"`)
+without asking a person to close them manually. Marking a card complete atomically records `completedAt`,
+clears `released`, `startAt`, and `awaiting-mixed-models`, skips auto-release and dispatch, and rolls up
+an unreleased parent card to `done` once all non-cancelled subtasks are complete. Scheduled cards require
+a local person turn or the channel lead's scheduled routine run, and outside cards (`external: true`) can
+only be marked complete in a local person turn.
+
+- **Status**: In review (uncommitted on `main`).
+- **Upstream PR**: Issue first (depends on the Channel Board suite in OBIP006).
 
 ### Ballast in server agent settings
 

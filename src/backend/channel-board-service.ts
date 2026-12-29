@@ -48,6 +48,16 @@ export interface BoardActor {
   name: string;
 }
 
+export type ServiceUpdateBoardCardInput = UpdateBoardCardInput & {
+  completed?: boolean;
+};
+
+export interface ChannelBoardUpdateAccess {
+  localPerson: boolean;
+  routineRun: boolean;
+  isChannelLead: boolean;
+}
+
 export interface BoardQuotaHold {
   waiting: boolean;
   resetsAt: string | null;
@@ -361,8 +371,9 @@ export class ChannelBoardService implements RoutineDueSource {
   readonly updateForChannel = Effect.fn("ChannelBoardService.updateForChannel")(function* (
     this: ChannelBoardService,
     channelId: string,
-    input: UpdateBoardCardInput,
+    input: ServiceUpdateBoardCardInput,
     actor: BoardActor,
+    access: ChannelBoardUpdateAccess = { localPerson: false, routineRun: false, isChannelLead: false },
   ) {
     yield* boardStep(() => {
       const existing = this.#store.getCard(input.cardId);
@@ -370,17 +381,34 @@ export class ChannelBoardService implements RoutineDueSource {
         throw new Error("No Board card with that cardId exists in this channel. Call channel_board_status.");
       }
       if (existing.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+      if (existing.completedAt !== null) throw new Error("This card is already completed and cannot be edited here.");
       if (existing.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
-      if (existing.released) {
-        throw new Error("Only unreleased Backlog cards can be updated with channel_board_update.");
+      if (input.completed === false) {
+        throw new Error("completed must be true; completed Board cards cannot be reopened.");
       }
       const parent = existing.parentId ? this.#store.getCard(existing.parentId) : null;
-      if (
-        (existing.external || parent?.external) &&
-        input.tags !== undefined &&
-        normalizeTags(input.tags).includes(AWAITING_MIXED_MODELS_TAG)
-      ) {
-        throw new Error(`Outside Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`);
+      const isExternal = existing.external || Boolean(parent?.external);
+      if (input.completed === true) {
+        if (isExternal) {
+          if (!access.localPerson) {
+            throw new Error("Outside Board cards can only be marked complete in a local person turn.");
+          }
+        } else if (existing.released) {
+          if (!(access.localPerson || (access.routineRun && access.isChannelLead))) {
+            throw new Error(
+              "Only a person turn or this channel's lead agent during a scheduled routine run can mark a scheduled Board card complete.",
+            );
+          }
+        } else if (!(access.localPerson || access.routineRun)) {
+          throw new Error("Only a person turn or a scheduled routine run can mark a Board card complete.");
+        }
+      } else {
+        if (existing.released) {
+          throw new Error("Only unreleased Backlog cards can be updated with channel_board_update.");
+        }
+        if (isExternal && input.tags !== undefined && normalizeTags(input.tags).includes(AWAITING_MIXED_MODELS_TAG)) {
+          throw new Error(`Outside Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`);
+        }
       }
     });
     const { channelId: _ignoredChannelId, ...patch } = input;
@@ -463,7 +491,8 @@ export class ChannelBoardService implements RoutineDueSource {
     let changed = false;
     for (const row of rows) {
       if (channelId && row.channelId !== channelId) continue;
-      if (row.cancelledAt !== null || row.requestMessageId !== null || row.released) continue;
+      if (row.cancelledAt !== null || row.completedAt !== null || row.requestMessageId !== null || row.released)
+        continue;
       if (row.external) continue;
       if (!row.tags.includes(AWAITING_MIXED_MODELS_TAG)) continue;
       if (!this.#hooks.canAccessChannel(row.createdByPersonId, row.channelId)) continue;
@@ -651,6 +680,7 @@ export class ChannelBoardService implements RoutineDueSource {
         if (!parent) throw new Error(sourceText("error.backend.boardParentNotFound"));
         if (parent.parentId !== null) throw new Error(sourceText("error.backend.boardSubtaskDepth"));
         if (parent.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+        if (parent.completedAt !== null) throw new Error("Cannot add subtasks to a completed Board card.");
         if (parent.requestMessageId !== null) throw new Error(sourceText("error.backend.boardParentDispatched"));
       }
       const external = Boolean(options?.external || parent?.external);
@@ -781,7 +811,7 @@ export class ChannelBoardService implements RoutineDueSource {
 
   readonly update = Effect.fn("ChannelBoardService.update")(function* (
     this: ChannelBoardService,
-    input: UpdateBoardCardInput,
+    input: ServiceUpdateBoardCardInput,
     actor: BoardActor,
   ) {
     const now = this.#now();
@@ -790,13 +820,58 @@ export class ChannelBoardService implements RoutineDueSource {
       const existing = this.#store.getCard(input.cardId);
       if (!existing) throw new Error(sourceText("error.backend.boardCardNotFound"));
       if (existing.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+      if (existing.completedAt !== null) throw new Error("This card is already completed and cannot be edited here.");
       if (existing.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
+      if (input.completed === false) {
+        throw new Error("completed must be true; completed Board cards cannot be reopened.");
+      }
       const nextChannelId = input.channelId ?? existing.channelId;
       if (input.channelId !== undefined && !this.#hooks.canAccessChannel(actor.personId, nextChannelId)) {
         throw new Error(sourceText("error.backend.boardChannelUnavailable"));
       }
       const parent = existing.parentId ? this.#store.getCard(existing.parentId) : null;
       const nextTags = input.tags !== undefined ? normalizeTags(input.tags) : undefined;
+      if (input.completed === true) {
+        if (input.released === true) {
+          throw new Error("Cannot both release and complete a Board card.");
+        }
+        if (input.startAt !== undefined && input.startAt !== null) {
+          throw new Error("Cannot set startAt when marking a Board card complete.");
+        }
+        if (nextTags?.includes(AWAITING_MIXED_MODELS_TAG)) {
+          throw new Error(`Completed Board cards cannot carry tag ${AWAITING_MIXED_MODELS_TAG}.`);
+        }
+        if (this.#store.listSubtasks(existing.id).length > 0) {
+          throw new Error(
+            "Parent cards with subtasks roll up automatically; complete or cancel their subtasks instead.",
+          );
+        }
+        const nextDueAt = input.dueAt !== undefined ? input.dueAt : existing.dueAt;
+        validateDateRange(null, nextDueAt);
+        const completedTags = (nextTags ?? existing.tags).filter((tag) => tag !== AWAITING_MIXED_MODELS_TAG);
+        const completedRow = this.#store.updateCard(existing.id, {
+          title: input.title !== undefined ? input.title.trim() : undefined,
+          description: input.description,
+          channelId: input.channelId,
+          startAt: null,
+          dueAt: input.dueAt,
+          tags: completedTags,
+          released: false,
+          completedAt: nowIso,
+          dispatchError: null,
+          dispatchErrorKind: null,
+          nowIso,
+        });
+        if (existing.parentId !== null && parent && parent.cancelledAt === null && parent.completedAt === null) {
+          const requiredSiblings = this.#store
+            .listSubtasks(existing.parentId)
+            .filter((sub) => sub.cancelledAt === null);
+          if (requiredSiblings.length > 0 && requiredSiblings.every((sub) => sub.completedAt !== null)) {
+            this.#store.markCompleted(parent.id, nowIso, nowIso);
+          }
+        }
+        return completedRow;
+      }
       if (
         (existing.external || parent?.external) &&
         nextTags !== undefined &&
@@ -838,7 +913,7 @@ export class ChannelBoardService implements RoutineDueSource {
       });
     });
     this.#bump();
-    if (updated.released) {
+    if (updated.released && updated.completedAt === null) {
       yield* this.processDue(this.#now(), () => true);
     }
     const card = this.snapshot(actor).cards.find((item) => item.id === updated.id);
@@ -984,6 +1059,7 @@ export class ChannelBoardService implements RoutineDueSource {
       const existing = this.#store.getCard(input.cardId);
       if (!existing) throw new Error(sourceText("error.backend.boardCardNotFound"));
       if (existing.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
+      if (existing.completedAt !== null) throw new Error("This card is already completed and cannot be retried.");
       return existing;
     });
     const parent = card.parentId ? this.#store.getCard(card.parentId) : null;
@@ -1057,7 +1133,8 @@ export class ChannelBoardService implements RoutineDueSource {
     let earliest: string | null = null;
     for (const row of rows) {
       if (parentsWithSubtasks.has(row.id)) continue;
-      if (row.cancelledAt !== null || row.requestMessageId !== null || !row.released) continue;
+      if (row.cancelledAt !== null || row.completedAt !== null || row.requestMessageId !== null || !row.released)
+        continue;
       if (row.dispatchErrorKind !== null) continue;
       const parent = row.parentId ? byId.get(row.parentId) : null;
       if (parent && (!parent.released || parent.cancelledAt !== null)) continue;
@@ -1236,7 +1313,7 @@ export class ChannelBoardService implements RoutineDueSource {
           { id: card.createdByPersonId, name: creatorName },
           (queued) => {
             const current = this.#store.getCard(card.id);
-            if (!current || !current.released || current.cancelledAt !== null) return null;
+            if (!current?.released || current.cancelledAt !== null || current.completedAt !== null) return null;
             if (current.channelId !== card.channelId) return null;
             if (!this.#hooks.canAccessChannel(current.createdByPersonId, current.channelId)) return null;
             const currentParent = current.parentId ? this.#store.getCard(current.parentId) : null;
@@ -1436,6 +1513,8 @@ export class ChannelBoardService implements RoutineDueSource {
     const terminalOutcome = row.requestMessageId === null ? null : terminalOutcomeForTasks(tasks);
     if (row.cancelledAt !== null) {
       status = "cancelled";
+    } else if (row.completedAt !== null && row.requestMessageId === null) {
+      status = "done";
     } else if (!effectiveReleased) {
       status = "backlog";
     } else if (row.dispatchErrorKind !== null) {
@@ -1491,6 +1570,7 @@ export class ChannelBoardService implements RoutineDueSource {
       row.requestMessageId !== null && tasks.some((task) => task.state === "queued" || task.state === "running");
     const canRetry =
       row.cancelledAt === null &&
+      row.completedAt === null &&
       effectiveReleased &&
       effectiveStartAt !== null &&
       Date.parse(effectiveStartAt) <= nowMs &&
@@ -1541,7 +1621,8 @@ export class ChannelBoardService implements RoutineDueSource {
       inMyDay: myDayAddedAt !== null,
       myDayAddedAt,
       isRollup: false,
-      canEdit: row.requestMessageId === null && row.cancelledAt === null && status !== "done",
+      canEdit:
+        row.requestMessageId === null && row.cancelledAt === null && row.completedAt === null && status !== "done",
       canStop,
       canRetry,
       ...(row.external || parent?.external ? { external: true } : {}),
@@ -1565,10 +1646,10 @@ export class ChannelBoardService implements RoutineDueSource {
     let status: BoardCardStatus;
     if (row.cancelledAt !== null) {
       status = "cancelled";
-    } else if (!row.released) {
-      status = "backlog";
     } else if (required.length > 0 && completedSubtaskCount === required.length) {
       status = "done";
+    } else if (!row.released) {
+      status = "backlog";
     } else if (needsSub) {
       status = "needs_you";
     } else if (required.some((sub) => sub.status === "in_progress")) {
@@ -1638,7 +1719,7 @@ export class ChannelBoardService implements RoutineDueSource {
       inMyDay: myDayAddedAt !== null,
       myDayAddedAt,
       isRollup: true,
-      canEdit: row.cancelledAt === null && status !== "done",
+      canEdit: row.cancelledAt === null && row.completedAt === null && status !== "done",
       canStop: false,
       canRetry: false,
       ...(row.external || required.some((sub) => sub.external === true) ? { external: true } : {}),

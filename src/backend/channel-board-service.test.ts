@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BoardNotices } from "./channel-board-notices";
 import { type BoardPendingAttention, type BoardQuotaHold, ChannelBoardService } from "./channel-board-service";
+import { ChannelBoardStore } from "./channel-board-store";
 import { ChannelImages } from "./channel-images";
 import { ChannelService } from "./channel-service";
 import { MailboxStore } from "./mailbox-store";
@@ -1286,5 +1287,93 @@ describe("cards from external tools", () => {
     const normalMessage = h.channels.store.message(channel.id, normalRow?.requestMessageId ?? "");
     expect(normalMessage?.author.id).toBe(h.actor.personId);
     expect(normalMessage?.message.text).toBe("Normal task\n\nDo normal work");
+  });
+
+  it("rolls up unreleased parent completion when subtasks complete and blocks dispatch, retry, and edits on completed cards", async () => {
+    const h = await createHarness({ requireMixedModels: true });
+    const channel = await h.createChannel("Rollup");
+
+    const parent = await Effect.runPromise(
+      h.board.create(
+        {
+          channelId: channel.id,
+          title: "Unreleased parent",
+          description: "Tracks two subtasks",
+          released: false,
+        },
+        h.actor,
+      ),
+    );
+    const sub1 = await Effect.runPromise(
+      h.board.create(
+        {
+          parentId: parent.id,
+          title: "Subtask 1",
+          description: "",
+          tags: ["awaiting-mixed-models", "phase-1"],
+          startAt: "2026-12-13T12:00:00.000Z",
+          released: false,
+        },
+        h.actor,
+      ),
+    );
+    const sub2 = await Effect.runPromise(
+      h.board.create(
+        {
+          parentId: parent.id,
+          title: "Subtask 2",
+          description: "",
+          released: false,
+        },
+        h.actor,
+      ),
+    );
+
+    const parentDirectCompleteError = await Effect.runPromise(
+      h.board.update({ cardId: parent.id, completed: true }, h.actor).pipe(Effect.flip),
+    );
+    expect(String(parentDirectCompleteError.cause)).toMatch(/roll up automatically/i);
+
+    const doneSub1 = await Effect.runPromise(h.board.update({ cardId: sub1.id, completed: true }, h.actor));
+    expect(doneSub1.status).toBe("done");
+    expect(doneSub1.completedAt).toBe("2026-12-13T10:00:00.000Z");
+    expect(doneSub1.released).toBe(false);
+    expect(doneSub1.startAt).toBeNull();
+    expect(doneSub1.tags).toEqual(["phase-1"]);
+    expect(doneSub1.canEdit).toBe(false);
+    expect(doneSub1.canRetry).toBe(false);
+
+    const midParent = h.board.snapshot(h.actor).cards.find((card) => card.id === parent.id);
+    expect(midParent?.status).toBe("backlog");
+    expect(midParent?.completedAt).toBeNull();
+    expect(midParent?.completedSubtaskCount).toBe(1);
+
+    h.setNow("2026-12-13T10:05:00.000Z");
+    const doneSub2 = await Effect.runPromise(h.board.update({ cardId: sub2.id, completed: true }, h.actor));
+    expect(doneSub2.status).toBe("done");
+
+    const doneParent = h.board.snapshot(h.actor).cards.find((card) => card.id === parent.id);
+    expect(doneParent?.status).toBe("done");
+    expect(doneParent?.completedAt).toBe("2026-12-13T10:05:00.000Z");
+    expect(doneParent?.completedSubtaskCount).toBe(2);
+    expect(doneParent?.canEdit).toBe(false);
+
+    const addChildToDoneParent = await Effect.runPromise(
+      h.board.create({ parentId: parent.id, title: "Too late", description: "" }, h.actor).pipe(Effect.flip),
+    );
+    expect(String(addChildToDoneParent.cause)).toMatch(/completed/i);
+
+    const retryDoneSub = await Effect.runPromise(h.board.retry({ cardId: sub1.id }, h.actor).pipe(Effect.flip));
+    expect(String(retryDoneSub.cause)).toMatch(/already completed/i);
+
+    h.database.connection
+      .prepare("UPDATE board_cards SET released = 1, start_at = ? WHERE id = ?")
+      .run("2026-12-13T09:00:00.000Z", sub1.id);
+    expect(new ChannelBoardStore(h.database).reserveDispatch(sub1.id, "2026-12-13T10:10:00.000Z")).toBeNull();
+    expect(h.board.nextDueAt()).toBeNull();
+    h.setMixedModelsAvailable();
+    await Effect.runPromise(h.board.reconcileMixedModelDeferrals(channel.id));
+    await Effect.runPromise(h.board.processDue(new Date("2026-12-13T15:00:00.000Z"), () => true));
+    expect(h.channels.store.messages(channel.id)).toHaveLength(0);
   });
 });
