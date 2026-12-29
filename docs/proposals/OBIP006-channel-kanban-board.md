@@ -2,9 +2,11 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Draft |
+| Status | Done |
+| Group | Group B: Upstream issue-first feature candidates (large product area; upstream has no Board) |
+| Upstream PR | Issue first only if pitching the full Board product area; sub-features cannot be PR'd standalone |
 | Author | KovaForge |
-| Date | 2026-12-13 |
+| Date | 2026-12-13 (updated 2026-12-29) |
 | Compared | [OpenBot](https://github.com/KovaForge/openbot/tree/f272c06681215776e1b3ebaca26b1e84a60db2bd) at `f272c0668`; [Hermes Agent](https://github.com/NousResearch/hermes-agent/tree/bebda65f463ba881ae09d5a7445a2ef803ad9cc9) at `bebda65f4` |
 | Method | Source review only. No runtime tests or code copied. |
 
@@ -128,3 +130,18 @@ A separate Focus Sprint, checklist editing, recurring cards, location reminders,
 of board cards, human assignees, a separate review queue, arbitrary dependencies between cards,
 automatic deadline changes, changes to quota policy, and migrating existing Threads or channel history
 onto the board.
+
+## Shipped Board suite (v1 and extensions)
+
+All Board capabilities below are live in the fork and depend on the host-side Channel Board foundation (`channel-board-v1`, `src/backend/channel-board-*.ts`, `packages/ui/src/features/board/BoardPage.tsx`):
+
+1. **Base Channel Kanban Board (`OBIP006` v1):** Host-side card storage, subtasks, Backlog/Scheduled/Ready/In progress/Needs you/Done derivation, drag/keyboard reorder, My Day shortlist, and event-driven dispatch (`92d23f17c0` ensures fresh upstream profiles create the board tables).
+2. **Optional `startAt` and quota-aware auto-scheduling (`59594e0540`, `6c16acca3a`, `18c5d1ca7e`):** Zero-migration optional `startAt` (`""` in SQLite decoded to `null`); Backlog cards stay unscheduled until released; `computeAutoScheduleStartAt` starts immediately when idle, pushes past channel quota holds (`quotaResetAt + 5m`), staggers 90m same-channel / 30m cross-channel snapped to 5m boundaries, and pulls inside `dueAt - 30m`.
+3. **Board card notifications (`0fbaef50a7`, `3b5eb0e005`, `e141f6c883`):** Zero-LLM `board-notice` events over `board-notices-v1` when a card starts, finishes, or moves to Needs you, delivered on desktop and paired phone with a per-computer `boardNotifications` setting (`src/backend/channel-board-notices.ts`).
+4. **Outside tools feed the Board (`16cf544d59`, `6076d9997f`, `6494c36533`, `b961516e23`):** Board-only token and HTTP routes in the Local scripts server (`src/main/automation-board.ts`, migration `0090-board-card-sources.ts`, side tables for `dedupeKey`, sources, and activity), batching up to 50 Backlog-only cards with fail-closed prompt-injection and auto-release guards.
+5. **Agent Board autopilot tools (`board_list`, `board_create`, `board_update`):** Zero-migration tools (`src/backend/agent/board-agent-tools.ts`) reusing `board_card_sources` dedupe keys during local person turns or genuine scheduled routine runs (excluding webhooks, scripts, handoffs, waits, and delegated subtasks).
+6. **Mirror stopped channel tasks on the Board and raise handoff cap (`b55faaceaf`):** Raises `CHANNEL_ASSIGNMENT_LIMIT` from `8` to `20`, allows scheduled channel routines to park unreleased Backlog cards, auto-mirrors paused/failed channel and routine tasks into **Needs you** without duplicate dispatch, deduplicates top-most retry/cancel, and syncs terminal states two ways.
+
+## Upstream PR readiness
+
+**Issue first (full Board pitch only).** `upstream/main` has no Channel Board (`channel-board-store.ts` and `BoardPage.tsx` do not exist upstream), so none of items 2 through 6 can be opened as standalone PRs. Pitch the base Board first (building on `#10120`, `#21726`, `#8264`, `#22127`), or keep the suite in the fork.

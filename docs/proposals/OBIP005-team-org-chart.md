@@ -2,10 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Done (live on Omarchy) |
+| Status | Done |
+| Group | Group B: Upstream issue-first feature candidates (wait on existing issue [#27047](https://github.com/openbot-hub/openbot/issues/27047)) |
+| Upstream PR | Issue first (wait for `approved` on `#27047`; upstream will likely want web and mobile parity) |
 | Author | KovaForge |
-| Date | 2026-12-12 |
-| Sources | Fork base `b3a4050370`, storage `ecdcc19ce`, joined server `98d07e639`, desktop `5e1f512c9` |
+| Date | 2026-12-12 (updated 2026-12-29) |
+| Sources | Fork commits `12dfa00378`, `f46ac8b85c`, `ecdcc19ce`, `98d07e639`, `5e1f512c9`, `75b92bc4e6`, `f272c06681`, `1e941c3ecd` |
 
 ## Decision
 
@@ -40,3 +42,16 @@ Unplaced. The server keeps their links. Restoring the same ID with its saved pla
 the agent to its former manager and brings back reports that still point to that ID. A replacement
 with the same name gets a new ID. See `src/backend/agent-store.ts:386,426,1088-1099,1602-1621`
 and `src/backend/agent/reporting-lines.ts:28-33`.
+
+## Shipped Team page and chart extensions
+
+This OBIP groups the full Team page family shipped in the fork:
+
+1. **Team page in the sidebar (`12dfa00378`, `f46ac8b85c`):** Pinned above Usage and in global search. Shows every agent's model, provider account, effort, per-window quota, live state, return/next-turn model, and admin-visible backup models with quota (`packages/ui/src/features/team/`, `src/renderer/src/features/team/TeamPage.tsx`).
+2. **One Team chart across desktops (`ecdcc19ce`, `98d07e639`, `5e1f512c9`):** Shared host-stored reporting links over V10 capability `agent-reporting`, with owner/admin editing and conflict detection.
+3. **Horizontal row layout and list controls (`75b92bc4e6`, `f272c06681`):** Managers arranged above direct reports with reporting arrows, branch folding, narrow-pane indented fallback, and List view sort/column controls.
+4. **Dotted-line reporting connections (`1e941c3ecd`):** Optional `style: "dotted"` on `AgentPlacement` (`kind: "under"`), stored as `reportsToStyle: "dotted"` with zero migration. Solid reports sort ahead of dotted reports, dashed connectors and cards show `Dotted line to <Name>`, and loop detection covers mixed links.
+
+## Upstream PR readiness
+
+**Wait on existing upstream issue [#27047](https://github.com/openbot-hub/openbot/issues/27047).** `#27047` is open (`tier: B`, not yet `approved`), while the earlier org-chart issue `#16679` was closed as a duplicate of `#4996` and `#19014`. Wait for maintainer approval before opening a PR; upstream will likely expect web client and mobile app parity alongside desktop.

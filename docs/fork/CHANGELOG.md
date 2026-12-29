@@ -16,68 +16,70 @@ Based on upstream v0.96.9.
 
 ## Summary
 
-| Change | Status | Upstream PR |
-| --- | --- | --- |
-| [Ballast in server agent settings](#ballast-in-server-agent-settings) | Merged (staged for live switch) | Maybe |
-| [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | Live | Yes |
-| [Stop short saved Vault passwords from false-blocking settings backups](#stop-short-saved-vault-passwords-from-false-blocking-settings-backups) | Live | Yes |
-| [Top-level Approvals page with live rail badge](#top-level-approvals-page-with-live-rail-badge) | Live | Open: [openbot-hub/openbot#44453](https://github.com/openbot-hub/openbot/pull/44453) |
-| [Unified Devices view with merged Tailscale peers](#unified-devices-view-with-merged-tailscale-peers) | Live | Maybe |
-| [Header labels for free-reset and mixed-model mode](#header-labels-for-free-reset-and-mixed-model-mode) | Live | No |
-| [Channel computer requests survive restarts for 7 days](#channel-computer-requests-survive-restarts-for-7-days) | Live | Yes |
-| [Keep working on your computer after wakes](#keep-working-on-your-computer-after-wakes) | Live | Yes |
-| [Opt-in sharing of your computer with the server owner](#opt-in-sharing-of-your-computer-with-the-server-owner) | Live | Yes |
-| [Computers page in the sidebar](#computers-page-in-the-sidebar) | Live | Maybe |
-| [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | Live | Yes |
-| [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | Live | No |
-| [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | Live | Yes |
-| [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | Live | Yes |
-| [Typed text no longer uses up a question by surprise](#typed-text-no-longer-uses-up-a-question-by-surprise) | Live | No |
-| [A channel task that stops after its opening line no longer shows as done](#a-channel-task-that-stops-after-its-opening-line-no-longer-shows-as-done) | Live | Maybe |
-| [Server settings from the command line](#server-settings-from-the-command-line) | Live | No |
-| [Settings backup keeps instructions that name token limits](#settings-backup-keeps-instructions-that-name-token-limits) | Live | No |
-| [Settings backup no longer stops on code examples or context sizes](#settings-backup-no-longer-stops-on-code-examples-or-context-sizes) | Live | No |
-| [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | Live | Maybe |
-| [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | Live | No |
-| [Merged upstream v0.96.9](#merged-upstream-v0969) | Live | No |
-| [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | Live | Maybe |
-| [Board card notifications](#board-card-notifications) | Live | Yes |
-| [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | Live | Maybe |
-| [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | Live | Yes |
-| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | Live | No |
-| [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | Live | Maybe |
-| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | Live | Yes |
-| [Agent Board autopilot tools](#agent-board-autopilot-tools) | Live | Yes |
-| [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | Live | Yes |
-| [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | Live | No |
-| [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | Live | Yes |
-| [Post to GitHub as your own account](#post-to-github-as-your-own-account) | Live | Yes |
-| [Mirror stopped channel tasks on the Board and raise handoff cap](#mirror-stopped-channel-tasks-on-the-board-and-raise-handoff-cap) | Live | Maybe |
-| [Add a message with Send to channel](#add-a-message-with-send-to-channel) | Live | Yes |
-| [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | Live | Maybe |
-| [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | Live | Already in the driver: [trycua/cua#10135](https://github.com/trycua/cua/pull/10135) |
-| [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | Live | Already upstream (`#36541`) |
-| [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | Live | Yes |
-| [Open a channel in a new window](#open-a-channel-in-a-new-window) | Live | Yes |
-| [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | Live | No |
-| [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | Live | Maybe |
-| [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | Live | Yes |
-| [Separate Windows client](#separate-windows-client) | Live | No |
-| [Team chart in rows](#team-chart-in-rows) | Live | Maybe |
-| [One Team chart across desktops](#one-team-chart-across-desktops) | Live | Maybe |
-| [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | Live | No |
-| [Team page](#team-page) | Live | Maybe |
-| [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | Live | Maybe |
-| [Workflows survive a restart and retry by themselves](#workflows-survive-a-restart-and-retry-by-themselves) | Live | Yes |
-| [Work cut off by a restart continues](#work-cut-off-by-a-restart-continues) | Live | Yes |
-| [Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task) | Live | Maybe |
-| [Improvement proposals (OBIP001)](#improvement-proposals) | Live | No |
-| [Desktop app reopens after an update](#desktop-app-reopens-after-an-update) | Live | No |
-| [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself) | Live | Maybe |
-| [MiniMax waits for its plan to reset](#minimax-waits-for-its-plan-to-reset) | Live | Yes |
-| [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | Live | No |
-| [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | Live | No |
-| [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | Live | Already open: [#20658](https://github.com/nightly-labs/openbot/pull/20658) |
+See [docs/proposals/README.md](../proposals/README.md) for the full grouped and numbered OBIP catalog and upstream PR readiness rules.
+
+| Change | OBIP | Status | Upstream PR |
+| --- | --- | --- | --- |
+| [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Merged (staged for live switch) | No (keep in fork) |
+| [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | [OBIP014](../proposals/OBIP014-global-agent-activity-pill.md) | Live | Issue first |
+| [Stop short saved Vault passwords from false-blocking settings backups](#stop-short-saved-vault-passwords-from-false-blocking-settings-backups) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No (config-sync only) |
+| [Top-level Approvals page with live rail badge](#top-level-approvals-page-with-live-rail-badge) | [OBIP022](../proposals/OBIP022-approvals-inbox.md) | Live | Open: [openbot-hub/openbot#44453](https://github.com/openbot-hub/openbot/pull/44453) |
+| [Unified Devices view with merged Tailscale peers](#unified-devices-view-with-merged-tailscale-peers) | [OBIP024](../proposals/OBIP024-unified-devices-tailscale-view.md) | Live | No (Tailscale-coupled) |
+| [Header labels for free-reset and mixed-model mode](#header-labels-for-free-reset-and-mixed-model-mode) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live | No |
+| [Channel computer requests survive restarts for 7 days](#channel-computer-requests-survive-restarts-for-7-days) | [OBIP017](../proposals/OBIP017-channel-computer-handoff-and-sharing-policies.md) | Live | Issue first |
+| [Keep working on your computer after wakes](#keep-working-on-your-computer-after-wakes) | [OBIP017](../proposals/OBIP017-channel-computer-handoff-and-sharing-policies.md) | Live | Issue first |
+| [Opt-in sharing of your computer with the server owner](#opt-in-sharing-of-your-computer-with-the-server-owner) | [OBIP017](../proposals/OBIP017-channel-computer-handoff-and-sharing-policies.md) | Live | Issue first |
+| [Computers page in the sidebar](#computers-page-in-the-sidebar) | [OBIP024](../proposals/OBIP024-unified-devices-tailscale-view.md) | Live | No (Tailscale-coupled) |
+| [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | [OBIP015](../proposals/OBIP015-member-display-names-and-email-privacy.md) | Live | Issue first |
+| [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No |
+| [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | [OBIP017](../proposals/OBIP017-channel-computer-handoff-and-sharing-policies.md) | Live | Issue first |
+| [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | [OBIP009](../proposals/OBIP009-member-sidebar-privacy.md) | Live | Direct PR |
+| [Typed text no longer uses up a question by surprise](#typed-text-no-longer-uses-up-a-question-by-surprise) | [OBIP019](../proposals/OBIP019-waiting-cards-persistence-and-visibility.md) | Live | Issue first |
+| [A channel task that stops after its opening line no longer shows as done](#a-channel-task-that-stops-after-its-opening-line-no-longer-shows-as-done) | [OBIP012](../proposals/OBIP012-channel-routing-and-session-recovery.md) | Live | No (English heuristics) |
+| [Server settings from the command line](#server-settings-from-the-command-line) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Live | No |
+| [Settings backup keeps instructions that name token limits](#settings-backup-keeps-instructions-that-name-token-limits) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No |
+| [Settings backup no longer stops on code examples or context sizes](#settings-backup-no-longer-stops-on-code-examples-or-context-sizes) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No |
+| [Cards that wait for you stand out](#cards-that-wait-for-you-stand-out) | [OBIP019](../proposals/OBIP019-waiting-cards-persistence-and-visibility.md) | Live | Issue first |
+| [Open cards no longer hold back updates](#open-cards-no-longer-hold-back-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Merged upstream v0.96.9](#merged-upstream-v0969) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Free-reset mode for weekly model resets](#free-reset-mode-for-weekly-model-resets) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live | No (keep in fork) |
+| [Board card notifications](#board-card-notifications) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Live | Issue first (needs Board) |
+| [Enable Add phone for the Linux local daemon client](#enable-add-phone-for-the-linux-local-daemon-client) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open in [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+| [Optional Board start times and quota-aware auto-scheduling](#optional-board-start-times-and-quota-aware-auto-scheduling) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Live | Issue first (needs Board) |
+| [Pre-reload countdown with delay and reload-now actions](#pre-reload-countdown-with-delay-and-reload-now-actions) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Dotted-line connections in the Team org chart](#dotted-line-connections-in-the-team-org-chart) | [OBIP005](../proposals/OBIP005-team-org-chart.md) | Live | Wait on [#27047](https://github.com/openbot-hub/openbot/issues/27047) |
+| [Always-visible local message timestamps](#always-visible-local-message-timestamps) | [OBIP013](../proposals/OBIP013-chat-ux-and-windowing.md) | Live | Issue first |
+| [Agent Board autopilot tools](#agent-board-autopilot-tools) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Live | Issue first (needs Board) |
+| [Keep the normal arrow cursor when hovering over the sidebar](#keep-the-normal-arrow-cursor-when-hovering-over-the-sidebar) | [OBIP007](../proposals/OBIP007-sidebar-idle-cursor.md) | Live | Direct PR |
+| [Nightly updates and a one-year Claude sign-in](#nightly-updates-and-a-one-year-claude-sign-in) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Outside tools can feed the Board](#outside-tools-can-feed-the-board) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Live | Issue first (needs Board) |
+| [Post to GitHub as your own account](#post-to-github-as-your-own-account) | [OBIP016](../proposals/OBIP016-github-post-as-account.md) | Live | Issue first |
+| [Mirror stopped channel tasks on the Board and raise handoff cap](#mirror-stopped-channel-tasks-on-the-board-and-raise-handoff-cap) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Live | Issue first (needs Board) |
+| [Add a message with Send to channel](#add-a-message-with-send-to-channel) | [OBIP013](../proposals/OBIP013-chat-ux-and-windowing.md) | Live | Issue first |
+| [Require mixed model families and agent Board tools](#require-mixed-model-families-and-agent-board-tools) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live | No (keep in fork) |
+| [Computer Use survives a Hyprland restart](#computer-use-survives-a-hyprland-restart) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Live | Already upstream (`#43666` / `trycua/cua#10135`) |
+| [Backport Claude Opus 5.6 and Sonnet 5.6 Medium default and pricing](#backport-claude-opus-56-and-sonnet-56-medium-default-and-pricing) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Live | Already upstream (`#36541`) |
+| [Keep Send enabled during reconnect and self-heal stuck reconnects](#keep-send-enabled-during-reconnect-and-self-heal-stuck-reconnects) | [OBIP008](../proposals/OBIP008-reconnect-send-readiness.md) | Live | Direct PR |
+| [Open a channel in a new window](#open-a-channel-in-a-new-window) | [OBIP013](../proposals/OBIP013-chat-ux-and-windowing.md) | Live | Issue first |
+| [Display-only `+kovaforge.<N>` version suffix](#display-only-kovaforgen-version-suffix) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Private GitHub backup of OpenBot settings](#private-github-backup-of-openbot-settings) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No (keep in fork) |
+| [Channel routing and session failures recover by themselves](#channel-routing-and-session-failures-recover-by-themselves) | [OBIP012](../proposals/OBIP012-channel-routing-and-session-recovery.md) | Live | Direct PR (delta) |
+| [Separate Windows client](#separate-windows-client) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Team chart in rows](#team-chart-in-rows) | [OBIP005](../proposals/OBIP005-team-org-chart.md) | Live | Wait on [#27047](https://github.com/openbot-hub/openbot/issues/27047) |
+| [One Team chart across desktops](#one-team-chart-across-desktops) | [OBIP005](../proposals/OBIP005-team-org-chart.md) | Live | Wait on [#27047](https://github.com/openbot-hub/openbot/issues/27047) |
+| [Fork updates resolve merge conflicts, then wait for review](#fork-updates-resolve-merge-conflicts-then-wait-for-review) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Team page](#team-page) | [OBIP005](../proposals/OBIP005-team-org-chart.md) | Live | Wait on [#27047](https://github.com/openbot-hub/openbot/issues/27047) |
+| [Side tasks get their own copy of a repository](#side-tasks-get-their-own-copy-of-a-repository) | [OBIP020](../proposals/OBIP020-task-git-worktrees.md) | Live | Issue first |
+| [Workflows survive a restart and retry by themselves](#workflows-survive-a-restart-and-retry-by-themselves) | [OBIP011](../proposals/OBIP011-restart-continuation-and-workflow-retry.md) | Live | Direct PR |
+| [Work cut off by a restart continues](#work-cut-off-by-a-restart-continues) | [OBIP011](../proposals/OBIP011-restart-continuation-and-workflow-retry.md) | Live | Direct PR |
+| [Backup models tried in order for a failed channel task](#backup-models-tried-in-order-for-a-failed-channel-task) | [OBIP012](../proposals/OBIP012-channel-routing-and-session-recovery.md) | Live | No (keep in fork) |
+| [Improvement proposals (OBIP001)](#improvement-proposals) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Desktop app reopens after an update](#desktop-app-reopens-after-an-update) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [A failed channel task continues or moves on by itself](#a-failed-channel-task-continues-or-moves-on-by-itself) | [OBIP012](../proposals/OBIP012-channel-routing-and-session-recovery.md) | Live | No (keep in fork) |
+| [MiniMax waits for its plan to reset](#minimax-waits-for-its-plan-to-reset) | [OBIP010](../proposals/OBIP010-minimax-plan-reset-wait.md) | Live | Direct PR |
+| [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
+| [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 
 ## 29 December 2026
 
