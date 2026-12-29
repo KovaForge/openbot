@@ -1009,6 +1009,34 @@ describe("Tailscale deduplication and merging", () => {
     const lanContext: TeamApiRequestContext = { ...context, request: lanRequest, sessionId: "s-lan" };
     expect(await routeClientComputer(lanContext, hub)).toBe("handled");
     expect(hub.allComputers().find((entry) => entry.computer.id === "lan-win")?.tailscaleIps).toEqual([]);
+
+    const cappedRequest = new IncomingMessage(new Socket());
+    Object.defineProperty(cappedRequest.socket, "remoteAddress", { value: "::ffff:100.99.99.99" });
+    cappedRequest.method = "POST";
+    cappedRequest.url = "/v1/client-computer/presence";
+    cappedRequest.headers = { "content-type": "application/json" };
+    cappedRequest.push(
+      Buffer.from(
+        JSON.stringify({
+          sharing: true,
+          computer: computerInfo({ id: "capped-win" }),
+          tailscaleIps: Array.from({ length: 8 }, (_, index) => `100.64.0.${index + 1}`),
+        }),
+      ),
+    );
+    cappedRequest.push(null);
+    const cappedContext: TeamApiRequestContext = { ...context, request: cappedRequest, sessionId: "s-capped" };
+    expect(await routeClientComputer(cappedContext, hub)).toBe("handled");
+    expect(hub.allComputers().find((entry) => entry.computer.id === "capped-win")?.tailscaleIps).toEqual([
+      "100.99.99.99",
+      "100.64.0.1",
+      "100.64.0.2",
+      "100.64.0.3",
+      "100.64.0.4",
+      "100.64.0.5",
+      "100.64.0.6",
+      "100.64.0.7",
+    ]);
     hub.dispose();
   });
 

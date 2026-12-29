@@ -33,7 +33,7 @@ export async function routeClientComputer(
       decoded.sharing && observedIp
         ? {
             ...decoded,
-            tailscaleIps: [...new Set([...(decoded.tailscaleIps ?? []), observedIp])].slice(
+            tailscaleIps: [...new Set([observedIp, ...(decoded.tailscaleIps ?? [])])].slice(
               0,
               CLIENT_COMPUTER_LIMITS.tailscaleIps,
             ),
