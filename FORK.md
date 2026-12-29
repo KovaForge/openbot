@@ -790,3 +790,25 @@ whether it could go upstream as a pull request). Update its status when it merge
   monospace `Tailscale` addresses, and a collapsed-by-default **Keep working on my request** drawer
   (`selected / total agents`) containing the **All agents** master switch and inline
   `policyError` rollback.
+- Top-level **Approvals** page, live rail badge, and `openbot.approval_items` tool
+  (`packages/contracts/src/ipc-approvals-inbox.ts`,
+  `packages/contracts/src/team-protocol/approvals-inbox-v1.ts`,
+  `src/backend/approvals/service.ts`, `src/backend/approvals/service.test.ts`,
+  `src/backend/agent/approval-items-tools.ts`, `src/main/team-api/route-approvals-inbox.ts`,
+  `src/main/team-api/route-approvals-inbox.test.ts`,
+  `packages/ui/src/features/approvals/ApprovalsPanel.tsx`,
+  `packages/ui/src/features/approvals/approvals.css`,
+  `packages/ui/src/features/window/PageRail.tsx`, `packages/ui/src/features/window/page-rail.css`,
+  `src/renderer/src/features/approvals/`, `src/renderer/src/features/web-client/WebWorkspace.tsx`,
+  `packages/i18n/src/messages/*/approvals.ts`, `src/renderer/stories/Approvals.stories.tsx`):
+  Adds the `approvals-inbox-v1` capability, zero-payload member-scoped `approvals-inbox-changed`
+  event, atomic `0o600` store (`openbot-approvals-inbox-v1.json`, 200-item / 100-resolved cap,
+  no-op `dedupeKey` upsert skip), and `openbot.approval_items` tool (`create`, `list`, `resolve`,
+  `dismiss` with turn-derived `targetMemberId` and strict `http:`/`https:` URL validation).
+  Exposes untruncated live attention (`listApprovalsLiveAttention`, up to 64/category, gated by
+  hidden-agent and private-thread visibility) alongside persistent inbox items on Desktop and Web,
+  reusing complete `runtime-snapshot` payloads directly with zero extra IPC/HTTP round-trips,
+  single-flight coalescing, and secondary-window suppression. Pins **Approvals** (`ShieldCheck`)
+  in the rail with a live numeric badge (`99+` cap), filter pills (`Pending`, `Approvals`,
+  `Decisions`, `Resolved`), inline confirm/choice/approval actions, Open chat thread focus, and
+  translations across all 18 locales.

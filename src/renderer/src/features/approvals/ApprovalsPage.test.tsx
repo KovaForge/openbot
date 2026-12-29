@@ -2,12 +2,16 @@ import type {
   AgentRuntimeApproval,
   AgentRuntimePrompt,
   ApprovalInboxItem,
+  ApprovalsLiveAttentionResponse,
   BrowserTakeoverRequest,
 } from "@openbot/contracts/ipc";
+import { UI_CONFIRM_ACTION_QUESTION_ID } from "@openbot/contracts/ui-blocks";
 import { ApprovalsPanel } from "@openbot/ui/features/approvals/ApprovalsPanel";
 import { PageRail } from "@openbot/ui/features/window/PageRail";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { createRoot } from "solid-js";
 import { describe, expect, it, vi } from "vitest";
+import { createApprovalsFeed } from "./approvals-feed";
 
 const NOW = Date.parse("2026-12-29T03:30:00.000Z");
 
@@ -290,6 +294,104 @@ describe("ApprovalsPanel", () => {
 
     expect(screen.getByText("All caught up")).toBeTruthy();
     expect(screen.getByText("Nothing is waiting for your approval or decision right now.")).toBeTruthy();
+  });
+
+  it("classifies real ask_ui confirm cards (question id 'action') under Approvals regardless of option labels", () => {
+    const confirmCard = createPrompt({
+      requestId: "prompt-ui-confirm",
+      questions: [
+        {
+          id: UI_CONFIRM_ACTION_QUESTION_ID,
+          header: "Send email draft",
+          question: "Send this email to the team?",
+          isSecret: false,
+          options: [
+            { label: "Send", description: "" },
+            { label: "Edit", description: "" },
+            { label: "Keep draft", description: "" },
+          ],
+        },
+      ],
+    });
+
+    render(() => (
+      <ApprovalsPanel
+        items={[]}
+        pendingPrompts={[confirmCard]}
+        pendingApprovals={[]}
+        pendingBrowserTakeovers={[]}
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+        now={NOW}
+      />
+    ));
+
+    expect(screen.getByRole("button", { name: "Approvals (1)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Decisions (0)" })).toBeTruthy();
+  });
+});
+
+describe("createApprovalsFeed efficiency", () => {
+  it("applies complete live snapshots directly with zero extra fetches and coalesces bursts", async () => {
+    const state: {
+      handlers: {
+        onInboxChanged: () => void;
+        onLiveChanged: () => void;
+        onLiveSnapshot?: ((snapshot: ApprovalsLiveAttentionResponse) => void) | undefined;
+      } | null;
+      resolveSecondLive: ((value: ApprovalsLiveAttentionResponse) => void) | null;
+    } = { handlers: null, resolveSecondLive: null };
+    const listInbox = vi.fn(async () => ({ items: [] }));
+    const listLiveAttention = vi.fn(async () => {
+      if (listLiveAttention.mock.calls.length === 1) {
+        return { pendingPrompts: [], pendingApprovals: [], pendingBrowserTakeovers: [] };
+      }
+      return new Promise<ApprovalsLiveAttentionResponse>((resolve) => {
+        state.resolveSecondLive = resolve;
+      });
+    });
+
+    let dispose: (() => void) | undefined;
+    let feedRef: ReturnType<typeof createApprovalsFeed> | undefined;
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      feedRef = createApprovalsFeed({
+        serverId: () => "srv-1",
+        inboxSupported: () => true,
+        listInbox,
+        resolveInboxItem: vi.fn(),
+        listLiveAttention,
+        respondToPrompt: vi.fn(),
+        respondToApproval: vi.fn(),
+        respondToBrowserTakeover: vi.fn(),
+        subscribe: (_serverId, next) => {
+          state.handlers = next;
+          return () => {
+            state.handlers = null;
+          };
+        },
+      });
+    });
+
+    await waitFor(() => expect(listLiveAttention).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(feedRef?.loading()).toBe(false));
+    const snapshotPrompt = createPrompt({ requestId: "snap-1" });
+    state.handlers?.onLiveSnapshot?.({
+      pendingPrompts: [snapshotPrompt],
+      pendingApprovals: [],
+      pendingBrowserTakeovers: [],
+    });
+    await waitFor(() => expect(feedRef?.pendingCount()).toBe(1));
+    expect(listLiveAttention).toHaveBeenCalledTimes(1);
+
+    state.handlers?.onLiveChanged();
+    state.handlers?.onLiveChanged();
+    state.handlers?.onLiveChanged();
+    expect(listLiveAttention).toHaveBeenCalledTimes(2);
+    state.resolveSecondLive?.({ pendingPrompts: [], pendingApprovals: [], pendingBrowserTakeovers: [] });
+    await waitFor(() => expect(listLiveAttention).toHaveBeenCalledTimes(3));
+    dispose?.();
   });
 });
 

@@ -6,6 +6,7 @@ import { useText } from "@openbot/ui/text";
 import { createMemo } from "solid-js";
 import { appPort } from "../../app-port";
 import { useNavigation } from "../../navigation";
+import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
 import { createPageHeaderFrame } from "../window/page-header-frame";
@@ -16,6 +17,7 @@ export function ApprovalsPage(props: { serverId: string; hostName: string; onBac
   const { t } = useText();
   const approvals = useApprovals();
   const { agentList } = useAgents();
+  const agentThreads = useAgentThreads();
   const channels = useChannels();
   const navigation = useNavigation();
   const windowPage = useWindowPage();
@@ -35,7 +37,10 @@ export function ApprovalsPage(props: { serverId: string; hostName: string; onBac
       return;
     }
     if (target.agentId) {
-      navigation.selectAgent(target.agentId, target.threadId ?? undefined);
+      navigation.selectAgent(target.agentId);
+      if (target.threadId) {
+        void agentThreads.openConversation(target.agentId, target.threadId);
+      }
     }
   }
 

@@ -1860,13 +1860,24 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
           handlers.onInboxChanged();
           return;
         }
+        if (event.type === "runtime-snapshot") {
+          if (event.snapshot.attentionComplete && handlers.onLiveSnapshot) {
+            handlers.onLiveSnapshot({
+              pendingPrompts: event.snapshot.pendingPrompts,
+              pendingApprovals: event.snapshot.pendingApprovals,
+              pendingBrowserTakeovers: event.snapshot.pendingBrowserTakeovers,
+            });
+          } else {
+            handlers.onLiveChanged();
+          }
+          return;
+        }
         if (
           event.type === "prompt" ||
           event.type === "approval" ||
           event.type === "agent-input-resolved" ||
           event.type === "browser-takeover-requested" ||
-          event.type === "browser-takeover-resolved" ||
-          event.type === "runtime-snapshot"
+          event.type === "browser-takeover-resolved"
         ) {
           handlers.onLiveChanged();
         }

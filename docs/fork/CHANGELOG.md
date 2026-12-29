@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 29 December 2026
 
+### Top-level Approvals page with live rail badge
+
+Added a top-level **Approvals** page pinned alongside **Dashboard**, **Board**, and **Devices** in the left rail (desktop and web), with a live numeric pending count badge (capped at `99+`) whenever approvals or decisions wait on you. It brings together live interactive cards from every agent and channel (`ask_ui` confirm cards, `ask_user` decision cards, tool approvals, and browser takeovers, untruncated up to 64 per category) and persistent agent/routine approval cards via the new `openbot.approval_items` tool (for items like GitHub deployment gates or release go-aheads, with recommendation callouts, validated `http:`/`https:` links, Approve / Decline / Mark done actions, and Open chat jump links). Includes `Pending`, `Approvals`, `Decisions`, and `Resolved` filters, strict per-member privacy isolation, zero-round-trip updates from complete runtime snapshots, and translations across all 18 locales.
+
+**Status**: Merged. **Upstream PR**: Yes (self-contained Approvals inbox page and agent tool).
+
 ### Unified Devices view with merged Tailscale peers
 
 The **Computers** page now shows a single **Devices** grid with one card per machine instead of separate Shared, Server, and Network sections. Filter pills at the top switch between **All**, **Shared with agents**, and **Network only** with live counts. Matching Tailscale network peers merge directly into the server and shared computer cards with a monospace **Tailscale** address (keeping network details private from non-owners and leaving unshared peers visible). Each card shows **Shared with agents** directly as an attribute (**Yes · You**, **Yes · <owner>**, or **No (Network only)**), and **Keep working on my request** now folds into a collapsed-by-default drawer showing the selected agent count and containing the **All agents** switch.

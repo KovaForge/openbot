@@ -308,7 +308,7 @@ export class ApprovalsInboxService {
       if (!this.#store) return;
       const loaded = yield* this.#store.load();
       if (loaded) {
-        this.#items = pruneStoredItems(loaded.items);
+        this.#items = loaded.items;
       }
       this.#restored = true;
       if (this.#dirty) yield* this.flush();
@@ -393,6 +393,20 @@ export class ApprovalsInboxService {
       : undefined;
 
     if (existing) {
+      const unchanged =
+        existing.kind === input.kind &&
+        existing.title === title &&
+        existing.summary === summary &&
+        existing.recommendation === recommendation &&
+        existing.externalUrl === externalUrl &&
+        existing.externalLabel === externalLabel &&
+        existing.sourceAgentId === sourceAgentId &&
+        existing.sourceChannelId === sourceChannelId &&
+        existing.sourceThreadId === sourceThreadId &&
+        existing.sourceLabel === sourceLabel;
+      if (unchanged) {
+        return { item: publicItem(existing), upserted: true as const };
+      }
       existing.kind = input.kind;
       existing.title = title;
       existing.summary = summary;

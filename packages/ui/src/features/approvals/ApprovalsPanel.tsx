@@ -9,6 +9,7 @@ import type {
   RespondToPromptInput,
 } from "@openbot/contracts/ipc";
 import { isSafeApprovalExternalUrl, MCP_ELICITATION_DECISION_QUESTION_ID } from "@openbot/contracts/ipc";
+import { UI_CONFIRM_ACTION_QUESTION_ID } from "@openbot/contracts/ui-blocks";
 import {
   Button,
   CircleCheck,
@@ -75,8 +76,21 @@ function isConfirmStylePrompt(prompt: AgentRuntimePrompt): boolean {
   if (!isInlineChoicePrompt(prompt)) return false;
   const question = prompt.questions[0];
   if (!question?.options || question.options.length === 0) return false;
-  if (/confirm|approval|approve/i.test(question.id)) return true;
+  if (question.id === UI_CONFIRM_ACTION_QUESTION_ID || /confirm|approval|approve/i.test(question.id)) return true;
   return question.options.length <= 3 && question.options.every((opt) => CONFIRM_OPTION_PATTERN.test(opt.label.trim()));
+}
+
+let cachedRelativeTimeFormat: Intl.RelativeTimeFormat | null = null;
+let cachedDateTimeFormat: Intl.DateTimeFormat | null = null;
+
+function relativeTimeFormat(): Intl.RelativeTimeFormat {
+  cachedRelativeTimeFormat ??= new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  return cachedRelativeTimeFormat;
+}
+
+function dateTimeFormat(): Intl.DateTimeFormat {
+  cachedDateTimeFormat ??= new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return cachedDateTimeFormat;
 }
 
 function parseTimestamp(value: string | null | undefined): number {
@@ -92,11 +106,11 @@ function formatRelativeTime(value: string | null | undefined, nowMs: number, jus
   const diffSeconds = Math.round((timestamp - nowMs) / 1000);
   const absSeconds = Math.abs(diffSeconds);
   if (absSeconds < 45) return justNowLabel;
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const rtf = relativeTimeFormat();
   if (absSeconds < 3600) return rtf.format(Math.round(diffSeconds / 60), "minute");
   if (absSeconds < 86400) return rtf.format(Math.round(diffSeconds / 3600), "hour");
   if (absSeconds < 86400 * 7) return rtf.format(Math.round(diffSeconds / 86400), "day");
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(timestamp));
+  return dateTimeFormat().format(new Date(timestamp));
 }
 
 function formatPermissionsSummary(

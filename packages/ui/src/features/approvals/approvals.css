@@ -69,6 +69,12 @@
   color: var(--openbot-text-primary);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .approvals-filters .approvals-filter-pill {
+    transition: none;
+  }
+}
+
 .approvals-page .ui-button-size-sm:not(.approvals-filter-pill) {
   font-size: var(--openbot-text-sm);
 }

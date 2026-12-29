@@ -24,7 +24,14 @@ export interface ApprovalsFeedPort {
   respondToPrompt: (serverId: string, input: RespondToPromptInput) => Promise<void>;
   respondToApproval: (serverId: string, input: RespondToApprovalInput) => Promise<void>;
   respondToBrowserTakeover: (serverId: string, input: RespondToBrowserTakeoverInput) => Promise<void>;
-  subscribe: (serverId: string, handlers: { onInboxChanged: () => void; onLiveChanged: () => void }) => () => void;
+  subscribe: (
+    serverId: string,
+    handlers: {
+      onInboxChanged: () => void;
+      onLiveChanged: () => void;
+      onLiveSnapshot?: ((snapshot: ApprovalsLiveAttentionResponse) => void) | undefined;
+    },
+  ) => () => void;
 }
 
 export interface ApprovalsFeed {
@@ -51,7 +58,9 @@ export function createApprovalsFeed(port: ApprovalsFeedPort): ApprovalsFeed {
   const [pendingPrompts, setPendingPrompts] = createSignal<AgentRuntimePrompt[]>([]);
   const [pendingApprovals, setPendingApprovals] = createSignal<AgentRuntimeApproval[]>([]);
   const [pendingBrowserTakeovers, setPendingBrowserTakeovers] = createSignal<BrowserTakeoverRequest[]>([]);
-  const [loading, setLoading] = createSignal(false);
+  const [inboxLoading, setInboxLoading] = createSignal(false);
+  const [liveLoading, setLiveLoading] = createSignal(false);
+  const loading = () => inboxLoading() || liveLoading();
   const [error, setError] = createSignal<string | null>(null);
   const [busyKeys, setBusyKeys] = createSignal<Record<string, boolean>>({});
   const [cardErrors, setCardErrors] = createSignal<Record<string, string>>({});
@@ -59,8 +68,26 @@ export function createApprovalsFeed(port: ApprovalsFeedPort): ApprovalsFeed {
   let inboxGeneration = 0;
   let liveGeneration = 0;
   let scopeGeneration = 0;
+  let inboxInFlight = false;
+  let inboxDirty = false;
+  let liveInFlight = false;
+  let liveDirty = false;
 
   const isReady = () => port.ready?.() ?? true;
+
+  function applyLiveResponse(response: ApprovalsLiveAttentionResponse) {
+    setPendingPrompts((current) =>
+      current.length === 0 && response.pendingPrompts.length === 0 ? current : response.pendingPrompts,
+    );
+    setPendingApprovals((current) =>
+      current.length === 0 && response.pendingApprovals.length === 0 ? current : response.pendingApprovals,
+    );
+    setPendingBrowserTakeovers((current) =>
+      current.length === 0 && response.pendingBrowserTakeovers.length === 0
+        ? current
+        : response.pendingBrowserTakeovers,
+    );
+  }
 
   function setCardBusy(key: string, busy: boolean) {
     setBusyKeys((current) => {
@@ -80,44 +107,77 @@ export function createApprovalsFeed(port: ApprovalsFeedPort): ApprovalsFeed {
   }
 
   function loadInbox(serverId: string, showSpinner = false) {
-    const current = ++inboxGeneration;
     if (!port.inboxSupported()) {
-      setItems([]);
-      if (showSpinner) setLoading(false);
+      setItems((current) => (current.length === 0 ? current : []));
+      setInboxLoading(false);
+      inboxInFlight = false;
+      inboxDirty = false;
       return;
     }
-    if (showSpinner) setLoading(true);
+    if (inboxInFlight) {
+      inboxDirty = true;
+      return;
+    }
+    const current = ++inboxGeneration;
+    inboxInFlight = true;
+    inboxDirty = false;
+    if (showSpinner) setInboxLoading(true);
     port.listInbox(serverId).then(
       (response) => {
         if (current !== inboxGeneration || port.serverId() !== serverId) return;
-        setItems(response.items);
+        inboxInFlight = false;
+        setItems((existing) => (existing.length === 0 && response.items.length === 0 ? existing : response.items));
         setError(null);
-        setLoading(false);
+        setInboxLoading(false);
+        if (inboxDirty && isReady()) {
+          inboxDirty = false;
+          loadInbox(serverId, false);
+        }
       },
       (cause: unknown) => {
         if (current !== inboxGeneration || port.serverId() !== serverId) return;
+        inboxInFlight = false;
         setError(errorMessage(cause, t("approvals.page.loadFailed")));
-        setLoading(false);
+        setInboxLoading(false);
+        if (inboxDirty && isReady()) {
+          inboxDirty = false;
+          loadInbox(serverId, false);
+        }
       },
     );
   }
 
-  function loadLive(serverId: string) {
+  function loadLive(serverId: string, showSpinner = false) {
+    if (liveInFlight) {
+      liveDirty = true;
+      return;
+    }
     const current = ++liveGeneration;
+    liveInFlight = true;
+    liveDirty = false;
+    if (showSpinner) setLiveLoading(true);
     port.listLiveAttention(serverId).then(
       (response) => {
         if (current !== liveGeneration || port.serverId() !== serverId) return;
-        setPendingPrompts(response.pendingPrompts);
-        setPendingApprovals(response.pendingApprovals);
-        setPendingBrowserTakeovers(response.pendingBrowserTakeovers);
-        setLoading(false);
+        liveInFlight = false;
+        applyLiveResponse(response);
+        setLiveLoading(false);
+        if (liveDirty && isReady()) {
+          liveDirty = false;
+          loadLive(serverId, false);
+        }
       },
       (cause: unknown) => {
         if (current !== liveGeneration || port.serverId() !== serverId) return;
+        liveInFlight = false;
         if (!port.inboxSupported()) {
           setError(errorMessage(cause, t("approvals.page.loadFailed")));
         }
-        setLoading(false);
+        setLiveLoading(false);
+        if (liveDirty && isReady()) {
+          liveDirty = false;
+          loadLive(serverId, false);
+        }
       },
     );
   }
@@ -126,10 +186,9 @@ export function createApprovalsFeed(port: ApprovalsFeedPort): ApprovalsFeed {
     if (!isReady()) return;
     if (showSpinner) {
       setError(null);
-      setLoading(true);
     }
     loadInbox(serverId, showSpinner);
-    loadLive(serverId);
+    loadLive(serverId, showSpinner);
   }
 
   createEffect(
@@ -138,6 +197,10 @@ export function createApprovalsFeed(port: ApprovalsFeedPort): ApprovalsFeed {
       scopeGeneration += 1;
       inboxGeneration += 1;
       liveGeneration += 1;
+      inboxInFlight = false;
+      inboxDirty = false;
+      liveInFlight = false;
+      liveDirty = false;
       setItems([]);
       setPendingPrompts([]);
       setPendingApprovals([]);
@@ -146,7 +209,8 @@ export function createApprovalsFeed(port: ApprovalsFeedPort): ApprovalsFeed {
       setCardErrors({});
       setError(null);
       if (!serverId || !ready) {
-        setLoading(false);
+        setInboxLoading(false);
+        setLiveLoading(false);
         return;
       }
       untrack(() => refreshAll(serverId, true));
@@ -155,7 +219,15 @@ export function createApprovalsFeed(port: ApprovalsFeedPort): ApprovalsFeed {
           if (port.serverId() === serverId && isReady()) loadInbox(serverId, false);
         },
         onLiveChanged: () => {
-          if (port.serverId() === serverId && isReady()) loadLive(serverId);
+          if (port.serverId() === serverId && isReady()) loadLive(serverId, false);
+        },
+        onLiveSnapshot: (snapshot) => {
+          if (port.serverId() !== serverId || !isReady()) return;
+          liveGeneration += 1;
+          liveInFlight = false;
+          liveDirty = false;
+          applyLiveResponse(snapshot);
+          setLiveLoading(false);
         },
       });
     },
