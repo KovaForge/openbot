@@ -1822,6 +1822,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#routines = new RoutineScheduler({
       timer: this.#routineTimer,
       waits: this.#waits,
+      models: this.#routineModels,
       ...(options.timezone ? { timezone: options.timezone } : {}),
       webhookRoutines: options.webhookRoutines,
       store,

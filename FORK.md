@@ -895,3 +895,15 @@ whether it could go upstream as a pull request). Update its status when it merge
   `channelModelFamilyAvailability` and `ChannelHistory` (preserving the Claude Opus exception).
   Desktop and Web settings panels defer hidden-tab refreshes and mount decision rows only when
   expanded. Checked by `src/main/ballast.test.ts` and `src/backend/channel-mixed-models.test.ts`.
+- Per-routine model override exposure on agent routine tools (`src/backend/routine-tool-schema.ts`,
+  `src/backend/openbot-tools.ts`, `src/backend/agent/routine-tools.ts`,
+  `src/backend/agent/routine-scheduler.ts`, `src/backend/agent-service.ts`,
+  `src/backend/agent/tool-guidance.ts`, `src/backend/agent/routine-model-tools.test.ts`):
+  Wires existing `RoutineModels` into `RoutineScheduler` so `openbot.list_routines` returns
+  `model: RoutineModelChoice | null` (scheduled and webhook routines) and
+  `openbot.create_routine` / `openbot.update_routine` accept an optional `model` field with strict
+  key validation and `isNullableRoutineModel` / `RoutineModels.checked` pre-validation before any
+  write (clearing with `null` on update, preserving when omitted, gating `chosenByPerson` to person
+  requests, and enforcing existing routine ownership and workspace-only provider rules). Applies to
+  agent routines only (channel routines use a separate table). Checked by
+  `src/backend/agent/routine-model-tools.test.ts`.

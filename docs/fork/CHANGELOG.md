@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
 | [Agent Board card completion (`completed: true`)](#agent-board-card-completion-completed-true) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
 | [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live (NDJSON logging staged next) | After 2-week soak (generalize first) |
 | [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | [OBIP014](../proposals/OBIP014-global-agent-activity-pill.md) | Live | Issue first |
@@ -81,6 +82,20 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+
+## 30 December 2026
+
+### Per-routine model override in agent routine tools
+
+Exposed OpenBot's existing per-routine model overrides (`RoutineModels` / `agent_routine_models`) on
+`openbot.list_routines`, `openbot.create_routine`, and `openbot.update_routine`. `list_routines` now
+returns each routine's current `model` override (`{ provider, model, providerAccountId, reasoningEffort } | null`),
+and `create_routine` / `update_routine` accept an optional `model` field (validated before writing so invalid
+choices fail atomically; `null` clears the override on update, omitting keeps it). Applies to agent routines
+only (not channel routines).
+
+- **Status**: Merged on `main` (ready for next fork build/update with upstream `v0.97.0`).
+- **Upstream PR**: Issue first (tool-schema expansion over existing `RoutineModels`).
 
 ## 29 December 2026
 

@@ -119,6 +119,8 @@ import {
   routineLimitPolicyZodSchema,
   routineMissedPolicyUpdateZodSchema,
   routineMissedPolicyZodSchema,
+  routineModelUpdateZodSchema,
+  routineModelZodSchema,
   routineRunPlaceZodSchema,
   routineScheduleZodSchema,
   webhookEventTypeZodSchema,
@@ -711,7 +713,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "list_routines",
     description:
-      "List routines for this agent, or for another local agent when agentId is provided. Use this before updating or deleting a routine. routines has the schedule routines; webhookRoutines has the webhook routines with their event type, filters and URL.",
+      "List routines for this agent, or for another local agent when agentId is provided. Use this before updating or deleting a routine. routines has the schedule routines; webhookRoutines has the webhook routines with their event type, filters and URL. Each routine includes its model override, or null when it uses the agent's default model.",
     shape: {
       agentId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
       routineId: z.string().min(1).max(INPUT_LIMITS.identifier).optional(),
@@ -734,6 +736,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       missedPolicy: routineMissedPolicyZodSchema.optional(),
       runIn: routineRunPlaceZodSchema.optional(),
       checkScript: routineCheckScriptZodSchema.optional(),
+      model: routineModelZodSchema.optional(),
       endsAt: z
         .string()
         .min(1)
@@ -796,6 +799,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
       missedPolicy: routineMissedPolicyUpdateZodSchema.optional(),
       runIn: routineRunPlaceZodSchema.optional(),
       checkScript: routineCheckScriptUpdateZodSchema.optional(),
+      model: routineModelUpdateZodSchema.optional(),
       endsAt: z
         .string()
         .max(64)

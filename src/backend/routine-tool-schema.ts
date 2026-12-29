@@ -1,5 +1,8 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  AGENT_PROVIDERS,
+  AGENT_REASONING_EFFORTS,
+  isProviderAccountId,
   ROUTINE_CHECK_SCRIPT_NAME_LIMIT,
   ROUTINE_LIMIT_POLICIES,
   ROUTINE_MISSED_POLICIES,
@@ -114,6 +117,25 @@ export const routineCheckScriptUpdateZodSchema = routineCheckScriptNameZodSchema
   .or(z.literal(""))
   .nullable()
   .describe("checkScript of create_routine. null removes it.");
+
+const routineModelChoiceZodSchema = z
+  .object({
+    provider: z.enum(AGENT_PROVIDERS),
+    model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("Model id from list_models."),
+    providerAccountId: z.string().refine(isProviderAccountId, "Use an account id from list_models.").optional(),
+    reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("Omit for the agent's effort.").optional(),
+  })
+  .strict();
+
+export const routineModelZodSchema = routineModelChoiceZodSchema
+  .nullable()
+  .describe("Per-routine model override from list_models. Omit or pass null to use the agent's default model.");
+
+export const routineModelUpdateZodSchema = routineModelChoiceZodSchema
+  .nullable()
+  .describe(
+    "Per-routine model override from list_models. Pass null to clear and use the agent's default model; omit to keep.",
+  );
 
 export const webhookEventTypeZodSchema = z
   .string()

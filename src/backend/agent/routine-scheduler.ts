@@ -16,6 +16,7 @@ import type {
   RoutineConversationEventAction,
   RoutineLinkedFailure,
   RoutineMissedRuns,
+  RoutineModelChoice,
   RoutineRun,
   RoutineRunConversationEventStatus,
   TestRoutineInput,
@@ -72,6 +73,7 @@ import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
 import { RoutineCards, type RoutineProviderFailure } from "./routine-cards";
+import type { RoutineModels } from "./routine-models";
 import { isNoUpdateAnswer, quietRoutineRun } from "./routine-quiet-runs";
 import { routineRunAnswer } from "./routine-run-answer";
 import {
@@ -89,6 +91,7 @@ import {
   routineToolEndTime,
   routineToolId,
   routineToolInstruction,
+  routineToolModel,
   routineToolName,
   routineToolPolicies,
   routineToolRunPlace,
@@ -266,6 +269,7 @@ export interface RoutineSchedulerOptions {
   hooks: RoutineHooks;
   timer: RoutineTimer;
   waits: AgentWaits;
+  models?: RoutineModels | undefined;
   timezone?: () => string;
   webhookRoutines?: (() => WebhookRoutineWriter) | undefined;
 }
@@ -279,6 +283,7 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly cards: RoutineCards;
   readonly #workflowRuns: WorkflowRunStore;
   readonly #waits: AgentWaits;
+  readonly #models: RoutineModels | undefined;
   readonly #deletionAgents = new Set<string>();
   readonly #timer: RoutineTimer;
   readonly #timezone: () => string;
@@ -306,6 +311,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.cards = new RoutineCards(options.store, options.mailbox, options.conversation, this.#routines);
     this.#workflowRuns = new WorkflowRunStore({ database: options.store.database });
     this.#waits = options.waits;
+    this.#models = options.models;
     this.#timezone = options.timezone ?? localTimezone;
     this.#webhookRoutines = options.webhookRoutines;
   }
@@ -1215,6 +1221,24 @@ export class RoutineScheduler implements RoutineDueSource {
     return agentId === senderAgentId ? undefined : this.#conversation.requireKnownAgent(agentId).name;
   }
 
+  #checkRoutineModel(agentId: string, requested: RoutineModelChoice, routineId?: string): void {
+    if (!this.#models) throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
+    const agent = this.#store.get(agentId);
+    if (!agent) throw new RoutineInputError(sourceText("error.backend.routineGone"));
+    this.#models.checked(agent, requested, routineId ? this.#models.choice(routineId) : null);
+  }
+
+  #setRoutineModel(
+    agentId: string,
+    routineId: string,
+    model: RoutineModelChoice | null,
+    byPerson: boolean,
+  ): RoutineModelChoice | null {
+    if (!this.#models) throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
+    if (model && byPerson) this.#models.chosenByPerson(routineId);
+    return this.#models.set({ agentId, routineId, model });
+  }
+
   readonly #handleTool = Effect.fn("RoutineScheduler.handleTool")(function* (
     this: RoutineScheduler,
     params: DynamicToolCallParams,
@@ -1228,11 +1252,13 @@ export class RoutineScheduler implements RoutineDueSource {
       const agentId = this.#toolAgentId(args, senderAgentId);
       const onlyId = args.routineId === undefined ? null : this.#requireToolRoutine(agentId, routineToolId(args)).id;
       const shown = (routine: { id: string }) => onlyId === null || routine.id === onlyId;
+      const models = new Map((this.#models?.list({ agentId }) ?? []).map((entry) => [entry.routineId, entry.model]));
       const routines = this.list(agentId)
         .filter(shown)
         .map(({ instruction, ...routine }) => ({
           ...routine,
           ...(onlyId === null ? routineListInstruction(instruction) : { instruction }),
+          model: models.get(routine.id) ?? null,
           lastRun: this.#lastRun(agentId, routine.id),
         }));
       return openBotToolResult({
@@ -1246,6 +1272,7 @@ export class RoutineScheduler implements RoutineDueSource {
                 {
                   ...webhookRoutineSummary({ ...routine, trigger: routine.trigger }),
                   ...(onlyId === null ? {} : { instruction: routine.instruction }),
+                  model: models.get(routine.id) ?? null,
                   lastRun: this.#lastRun(agentId, routine.id),
                   lastEvent: this.#lastWebhookEvent(routine.id),
                 },
@@ -1267,6 +1294,7 @@ export class RoutineScheduler implements RoutineDueSource {
         "missedPolicy",
         "runIn",
         "checkScript",
+        "model",
         "endsAt",
       ]);
       const agentId = this.#toolAgentId(args, senderAgentId);
@@ -1284,22 +1312,25 @@ export class RoutineScheduler implements RoutineDueSource {
           `Routine "${existing.name}" already exists with routineId ${existing.id}. Call update_routine to change it instead of creating another.`,
         );
       }
-      const routine = this.create(
-        {
-          agentId,
-          name,
-          instruction: routineToolInstruction(args),
-          active,
-          timezone,
-          schedule: routineToolSchedule(args.schedule, "beside-schedule"),
-          ...routineToolPolicies(args),
-          ...routineToolRunPlace(args),
-          ...routineToolCreatedCheckScript(args),
-          ...routineToolCreatedEndTime(args),
-        },
-        this.#toolMutationOptions(agentId, senderAgentId, params),
-      );
-      return openBotToolResult(routineSavedByTool(routine, args));
+      const createInput: CreateRoutineInput = {
+        agentId,
+        name,
+        instruction: routineToolInstruction(args),
+        active,
+        timezone,
+        schedule: routineToolSchedule(args.schedule, "beside-schedule"),
+        ...routineToolPolicies(args),
+        ...routineToolRunPlace(args),
+        ...routineToolCreatedCheckScript(args),
+        ...routineToolCreatedEndTime(args),
+      };
+      const { model: requestedModel } = routineToolModel(args);
+      if (requestedModel) this.#checkRoutineModel(agentId, requestedModel);
+      const routine = this.create(createInput, this.#toolMutationOptions(agentId, senderAgentId, params));
+      const model = requestedModel
+        ? this.#setRoutineModel(agentId, routine.id, requestedModel, requestedByPerson())
+        : null;
+      return openBotToolResult({ ...routineSavedByTool(routine, args), model });
     }
 
     if (params.tool === CREATE_WEBHOOK_ROUTINE_TOOL) {
@@ -1383,6 +1414,7 @@ export class RoutineScheduler implements RoutineDueSource {
         "missedPolicy",
         "runIn",
         "checkScript",
+        "model",
         "endsAt",
       ]);
       const policies = {
@@ -1391,37 +1423,48 @@ export class RoutineScheduler implements RoutineDueSource {
         ...routineToolCheckScript(args),
         ...routineToolEndTime(args),
       };
+      const { model: requestedModel } = routineToolModel(args);
+      const hasModelUpdate = requestedModel !== undefined;
       const input: UpdateRoutineInput = {
         agentId: this.#toolAgentId(args, senderAgentId),
         routineId: routineToolId(args),
         ...policies,
       };
       refuseCheckScriptForOtherAgent(args, input.agentId, senderAgentId);
-      let hasUpdate = Object.keys(policies).length > 0;
+      let hasRoutineUpdate = Object.keys(policies).length > 0;
       if (args.name !== undefined) {
         input.name = routineToolName(args);
-        hasUpdate = true;
+        hasRoutineUpdate = true;
       }
       if (args.instruction !== undefined) {
         input.instruction = routineToolInstruction(args);
-        hasUpdate = true;
+        hasRoutineUpdate = true;
       }
       if (args.active !== undefined) {
         input.active = routineToolActive(args.active);
-        hasUpdate = true;
+        hasRoutineUpdate = true;
       }
       if (args.schedule !== undefined) {
         input.schedule = routineToolSchedule(args.schedule, "saved-on-routine");
-        hasUpdate = true;
+        hasRoutineUpdate = true;
       }
-      if (!hasUpdate) throw new RoutineInputError("At least one routine update is required.");
+      if (!hasRoutineUpdate && !hasModelUpdate) throw new RoutineInputError("At least one routine update is required.");
       const current = this.#requireToolRoutine(input.agentId, input.routineId);
       if (current.trigger.kind === "webhook") {
         throw new RoutineInputError(`Routine ${input.routineId} is a webhook routine. Use update_webhook_routine.`);
       }
-      if (!requestedByPerson()) refuseEndTimeExtension(current, input);
-      const updated = this.update(input, this.#toolMutationOptions(input.agentId, senderAgentId, params));
-      return openBotToolResult(routineSavedByTool(updated, args));
+      const byPerson = requestedByPerson();
+      if (!byPerson) refuseEndTimeExtension(current, input);
+      if (hasModelUpdate && !this.#models) throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
+      if (requestedModel) this.#checkRoutineModel(input.agentId, requestedModel, input.routineId);
+      const updated = hasRoutineUpdate
+        ? this.update(input, this.#toolMutationOptions(input.agentId, senderAgentId, params))
+        : this.#routines.get(input.agentId, input.routineId);
+      if (!updated) throw new RoutineInputError(sourceText("error.backend.routineGone"));
+      const model = hasModelUpdate
+        ? this.#setRoutineModel(input.agentId, updated.id, requestedModel, byPerson)
+        : (this.#models?.choice(updated.id) ?? null);
+      return openBotToolResult({ ...routineSavedByTool(updated, args), model });
     }
 
     if (params.tool === "delete_routine") {

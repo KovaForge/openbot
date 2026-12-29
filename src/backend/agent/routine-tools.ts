@@ -1,5 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
+  copyRoutineModel,
+  isNullableRoutineModel,
   isRoutineCheckScriptName,
   isRoutineSchedule,
   ROUTINE_LIMIT_POLICIES,
@@ -8,6 +10,7 @@ import {
   ROUTINE_RUN_PLACES,
   type RoutineLimitPolicy,
   type RoutineMissedPolicy,
+  type RoutineModelChoice,
   type RoutineRunPlace,
   type RoutineSchedule,
 } from "@openbot/contracts/ipc";
@@ -121,6 +124,19 @@ export function routineToolCheckScript(args: DynamicRecord): { checkScript?: str
   if (checkScript === undefined) return {};
   if (checkScript === null || checkScript === "") return { checkScript: null };
   return { checkScript: checkScriptName(checkScript) };
+}
+
+const ROUTINE_MODEL_KEYS: ReadonlySet<string> = new Set(["provider", "model", "providerAccountId", "reasoningEffort"]);
+
+export function routineToolModel(args: DynamicRecord): { model?: RoutineModelChoice | null } {
+  const { model } = args;
+  if (model === undefined) return {};
+  if (model === null) return { model: null };
+  if (!isRecord(model)) throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
+  const unexpected = Object.keys(model).find((key) => !ROUTINE_MODEL_KEYS.has(key));
+  if (unexpected) throw new RoutineInputError(`Unexpected routine model argument: ${unexpected}.`);
+  if (!isNullableRoutineModel(model)) throw new RoutineInputError(sourceText("error.agent.modelUnavailable"));
+  return { model: copyRoutineModel(model) };
 }
 
 export const COMPLETE_ROUTINE_TOOL = "complete_routine";
