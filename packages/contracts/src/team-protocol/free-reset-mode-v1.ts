@@ -4,6 +4,7 @@ import {
   FREE_RESET_MODE_NOTE_MAX,
   FREE_RESET_MODE_PHASES,
 } from "../ipc-free-reset-mode";
+import { isDynamicRecord } from "../runtime-values";
 import {
   adminRoute,
   boolean,
@@ -54,3 +55,10 @@ export const FREE_RESET_MODE_CODECS: ReadonlyMap<string, OptionalRouteCodec> = n
   [FREE_RESET_MODE_ROUTES.update, adminRoute(settings, status)],
   [FREE_RESET_MODE_ROUTES.stop, adminRoute(empty, status)],
 ]);
+
+export type FreeResetModeEvent = { type: "free-reset-mode-changed" };
+
+export function freeResetModeEvent(value: unknown): FreeResetModeEvent | null {
+  if (!isDynamicRecord(value) || value.type !== "free-reset-mode-changed") return null;
+  return { type: "free-reset-mode-changed" };
+}

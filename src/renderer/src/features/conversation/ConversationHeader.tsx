@@ -48,6 +48,7 @@ export function ConversationHeader() {
     settingsProvider,
     settingsReasoning,
     sideThreadOpen,
+    headerModes,
     messagePins,
     replyJump,
     moveThreadToPanel,
@@ -191,6 +192,7 @@ export function ConversationHeader() {
       onOpenSettings={() => setActiveRightPanel("settings")}
       onOpenChat={openMainChat()}
       titleSelected={titleSelected()}
+      modes={headerModes()}
       pendingModel={shownPendingModel()}
       switchingModel={!ownModel() && accountPick()?.saving === true}
       modelPicker={{

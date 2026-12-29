@@ -57,6 +57,20 @@ export const messages = {
     "{next} zacznie, gdy boczne wątki się skończą. Do tego czasu nowe wiadomości czekają.",
   "conversation.header.modelKeepRunning": "Zostaw {running}",
   "conversation.header.modelSwitching": "Przełączanie…",
+  "conversation.header.freeReset": "Darmowy reset: {family}",
+  "conversation.header.freeResetDetail":
+    "Tryb darmowego resetu jest włączony. Agenci używają na razie modeli {family} do {time}.",
+  "conversation.header.freeResetOpenDetail":
+    "Tryb darmowego resetu jest włączony. Agenci używają na razie modeli {family}.",
+  "conversation.header.freeResetEnding": "Kończenie resetu",
+  "conversation.header.freeResetEndingDetail": "Agenci wracają do swoich modeli.",
+  "conversation.header.mixedModels": "Mieszane modele",
+  "conversation.header.mixedModelsDetail": "Ten kanał łączy rodziny modeli. Dostępne teraz: {families}.",
+  "conversation.header.oneModelFamily": "Jedna rodzina",
+  "conversation.header.oneModelFamilyDetail":
+    "Nowa praca wieloagentowa czeka na tablicy, aż druga rodzina modeli będzie dostępna.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Nowa praca wieloagentowa czeka na tablicy, aż druga rodzina modeli będzie dostępna. Planowany powrót: {time}.",
   "conversation.sidePanel.label": "Panel boczny",
   "conversation.sidePanel.open": "Otwórz panel boczny",
   "conversation.sidePanel.close": "Zamknij panel boczny",

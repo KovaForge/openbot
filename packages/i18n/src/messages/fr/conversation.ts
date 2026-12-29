@@ -58,6 +58,20 @@ export const messages = {
     "{next} commence quand les fils secondaires sont terminés. D’ici là, les nouveaux messages attendent.",
   "conversation.header.modelKeepRunning": "Garder {running}",
   "conversation.header.modelSwitching": "Changement…",
+  "conversation.header.freeReset": "Reset gratuit : {family}",
+  "conversation.header.freeResetDetail":
+    "Le mode reset gratuit est actif. Les agents utilisent des modèles {family} pour le moment, jusqu’à {time}.",
+  "conversation.header.freeResetOpenDetail":
+    "Le mode reset gratuit est actif. Les agents utilisent des modèles {family} pour le moment.",
+  "conversation.header.freeResetEnding": "Fin du reset",
+  "conversation.header.freeResetEndingDetail": "Les agents reviennent à leurs propres modèles.",
+  "conversation.header.mixedModels": "Modèles mixtes",
+  "conversation.header.mixedModelsDetail": "Ce canal mixe les familles de modèles. Disponibles : {families}.",
+  "conversation.header.oneModelFamily": "Une seule famille",
+  "conversation.header.oneModelFamilyDetail":
+    "Le nouveau travail multi-agents attend sur le tableau qu’une deuxième famille de modèles soit disponible.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Le nouveau travail multi-agents attend sur le tableau qu’une deuxième famille de modèles soit disponible. Retour prévu : {time}.",
   "conversation.sidePanel.label": "Panneau latéral",
   "conversation.sidePanel.open": "Ouvrir le panneau latéral",
   "conversation.sidePanel.close": "Fermer le panneau latéral",

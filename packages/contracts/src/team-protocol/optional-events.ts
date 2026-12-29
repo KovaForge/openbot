@@ -42,6 +42,7 @@ import {
   emailTemplatesEvent,
 } from "./email-v1";
 import { type FollowUpsEvent, followUpsEvent } from "./follow-ups-v1";
+import { type FreeResetModeEvent, freeResetModeEvent } from "./free-reset-mode-v1";
 import { type GeminiLiveVoiceEvent, geminiLiveVoiceEvent } from "./gemini-live-voice-v1";
 import { type HostAppearanceEvent, hostAppearanceEvent } from "./host-appearance-v1";
 import { type HostTurnLimitsEvent, hostTurnLimitsEvent } from "./host-turn-limits-events-v1";
@@ -86,6 +87,7 @@ export type OptionalTeamEvent =
   | AgentNotificationLevelsEvent
   | NotificationRulesEvent
   | FollowUpsEvent
+  | FreeResetModeEvent
   | AgentSessionSettingsEvent
   | AgentVoicesEvent
   | AgentThreadReadsEvent
@@ -164,6 +166,7 @@ export function optionalTeamEvent(value: unknown, options?: OptionalTeamEventOpt
     agentNotificationLevelsEvent(value) ??
     notificationRulesEvent(value) ??
     followUpsEvent(value) ??
+    freeResetModeEvent(value) ??
     agentSessionSettingsEvent(value) ??
     agentVoicesEvent(value) ??
     chatColorsEvent(value) ??
@@ -269,6 +272,7 @@ const SCALAR_EVENT_TYPES_WITHOUT_MESSAGE_EXTENSIONS: ReadonlySet<string> = new S
   "channels-changed",
   "channel-memories-changed",
   "channel-routines-changed",
+  "free-reset-mode-changed",
   "memories-changed",
   "routines-changed",
   "skills-changed",

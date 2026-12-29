@@ -57,6 +57,20 @@ export const messages = {
     "{next} начнёт, когда боковые треды завершатся. До тех пор новые сообщения ждут.",
   "conversation.header.modelKeepRunning": "Оставить {running}",
   "conversation.header.modelSwitching": "Переключение…",
+  "conversation.header.freeReset": "Сброс лимита: {family}",
+  "conversation.header.freeResetDetail":
+    "Режим бесплатного сброса включён. Агенты временно используют модели {family} до {time}.",
+  "conversation.header.freeResetOpenDetail":
+    "Режим бесплатного сброса включён. Агенты временно используют модели {family}.",
+  "conversation.header.freeResetEnding": "Завершение сброса",
+  "conversation.header.freeResetEndingDetail": "Агенты возвращаются к своим моделям.",
+  "conversation.header.mixedModels": "Смешанные модели",
+  "conversation.header.mixedModelsDetail": "Этот канал смешивает семейства моделей. Сейчас доступны: {families}.",
+  "conversation.header.oneModelFamily": "Одно семейство",
+  "conversation.header.oneModelFamilyDetail":
+    "Новая мультиагентная работа ждёт на доске, пока не станет доступно второе семейство моделей.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Новая мультиагентная работа ждёт на доске, пока не станет доступно второе семейство моделей. Ожидаемое возвращение: {time}.",
   "conversation.sidePanel.label": "Боковая панель",
   "conversation.sidePanel.open": "Открыть боковую панель",
   "conversation.sidePanel.close": "Закрыть боковую панель",

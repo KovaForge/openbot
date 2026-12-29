@@ -57,6 +57,20 @@ export const messages = {
     "사이드 스레드가 끝나면 {next}이(가) 시작돼요. 그때까지 새 메시지는 기다려요.",
   "conversation.header.modelKeepRunning": "{running} 유지",
   "conversation.header.modelSwitching": "전환 중…",
+  "conversation.header.freeReset": "무료 리셋: {family}",
+  "conversation.header.freeResetDetail":
+    "무료 리셋 모드가 켜져 있어요. 에이전트가 {time}까지 {family} 모델을 사용해요.",
+  "conversation.header.freeResetOpenDetail":
+    "무료 리셋 모드가 켜져 있어요. 에이전트가 당분간 {family} 모델을 사용해요.",
+  "conversation.header.freeResetEnding": "리셋 종료 중",
+  "conversation.header.freeResetEndingDetail": "에이전트가 원래 모델로 돌아가고 있어요.",
+  "conversation.header.mixedModels": "혼합 모델",
+  "conversation.header.mixedModelsDetail": "이 채널은 여러 모델 제품군을 함께 써요. 현재 사용 가능: {families}.",
+  "conversation.header.oneModelFamily": "단일 모델 제품군",
+  "conversation.header.oneModelFamilyDetail":
+    "새 멀티 에이전트 작업은 두 번째 모델 제품군이 사용 가능할 때까지 보드에서 대기해요.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "새 멀티 에이전트 작업은 두 번째 모델 제품군이 사용 가능할 때까지 보드에서 대기해요. 복구 예정: {time}.",
   "conversation.sidePanel.label": "사이드 패널",
   "conversation.sidePanel.open": "사이드 패널 열기",
   "conversation.sidePanel.close": "사이드 패널 닫기",

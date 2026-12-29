@@ -57,6 +57,20 @@ export const messages = {
     "{next} begint als de zijthreads klaar zijn. Tot dan wachten nieuwe berichten.",
   "conversation.header.modelKeepRunning": "{running} houden",
   "conversation.header.modelSwitching": "Wisselen…",
+  "conversation.header.freeReset": "Gratis reset: {family}",
+  "conversation.header.freeResetDetail":
+    "Gratis resetmodus staat aan. Agents gebruiken voorlopig {family}-modellen, tot {time}.",
+  "conversation.header.freeResetOpenDetail":
+    "Gratis resetmodus staat aan. Agents gebruiken voorlopig {family}-modellen.",
+  "conversation.header.freeResetEnding": "Reset eindigt",
+  "conversation.header.freeResetEndingDetail": "Agents gaan terug naar hun eigen modellen.",
+  "conversation.header.mixedModels": "Gemengde modellen",
+  "conversation.header.mixedModelsDetail": "Dit kanaal mengt modelfamilies. Nu beschikbaar: {families}.",
+  "conversation.header.oneModelFamily": "Eén modelfamilie",
+  "conversation.header.oneModelFamilyDetail":
+    "Nieuw multi-agentwerk wacht op het bord tot een tweede modelfamilie beschikbaar is.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Nieuw multi-agentwerk wacht op het bord tot een tweede modelfamilie beschikbaar is. Verwacht terug: {time}.",
   "conversation.sidePanel.label": "Zijpaneel",
   "conversation.sidePanel.open": "Zijpaneel openen",
   "conversation.sidePanel.close": "Zijpaneel sluiten",

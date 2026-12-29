@@ -123,6 +123,7 @@ export interface FreeResetModeHooks {
   applyAgent(input: FreeResetApplyInput): Effect.Effect<AgentSummary, { readonly cause: unknown }>;
   restoreAgent(input: FreeResetRestoreInput): Effect.Effect<AgentSummary, { readonly cause: unknown }>;
   reconcileBoard(): void;
+  changed?(): void;
   armTimer(): void;
   now?: () => Date;
   errorText?: (error: unknown) => string;
@@ -662,6 +663,7 @@ export class FreeResetMode implements RoutineDueSource {
         yield* this.#persistState(nextState);
         this.#state = nextState;
         this.#hooks.reconcileBoard();
+        this.#hooks.changed?.();
 
         return yield* Effect.gen({ self: this }, function* () {
           const persistEntry = (index: number, nextEntry: StoredFreeResetAgent) =>
@@ -774,6 +776,7 @@ export class FreeResetMode implements RoutineDueSource {
             }
           }
           this.#hooks.reconcileBoard();
+          this.#hooks.changed?.();
           return this.#buildStatus();
         }).pipe(Effect.ensuring(Effect.sync(() => this.#hooks.armTimer())));
       }).pipe(Effect.catchDefect((cause) => Effect.fail({ cause }))),
@@ -1004,6 +1007,7 @@ export class FreeResetMode implements RoutineDueSource {
       yield* this.#persistState(nextState);
       this.#state = nextState;
       if (wasActive || this.#state.phase === "idle") this.#hooks.reconcileBoard();
+      this.#hooks.changed?.();
 
       return {
         active: false,

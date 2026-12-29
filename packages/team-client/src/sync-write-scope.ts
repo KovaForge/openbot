@@ -59,6 +59,7 @@ import { CACHE_EXPIRY_COMPACTION_ROUTES } from "@openbot/contracts/team-protocol
 import { CHANNEL_BOARD_ROUTES } from "@openbot/contracts/team-protocol/channel-board-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_ROUTE } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { CHANNEL_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/channel-folders-v1";
+import { CHANNEL_MODEL_FAMILIES_ROUTE } from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
 import { CHANNEL_THREADS_ROUTES } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CHAT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/chat-colors-v1";
@@ -332,6 +333,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   AGENT_EMAIL_SEND_ROUTES.settings,
   AGENT_BUILTIN_MEMORY_ROUTES.settings,
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
+  CHANNEL_MODEL_FAMILIES_ROUTE,
   AGENT_DEFAULTS_ROUTES.settings,
   AGENT_FAST_MODE_ROUTES.settings,
   AGENT_FAST_MODE_ROUTES.models,

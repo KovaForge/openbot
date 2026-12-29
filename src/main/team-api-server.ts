@@ -126,6 +126,7 @@ import { CHANNEL_BOARD_CAPABILITY } from "@openbot/contracts/team-protocol/chann
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { CHANNEL_COMPACT_START_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-start-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
+import { CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
 import { CHANNEL_STOPPED_WORK_CAPABILITY } from "@openbot/contracts/team-protocol/channel-stopped-work-v1";
 import { CHANNEL_TASK_STARTS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-task-starts-v1";
 import { CHANNEL_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-threads-v1";
@@ -772,7 +773,11 @@ import { routeChannelFolders } from "./team-api/route-channel-folders";
 import { routeChannelThreads } from "./team-api/route-channel-threads";
 import { routeChannels, seesChannel, visiblePeerChannels } from "./team-api/route-channels";
 import { chatColorsOf, routeChatColors, visibleChatColors } from "./team-api/route-chat-colors";
-import { routeChannelCompactAvailability, routeChatHistory } from "./team-api/route-chat-history";
+import {
+  routeChannelCompactAvailability,
+  routeChannelModelFamilies,
+  routeChatHistory,
+} from "./team-api/route-chat-history";
 import { routeClaudeCompactWindow } from "./team-api/route-claude-compact-window";
 import { routeClaudeUserSetup } from "./team-api/route-claude-user-setup";
 import { routeCliSettings } from "./team-api/route-cli-settings";
@@ -2264,6 +2269,10 @@ export class TeamApiServer {
       if (
         (await routeChannelCompactAvailability(context, this.#options.agents, this.#options.channels, hidden)) ===
         "handled"
+      )
+        return;
+      if (
+        (await routeChannelModelFamilies(context, this.#options.agents, this.#options.channels, hidden)) === "handled"
       )
         return;
       if ((await routeConversationUnreadFrom(context, this.#options.agents, hidden)) === "handled") return;
@@ -4439,6 +4448,7 @@ export class TeamApiServer {
           capability === CHANNEL_PICTURE_CAPABILITY ||
           capability === CHANNEL_BROWSER_CAPABILITY ||
           capability === CHANNEL_COMPACT_AVAILABILITY_CAPABILITY ||
+          capability === CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY ||
           capability === CHANNEL_COMPACT_START_CAPABILITY
         )
           return this.#options.channels !== undefined;
@@ -5235,6 +5245,7 @@ function eventCapability(event: AgentEvent): TeamCurrentCapability | null {
   if (event.type === "near-wallet-changed") return NEAR_WALLET_CAPABILITY;
   if (event.type === "browser-profiles-changed") return BROWSER_PROFILES_EVENTS_CAPABILITY;
   if (event.type === "host-turn-limits-changed") return HOST_TURN_LIMITS_EVENTS_CAPABILITY;
+  if (event.type === "free-reset-mode-changed") return CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY;
   if (event.type === "provider-accounts-changed") return PROVIDER_ACCOUNTS_EVENTS_CAPABILITY;
   if (event.type === "library-folders-changed") return LIBRARY_FOLDERS_EVENTS_CAPABILITY;
   if (event.type === "mcp-servers-changed") return MCP_SERVERS_EVENTS_CAPABILITY;

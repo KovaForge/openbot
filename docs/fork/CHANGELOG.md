@@ -16,6 +16,12 @@ Based on upstream v0.96.9.
 
 ## 28 December 2026
 
+### Header labels for free-reset and mixed-model mode
+
+Chat headers now show a label next to the model name, in the same style as **After this turn**. **Free reset: Google** (or Anthropic, OpenAI) shows in direct chats and channels while free-reset mode is on, and **Ending free reset** while agents go back to their own models. Channels that require mixed model families show **Mixed models**, or an amber **One model family** when new multi-agent work has to wait. Hover text explains each one. On narrow windows the labels shrink to their icons. Only people who may already read the free-reset status (server admins) see that label.
+
+**Status**: Committed, not live yet. **Upstream PR**: No (free-reset and mixed-model mode are fork features).
+
 ### Channel computer requests survive restarts for 7 days
 
 When you ask an agent in a channel to use your computer while it is offline or not shared, OpenBot now keeps the waiting request across server restarts for up to 7 days (instead of losing it on restart or after 30 minutes). When your computer comes back online, OpenBot checks again that you can still chat with the agent and runs each waiting request once, one after another, in the order sent. If a request expires after 7 days, OpenBot posts a clear notice in both your private thread and the channel note.

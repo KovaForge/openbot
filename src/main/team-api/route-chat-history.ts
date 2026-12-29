@@ -3,6 +3,10 @@ import {
   CHANNEL_COMPACT_AVAILABILITY_CAPABILITY,
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
 } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import {
+  CHANNEL_MODEL_FAMILIES_ROUTE,
+  CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
 import { CHAT_HISTORY_CAPABILITY, CHAT_HISTORY_ROUTES } from "@openbot/contracts/team-protocol/chat-history-v1";
 import { ContextCompactRefusedError } from "@openbot/contracts/team-protocol/context-compact-v1";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
@@ -107,6 +111,34 @@ export async function routeChannelCompactAvailability(
     available:
       (admin || !holdsHiddenAgent(channels, channelId, hiddenAgentIds)) && agents.channelCompactAvailable(channelId),
   });
+}
+
+export async function routeChannelModelFamilies(
+  context: TeamApiRequestContext,
+  agents: Pick<TeamApiAgents, "channelModelFamilies">,
+  channels: Pick<ChannelService, "store"> | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, capabilities, member, request, json } = context;
+  if (method !== "POST" || url.pathname !== CHANNEL_MODEL_FAMILIES_ROUTE) return "unmatched";
+  if (
+    !channels ||
+    !capabilities.has(CHANNEL_CHATS_CAPABILITY) ||
+    !capabilities.has(CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY)
+  )
+    throw new HttpError(400, sourceText("error.team.channelContextUnsupported"));
+  const channelId = stringField(await readJson(request), "channelId");
+  if (!channels.store.exists(channelId)) throw new HttpError(404, sourceText("error.backend.channelNotFound"));
+  const admin = canAdministerServer(member.role);
+  requireVisibleChannel(channels, channelId, admin ? new Set() : hiddenAgentIds);
+  if (!admin && holdsHiddenAgent(channels, channelId, hiddenAgentIds))
+    return json(200, {
+      requireMixedModelFamilies: false,
+      availableFamilies: [],
+      mixedAvailable: false,
+      nextResetAt: null,
+    });
+  return json(200, agents.channelModelFamilies(channelId));
 }
 
 function holdsHiddenAgent(

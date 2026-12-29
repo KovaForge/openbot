@@ -363,6 +363,7 @@ import type {
 import type {
   Channel,
   ChannelCommand,
+  ChannelModelFamilyStatus,
   ChannelPage,
   ChannelReadInput,
   ChannelSideThread,
@@ -2021,6 +2022,7 @@ export const IPC_ENDPOINTS = {
     channelCompactAvailability: scopedRequest<string, ChannelCompactAvailability>()(
       "agent:channels:compact-availability",
     ),
+    channelModelFamilies: scopedRequest<string, ChannelModelFamilyStatus>()("agent:channels:model-families"),
     getSidebarLayout: scopedQuery<SidebarLayoutSnapshot>()("agent:get-sidebar-layout"),
     mutateSidebarLayout: scopedRequest<SidebarLayoutAction, SidebarLayoutSnapshot>()("agent:mutate-sidebar-layout"),
     getSidebarPins: scopedQuery<SidebarPinsSnapshot>()("agent:sidebar-pins:get"),

@@ -103,12 +103,14 @@ import type {
   WorkspaceDirectory,
 } from "@openbot/contracts/ipc";
 import {
+  type ChannelModelFamilyStatus,
   canAdministerServer,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   decodeAgentFastModels,
   decodeAgentModelInputs,
   decodeAgentModelListings,
   decodeAgentSteeringModels,
+  decodeChannelModelFamilyStatus,
   decodeCreditsAskMuted,
   decodeFoundWorkspacePath,
   decodeMediaApprovalRead,
@@ -231,6 +233,7 @@ import {
   type ChannelCompactAvailability,
   decodeChannelCompactAvailability,
 } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import { CHANNEL_MODEL_FAMILIES_ROUTE } from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
 import {
   CHANNEL_PICTURE_CAPABILITY,
   CHANNEL_PICTURE_ROUTES,
@@ -553,6 +556,7 @@ export interface WebWorkspaceRuntime {
   clearChannelContext?: (channelId: string) => Promise<void>;
   compactChannelContext?: (channelId: string) => Promise<void>;
   channelCompactAvailability?: (channelId: string) => Promise<ChannelCompactAvailability>;
+  channelModelFamilies?: (channelId: string) => Promise<ChannelModelFamilyStatus>;
   listWaits?: (agentId: string) => Promise<AgentWaitsSnapshot>;
   listPinnedMessages?: (agentId: string) => Promise<PinnedMessagesSnapshot>;
   setMessagePinned?: (input: SetMessagePinnedInput) => Promise<PinnedMessagesSnapshot>;
@@ -1986,6 +1990,9 @@ export function createWebWorkspaceRuntime(
       if (!capabilities.includes(CHAT_HISTORY_CAPABILITY))
         throw new Error(currentText().t("error.team.channelContextUnsupported"));
       await request("POST", CHAT_HISTORY_ROUTES.channelCompact, { channelId });
+    },
+    async channelModelFamilies(channelId) {
+      return decodeChannelModelFamilyStatus(await request("POST", CHANNEL_MODEL_FAMILIES_ROUTE, { channelId }));
     },
     async channelCompactAvailability(channelId) {
       if (!capabilities.includes(CHANNEL_COMPACT_AVAILABILITY_CAPABILITY)) return { available: true };

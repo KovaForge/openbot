@@ -116,6 +116,7 @@ import {
   currentConversationTarget,
   panelOwnerId,
 } from "./stores/composer-store";
+import { createConversationModesStore } from "./stores/conversation-modes-store";
 import { createMcpServersStore } from "./stores/mcp-servers-store";
 import { createMessageActions, draftWithPageContext, draftWithPageText } from "./stores/message-actions";
 import { createMessagePinsStore } from "./stores/message-pins-store";
@@ -1428,6 +1429,7 @@ export function createConversationViewScope(props: ConversationProps) {
     refuseUpload: attachmentUploads.refuse,
   });
   const messagePins = createMessagePinsStore({ props });
+  const headerModes = createConversationModesStore({ props });
   const [threadFocusRequest, setThreadFocusRequest] = createSignal(0);
   const [besideFocusRequest, setBesideFocusRequest] = createSignal<BesideFocusRequest>({ draftKey: null, nonce: 0 });
   const requestThreadFocus = () => setThreadFocusRequest((current) => current + 1);
@@ -3706,6 +3708,7 @@ export function createConversationViewScope(props: ConversationProps) {
     startNewThread,
     threadVoice,
     replyJump,
+    headerModes,
     messagePins,
     voiceConversationAvailable,
     voiceConversationOpen,

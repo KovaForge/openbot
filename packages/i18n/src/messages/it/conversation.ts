@@ -58,6 +58,20 @@ export const messages = {
     "{next} inizia quando i thread laterali finiscono. Fino ad allora i nuovi messaggi aspettano.",
   "conversation.header.modelKeepRunning": "Mantieni {running}",
   "conversation.header.modelSwitching": "Cambio…",
+  "conversation.header.freeReset": "Reset gratis: {family}",
+  "conversation.header.freeResetDetail":
+    "La modalità reset gratis è attiva. Gli agenti usano modelli {family} per ora, fino a {time}.",
+  "conversation.header.freeResetOpenDetail":
+    "La modalità reset gratis è attiva. Gli agenti usano modelli {family} per ora.",
+  "conversation.header.freeResetEnding": "Fine reset",
+  "conversation.header.freeResetEndingDetail": "Gli agenti stanno tornando ai propri modelli.",
+  "conversation.header.mixedModels": "Modelli misti",
+  "conversation.header.mixedModelsDetail": "Questo canale mescola famiglie di modelli. Disponibili ora: {families}.",
+  "conversation.header.oneModelFamily": "Una famiglia",
+  "conversation.header.oneModelFamilyDetail":
+    "Il nuovo lavoro multi-agente attende sulla bacheca finché non è disponibile una seconda famiglia di modelli.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Il nuovo lavoro multi-agente attende sulla bacheca finché non è disponibile una seconda famiglia di modelli. Ritorno previsto: {time}.",
   "conversation.sidePanel.label": "Pannello laterale",
   "conversation.sidePanel.open": "Apri il pannello laterale",
   "conversation.sidePanel.close": "Chiudi il pannello laterale",

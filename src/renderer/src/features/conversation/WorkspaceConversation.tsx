@@ -78,6 +78,7 @@ import { Conversation } from "./Conversation";
 import { useConversationAppLinks } from "./conversation-app-links";
 import { useConversation } from "./conversation-context";
 import type { ConversationThreads } from "./conversation-types";
+import { desktopConversationModes } from "./desktop-conversation-modes";
 import { useDesktopMediaApproval } from "./desktop-media-approval";
 import { FirstChatPrompt } from "./FirstChatPrompt";
 import { readerCanDeleteMessage } from "./message-delete-access";
@@ -716,6 +717,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         canDeleteMessage={canDeleteAgentMessage}
         retriesOnOtherModel={activeServer()?.kind !== "remote" || deletesAnyAgentMessage(activeAgent()?.id)}
         messagePins={messagePinsAction()}
+        modes={desktopConversationModes(activeServer())}
         sendToChannel={sendToChannel()}
         onOpenChannel={platform.chatWindow ? undefined : (channelId) => void channels.open(channelId)}
         onLoadOlder={() => void loadOlderAgentMessages()}

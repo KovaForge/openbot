@@ -265,6 +265,7 @@ export interface ConversationProps {
   canDeleteMessage?: ((message: AgentMessage, agentId?: string) => boolean) | undefined;
   retriesOnOtherModel?: boolean | undefined;
   messagePins?: ConversationMessagePins | undefined;
+  modes?: ConversationModesSource | undefined;
   sendToChannel?: SendToChannelTargets | undefined;
   onOpenChannel?: ((channelId: string) => void) | undefined;
   onLoadOlder?: (() => void) | undefined;
@@ -358,6 +359,13 @@ export type RightPanelMode =
   | "thread";
 
 export type { SidePanelPane };
+
+export interface ConversationModesSource {
+  key: string;
+  freeReset: () => Promise<import("@openbot/contracts/ipc").FreeResetModeStatus | null>;
+  channelFamilies: (channelId: string) => Promise<import("@openbot/contracts/ipc").ChannelModelFamilyStatus | null>;
+  subscribe: (changed: () => void) => () => void;
+}
 
 export interface ConversationMessagePins {
   list: (agentId: string) => Promise<import("@openbot/contracts/ipc").PinnedMessagesSnapshot>;

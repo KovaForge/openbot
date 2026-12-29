@@ -94,6 +94,35 @@ export function channelRequiresMixedModelFamilies(channel: Pick<ChannelDraft, "r
   return channel.requireMixedModelFamilies !== false;
 }
 
+export const CHANNEL_MODEL_FAMILIES_LIMIT = 16;
+
+export interface ChannelModelFamilyStatus {
+  requireMixedModelFamilies: boolean;
+  availableFamilies: string[];
+  mixedAvailable: boolean;
+  nextResetAt: string | null;
+}
+
+export function decodeChannelModelFamilyStatus(value: unknown): ChannelModelFamilyStatus {
+  if (
+    !isDynamicRecord(value) ||
+    typeof value.requireMixedModelFamilies !== "boolean" ||
+    !Array.isArray(value.availableFamilies) ||
+    value.availableFamilies.length > CHANNEL_MODEL_FAMILIES_LIMIT ||
+    !value.availableFamilies.every((family) => isBoundedString(family, 64)) ||
+    typeof value.mixedAvailable !== "boolean" ||
+    !(value.nextResetAt === null || isBoundedString(value.nextResetAt, 80))
+  ) {
+    throw new Error("Invalid channel model family status.");
+  }
+  return {
+    requireMixedModelFamilies: value.requireMixedModelFamilies,
+    availableFamilies: [...value.availableFamilies],
+    mixedAvailable: value.mixedAvailable,
+    nextResetAt: value.nextResetAt,
+  };
+}
+
 export type ChannelBrowser = { kind: "members" } | { kind: "none" } | { kind: "member"; agentId: string };
 
 export const CHANNEL_BROWSER_MEMBERS: ChannelBrowser = { kind: "members" };

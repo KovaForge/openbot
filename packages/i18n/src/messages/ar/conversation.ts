@@ -57,6 +57,19 @@ export const messages = {
     "يبدأ {next} عندما تنتهي السلاسل الجانبية. حتى ذلك الحين، تنتظر الرسائل الجديدة.",
   "conversation.header.modelKeepRunning": "الإبقاء على {running}",
   "conversation.header.modelSwitching": "جارٍ التبديل…",
+  "conversation.header.freeReset": "إعادة تعيين مجانية: {family}",
+  "conversation.header.freeResetDetail":
+    "وضع إعادة التعيين المجانية مفعّل. يستخدم الوكلاء نماذج {family} حاليًا حتى {time}.",
+  "conversation.header.freeResetOpenDetail": "وضع إعادة التعيين المجانية مفعّل. يستخدم الوكلاء نماذج {family} حاليًا.",
+  "conversation.header.freeResetEnding": "إنهاء إعادة التعيين",
+  "conversation.header.freeResetEndingDetail": "يعود الوكلاء إلى نماذجهم الأصلية.",
+  "conversation.header.mixedModels": "نماذج مختلطة",
+  "conversation.header.mixedModelsDetail": "تجمع هذه القناة بين عائلات النماذج. المتاح الآن: {families}.",
+  "conversation.header.oneModelFamily": "عائلة نموذج واحدة",
+  "conversation.header.oneModelFamilyDetail":
+    "ينتظر العمل الجديد متعدد الوكلاء على اللوحة حتى تتوفر عائلة نماذج ثانية.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "ينتظر العمل الجديد متعدد الوكلاء على اللوحة حتى تتوفر عائلة نماذج ثانية. العودة المتوقعة: {time}.",
   "conversation.sidePanel.label": "اللوحة الجانبية",
   "conversation.sidePanel.open": "فتح اللوحة الجانبية",
   "conversation.sidePanel.close": "إغلاق اللوحة الجانبية",

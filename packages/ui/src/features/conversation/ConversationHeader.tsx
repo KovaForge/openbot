@@ -4,6 +4,8 @@ import type { AgentProfile } from "@openbot/ui/data";
 import { AgentAvatar } from "@openbot/ui/features/agents/AgentAvatar";
 import { agentAccessLockLabel } from "@openbot/ui/features/agents/agent-access";
 import { RemoteDesktopIcon } from "@openbot/ui/features/conversation/ConversationIcons";
+import { ConversationModeBadges } from "@openbot/ui/features/conversation/ConversationModeBadges";
+import type { ConversationModes } from "@openbot/ui/features/conversation/conversation-modes";
 import { PinnedMessages, type PinnedMessagesProps } from "@openbot/ui/features/conversation/PinnedMessages";
 import { TabShape } from "@openbot/ui/features/conversation/TabShape";
 import { useText } from "@openbot/ui/text";
@@ -17,6 +19,7 @@ export interface ConversationHeaderProps {
   modelPicker: ComponentProps<typeof ProviderModelPicker>;
   pendingModel?: ConversationHeaderPendingModel | undefined;
   switchingModel?: boolean | undefined;
+  modes?: ConversationModes | undefined;
   onSettingsIntent: () => void;
   onOpenSettings: () => void;
   onOpenChat?: (() => void) | undefined;
@@ -137,6 +140,8 @@ function AgentTitle(props: { title: string }) {
   );
 }
 
+const THREADS_MODE_LABEL_MIN_PX = 720;
+
 function fitHeaderPicker(header: HTMLElement) {
   const parts = () =>
     header.querySelectorAll<HTMLElement>(
@@ -148,9 +153,16 @@ function fitHeaderPicker(header: HTMLElement) {
     for (const part of parts()) observer.observe(part);
     const row = header.querySelector(":scope > .conversation-heading-group > .agent-threads-header");
     if (row) observer.observe(row);
-    if (header.querySelector('.agent-threads-tabs, .agent-threads-header:not([data-mode="tabs"])')) return;
-    if (header.querySelector(".provider-model-trigger")) picker.fit();
-    else delete header.dataset.modelFit;
+    if (header.querySelector('.agent-threads-tabs, .agent-threads-header:not([data-mode="tabs"])')) {
+      header.toggleAttribute("data-mode-compact", header.clientWidth < THREADS_MODE_LABEL_MIN_PX);
+      return;
+    }
+    header.removeAttribute("data-mode-compact");
+    if (header.querySelector(".provider-model-trigger, .conversation-mode-badge")) picker.fit();
+    else {
+      delete header.dataset.modelFit;
+      delete header.dataset.modeFit;
+    }
   };
   const observer = new ResizeObserver(measure);
   observer.observe(header);
@@ -202,6 +214,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         {props.threads}
       </div>
       <div class="conversation-header-actions no-drag">
+        <Show when={props.modes}>{(modes) => <ConversationModeBadges modes={modes()} />}</Show>
         <Show when={props.agent && props.switchingModel}>
           <Badge variant="info-light" class="conversation-model-pending" role="status">
             <Spinner size="sm" />

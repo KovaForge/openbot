@@ -57,6 +57,19 @@ export const messages = {
     "{next} startet, wenn die Neben-Threads fertig sind. Bis dahin warten neue Nachrichten.",
   "conversation.header.modelKeepRunning": "{running} behalten",
   "conversation.header.modelSwitching": "Wird gewechselt…",
+  "conversation.header.freeReset": "Gratis-Reset: {family}",
+  "conversation.header.freeResetDetail":
+    "Gratis-Reset-Modus ist aktiv. Agenten nutzen vorerst {family}-Modelle bis {time}.",
+  "conversation.header.freeResetOpenDetail": "Gratis-Reset-Modus ist aktiv. Agenten nutzen vorerst {family}-Modelle.",
+  "conversation.header.freeResetEnding": "Reset endet",
+  "conversation.header.freeResetEndingDetail": "Agenten kehren zu ihren eigenen Modellen zurück.",
+  "conversation.header.mixedModels": "Gemischte Modelle",
+  "conversation.header.mixedModelsDetail": "Dieser Kanal mischt Modellfamilien. Jetzt verfügbar: {families}.",
+  "conversation.header.oneModelFamily": "Eine Modellfamilie",
+  "conversation.header.oneModelFamilyDetail":
+    "Neue Multi-Agenten-Arbeit wartet auf dem Board, bis eine zweite Modellfamilie verfügbar ist.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Neue Multi-Agenten-Arbeit wartet auf dem Board, bis eine zweite Modellfamilie verfügbar ist. Voraussichtlich zurück: {time}.",
   "conversation.sidePanel.label": "Seitenleiste",
   "conversation.sidePanel.open": "Seitenleiste öffnen",
   "conversation.sidePanel.close": "Seitenleiste schließen",

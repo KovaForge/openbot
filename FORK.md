@@ -180,6 +180,11 @@ Each fork change also gets a plain-language entry in `docs/fork/CHANGELOG.md` (w
 whether it could go upstream as a pull request). Update its status when it merges and when it goes live.
 
 
+- Header mode labels (`packages/ui/src/features/conversation/ConversationModeBadges.tsx`, `conversation-modes.ts`,
+  `src/renderer/src/features/conversation/stores/conversation-modes-store.ts`, `conversation-modes-source.ts`):
+  optional V10 capability `channel-model-families-status-v1` adds `/v1/channels/model-families`, readable by
+  anyone who sees the channel, and the `free-reset-mode-changed` event. The server computes family availability;
+  the UI never does. `ConversationModeBadges.test.tsx` checks each state.
 - Free-reset mode and persistent settings (`src/backend/free-reset-mode.ts`,
   `src/main/free-reset-mode-preference-store.ts`, `src/main/team-api/route-free-reset-mode.ts`,
   `packages/contracts/src/ipc-free-reset-mode.ts`,

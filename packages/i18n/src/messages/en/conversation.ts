@@ -56,6 +56,18 @@ export const messages = defineMessages("conversation", {
     "{next} starts when the side threads finish. Until then, new messages wait.",
   "conversation.header.modelKeepRunning": "Keep {running}",
   "conversation.header.modelSwitching": "Switching…",
+  "conversation.header.freeReset": "Free reset: {family}",
+  "conversation.header.freeResetDetail": "Free-reset mode is on. Agents use {family} models for now, until {time}.",
+  "conversation.header.freeResetOpenDetail": "Free-reset mode is on. Agents use {family} models for now.",
+  "conversation.header.freeResetEnding": "Ending free reset",
+  "conversation.header.freeResetEndingDetail": "Agents are going back to their own models.",
+  "conversation.header.mixedModels": "Mixed models",
+  "conversation.header.mixedModelsDetail": "This channel mixes model families. Available now: {families}.",
+  "conversation.header.oneModelFamily": "One model family",
+  "conversation.header.oneModelFamilyDetail":
+    "New multi-agent work waits on the Board until a second model family is available.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "New multi-agent work waits on the Board until a second model family is available. Expected back {time}.",
   "conversation.sidePanel.label": "Side panel",
   "conversation.sidePanel.open": "Open side panel",
   "conversation.sidePanel.close": "Close side panel",

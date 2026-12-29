@@ -2960,6 +2960,7 @@ const fakeAgents: TeamApiAgents = {
   },
   clearChannelContext: unused("clearChannelContext"),
   compactChannelContext: unused("compactChannelContext"),
+  channelModelFamilies: unused("channelModelFamilies"),
   channelCompactAvailable: (channelId) => {
     record("channelCompactAvailable", channelId);
     const members = new Set(channelService?.store.get(channelId).members.map((member) => member.agentId));

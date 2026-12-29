@@ -248,6 +248,7 @@ type TeamApiAgentMethods = Pick<
   | "clearChannelContext"
   | "compactChannelContext"
   | "channelCompactAvailable"
+  | "channelModelFamilies"
   | "deleteChannelHistory"
   | "compactAgentContext"
   | "compactTaskContext"

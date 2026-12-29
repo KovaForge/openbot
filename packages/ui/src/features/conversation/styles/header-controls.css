@@ -112,12 +112,24 @@
   gap: 6px;
 }
 
-.conversation-model-pending {
+.conversation-model-pending,
+.conversation-mode-badge {
   flex: none;
   gap: 4px;
 }
 
-.conversation-model-pending svg {
+.conversation-header[data-mode-fit] .conversation-mode-label,
+.conversation-header[data-mode-compact] .conversation-mode-label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.conversation-model-pending svg,
+.conversation-mode-badge svg {
   width: 12px;
   height: 12px;
 }

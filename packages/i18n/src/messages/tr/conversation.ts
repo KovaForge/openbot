@@ -57,6 +57,20 @@ export const messages = {
     "{next}, yan konular bitince başlar. O zamana kadar yeni mesajlar bekler.",
   "conversation.header.modelKeepRunning": "{running} kalsın",
   "conversation.header.modelSwitching": "Değiştiriliyor…",
+  "conversation.header.freeReset": "Ücretsiz sıfırlama: {family}",
+  "conversation.header.freeResetDetail":
+    "Ücretsiz sıfırlama modu açık. Ajanlar şimdilik {time} zamanına kadar {family} modellerini kullanıyor.",
+  "conversation.header.freeResetOpenDetail":
+    "Ücretsiz sıfırlama modu açık. Ajanlar şimdilik {family} modellerini kullanıyor.",
+  "conversation.header.freeResetEnding": "Sıfırlama bitiyor",
+  "conversation.header.freeResetEndingDetail": "Ajanlar kendi modellerine geri dönüyor.",
+  "conversation.header.mixedModels": "Karma modeller",
+  "conversation.header.mixedModelsDetail": "Bu kanal model ailelerini karıştırır. Şu an kullanılabilir: {families}.",
+  "conversation.header.oneModelFamily": "Tek model ailesi",
+  "conversation.header.oneModelFamilyDetail":
+    "Yeni çok ajanlı işler, ikinci bir model ailesi kullanılabilir olana kadar panoda bekler.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Yeni çok ajanlı işler, ikinci bir model ailesi kullanılabilir olana kadar panoda bekler. Beklenen dönüş: {time}.",
   "conversation.sidePanel.label": "Yan panel",
   "conversation.sidePanel.open": "Yan paneli aç",
   "conversation.sidePanel.close": "Yan paneli kapat",

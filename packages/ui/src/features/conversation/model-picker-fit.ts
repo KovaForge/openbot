@@ -1,4 +1,4 @@
-const MODEL_FIT: readonly string[] = ["full", "short", "icon"];
+const MODEL_FIT: readonly string[] = ["full", "modes", "short", "icon"];
 
 export function modelPickerFit(header: HTMLElement, overflows: () => boolean, remeasure: () => void) {
   let step = 0;
@@ -6,7 +6,9 @@ export function modelPickerFit(header: HTMLElement, overflows: () => boolean, re
   let released = false;
   const show = (next: number) => {
     step = next;
-    if (next === 0) delete header.dataset.modelFit;
+    if (next < 1) delete header.dataset.modeFit;
+    else header.dataset.modeFit = "icon";
+    if (next < 2) delete header.dataset.modelFit;
     else header.dataset.modelFit = MODEL_FIT[next];
   };
   const fitting = () => {
@@ -23,7 +25,7 @@ export function modelPickerFit(header: HTMLElement, overflows: () => boolean, re
   };
   const fit = () => {
     if (released || sliding) return;
-    step = Math.max(0, MODEL_FIT.indexOf(header.dataset.modelFit ?? ""));
+    step = Math.max(header.dataset.modeFit ? 1 : 0, MODEL_FIT.indexOf(header.dataset.modelFit ?? ""));
     const from = step;
     header.toggleAttribute("data-model-measure", true);
     const to = fitting();

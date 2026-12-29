@@ -18,6 +18,7 @@ import {
   decodeAgentModelListings,
   decodeAgentSteeringModels,
   decodeChannel,
+  decodeChannelModelFamilyStatus,
   decodeChannelPage,
   decodeChannelSummaries,
   decodeCreditsAskMuted,
@@ -173,6 +174,10 @@ import {
   CHANNEL_COMPACT_AVAILABILITY_ROUTE,
   decodeChannelCompactAvailability,
 } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
+import {
+  CHANNEL_MODEL_FAMILIES_ROUTE,
+  CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/channel-mixed-models-v1";
 import {
   CHANNEL_THREADS_CAPABILITY,
   CHANNEL_THREADS_ROUTES,
@@ -1249,6 +1254,18 @@ export function agentIpcHandlers({
                 }),
               )
             : { available: true },
+      }),
+      channelModelFamilies: scopedHandler(parseChannelId, {
+        local: (channelId) => service.channelModelFamilies(channelId),
+        remote: (channelId, serverId) =>
+          remoteServers.supportsCapability(serverId, CHANNEL_MODEL_FAMILIES_STATUS_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, CHANNEL_MODEL_FAMILIES_ROUTE, decodeChannelModelFamilyStatus, {
+                  method: "POST",
+                  body: { channelId },
+                }),
+              )
+            : { requireMixedModelFamilies: false, availableFamilies: [], mixedAvailable: false, nextResetAt: null },
       }),
       getSidebarLayout: scopedQueryHandler({
         local: () => sidebarLayout.getSnapshot(),

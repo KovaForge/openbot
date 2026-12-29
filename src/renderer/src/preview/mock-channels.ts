@@ -5,6 +5,7 @@ import type {
   ChannelCommand,
   ChannelMemory,
   ChannelMessage,
+  ChannelModelFamilyStatus,
   ChannelPage,
   ChannelRoutine,
   ChannelRoutineRun,
@@ -331,6 +332,15 @@ export function createMockChannels(
     channelCompactAvailability: async (channelId: string): Promise<{ available: boolean }> => {
       requireChannel(channelId);
       return { available: true };
+    },
+    channelModelFamilies: async (channelId: string): Promise<ChannelModelFamilyStatus> => {
+      requireChannel(channelId);
+      return {
+        requireMixedModelFamilies: true,
+        availableFamilies: ["anthropic", "google"],
+        mixedAvailable: true,
+        nextResetAt: null,
+      };
     },
     deleteChannelHistory: async (channelId: string): Promise<void> => {
       const channel = requireChannel(channelId);

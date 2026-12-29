@@ -1,6 +1,7 @@
 import {
   type AgentSummary,
   type ChannelDraft,
+  type ChannelModelFamilyStatus,
   channelRequiresMixedModelFamilies,
   decodedModelId,
 } from "@openbot/contracts/ipc";
@@ -94,5 +95,26 @@ export function channelModelFamilyAvailability(
     availableFamilies,
     mixedAvailable: availableFamilies.length >= 2,
     members,
+  };
+}
+
+export function channelModelFamilyStatus(
+  availability: ChannelModelFamilyAvailability,
+  nowMs: number = Date.now(),
+): ChannelModelFamilyStatus {
+  const availableSet = new Set(availability.availableFamilies);
+  let nextResetMs: number | null = null;
+  for (const member of availability.members) {
+    if (member.available || !CORE_MODEL_FAMILIES.has(member.family) || availableSet.has(member.family)) continue;
+    if (!member.resetsAt) continue;
+    const parsed = Date.parse(member.resetsAt);
+    if (!Number.isFinite(parsed) || parsed <= nowMs) continue;
+    if (nextResetMs === null || parsed < nextResetMs) nextResetMs = parsed;
+  }
+  return {
+    requireMixedModelFamilies: availability.requireMixedModelFamilies,
+    availableFamilies: [...availability.availableFamilies],
+    mixedAvailable: availability.mixedAvailable,
+    nextResetAt: nextResetMs === null ? null : new Date(nextResetMs).toISOString(),
   };
 }

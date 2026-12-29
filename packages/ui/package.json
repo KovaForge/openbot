@@ -127,6 +127,8 @@
     "./features/connectors/ConnectorDetailPanel": "./src/features/connectors/ConnectorDetailPanel.tsx",
     "./features/connectors/connector-catalog": "./src/features/connectors/connector-catalog.tsx",
     "./features/connectors/connectors": "./src/features/connectors/connectors.ts",
+    "./features/conversation/ConversationModeBadges": "./src/features/conversation/ConversationModeBadges.tsx",
+    "./features/conversation/conversation-modes": "./src/features/conversation/conversation-modes.ts",
     "./features/conversation/AgentActivity": "./src/features/conversation/AgentActivity.tsx",
     "./features/conversation/file-rows": "./src/features/conversation/file-rows.ts",
     "./features/conversation/chat-chart-view": "./src/features/conversation/chat-chart-view.tsx",

@@ -195,6 +195,7 @@ import {
   type BusyMessageMode,
   browserElementNotes,
   browserHttpSignInPrompts,
+  type ChannelModelFamilyStatus,
   type ChannelTaskRecovery,
   COMPUTER_USE_MCP_SERVER_ID,
   COMPUTER_USE_MCP_SERVER_NAME,
@@ -594,7 +595,7 @@ import { automationRunCommand } from "./automation-command";
 import { BoardNotices } from "./channel-board-notices";
 import { ChannelBoardService } from "./channel-board-service";
 import { requestPerson } from "./channel-management";
-import { channelModelFamilyAvailability, modelFamilyOf } from "./channel-model-families";
+import { channelModelFamilyAvailability, channelModelFamilyStatus, modelFamilyOf } from "./channel-model-families";
 import { FREE_RESET_STATE_FILE, FreeResetMode, resolveExcludedAgentIds } from "./free-reset-mode";
 
 function compactBoardToolCard(card: BoardCard) {
@@ -1742,6 +1743,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           });
         }),
       reconcileBoard: () => this.#reconcileMixedModelBoard(),
+      changed: () => this.#emit({ type: "free-reset-mode-changed" }),
       armTimer: () => this.#routineTimer.arm(),
       errorText: (cause) => this.#mcp.redact(cause instanceof Error ? cause.message : String(cause)),
     });
@@ -9127,6 +9129,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     );
   }
 
+  channelModelFamilies(channelId: string): ChannelModelFamilyStatus {
+    return channelModelFamilyStatus(
+      channelModelFamilyAvailability(this.channels.store.get(channelId), this.#store.list(), this.#usageLimits, {
+        freeResetActive: this.#freeResetOverridesMixedModels(),
+      }),
+    );
+  }
+
   channelCompactAvailable(channelId: string): boolean {
     const members = new Set(this.channels.store.get(channelId).members.map((member) => member.agentId));
     return this.#store.list().some((agent) => members.has(agent.id) && this.#mayCompactOnRequest(agent));
@@ -11029,6 +11039,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   freeResetModeSettingsChanged(): void {
     this.#reconcileMixedModelBoard();
+    this.#emit({ type: "free-reset-mode-changed" });
   }
 
   #reconcileMixedModelBoard(channelId?: string): void {

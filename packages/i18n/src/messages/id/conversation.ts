@@ -58,6 +58,19 @@ export const messages = {
     "{next} dimulai saat utas samping selesai. Sampai saat itu, pesan baru menunggu.",
   "conversation.header.modelKeepRunning": "Pertahankan {running}",
   "conversation.header.modelSwitching": "Beralih…",
+  "conversation.header.freeReset": "Reset gratis: {family}",
+  "conversation.header.freeResetDetail":
+    "Mode reset gratis aktif. Agen menggunakan model {family} sementara hingga {time}.",
+  "conversation.header.freeResetOpenDetail": "Mode reset gratis aktif. Agen menggunakan model {family} sementara.",
+  "conversation.header.freeResetEnding": "Mengakhiri reset",
+  "conversation.header.freeResetEndingDetail": "Agen kembali ke model mereka masing-masing.",
+  "conversation.header.mixedModels": "Model campuran",
+  "conversation.header.mixedModelsDetail": "Kanal ini mencampur keluarga model. Tersedia sekarang: {families}.",
+  "conversation.header.oneModelFamily": "Satu keluarga model",
+  "conversation.header.oneModelFamilyDetail":
+    "Pekerjaan multi-agen baru menunggu di Papan hingga keluarga model kedua tersedia.",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "Pekerjaan multi-agen baru menunggu di Papan hingga keluarga model kedua tersedia. Perkiraan kembali {time}.",
   "conversation.sidePanel.label": "Panel samping",
   "conversation.sidePanel.open": "Buka panel samping",
   "conversation.sidePanel.close": "Tutup panel samping",

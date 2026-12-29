@@ -13,6 +13,7 @@ import { Conversation } from "../conversation/Conversation";
 import { useConversationAppLinks } from "../conversation/conversation-app-links";
 import type { ConversationThreads } from "../conversation/conversation-types";
 import { creditsHoldControls } from "../conversation/credits-hold-controls";
+import { desktopConversationModes } from "../conversation/desktop-conversation-modes";
 import { desktopMediaApprovalDefault } from "../conversation/media-approval-default";
 import { trackUsageLimitShown, useUsageLimitAsk } from "../conversation/usage-limit-ask";
 import { useRemoteDesktop } from "../remote-desktop/remote-desktop-context";
@@ -204,6 +205,7 @@ function DesktopChannelConversation(props: {
   return (
     <Conversation
       channel={view.source}
+      modes={desktopConversationModes(activeServer())}
       sendToChannel={sendToChannelTargets(channels, (channelId) => {
         if (!platform.channelWindow) void channels.open(channelId);
       })}

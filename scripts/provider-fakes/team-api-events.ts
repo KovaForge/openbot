@@ -129,6 +129,7 @@ export function eventAgents(activeTurns: AgentRuntimeSnapshot["activeTurns"] = [
     clearChannelContext: unused("clearChannelContext"),
     compactChannelContext: unused("compactChannelContext"),
     channelCompactAvailable: unused("channelCompactAvailable"),
+    channelModelFamilies: unused("channelModelFamilies"),
     deleteChannelHistory: unused("deleteChannelHistory"),
     compactAgentContext: unused("compactAgentContext"),
     compactTaskContext: unused("compactTaskContext"),

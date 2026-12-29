@@ -58,6 +58,20 @@ export const messages = {
     "サイドスレッドが終わると {next} を使います。それまで新しいメッセージは待機します。",
   "conversation.header.modelKeepRunning": "{running} のままにする",
   "conversation.header.modelSwitching": "切り替え中…",
+  "conversation.header.freeReset": "無料リセット: {family}",
+  "conversation.header.freeResetDetail":
+    "無料リセットモードがオンです。エージェントは {time} まで {family} モデルを使います。",
+  "conversation.header.freeResetOpenDetail":
+    "無料リセットモードがオンです。エージェントは当面 {family} モデルを使います。",
+  "conversation.header.freeResetEnding": "リセット終了中",
+  "conversation.header.freeResetEndingDetail": "エージェントが元のモデルに戻っています。",
+  "conversation.header.mixedModels": "混合モデル",
+  "conversation.header.mixedModelsDetail": "このチャンネルはモデルファミリーを混用します。利用可能: {families}。",
+  "conversation.header.oneModelFamily": "単一ファミリー",
+  "conversation.header.oneModelFamilyDetail":
+    "新しいマルチエージェント作業は、2つ目のモデルファミリーが利用可能になるまでボードで待機します。",
+  "conversation.header.oneModelFamilyUntilDetail":
+    "新しいマルチエージェント作業は、2つ目のモデルファミリーが利用可能になるまでボードで待機します。復旧予定: {time}。",
   "conversation.sidePanel.label": "サイドパネル",
   "conversation.sidePanel.open": "サイドパネルを開く",
   "conversation.sidePanel.close": "サイドパネルを閉じる",

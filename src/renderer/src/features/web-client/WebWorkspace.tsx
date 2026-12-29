@@ -357,6 +357,7 @@ import { createHostCreationDefault } from "../agents/host-creation-default";
 import { sendToChannelTargets } from "../channels/send-to-channel-targets";
 import { WebComputersPage } from "../computers/WebComputersPage";
 import { backgroundWorkKey } from "../conversation/background-work-key";
+import { conversationModesSource } from "../conversation/conversation-modes-source";
 import { dashboardModelPicker } from "../dashboard/dashboard-model-picker";
 import { createFollowUps } from "../follow-ups/FollowUps";
 import { createAppStudioSwitch } from "../game-studio/app-studio-switch";
@@ -2626,6 +2627,15 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const agentId = workspace.state.selectedId;
     return agentId ? workspace.deleteMessage(agentId, messageId) : Promise.resolve();
   };
+  const webConversationModes = createMemo(() => {
+    const families = workspace.runtime.channelModelFamilies;
+    return conversationModesSource({
+      server: server(),
+      readFreeReset: hostFreeResetModeCalls.getFreeResetMode,
+      readChannelFamilies: families,
+      onEvent: workspace.onHostEvent,
+    });
+  });
   const messagePinsSupported = createMemo(() => workspace.state.capabilities.includes(MESSAGE_PINS_CAPABILITY));
   const agentMessagePins = createMemo(() => {
     const { listPinnedMessages: list, setMessagePinned: set } = workspace.runtime;
@@ -5450,6 +5460,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         runtime={runtime}
                         appSettingOpener={webSettingOpener}
                         channel={channelView.source}
+                        modes={webConversationModes()}
                         sendToChannel={sendToChannel()}
                         threads={channelThreads()}
                         notice={<ChannelErrorNotice />}
@@ -5716,6 +5727,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   canDeleteMessage={canDeleteAgentMessage}
                   retriesOnOtherModel={deletesAnyAgentMessage(workspace.state.selectedId ?? undefined)}
                   messagePins={agentMessagePins()}
+                  modes={webConversationModes()}
                   onLoadOlder={() => void workspace.older()}
                   discontinuous={workspace.conversation()?.around === true}
                   onLoadLatest={workspace.loadLatest}
