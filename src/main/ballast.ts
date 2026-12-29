@@ -126,7 +126,7 @@ export class Ballast {
   #logPosition = 0;
   #pools = new Map<string, BallastPool>();
 
-  observe(id: string, family: BallastFamily, windows: readonly AccountUsageWindow[], now: number): void {
+  observe(id: string, family: BallastFamily, windows: readonly AccountUsageWindow[], now: number): boolean {
     const previous = this.#readings.get(id);
     const turns = previous?.turns ?? 0;
     const short = observeWindow(
@@ -149,6 +149,7 @@ export class Ballast {
     }
     this.#readings.delete(id);
     this.#readings.set(id, { family, short, weekly, turns });
+    return short !== (previous?.short ?? null) || weekly !== (previous?.weekly ?? null);
   }
 
   completedTurn(poolId: string): void {
@@ -158,6 +159,17 @@ export class Ballast {
 
   pool(id: string): BallastPool | undefined {
     return this.#pools.get(id);
+  }
+
+  poolAt(id: string, now: number): BallastPool | undefined {
+    return this.#scorePools(now).find((pool) => pool.id === id);
+  }
+
+  #scorePools(now: number): BallastPool[] {
+    const pools = [...this.#readings].map(([id, reading]) => scorePool(id, reading, now));
+    const total = pools.reduce((sum, pool) => sum + pool.score, 0);
+    for (const pool of pools) pool.targetShare = total > 0 ? (pool.score / total) * 100 : 0;
+    return pools;
   }
 
   evaluate(seats: readonly Seat[], mode: BallastMode, now: number, manualSurge: boolean): BallastDecision[] {
@@ -181,12 +193,23 @@ export class Ballast {
     mode: BallastMode,
     now: number,
     manualSurge: boolean,
+    onKeep?: (decision: BallastDecision) => void,
+    onExpire?: (pool: BallastPool) => void,
   ): Generator<BallastDecision, void, "apply" | "queue" | "refused" | undefined> {
-    const pools = [...this.#readings].map(([id, reading]) => scorePool(id, reading, now));
-    const total = pools.reduce((sum, pool) => sum + pool.score, 0);
-    this.#pools = new Map(
-      pools.map((pool) => [pool.id, { ...pool, targetShare: total > 0 ? (pool.score / total) * 100 : 0 }]),
-    );
+    const pools = this.#scorePools(now);
+    if (onExpire) {
+      for (const pool of pools) {
+        const previous = this.#pools.get(pool.id);
+        const reading = this.#readings.get(pool.id);
+        if (
+          (previous?.short && reading?.short && !pool.short) ||
+          (previous?.weekly && reading?.weekly && !pool.weekly)
+        ) {
+          onExpire(pool);
+        }
+      }
+    }
+    this.#pools = new Map(pools.map((pool) => [pool.id, pool]));
     if (mode === "off" || manualSurge || !pools.length) return;
     const assigned = new Map<string, number>();
     const used = { builder: new Set<BallastFamily>(), advisor: new Set<BallastFamily>() };
@@ -249,6 +272,7 @@ export class Ballast {
         action: move ? "recommend" : "keep",
       };
       this.record(decision);
+      if (!move) onKeep?.(decision);
       const outcome = move ? yield decision : undefined;
       if (outcome) this.record({ ...decision, action: outcome });
       const allocation = move && outcome !== "refused" ? target : current;

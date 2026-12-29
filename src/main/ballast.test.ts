@@ -1,7 +1,12 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AccountUsageWindow, AgentSummary, BallastFamily } from "@openbot/contracts/ipc";
-import { describe, expect, it } from "vitest";
+import { Effect } from "effect";
+import { describe, expect, it, vi } from "vitest";
 import { Ballast } from "./ballast";
 import { BallastController } from "./ballast-controller";
+import { type BallastLogEvent, BallastLogFile } from "./ballast-log";
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 0, 1);
@@ -185,7 +190,7 @@ describe("Ballast controller", () => {
       expect(controller.expirySurge()).toBe(false);
       expect(changes).toEqual([false, false]);
     } finally {
-      controller.dispose();
+      await controller.dispose();
     }
   });
 
@@ -224,7 +229,413 @@ describe("Ballast controller", () => {
       expect(applied).toEqual(["core"]);
       expect(controller.status().pinnedAgentIds).toEqual(["reserve", "excluded", "pinned"]);
     } finally {
-      controller.dispose();
+      await controller.dispose();
+    }
+  });
+
+  it("logs mode, observe, decision, and availability events through the sink", async () => {
+    const events: BallastLogEvent[] = [];
+    const controller = new BallastController({ record: (event) => events.push(event) });
+    let agents: AgentSummary[] = [ballastTestAgent("core")];
+    let manualSurge = false;
+    let applyOutcome: "apply" | "queue" | "refused" = "apply";
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const now = Date.now();
+    try {
+      controller.connect(
+        {
+          agents: () => agents,
+          readiness: () => () => true,
+          apply: async (agent, choice) => {
+            if (applyOutcome === "apply") {
+              agents = agents.map((entry) =>
+                entry.id === agent.id
+                  ? {
+                      ...entry,
+                      provider: choice.provider,
+                      model: choice.model,
+                      providerAccountId: choice.providerAccountId,
+                      reasoningEffort: choice.reasoningEffort ?? entry.reasoningEffort,
+                    }
+                  : entry,
+              );
+            }
+            return applyOutcome;
+          },
+          manualSurge: () => manualSurge,
+          excluded: () => [],
+          changed: () => {},
+        },
+        "shadow",
+      );
+      await settle();
+
+      controller.observe({ id: "grok", primary: window(300, 90, now + HOUR), secondary: null }, now);
+      controller.observe(
+        { id: "claude", readFailed: true, primary: window(300, 90, now + HOUR), secondary: null },
+        now,
+      );
+      controller.observe({ id: "claude", primary: window(300, 5, now + HOUR), secondary: null }, now);
+      controller.observe(
+        {
+          id: "codex",
+          primary: window(300, 90, now + HOUR),
+          secondary: window(10_080, 90, now + 6 * HOUR),
+        },
+        now,
+      );
+      await settle();
+
+      expect(events.filter((event) => event.kind === "mode")).toEqual([{ kind: "mode", from: "off", to: "shadow" }]);
+      const observations = events.filter((event) => event.kind === "observe");
+      expect(observations).toHaveLength(2);
+      expect(observations).toContainEqual(
+        expect.objectContaining({
+          kind: "observe",
+          poolId: "claude:default",
+          family: "anthropic",
+          regime: "cooling",
+          score: 0,
+          targetShare: 0,
+        }),
+      );
+      expect(observations).toContainEqual(
+        expect.objectContaining({
+          kind: "observe",
+          poolId: "codex:default",
+          family: "openai",
+          regime: "surge",
+          targetShare: 100,
+        }),
+      );
+      expect(events.filter((event) => event.kind === "decision")).toEqual([
+        expect.objectContaining({
+          kind: "decision",
+          agentId: "core",
+          fromPool: "claude:default",
+          toPool: "codex:default",
+          fromModel: { provider: "claude", model: "claude-sonnet-5-6", effort: "medium" },
+          toModel: { provider: "codex", model: "gpt-6.2-sol", effort: "medium" },
+          reason: "emergency",
+          action: "recommend",
+          fromScore: 0,
+          fromRegime: "cooling",
+          toRegime: "surge",
+        }),
+      ]);
+
+      applyOutcome = "apply";
+      controller.setMode("auto");
+      await settle();
+      expect(events.filter((event) => event.kind === "mode")).toEqual([
+        { kind: "mode", from: "off", to: "shadow" },
+        { kind: "mode", from: "shadow", to: "auto" },
+      ]);
+      expect(events.filter((event) => event.kind === "decision").at(-1)).toMatchObject({
+        kind: "decision",
+        agentId: "core",
+        fromPool: "claude:default",
+        toPool: "codex:default",
+        reason: "emergency",
+        action: "apply",
+      });
+      expect(events.filter((event) => event.kind === "availability")).toContainEqual({
+        kind: "availability",
+        mode: "auto",
+        expirySurge: true,
+        manualSurge: false,
+        holds: { core: (now + HOUR) / 1_000 },
+      });
+
+      manualSurge = true;
+      controller.schedule();
+      await settle();
+      expect(events.filter((event) => event.kind === "availability").at(-1)).toEqual({
+        kind: "availability",
+        mode: "auto",
+        expirySurge: false,
+        manualSurge: true,
+        holds: {},
+      });
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it("logs manual surge toggles without notifying the Board of an availability change", async () => {
+    const events: BallastLogEvent[] = [];
+    const controller = new BallastController({ record: (event) => events.push(event) });
+    const changed = vi.fn();
+    let manualSurge = false;
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+    try {
+      controller.connect(
+        {
+          agents: () => [],
+          readiness: () => () => true,
+          apply: async () => "refused",
+          manualSurge: () => manualSurge,
+          excluded: () => [],
+          changed,
+        },
+        "auto",
+      );
+      await settle();
+      manualSurge = true;
+      controller.schedule();
+      await settle();
+      manualSurge = false;
+      controller.schedule();
+      await settle();
+      controller.schedule();
+      await settle();
+
+      expect(changed.mock.calls).toEqual([[false], [false], [false], [false]]);
+      expect(events.filter((event) => event.kind === "availability")).toEqual(
+        [false, true, false].map((manualSurge) => ({
+          kind: "availability",
+          mode: "auto",
+          expirySurge: false,
+          manualSurge,
+          holds: {},
+        })),
+      );
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it("logs each accepted sample at its own time and logs the state after a timed window expiry", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const events: BallastLogEvent[] = [];
+    const controller = new BallastController({ record: (event) => events.push(event) });
+    const reset = NOW + HOUR;
+    const weekly = window(10_080, 90, NOW + 6 * HOUR);
+    try {
+      controller.connect(
+        {
+          agents: () => [],
+          readiness: () => () => true,
+          apply: async () => "refused",
+          manualSurge: () => false,
+          excluded: () => [],
+          changed: () => {},
+        },
+        "shadow",
+      );
+      controller.observe({ id: "claude", primary: window(300, 90, reset), secondary: weekly }, NOW - 2_000);
+      controller.observe({ id: "claude", primary: window(300, 90, reset), secondary: weekly }, NOW - 1_000);
+      await vi.advanceTimersByTimeAsync(0);
+
+      const observations = () => events.filter((event) => event.kind === "observe");
+      expect(observations()).toMatchObject([
+        { at: new Date(NOW - 2_000).toISOString(), poolId: "claude:default", short: { percentLeft: 90, perHour: 2 } },
+        {
+          at: new Date(NOW - 1_000).toISOString(),
+          poolId: "claude:default",
+          short: { percentLeft: 90, perHour: expect.any(Number) },
+          weekly: { percentLeft: 90 },
+          regime: "surge",
+          targetShare: 100,
+        },
+      ]);
+      expect(observations()[1]?.short?.perHour).toBeLessThan(2);
+
+      await vi.advanceTimersByTimeAsync(HOUR);
+      expect(observations()).toHaveLength(3);
+      expect(observations()[2]).toMatchObject({
+        at: new Date(reset).toISOString(),
+        poolId: "claude:default",
+        short: null,
+        weekly: { percentLeft: 90 },
+        score: 0,
+        regime: "balanced",
+        targetShare: 0,
+      });
+      await vi.advanceTimersByTimeAsync(5 * HOUR);
+      expect(observations()).toHaveLength(4);
+      expect(observations()[3]).toMatchObject({
+        at: new Date(NOW + 6 * HOUR).toISOString(),
+        short: null,
+        weekly: null,
+      });
+    } finally {
+      await controller.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("flushes a deferred move and its availability to disk during shutdown", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "openbot-ballast-shutdown-"));
+    const log = new BallastLogFile({ directory });
+    const controller = new BallastController(log);
+    const moveStarted = Promise.withResolvers<void>();
+    const move = Promise.withResolvers<"apply">();
+    const agents = vi.fn(() => [ballastTestAgent("core")]);
+    const now = Date.now();
+    try {
+      controller.connect(
+        {
+          agents,
+          readiness: () => () => true,
+          apply: () => {
+            moveStarted.resolve();
+            return move.promise;
+          },
+          manualSurge: () => false,
+          excluded: () => [],
+          changed: () => {},
+        },
+        "auto",
+      );
+      controller.observe({ id: "claude", primary: window(300, 5, now + HOUR), secondary: null }, now);
+      controller.observe({ id: "codex", primary: window(300, 90, now + HOUR), secondary: null }, now);
+      await moveStarted.promise;
+
+      controller.schedule();
+      const shutdown = controller.dispose().then(() => Effect.runPromise(log.close()));
+      controller.schedule();
+      move.resolve("apply");
+      await shutdown;
+
+      const rows = (await readFile(log.path, "utf8"))
+        .trim()
+        .split("\n")
+        .map((row) => JSON.parse(row));
+      expect(rows.slice(-2)).toMatchObject([
+        { kind: "decision", agentId: "core", action: "apply" },
+        { kind: "availability", mode: "auto", holds: { core: (now + HOUR) / 1_000 } },
+      ]);
+      expect(agents).toHaveBeenCalledTimes(1);
+    } finally {
+      move.resolve("apply");
+      await controller.dispose();
+      await Effect.runPromise(log.close());
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("logs a fixed evaluation error code even when the exception contains an unlabeled token", async () => {
+    const events: BallastLogEvent[] = [];
+    const controller = new BallastController({ record: (event) => events.push(event) });
+    try {
+      controller.connect(
+        {
+          agents: () => {
+            throw new Error("G8hxR2qpN5wVm4zF3yL7");
+          },
+          readiness: () => () => true,
+          apply: async () => "refused",
+          manualSurge: () => false,
+          excluded: () => [],
+          changed: () => {},
+        },
+        "auto",
+      );
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(events.filter((event) => event.kind === "error")).toEqual([
+        { kind: "error", message: "evaluation-failed" },
+      ]);
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it("deduplicates identical keep decisions per agent while logging transitions and every move attempt", async () => {
+    const events: BallastLogEvent[] = [];
+    const controller = new BallastController({ record: (event) => events.push(event) });
+    let applyOutcome: "apply" | "queue" | "refused" = "refused";
+    const agents = [ballastTestAgent("core")];
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const now = Date.now();
+    try {
+      controller.connect(
+        {
+          agents: () => agents,
+          readiness: () => () => true,
+          apply: async () => applyOutcome,
+          manualSurge: () => false,
+          excluded: () => [],
+          changed: () => {},
+        },
+        "auto",
+      );
+      controller.observe({ id: "claude", primary: window(300, 90, now + HOUR), secondary: null }, now);
+      controller.observe({ id: "codex", primary: window(300, 80, now + HOUR), secondary: null }, now);
+      await settle();
+
+      controller.schedule();
+      await settle();
+      controller.schedule();
+      await settle();
+
+      const decisionEvents = () => events.filter((event) => event.kind === "decision");
+      expect(decisionEvents()).toHaveLength(1);
+      expect(decisionEvents()[0]).toMatchObject({
+        agentId: "core",
+        action: "keep",
+        reason: "balanced",
+        fromPool: "claude:default",
+        toPool: "claude:default",
+      });
+
+      controller.observe({ id: "claude", primary: window(300, 89, now + HOUR), secondary: null }, now + 1_000);
+      controller.observe({ id: "codex", primary: window(300, 90, now + HOUR), secondary: null }, now + 1_000);
+      await settle();
+      controller.schedule();
+      await settle();
+
+      expect(decisionEvents()).toHaveLength(2);
+      expect(decisionEvents()[1]).toMatchObject({
+        agentId: "core",
+        action: "keep",
+        reason: "hysteresis",
+        fromPool: "claude:default",
+        toPool: "codex:default",
+      });
+
+      controller.observe({ id: "claude", primary: window(300, 5, now + HOUR), secondary: null }, now + 2_000);
+      await settle();
+      controller.schedule();
+      await settle();
+
+      expect(decisionEvents()).toHaveLength(4);
+      expect(decisionEvents()[2]).toMatchObject({ agentId: "core", action: "refused", reason: "emergency" });
+      expect(decisionEvents()[3]).toMatchObject({ agentId: "core", action: "refused", reason: "emergency" });
+
+      applyOutcome = "queue";
+      controller.schedule();
+      await settle();
+      expect(decisionEvents()).toHaveLength(5);
+      expect(decisionEvents()[4]).toMatchObject({ agentId: "core", action: "queue", reason: "emergency" });
+
+      controller.observe({ id: "claude", primary: window(300, 95, now + HOUR), secondary: null }, now + 3_000);
+      await settle();
+      controller.schedule();
+      await settle();
+      expect(decisionEvents()).toHaveLength(6);
+      expect(decisionEvents()[5]).toMatchObject({
+        agentId: "core",
+        action: "keep",
+        reason: "cooldown",
+        fromPool: "claude:default",
+        toPool: "codex:default",
+      });
+
+      controller.observe({ id: "claude", primary: window(300, 95, now + 0.5 * HOUR), secondary: null }, now + 4_000);
+      await settle();
+      controller.schedule();
+      await settle();
+      expect(decisionEvents()).toHaveLength(7);
+      expect(decisionEvents()[6]).toMatchObject({
+        agentId: "core",
+        action: "keep",
+        reason: "balanced",
+        fromPool: "claude:default",
+        toPool: "claude:default",
+      });
+    } finally {
+      await controller.dispose();
     }
   });
 });

@@ -20,7 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Merged (staged for live switch) | No (keep in fork) |
+| [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live (NDJSON logging staged next) | After 2-week soak (generalize first) |
 | [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | [OBIP014](../proposals/OBIP014-global-agent-activity-pill.md) | Live | Issue first |
 | [Stop short saved Vault passwords from false-blocking settings backups](#stop-short-saved-vault-passwords-from-false-blocking-settings-backups) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No (config-sync only) |
 | [Top-level Approvals page with live rail badge](#top-level-approvals-page-with-live-rail-badge) | [OBIP022](../proposals/OBIP022-approvals-inbox.md) | Live | Open: [openbot-hub/openbot#44453](https://github.com/openbot-hub/openbot/pull/44453) |
@@ -89,10 +89,11 @@ Ballast reads the existing provider quota data, weighs the five-hour and weekly 
 and gives unspent weekly quota a boost near its reset when the five-hour window has room.
 **Off** is the default. **Shadow** records recommendations and **Auto** switches eligible agents
 between turns. The panel includes pool headroom, estimated runway, target share, pinned agents,
-and recent decisions. Manual Free-Reset Mode and existing mixed-model channel settings remain available.
+and recent decisions, backed by rotating persistent telemetry in `logs/ballast.ndjson` (5 MiB + `.1`).
+Manual Free-Reset Mode and existing mixed-model channel settings remain available.
 
-- **Status**: Merged (staged in slot A for idle switch).
-- **Upstream PR**: Maybe (the current model policy is specific to this fork).
+- **Status**: Live (persistent `ballast.ndjson` telemetry merged for next idle switch).
+- **Upstream PR**: Planned after ~2-week soak audit and bug-fix pass (generalize hardcoded model/role policy first).
 
 ### Global agent activity status pill with CCTV-style active feed
 

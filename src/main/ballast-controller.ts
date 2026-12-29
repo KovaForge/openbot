@@ -4,13 +4,16 @@ import {
   type AccountUsageWindow,
   type AgentBackupModelChoice,
   type AgentSummary,
+  type BallastDecision,
   type BallastFamily,
   type BallastMode,
+  type BallastPool,
   type BallastStatus,
   decodedModelId,
 } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Ballast, ballastPoolId } from "./ballast";
+import type { BallastLogModel, BallastLogSink } from "./ballast-log";
 
 const logger = createOpenBotLogger("ballast");
 
@@ -67,23 +70,35 @@ interface Runtime {
 export class BallastController {
   readonly #engine = new Ballast();
   readonly #home = new Map<string, AgentBackupModelChoice>();
+  readonly #log: BallastLogSink | undefined;
+  readonly #lastDecision = new Map<string, string>();
   #mode: BallastMode = "off";
   #runtime: Runtime | undefined;
   #scheduled = false;
-  #running = false;
+  #evaluation: Promise<void> | undefined;
+  #closing = false;
   #availability = "[false,[]]";
+  #loggedAvailability = JSON.stringify(["off", false, false, []]);
   #lastMode: BallastMode = "off";
   #surge = false;
   #retryWhenIdle = new Set<string>();
   #resetTimer: ReturnType<typeof setTimeout> | undefined;
 
+  constructor(log?: BallastLogSink) {
+    this.#log = log;
+  }
+
   connect(runtime: Runtime, mode: BallastMode): void {
+    if (this.#closing) return;
     this.#runtime = runtime;
     this.setMode(mode);
   }
 
   setMode(mode: BallastMode): void {
+    if (this.#closing) return;
+    const previous = this.#mode;
     this.#mode = mode;
+    if (previous !== mode) this.#log?.record({ kind: "mode", from: previous, to: mode });
     this.schedule();
   }
 
@@ -102,12 +117,33 @@ export class BallastController {
   }
 
   observe(limit: AccountUsageLimit, now = Date.now()): void {
+    if (this.#closing) return;
     const family = providerFamily(limit.id);
     if (!family || limit.readFailed || limit.sharedQuotaWith) return;
     const windows = windowsFor(limit, limit.id === "antigravity" ? "gemini-4-neon" : undefined);
     if (!windows.length) return;
-    this.#engine.observe(ballastPoolId(limit.id, limit.accountId), family, windows, now);
+    const poolId = ballastPoolId(limit.id, limit.accountId);
+    const accepted = this.#engine.observe(poolId, family, windows, now);
+    if (this.#log && accepted) {
+      const pool = this.#engine.poolAt(poolId, now);
+      if (pool) this.#recordPool(pool, now);
+    }
     this.schedule();
+  }
+
+  #recordPool(pool: BallastPool, now: number): void {
+    const { id: poolId, family, short, weekly, score, regime, targetShare } = pool;
+    this.#log?.record({
+      kind: "observe",
+      at: new Date(now).toISOString(),
+      poolId,
+      family,
+      short,
+      weekly,
+      score,
+      regime,
+      targetShare,
+    });
   }
 
   completedTurn(agent: AgentSummary): void {
@@ -119,9 +155,16 @@ export class BallastController {
     return this.#mode === "auto" && this.#surge && !this.#runtime?.manualSurge();
   }
 
-  dispose(): void {
+  async dispose(): Promise<void> {
+    this.#closing = true;
+    this.#scheduled = false;
     if (this.#resetTimer) clearTimeout(this.#resetTimer);
-    this.#runtime = undefined;
+    this.#resetTimer = undefined;
+    try {
+      await this.#evaluation;
+    } finally {
+      this.#runtime = undefined;
+    }
   }
 
   blockedUntil(agent: AgentSummary): { resetsAt: number | null } | null {
@@ -145,17 +188,21 @@ export class BallastController {
   }
 
   schedule(): void {
+    if (this.#closing) return;
     this.#scheduled = true;
-    if (this.#running || !this.#runtime) return;
-    this.#running = true;
-    queueMicrotask(() => {
-      void this.#evaluate()
-        .catch(() => logger.warn("Ballast could not evaluate quota allocation."))
-        .finally(() => {
-          this.#running = false;
-          if (this.#scheduled && this.#runtime) this.schedule();
-        });
-    });
+    if (this.#evaluation || !this.#runtime) return;
+    this.#evaluation = Promise.resolve()
+      .then(() => {
+        if (!this.#closing) return this.#evaluate();
+      })
+      .catch(() => {
+        logger.warn("Ballast could not evaluate quota allocation.");
+        this.#log?.record({ kind: "error", message: "evaluation-failed" });
+      })
+      .finally(() => {
+        this.#evaluation = undefined;
+        if (this.#scheduled) this.schedule();
+      });
   }
 
   async #evaluate(): Promise<void> {
@@ -212,7 +259,25 @@ export class BallastController {
       return [{ id: agent.id, role, current: activePool(agent), choices: [...byPool.keys()] }];
     });
     const now = Date.now();
-    const allocation = this.#engine.allocate(seats, mode, now, manualSurge);
+    const seatIds = new Set(seats.map((seat) => seat.id));
+    for (const id of this.#lastDecision.keys()) if (!seatIds.has(id)) this.#lastDecision.delete(id);
+    const kept: BallastDecision[] = [];
+    const flushKept = () => {
+      for (const decision of kept) {
+        const agent = agentById.get(decision.agentId);
+        const choice = decision.to ? options.get(decision.agentId)?.get(decision.to.id) : undefined;
+        this.#recordDecision(decision, decision.action, agent, choice);
+      }
+      kept.length = 0;
+    };
+    const allocation = this.#engine.allocate(
+      seats,
+      mode,
+      now,
+      manualSurge,
+      (decision) => kept.push(decision),
+      this.#log ? (pool) => this.#recordPool(pool, now) : undefined,
+    );
     let step = allocation.next();
     const pools = [...this.#engine.pools()];
     this.#surge = pools.some((pool) => eligiblePools.has(pool.id) && pool.regime === "surge" && pool.score > 0);
@@ -230,20 +295,26 @@ export class BallastController {
         if (hold && ready(agent.id, agent)) holds.set(agent.id, hold.resetsAt);
       }
     }
-    const availability = JSON.stringify([this.expirySurge(), [...holds]]);
+    const expirySurge = this.expirySurge();
+    const availability = JSON.stringify([expirySurge, [...holds]]);
     let availabilityChanged = this.#availability !== availability;
     this.#availability = availability;
+    flushKept();
     while (!step.done) {
       const decision = step.value;
+      const agent = agentById.get(decision.agentId);
+      const choice = decision.to ? options.get(decision.agentId)?.get(decision.to.id) : undefined;
       if (mode !== "auto") {
+        this.#recordDecision(decision, "recommend", agent, choice);
         step = allocation.next(undefined);
+        flushKept();
         continue;
       }
-      if (this.#mode !== "auto" || runtime.manualSurge()) break;
-      const agent = agentById.get(decision.agentId);
-      const choice = decision.to && options.get(decision.agentId)?.get(decision.to.id);
+      if (this.#closing || this.#mode !== "auto" || runtime.manualSurge()) break;
       if (!agent || !choice || this.#pinned(agent)) {
+        this.#recordDecision(decision, "refused", agent, choice);
         step = allocation.next("refused");
+        flushKept();
         continue;
       }
       let action: "apply" | "queue" | "refused" = "refused";
@@ -262,10 +333,67 @@ export class BallastController {
       if (action === "refused") this.#retryWhenIdle.add(agent.id);
       else this.#retryWhenIdle.delete(agent.id);
       if (action === "apply") availabilityChanged = true;
+      this.#recordDecision(decision, action, agent, choice);
       step = allocation.next(action);
+      flushKept();
+    }
+    if (this.#log) {
+      const loggedAvailability = JSON.stringify([mode, manualSurge, expirySurge, [...holds]]);
+      if (this.#loggedAvailability !== loggedAvailability || availabilityChanged) {
+        this.#log.record({
+          kind: "availability",
+          mode,
+          expirySurge,
+          manualSurge,
+          holds: Object.fromEntries(holds),
+        });
+        this.#loggedAvailability = loggedAvailability;
+      }
     }
     const modeChanged = mode !== this.#lastMode;
     this.#lastMode = mode;
     if (mode !== "off" || modeChanged || availabilityChanged) runtime.changed(availabilityChanged);
+  }
+
+  #modelFor(choice: { provider: string; model: string; reasoningEffort?: string | undefined }): BallastLogModel {
+    return {
+      provider: choice.provider,
+      model: decodedModelId(choice.model),
+      effort: choice.reasoningEffort ?? null,
+    };
+  }
+
+  #recordDecision(
+    decision: BallastDecision,
+    action: BallastDecision["action"],
+    agent: AgentSummary | undefined,
+    toChoice: AgentBackupModelChoice | undefined,
+  ): void {
+    if (!this.#log) return;
+    const fromPool = decision.from?.id ?? null;
+    const toPool = decision.to?.id ?? null;
+    const key = JSON.stringify([action, decision.reason, fromPool, toPool]);
+    if (action === "keep" && this.#lastDecision.get(decision.agentId) === key) return;
+    this.#lastDecision.set(decision.agentId, key);
+    const fromModel = agent ? this.#modelFor(agent) : null;
+    const toModel = toChoice
+      ? this.#modelFor(toChoice)
+      : decision.to && agent && decision.to.id === activePool(agent)
+        ? fromModel
+        : null;
+    this.#log.record({
+      kind: "decision",
+      agentId: decision.agentId,
+      fromPool,
+      toPool,
+      fromModel,
+      toModel,
+      reason: decision.reason,
+      action,
+      fromScore: decision.from?.score ?? null,
+      toScore: decision.to?.score ?? null,
+      fromRegime: decision.from?.regime ?? null,
+      toRegime: decision.to?.regime ?? null,
+    });
   }
 }

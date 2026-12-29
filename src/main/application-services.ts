@@ -261,6 +261,7 @@ import {
 } from "./background-compaction-preference-store";
 import { agentOfFolder, listBackgroundProcesses, stopBackgroundProcess } from "./background-processes";
 import { BallastController, isBallastReserve } from "./ballast-controller";
+import { BallastLogFile } from "./ballast-log";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
 import { BitwardenConnectorService } from "./bitwarden-connector-service";
@@ -2394,7 +2395,12 @@ export async function createApplicationServices({
     join(app.getPath("userData"), HOST_TURN_LIMITS_PREFERENCE_FILE),
     () => hostMemory?.turnLimit() ?? null,
   );
-  const ballastController = new BallastController();
+  const ballastLog = new BallastLogFile({ directory: join(app.getPath("userData"), "logs") });
+  const ballastController = new BallastController(ballastLog);
+  teardown.push(TEARDOWN_ORDER.service, "Ballast", async () => {
+    await ballastController.dispose();
+    await Effect.runPromise(ballastLog.close());
+  });
   const ballastSettings = new PreferenceStore<{ mode: BallastMode }>({
     path: join(app.getPath("userData"), "openbot-ballast-settings-v1.json"),
     defaultValue: { mode: "off" },
@@ -3604,7 +3610,6 @@ export async function createApplicationServices({
     },
     ballastSettings.get().mode,
   );
-  teardown.push(TEARDOWN_ORDER.service, "Ballast", () => ballastController.dispose());
   const ballast = {
     status: () => ballastController.status(),
     update: (mode: BallastMode) =>
