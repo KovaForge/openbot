@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BALLAST_VERSION } from "./ballast";
 import { BALLAST_LOG_FILE_NAME, BALLAST_LOG_MAX_BYTES, type BallastLogEvent, BallastLogFile } from "./ballast-log";
 
 function parseNdjson(text: string) {
@@ -96,7 +97,10 @@ describe("BallastLogFile", () => {
     const lines = parseNdjson(raw);
     expect(lines).toHaveLength(5);
     expect(lines.map((line) => line.kind)).toEqual(["mode", "observe", "decision", "availability", "error"]);
-    for (const line of lines) expect(typeof line.at).toBe("string");
+    for (const line of lines) {
+      expect(typeof line.at).toBe("string");
+      expect(line.version).toBe(BALLAST_VERSION);
+    }
     expect(lines[0]).toMatchObject({ kind: "mode", from: "off", to: "auto" });
     expect(lines[1]).toMatchObject({
       kind: "observe",
@@ -128,7 +132,7 @@ describe("BallastLogFile", () => {
 
     const afterClose = parseNdjson(await readFile(log.path, "utf8"));
     expect(afterClose).toHaveLength(6);
-    expect(afterClose[5]).toMatchObject({ kind: "mode", from: "auto", to: "off" });
+    expect(afterClose[5]).toMatchObject({ kind: "mode", from: "auto", to: "off", version: BALLAST_VERSION });
   });
 
   it("rotates ballast.ndjson to ballast.ndjson.1 once maxBytes is reached", async () => {

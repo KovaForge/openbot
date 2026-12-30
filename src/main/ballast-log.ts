@@ -1,7 +1,9 @@
 import { join } from "node:path";
 import type { BallastDecision, BallastFamily, BallastMode, BallastPool, BallastWindow } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { toLogValue } from "@openbot/logging";
 import { Effect, Exit, Scope, Semaphore } from "effect";
+import { BALLAST_VERSION } from "./ballast";
 import { appendRotatingLines } from "./trace-file";
 
 export const BALLAST_LOG_FILE_NAME = "ballast.ndjson";
@@ -102,7 +104,8 @@ export class BallastLogFile implements BallastLogSink {
     if (this.#closed) return;
     if (this.#pending.length + this.#writingLines >= this.#maxBufferedLines) return;
     const line = toLogValue(event.kind === "observe" ? event : { at: new Date().toISOString(), ...event });
-    this.#pending.push(JSON.stringify(line));
+    const fields = isDynamicRecord(line) ? line : { message: line };
+    this.#pending.push(JSON.stringify({ ...fields, version: BALLAST_VERSION }));
     if (this.#pending.length >= this.#maxPendingLines) {
       this.#flushLater();
       return;

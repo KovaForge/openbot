@@ -155,6 +155,7 @@ and gives unspent weekly quota a boost near its reset when the five-hour window 
 **Off** is the default. **Shadow** records recommendations and **Auto** switches eligible agents
 between turns. The panel includes pool headroom, estimated runway, target share, pinned agents,
 and recent decisions, backed by rotating persistent telemetry in `logs/ballast.ndjson` (5 MiB + `.1`).
+Each new log entry includes the Ballast version, starting at `0.1.0`, so decisions from different revisions can be compared.
 Manual Free-Reset Mode and existing mixed-model channel settings remain available.
 
 - **Status**: Live (persistent `ballast.ndjson` telemetry merged for next idle switch).

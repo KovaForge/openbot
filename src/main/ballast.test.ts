@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { AccountUsageWindow, AgentSummary, BallastFamily } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { Ballast } from "./ballast";
+import { BALLAST_VERSION, Ballast } from "./ballast";
 import { BallastController } from "./ballast-controller";
 import { type BallastLogEvent, BallastLogFile } from "./ballast-log";
 
@@ -466,6 +466,7 @@ describe("Ballast controller", () => {
   });
 
   it("flushes a deferred move and its availability to disk during shutdown", async () => {
+    expect(BALLAST_VERSION).toBe("0.1.0");
     const directory = await mkdtemp(join(tmpdir(), "openbot-ballast-shutdown-"));
     const log = new BallastLogFile({ directory });
     const controller = new BallastController(log);
@@ -503,8 +504,8 @@ describe("Ballast controller", () => {
         .split("\n")
         .map((row) => JSON.parse(row));
       expect(rows.slice(-2)).toMatchObject([
-        { kind: "decision", agentId: "core", action: "apply" },
-        { kind: "availability", mode: "auto", holds: { core: (now + HOUR) / 1_000 } },
+        { kind: "decision", agentId: "core", action: "apply", version: BALLAST_VERSION },
+        { kind: "availability", mode: "auto", holds: { core: (now + HOUR) / 1_000 }, version: BALLAST_VERSION },
       ]);
       expect(agents).toHaveBeenCalledTimes(1);
     } finally {
