@@ -1,4 +1,5 @@
 import { isMobileConnectDevelopmentHost } from "@openbot/contracts/mobile-connect";
+import { BLOOD_CHAT_PATH } from "./blood-chat";
 
 const GEMINI_LIVE_ORIGIN = "wss://generativelanguage.googleapis.com";
 
@@ -26,6 +27,24 @@ export function buildContentSecurityPolicy(
     `frame-src 'self' openbot-attachment: openbot-remote-attachment: openbot-visual: openbot-remote-visual: https://*.openbot.run https://*.openbot.site http://127.0.0.1:* http://localhost:*${developmentFrameSources}`,
     "base-uri 'none'",
   ].join("; ");
+}
+
+export function buildBloodChatPolicy(): string {
+  return [
+    "default-src 'none'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+export function selectContentSecurityPolicy(url: string, defaultPolicy: string, bloodChat: boolean): string {
+  return bloodChat && new URL(url).pathname === BLOOD_CHAT_PATH ? buildBloodChatPolicy() : defaultPolicy;
 }
 
 export function readSelfHostedSignalOrigin(

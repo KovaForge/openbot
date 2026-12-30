@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
@@ -135,6 +135,9 @@ export default defineConfig({
           browserWindow: resolve("src/renderer/browser-window.html"),
           teamWebrtc: resolve("src/renderer/team-webrtc.html"),
           serverSetup: resolve("src/renderer/server-setup.html"),
+          ...(existsSync(resolve("src/renderer/src/blood-chat/generated/blood_chat.wasm"))
+            ? { bloodChat: resolve("src/renderer/blood-chat.html") }
+            : {}),
         },
         ...(benchBuild ? { output: benchRendererOutput } : {}),
       },

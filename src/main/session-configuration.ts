@@ -14,6 +14,7 @@ import { isMissingFileError } from "../backend/file-errors";
 import type { MailboxStore } from "../backend/mailbox-store";
 import { applicationContentType } from "./application-content-type";
 import type { AttachmentPreviews } from "./attachment-previews";
+import { readBloodChatSwitch } from "./blood-chat";
 import {
   attachmentCorsHeaders,
   attachmentDocumentHeaders,
@@ -24,7 +25,11 @@ import {
   staticChatVisualOptions,
 } from "./chat-visual-protocol";
 import { inlineContentDisposition } from "./content-disposition";
-import { buildContentSecurityPolicy, readSelfHostedSignalOrigin } from "./content-security-policy";
+import {
+  buildContentSecurityPolicy,
+  readSelfHostedSignalOrigin,
+  selectContentSecurityPolicy,
+} from "./content-security-policy";
 import { filePreviewPages } from "./file-preview-pages";
 import { byteRange, bytesResponse, fileResponse, pieceResponse } from "./file-response";
 import type { GameEngine } from "./game-engine";
@@ -79,6 +84,8 @@ function applyContentSecurityPolicy(target: Session): void {
     readSelfHostedSignalOrigin(process.env.OPENBOT_AUTH_API_URL, process.env.OPENBOT_REMOTE_SIGNAL_URL),
   );
 
+  const bloodChat = readBloodChatSwitch() !== null;
+
   target.webRequest.onHeadersReceived((details, callback) => {
     if (details.resourceType !== "mainFrame" || !isTrustedRendererUrl(details.url)) {
       callback(details.responseHeaders === undefined ? {} : { responseHeaders: details.responseHeaders });
@@ -87,7 +94,7 @@ function applyContentSecurityPolicy(target: Session): void {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        "Content-Security-Policy": [policy],
+        "Content-Security-Policy": [selectContentSecurityPolicy(details.url, policy, bloodChat)],
       },
     });
   });

@@ -1,0 +1,89 @@
+:root {
+  color-scheme: light dark;
+  font:
+    14px / 1.5 system-ui,
+    sans-serif;
+}
+html,
+body,
+main {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: Canvas;
+  color: CanvasText;
+}
+main {
+  display: flex;
+  flex-direction: column;
+}
+.conversation-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+article {
+  padding: 8px 16px;
+  overflow-wrap: anywhere;
+}
+article[data-author="user"] {
+  background: color-mix(in srgb, CanvasText 7%, Canvas);
+}
+article[data-notice],
+.pending {
+  opacity: 0.7;
+}
+.message-content-blocks > * > :first-child {
+  margin-top: 0;
+}
+.message-content-blocks > * > :last-child {
+  margin-bottom: 0;
+}
+.message-content-blocks pre {
+  overflow-x: auto;
+  padding: 8px;
+  background: color-mix(in srgb, CanvasText 8%, Canvas);
+}
+.message-content-blocks table {
+  border-collapse: collapse;
+}
+.message-content-blocks th,
+.message-content-blocks td {
+  border: 1px solid color-mix(in srgb, CanvasText 25%, Canvas);
+  padding: 2px 8px;
+}
+[data-tone="keyword"] {
+  color: VisitedText;
+}
+[data-tone="string"],
+[data-tone="number"],
+[data-tone="constant"] {
+  color: color-mix(in oklab, VisitedText 40%, CanvasText);
+}
+[data-tone="comment"] {
+  color: GrayText;
+}
+[data-tone="type"],
+[data-tone="function"],
+[data-tone="property"] {
+  color: LinkText;
+}
+.composer {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+.composer textarea {
+  flex: 1;
+  resize: none;
+  font: inherit;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

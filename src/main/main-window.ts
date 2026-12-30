@@ -49,6 +49,7 @@ import {
   isToggleDevToolsShortcut,
 } from "../backend/browser-shortcuts";
 import { allowPinchZoom, resetPinchZoom } from "../backend/pinch-zoom";
+import { BLOOD_CHAT_PATH, BLOOD_CHAT_PRELOAD, readBloodChatSwitch } from "./blood-chat";
 import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
@@ -506,6 +507,7 @@ export function createMainWindowController({
   }
 
   const chatWindows = new Map<string, AgentWindow>();
+  let bloodChatOpened = false;
   const gameWindows = new Map<string, AgentWindow>();
 
   function chatWindowTargets(): ChatWindowTarget[] {
@@ -594,6 +596,7 @@ export function createMainWindowController({
     minWidth: number;
     minHeight: number;
     onClosed: () => void;
+    preload?: string;
   }): BrowserWindow {
     const window = new BrowserWindow({
       width: options.width,
@@ -607,7 +610,7 @@ export function createMainWindowController({
         ? { titleBarStyle: "hidden" as const, trafficLightPosition: WINDOW_BUTTON_INSET }
         : {}),
       webPreferences: {
-        preload: join(__dirname, "../preload/index.cjs"),
+        preload: join(__dirname, "../preload", options.preload ?? "index.cjs"),
         contextIsolation: true,
         devTools: true,
         sandbox: true,
@@ -639,8 +642,14 @@ export function createMainWindowController({
     return window;
   }
 
-  function loadSecondaryWindow(window: BrowserWindow, query: Record<string, string>, failure: string): void {
+  function loadSecondaryWindow(
+    window: BrowserWindow,
+    query: Record<string, string>,
+    failure: string,
+    page?: string,
+  ): void {
     const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
+    if (page) url.pathname = page;
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     window.loadURL(url.toString()).catch((error: unknown) => {
       reportError(failure, error);
@@ -652,7 +661,9 @@ export function createMainWindowController({
     const key = chatWindowKey(target);
     if (focusExistingWindow(chatWindows.get(key)?.window)) return;
     const query = { window: "chat", server: target.serverId, agent: target.agentId };
+    const blood = readBloodChatSwitch() !== null;
     const window = createSecondaryWindow({
+      ...(blood ? { preload: BLOOD_CHAT_PRELOAD } : {}),
       width: 560,
       height: 760,
       minWidth: 380,
@@ -664,7 +675,7 @@ export function createMainWindowController({
     });
     chatWindows.set(key, { target: { serverId: target.serverId, agentId: target.agentId }, window });
     announceChatWindows();
-    loadSecondaryWindow(window, query, "Could not load the chat window");
+    loadSecondaryWindow(window, query, "Could not load the chat window", blood ? BLOOD_CHAT_PATH : undefined);
   }
 
   function openChannelWindow(target: ChannelWindowTarget): void {
@@ -769,7 +780,9 @@ export function createMainWindowController({
     try {
       for (let attempt = 1; ; attempt += 1) {
         try {
-          return await loadRendererOnce(window);
+          await loadRendererOnce(window);
+          openBloodChatOnce();
+          return;
         } catch (error) {
           if (attempt >= FIRST_LOAD_ATTEMPTS || window.isDestroyed() || !isFailedLoad(error)) {
             if (!isFailedLoad(error) || !firstLoadRendererExits.length || !firstLoadRendererExits.every(Boolean))
@@ -791,6 +804,14 @@ export function createMainWindowController({
     }
   }
 
+  function openBloodChatOnce(): void {
+    const agentId = readBloodChatSwitch()?.agentId;
+    const services = getServices();
+    if (bloodChatOpened || !agentId || !services) return;
+    bloodChatOpened = true;
+    openChatWindow({ serverId: services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID, agentId });
+  }
+
   function loadRendererEarly(window: BrowserWindow, entryHold: RendererEntryHold): EarlyRendererLoad {
     earlyEntryHold = entryHold;
     const loaded = loadRenderer(window);
@@ -803,6 +824,7 @@ export function createMainWindowController({
           applyMainWindowMinimumSize(window);
         }
         entryHold.release();
+        openBloodChatOnce();
       },
     };
   }

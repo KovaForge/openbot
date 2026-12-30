@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenBot chat (Blood prototype)</title>
+  </head>
+  <body>
+    <main aria-label="Conversation">
+      <div class="conversation-scroll">
+        <div class="spacer" data-spacer="top"></div>
+        <div data-rows></div>
+        <div data-pending></div>
+        <div class="spacer" data-spacer="bottom"></div>
+      </div>
+      <p class="visually-hidden" role="status" data-status></p>
+      <form class="composer">
+        <textarea rows="2" aria-label="Message"></textarea>
+        <button type="submit">Send</button>
+      </form>
+    </main>
+    <script type="module" src="./src/blood-chat/main.ts"></script>
+  </body>
+</html>

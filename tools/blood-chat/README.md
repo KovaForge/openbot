@@ -1,0 +1,34 @@
+# Blood chat window prototype
+
+Opt-in experiment. Blood (pinned 0.0.28) keeps the transcript, picks the rows near the viewport and
+returns changed blocks. The browser keeps the DOM, scrolling, selection and a native textarea.
+
+## Build and run
+
+```sh
+tools/blood-chat/build.sh        # module, app, narrow preload
+electron . --blood-chat          # the chat window uses the prototype
+electron . --blood-chat=<agentId>  # also opens that chat
+```
+
+## Check
+
+```sh
+bun scripts/blood-chat-e2e.ts
+bun run dev:bench --scenario=s22-blood-parity --runs=1
+bun scripts/dev-automation/blood-chat-compare.ts --arms=aa --pairs=6
+bun scripts/dev-automation/blood-chat-compare.ts --pairs=12
+```
+
+The comparison refuses to run at a 1-minute load of 3 or more. `--exploratory` overrides that and
+marks the result. The thresholds are in the script and were set before any counted run.
+
+## Missing against the stock window
+
+Code block language name and Copy button, attachments, voice, search, threads, model picker, stop
+button, theming, translated text, links (inert), approvals and questions (a plain notice).
+
+## Toolchain note
+
+The module builds with `--opt s`: Blood 0.0.28 warns that Clang 23.1.5 can miscompile loops at
+`-O2` and `-O3`.
