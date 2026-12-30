@@ -77,7 +77,7 @@ serveFakeAcpAgent({
       peer.fail(request, badRequest("invalid-argument: Incorrect API key provided."));
       return;
     }
-    if (text.includes(REFUSED_HISTORY) && !text.includes("Continue the unfinished task below.")) {
+    if (text.includes(REFUSED_HISTORY) && !text.includes("Continue the unfinished task")) {
       const call = { toolCallId: "refused-step", title: "Submit application 1", kind: "execute" as const };
       peer.update(sessionId, { sessionUpdate: "tool_call", ...call, status: "in_progress" });
       peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "completed" });
