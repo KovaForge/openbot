@@ -75,6 +75,7 @@ function expectThreadsKept(before: Contents, after: Contents): void {
       routine_id: null,
       ...row,
       workflow_id: null,
+      private_member_id: null,
     })),
   );
   expect(after.projection_threads).toEqual(before.projection_threads);
@@ -119,7 +120,7 @@ describe("agent thread workflow migration", () => {
       const before = contents(db);
       migrateOpenBotDatabase(db);
       expectThreadsKept(before, contents(db));
-      expect(threadColumns(db).at(-1)).toBe("workflow_id");
+      expect(threadColumns(db).at(-2)).toBe("workflow_id");
       expect(workflowIndex(db)).toContain("WHERE workflow_id IS NOT NULL");
       expectHealthy(db);
     });

@@ -62,6 +62,7 @@ function expectRowsKept(before: Contents, after: Contents): void {
         ...row,
         routine_id: null,
         workflow_id: null,
+        private_member_id: null,
       })),
     );
   }
@@ -111,7 +112,12 @@ describe("agent thread routine migration", () => {
       const before = contents(db);
       migrateOpenBotDatabase(db);
       expectRowsKept(before, contents(db));
-      expect(threadColumns(db).slice(-5)).toEqual([...BRANCH_COLUMNS, "routine_id", "workflow_id"]);
+      expect(threadColumns(db).slice(-6)).toEqual([
+        ...BRANCH_COLUMNS,
+        "routine_id",
+        "workflow_id",
+        "private_member_id",
+      ]);
       expect(routineIndex(db)).toContain("WHERE routine_id IS NOT NULL");
       expectHealthy(db);
     });
