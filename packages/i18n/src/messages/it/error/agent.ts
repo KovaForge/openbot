@@ -263,6 +263,7 @@ export const messages = {
     "{detail}\n\nNessun modello di riserva è subentrato: al momento nessuno è disponibile. Controlla Modelli di riserva nelle impostazioni dell'agente.",
   "error.agent.taskLimitLocalOnly": "Il limite di attività si può impostare solo sul computer che esegue l'agente.",
   "error.agent.localScriptsOff": "Questo agente non consente script locali.",
+  "error.agent.localScriptsViewOnly": "Questo agente consente agli script locali solo di vedere nome, avatar e stato.",
   "error.agent.localScriptsRateLimited":
     "Nell’ultima ora gli script locali hanno inviato a questo agente {limit} messaggi o richieste di routine. Riprova più tardi.",
   "error.agent.automationOff": "Questo agente non permette agli script locali di avviare le sue routine.",

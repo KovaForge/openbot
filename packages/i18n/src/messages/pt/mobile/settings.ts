@@ -637,6 +637,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Padrões",
   "mobile.settings.agents.on": "Ligado",
   "mobile.settings.agents.off": "Desligado",
+  "mobile.settings.agents.viewOnly": "Somente ver",
+  "mobile.settings.agents.full": "Completo",
   "mobile.settings.agents.count": "Ligado para {on} de {total}",
   "mobile.settings.agents.followDefault": "Padrão ({value})",
   "mobile.settings.agents.default": "Padrão",

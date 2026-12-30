@@ -198,6 +198,8 @@ export const messages = {
   "settings.agentDefaults.value": "Domyślnie: {value}",
   "settings.agentDefaults.on": "Włączone",
   "settings.agentDefaults.off": "Wyłączone",
+  "settings.agentDefaults.viewOnly": "Tylko podgląd",
+  "settings.agentDefaults.full": "Pełny",
   "settings.agentDefaults.followDefault": "Domyślne ({value})",
   "settings.agentDefaults.count": "Włączone: {on} z {total}",
   "settings.agentDefaults.open": "Otwórz: {name}",

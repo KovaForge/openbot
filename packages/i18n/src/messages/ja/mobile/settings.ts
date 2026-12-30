@@ -623,6 +623,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "デフォルト",
   "mobile.settings.agents.on": "オン",
   "mobile.settings.agents.off": "オフ",
+  "mobile.settings.agents.viewOnly": "表示のみ",
+  "mobile.settings.agents.full": "フル",
   "mobile.settings.agents.count": "{total} 件中 {on} 件がオン",
   "mobile.settings.agents.followDefault": "デフォルト ({value})",
   "mobile.settings.agents.default": "デフォルト",

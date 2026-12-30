@@ -1,8 +1,7 @@
 import type { EmailAttachment, EmailInlinePart } from "@openbot/contracts/ipc";
 import { EMAIL_INLINE_PICTURE_TYPES, EMAIL_LIMITS } from "@openbot/contracts/ipc";
 import type { FetchMessageObject, MessageStructureObject } from "imapflow";
-import { escapeHtml } from "../../backend/html-text";
-import { htmlToText } from "../../backend/mail-text";
+import { htmlToText, plainAsHtml } from "../../backend/mail-text";
 import { decodePart } from "./email-text";
 
 export interface TextPart {
@@ -19,6 +18,10 @@ function partKey(node: MessageStructureObject): string {
 
 function fileName(node: MessageStructureObject): string {
   return node.dispositionParameters?.filename ?? node.parameters?.name ?? "";
+}
+
+function isAttached(node: MessageStructureObject): boolean {
+  return node.disposition?.toLowerCase() === "attachment";
 }
 
 function isAttachmentNode(node: MessageStructureObject): boolean {
@@ -72,7 +75,7 @@ export function textPart(structure: MessageStructureObject | undefined): TextPar
 
 const MAX_BODY_PARTS = 100;
 
-interface BodySection {
+export interface BodySection {
   plain: TextPart[];
   html: TextPart[];
 }
@@ -83,12 +86,15 @@ export interface BodyParts {
   complete: boolean;
 }
 
-function bodySections(structure: MessageStructureObject): BodySection[] {
+function bodySections(
+  structure: MessageStructureObject,
+  isLeftOut: (node: MessageStructureObject) => boolean = isAttachmentNode,
+): BodySection[] {
   const sections = new Map<MessageStructureObject, BodySection>();
   const collect = (node: MessageStructureObject, alternative: MessageStructureObject | null): void => {
     const type = node.type.toLowerCase();
     if (type === "message/rfc822") return;
-    if ((type === "text/plain" || type === "text/html") && !isAttachmentNode(node)) {
+    if ((type === "text/plain" || type === "text/html") && !isLeftOut(node)) {
       const owner = alternative ?? node;
       const section = sections.get(owner) ?? { plain: [], html: [] };
       sections.set(owner, section);
@@ -117,6 +123,19 @@ export function bodyParts(structure: MessageStructureObject | undefined): BodyPa
     html: html.slice(0, MAX_BODY_PARTS),
     complete: text.length <= MAX_BODY_PARTS && html.length <= MAX_BODY_PARTS && !holdsForwardedBody(structure),
   };
+}
+
+export function readSections(structure: MessageStructureObject | undefined): BodySection[] {
+  return structure ? bodySections(structure) : [];
+}
+
+export function parsedSections(structure: MessageStructureObject | undefined): BodySection[] {
+  return structure ? bodySections(structure, isAttached) : [];
+}
+
+export function htmlAlternatives(structure: MessageStructureObject | undefined, { key }: TextPart): TextPart[] {
+  if (!structure) return [];
+  return bodySections(structure).find(({ plain }) => plain.some((part) => part.key === key))?.html ?? [];
 }
 
 export function contentIdOf(value: string | undefined): string {
@@ -192,5 +211,5 @@ export function partText(message: FetchMessageObject, part: TextPart): string | 
 export function partHtml(message: FetchMessageObject, part: TextPart): string | null {
   const text = partSource(message, part);
   if (text === null || part.html) return text;
-  return `<div>${escapeHtml(text).replace(/\r?\n/gu, "<br>")}</div>`;
+  return plainAsHtml(text);
 }

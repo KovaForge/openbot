@@ -1165,7 +1165,9 @@ export class ChannelStore {
         agentId: requiredStringColumn(row, "agent_id"),
         threadId: requiredStringColumn(row, "thread_id"),
       };
-      threads.set(channelId, [...(threads.get(channelId) ?? []), thread]);
+      const list = threads.get(channelId);
+      if (list) list.push(thread);
+      else threads.set(channelId, [thread]);
     }
     const decoded = rows.map((row) => ({
       channel: decodeChannel(JSON.parse(requiredStringColumn(row, "channel_json"))),

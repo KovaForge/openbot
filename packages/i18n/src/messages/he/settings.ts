@@ -193,6 +193,8 @@ export const messages = {
   "settings.agentDefaults.value": "ברירת מחדל: {value}",
   "settings.agentDefaults.on": "פעיל",
   "settings.agentDefaults.off": "כבוי",
+  "settings.agentDefaults.viewOnly": "צפייה בלבד",
+  "settings.agentDefaults.full": "מלא",
   "settings.agentDefaults.followDefault": "ברירת מחדל ({value})",
   "settings.agentDefaults.count": "{on} מתוך {total} פעילים",
   "settings.agentDefaults.open": "פתיחת {name}",

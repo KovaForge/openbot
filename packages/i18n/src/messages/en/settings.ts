@@ -193,6 +193,8 @@ export const messages = defineMessages("settings", {
   "settings.agentDefaults.value": "Default: {value}",
   "settings.agentDefaults.on": "On",
   "settings.agentDefaults.off": "Off",
+  "settings.agentDefaults.viewOnly": "View only",
+  "settings.agentDefaults.full": "Full",
   "settings.agentDefaults.followDefault": "Default ({value})",
   "settings.agentDefaults.count": "{on} of {total} on",
   "settings.agentDefaults.open": "Open {name}",

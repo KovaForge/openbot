@@ -199,6 +199,8 @@ export const messages = {
   "settings.agentDefaults.value": "Padrão: {value}",
   "settings.agentDefaults.on": "Ligado",
   "settings.agentDefaults.off": "Desligado",
+  "settings.agentDefaults.viewOnly": "Somente ver",
+  "settings.agentDefaults.full": "Completo",
   "settings.agentDefaults.followDefault": "Padrão ({value})",
   "settings.agentDefaults.count": "Ligado para {on} de {total}",
   "settings.agentDefaults.open": "Abrir {name}",

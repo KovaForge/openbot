@@ -193,6 +193,8 @@ export const messages = {
   "settings.agentDefaults.value": "الافتراضي: {value}",
   "settings.agentDefaults.on": "مفعّل",
   "settings.agentDefaults.off": "متوقف",
+  "settings.agentDefaults.viewOnly": "للعرض فقط",
+  "settings.agentDefaults.full": "كامل",
   "settings.agentDefaults.followDefault": "الافتراضي ({value})",
   "settings.agentDefaults.count": "{on} من {total} مفعّل",
   "settings.agentDefaults.open": "فتح {name}",

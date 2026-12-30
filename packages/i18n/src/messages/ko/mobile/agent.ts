@@ -427,6 +427,12 @@ export const messages = {
   "mobile.agent.host.automation": "로컬 스크립트",
   "mobile.agent.host.automationFooter":
     "호스트의 스크립트가 메시지를 보내고, 루틴을 실행하고, 질문에 답하고, 승인을 수락하거나 거절하도록 허용해요",
+  "mobile.agent.host.automationOff": "꺼짐",
+  "mobile.agent.host.automationView": "보기 전용",
+  "mobile.agent.host.automationFull": "전체",
+  "mobile.agent.host.automationFooterOff": "로컬 스크립트가 이 에이전트를 보거나 제어할 수 없어요.",
+  "mobile.agent.host.automationFooterView":
+    "로컬 스크립트가 이 에이전트의 이름, 아바타, 상태만 읽을 수 있어요. 메시지 전송, 루틴 실행, 승인은 할 수 없어요.",
   "mobile.agent.host.failed": "이 설정을 변경할 수 없어요.",
   "mobile.agent.host.unsupported": "이 호스트는 원격 기기에서 이 설정을 변경할 수 없어요.",
   "mobile.agent.backupModels.title": "백업 모델",

@@ -243,6 +243,7 @@ export const messages = defineMessages("error.agent", {
     "{detail}\n\nNo backup model took over: none is available now. Check Backup models in the agent settings.",
   "error.agent.taskLimitLocalOnly": "The task limit can only be set on the computer that runs the agent.",
   "error.agent.localScriptsOff": "This agent does not allow local scripts.",
+  "error.agent.localScriptsViewOnly": "This agent only allows local scripts to view its name, avatar, and status.",
   "error.agent.localScriptsRateLimited":
     "Local scripts sent this agent {limit} message or routine requests in the last hour. Try again later.",
   "error.agent.automationOff": "This agent does not allow local scripts to run its routines.",

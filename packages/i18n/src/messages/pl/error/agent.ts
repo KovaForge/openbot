@@ -246,6 +246,7 @@ export const messages = {
     "{detail}\n\nŻaden model zapasowy nie przejął pracy: żaden nie jest teraz dostępny. Sprawdź Modele zapasowe w ustawieniach agenta.",
   "error.agent.taskLimitLocalOnly": "Limit zadań można ustawić tylko na komputerze, na którym działa agent.",
   "error.agent.localScriptsOff": "Ten agent nie zezwala na lokalne skrypty.",
+  "error.agent.localScriptsViewOnly": "Ten agent zezwala lokalnym skryptom tylko na podgląd nazwy, awatara i stanu.",
   "error.agent.localScriptsRateLimited":
     "Lokalne skrypty wysłały do tego agenta {limit} żądań wiadomości lub rutyn w ciągu ostatniej godziny. Spróbuj ponownie później.",
   "error.agent.automationOff": "Ten agent nie zezwala lokalnym skryptom na uruchamianie jego rutyn.",

@@ -609,6 +609,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "기본값",
   "mobile.settings.agents.on": "켜짐",
   "mobile.settings.agents.off": "꺼짐",
+  "mobile.settings.agents.viewOnly": "보기 전용",
+  "mobile.settings.agents.full": "전체",
   "mobile.settings.agents.count": "{total}개 중 {on}개 켜짐",
   "mobile.settings.agents.followDefault": "기본값({value})",
   "mobile.settings.agents.default": "기본값",

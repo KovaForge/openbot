@@ -663,6 +663,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Domyślne",
   "mobile.settings.agents.on": "Włączone",
   "mobile.settings.agents.off": "Wyłączone",
+  "mobile.settings.agents.viewOnly": "Tylko podgląd",
+  "mobile.settings.agents.full": "Pełny",
   "mobile.settings.agents.count": "Włączone: {on} z {total}",
   "mobile.settings.agents.followDefault": "Domyślne ({value})",
   "mobile.settings.agents.default": "Domyślne",

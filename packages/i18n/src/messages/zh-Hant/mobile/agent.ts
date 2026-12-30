@@ -426,6 +426,12 @@ export const messages = {
   "mobile.agent.host.computerUseFooter": "允許此智慧體控制主機電腦上的應用。",
   "mobile.agent.host.automation": "本機指令碼",
   "mobile.agent.host.automationFooter": "允許主機上的指令碼傳送訊息、執行自動化任務、回答問題，以及接受或拒絕批准請求",
+  "mobile.agent.host.automationOff": "關閉",
+  "mobile.agent.host.automationView": "僅檢視",
+  "mobile.agent.host.automationFull": "完全",
+  "mobile.agent.host.automationFooterOff": "本機指令碼無法檢視或控制該助手。",
+  "mobile.agent.host.automationFooterView":
+    "本機指令碼只能讀取該助手的名稱、頭像和狀態，不能傳送訊息、執行自動化任務或同意審批。",
   "mobile.agent.host.failed": "無法更改此設定。",
   "mobile.agent.host.unsupported": "此主機無法透過遠端裝置更改這些設定。",
   "mobile.agent.backupModels.title": "備用模型",

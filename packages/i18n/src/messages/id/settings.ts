@@ -199,6 +199,8 @@ export const messages = {
   "settings.agentDefaults.value": "Bawaan: {value}",
   "settings.agentDefaults.on": "Aktif",
   "settings.agentDefaults.off": "Nonaktif",
+  "settings.agentDefaults.viewOnly": "Hanya lihat",
+  "settings.agentDefaults.full": "Penuh",
   "settings.agentDefaults.followDefault": "Bawaan ({value})",
   "settings.agentDefaults.count": "{on} dari {total} aktif",
   "settings.agentDefaults.open": "Buka {name}",

@@ -458,6 +458,12 @@ export const messages = {
   "mobile.agent.host.automation": "Lokalne skrypty",
   "mobile.agent.host.automationFooter":
     "Pozwól skryptom na hoście wysyłać wiadomości, uruchamiać rutyny, odpowiadać na pytania oraz akceptować lub odrzucać prośby o zatwierdzenie",
+  "mobile.agent.host.automationOff": "Wyłączone",
+  "mobile.agent.host.automationView": "Tylko podgląd",
+  "mobile.agent.host.automationFull": "Pełny",
+  "mobile.agent.host.automationFooterOff": "Lokalne skrypty nie widzą tego agenta ani nim nie sterują.",
+  "mobile.agent.host.automationFooterView":
+    "Lokalne skrypty mogą odczytywać nazwę, awatar i stan tego agenta. Nie mogą wysyłać wiadomości, uruchamiać rutyn ani zatwierdzać akcji.",
   "mobile.agent.host.failed": "Nie udało się zmienić tego ustawienia.",
   "mobile.agent.host.unsupported": "Ten host nie może zmieniać tych ustawień ze zdalnego urządzenia.",
   "mobile.agent.backupModels.title": "Modele zapasowe",

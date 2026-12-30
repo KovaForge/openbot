@@ -717,6 +717,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.agents.defaults": "Defaults",
   "mobile.settings.agents.on": "On",
   "mobile.settings.agents.off": "Off",
+  "mobile.settings.agents.viewOnly": "View only",
+  "mobile.settings.agents.full": "Full",
   "mobile.settings.agents.count": "{on} of {total} on",
   "mobile.settings.agents.followDefault": "Default ({value})",
   "mobile.settings.agents.default": "Default",

@@ -186,6 +186,8 @@ export const messages = {
   "settings.agentDefaults.value": "ค่าเริ่มต้น: {value}",
   "settings.agentDefaults.on": "เปิด",
   "settings.agentDefaults.off": "ปิด",
+  "settings.agentDefaults.viewOnly": "ดูอย่างเดียว",
+  "settings.agentDefaults.full": "เต็มสิทธิ์",
   "settings.agentDefaults.followDefault": "ค่าเริ่มต้น ({value})",
   "settings.agentDefaults.count": "เปิด {on} จาก {total}",
   "settings.agentDefaults.open": "เปิด {name}",

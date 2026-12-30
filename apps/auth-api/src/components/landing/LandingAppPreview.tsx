@@ -7,6 +7,7 @@ import {
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import { onSettled } from "solid-js";
 import { useOptionalLandingText } from "./LandingText";
+import "./LandingAppPreview.css";
 
 const LANDING_PREVIEW_URL = "/app-preview";
 const LANDING_PREVIEW_PAGE_LOAD_LIMIT_MS = 2_500;

@@ -3,6 +3,7 @@ import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import type { GoogleApp, GoogleAppsStop } from "@openbot/contracts/google-apps-usage";
 import type {
   AgentAccess,
+  AgentAutomationLevel,
   AgentExchangeSummary,
   AgentInstructionsChange,
   AgentModelId,
@@ -325,6 +326,7 @@ export interface AgentProfile {
   access?: AgentAccess | undefined;
   computerUse?: boolean | undefined;
   allowAutomation?: boolean | undefined;
+  automationLevel?: AgentAutomationLevel | undefined;
   allowNewChat?: boolean | undefined;
   quickAcknowledgement?: boolean | undefined;
   autoContinue?: boolean | undefined;

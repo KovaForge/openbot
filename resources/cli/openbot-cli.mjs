@@ -31,7 +31,8 @@ const USAGE = `Usage:
   openbot-cli member list [--json]
   openbot-cli member set-name <member> <name> [--json]
 
-<agent> is an agent ID or an agent name. Only agents with Local scripts on are found.
+<agent> is an agent ID or an agent name. Agents with Local scripts set to View only or Full are listed.
+View only allows "list" and "agent avatar"; all other agent commands require Full.
 <member> is a member ID or a unique member name. Pass "" as <name> to clear the server name.
 A task, an instruction or a setting value of "-" is read from standard input.
 "setting" and "member" need the server switch "Command line settings" (on by default; an owner or admin can turn it off in Server settings > General).
@@ -48,7 +49,7 @@ const EXIT = { done: 0, failed: 1, usage: 2, needsPerson: 3, timedOut: 4, unreac
 const CREATE_TIMEOUT_MS = 120_000;
 
 /** @typedef {{id:string, name:string}} Agent */
-/** @typedef {Agent & {avatarVersion?:string, status?:string, turnStartedAt?:string|null, queuedMessages?:number, server?:string}} ListedAgent */
+/** @typedef {Agent & {access?:"view"|"full", avatarVersion?:string, status?:string, turnStartedAt?:string|null, queuedMessages?:number, server?:string}} ListedAgent */
 /** @typedef {{token:string,url:string,folder:string,addedServer?:string,tokenFile?:string}} Connection */
 /** @typedef {Map<string, true|string>} Options */
 /** @typedef {{status:string,id:string,error?:string|null,answer?:string|null,earlierAnswers?:string[],state?:string}} Delivery */
@@ -99,6 +100,16 @@ async function connections() {
   const searched = override ? folder : `${folder} or ${added}`;
   throw new CliError(
     `OpenBot is not running, or no agent has Local scripts on (no files in ${searched}).`,
+    EXIT.unreachable,
+  );
+}
+
+async function settingsConnection() {
+  const folder = process.env.OPENBOT_AUTOMATION_DIR || join(settingsDirectory(), "OpenBot", "automation");
+  const target = await readConnection(folder, undefined, "settings-token");
+  if (target) return target;
+  throw new CliError(
+    `OpenBot is not running, or the server switch "Command line settings" is off (turn it back on in Server settings > General) (no files in ${folder}).`,
     EXIT.unreachable,
   );
 }
@@ -203,7 +214,10 @@ async function selectAgent(reference) {
   for (const group of [main, added]) {
     const answers = await Promise.all(group.map(readAgents));
     const found = answers.flatMap(({ target, agents }) =>
-      agents.map(({ avatarVersion, status, turnStartedAt, queuedMessages, server, ...agent }) => ({ agent, target })),
+      agents.map(({ access, avatarVersion, status, turnStartedAt, queuedMessages, server, ...agent }) => ({
+        agent,
+        target,
+      })),
     );
     const exact = found.find(({ agent }) => agent.id === reference);
     if (exact) return exact;
@@ -666,14 +680,14 @@ function memberLine({ id, role, name }) {
 async function memberCommand(rest) {
   const [action, reference, name] = rest;
   if (action === "list" && rest.length === 1) {
-    const target = await connection("settings-token");
+    const target = await settingsConnection();
     const { members } = await request(target, "GET", "/v1/members");
     return { result: { members }, exitCode: EXIT.done, text: members.map(memberLine).join("\n") };
   }
   if (action !== "set-name" || rest.length !== 3 || !reference || name === undefined) {
     throw new CliError(USAGE, EXIT.usage);
   }
-  const target = await connection("settings-token");
+  const target = await settingsConnection();
   const { members } = await request(target, "GET", "/v1/members");
   const key = reference.trim().toLocaleLowerCase();
   let selected;
@@ -716,7 +730,7 @@ async function settingCommand(rest) {
   ]);
   if (!action || rest.length !== sizes.get(action)) throw new CliError(USAGE, EXIT.usage);
   const input = action === "set" ? await textOrStdin(value) : undefined;
-  const target = await connection("settings-token");
+  const target = await settingsConnection();
   if (action === "list") {
     const { settings } = await request(target, "GET", "/v1/settings");
     return { result: { settings }, exitCode: EXIT.done, text: settings.map(settingLine).join("\n") };

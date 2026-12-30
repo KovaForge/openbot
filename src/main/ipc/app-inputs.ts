@@ -69,6 +69,7 @@ import type {
 import {
   AGENT_PICTURE_PIXELS,
   decodeExternalLinkTarget,
+  defaultAgentAutomationLevel,
   EXTERNAL_DESTINATION_IDS,
   GITHUB_SKILL_ID_MAX_LENGTH,
   IDLE_RESTART_TARGETS,
@@ -187,8 +188,10 @@ export function parseBusyMessageModePreference(input: unknown): BusyMessageModeP
 
 export function parseAgentDefaults(input: unknown): AgentDefaults {
   if (!isAgentDefaults(input)) throw new Error("Agent defaults are required.");
+  const level = defaultAgentAutomationLevel(input);
   return {
-    allowAutomation: input.allowAutomation,
+    allowAutomation: level === "full",
+    ...(level === "view" ? { automationLevel: "view" } : {}),
     allowNewChat: input.allowNewChat,
     quickAcknowledgement: input.quickAcknowledgement,
     planStartAfterMs: input.planStartAfterMs,

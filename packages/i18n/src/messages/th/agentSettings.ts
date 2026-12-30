@@ -247,6 +247,14 @@ export const messages = {
   "agentSettings.computerUse.description": "ให้เอเจนต์นี้ควบคุมแอปบนคอมพิวเตอร์เครื่องนี้",
   "agentSettings.automation.title": "สคริปต์ในเครื่อง",
   "agentSettings.automation.description": "ให้สคริปต์บนโฮสต์ส่งข้อความ เรียกใช้งานประจำ ตอบคำถาม และยอมรับหรือปฏิเสธคำขออนุมัติ",
+  "agentSettings.automation.levelOff": "ปิด",
+  "agentSettings.automation.levelView": "ดูอย่างเดียว",
+  "agentSettings.automation.levelFull": "เต็มสิทธิ์",
+  "agentSettings.automation.noteOff": "สคริปต์ในเครื่องไม่สามารถดูหรือควบคุมเอเจนต์นี้ได้",
+  "agentSettings.automation.noteView":
+    "สคริปต์ในเครื่องอ่านชื่อ อวาตาร์ และสถานะของเอเจนต์นี้ได้เท่านั้น ไม่สามารถส่งข้อความ รันงานประจำ หรืออนุมัติคำขอได้",
+  "agentSettings.automation.noteFull":
+    "สคริปต์ในเครื่องอ่านสถานะและอวาตาร์ ส่งข้อความ รันงานประจำ ตอบคำถาม และอนุมัติหรือปฏิเสธคำขอได้",
   "agentSettings.agentNewChat.title": "เอเจนต์เริ่มแชทใหม่",
   "agentSettings.agentNewChat.description":
     "ให้เอเจนต์เริ่มแชทใหม่เมื่อแชทยาวเกินไป โดยจะบันทึกโน้ตไว้ก่อน เอเจนต์อื่นก็เริ่มแชทใหม่ให้เอเจนต์นี้ได้เช่นกัน",

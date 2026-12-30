@@ -597,6 +597,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "默认值",
   "mobile.settings.agents.on": "开",
   "mobile.settings.agents.off": "关",
+  "mobile.settings.agents.viewOnly": "仅查看",
+  "mobile.settings.agents.full": "完全",
   "mobile.settings.agents.count": "{total} 个中有 {on} 个已开启",
   "mobile.settings.agents.followDefault": "默认（{value}）",
   "mobile.settings.agents.default": "默认",

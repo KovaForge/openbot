@@ -446,6 +446,12 @@ export const messages = {
   "mobile.agent.host.automation": "Yerel betikler",
   "mobile.agent.host.automationFooter":
     "Ana makinedeki betiklerin mesaj göndermesine, rutinleri çalıştırmasına, soruları yanıtlamasına ve onay isteklerini kabul etmesine veya reddetmesine izin verin",
+  "mobile.agent.host.automationOff": "Kapalı",
+  "mobile.agent.host.automationView": "Salt okunur",
+  "mobile.agent.host.automationFull": "Tam",
+  "mobile.agent.host.automationFooterOff": "Yerel komut dosyaları bu ajanı göremez veya kontrol edemez.",
+  "mobile.agent.host.automationFooterView":
+    "Yerel komut dosyaları bu ajanın adını, avatarını ve durumunu okuyabilir. Mesaj gönderemez, rutin çalıştıramaz veya onay veremez.",
   "mobile.agent.host.failed": "Bu ayar değiştirilemedi.",
   "mobile.agent.host.unsupported": "Bu ana makine bu ayarları uzak bir cihazdan değiştiremez.",
   "mobile.agent.backupModels.title": "Yedek modeller",

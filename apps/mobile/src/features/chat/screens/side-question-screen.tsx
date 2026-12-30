@@ -225,12 +225,7 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
           chatBackground={chatBackground}
           onBack={leave}
         />
-        <KeyboardGestureArea
-          style={{ flex: 1 }}
-          textInputNativeID="chat-composer-input"
-          interpolator="ios"
-          enableSwipeToDismiss
-        >
+        <KeyboardGestureArea style={{ flex: 1 }} interpolator="ios" enableSwipeToDismiss>
           <ChatMessageList
             bubbleSurface={chatBackground}
             agents={serverAgents}

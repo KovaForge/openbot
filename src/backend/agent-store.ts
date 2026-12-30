@@ -36,6 +36,7 @@ import {
   type AvatarColor,
   type AvatarHue,
   type AvatarImageInput,
+  automationLevelFields,
   type CreateAgentInput,
   DEFAULT_AGENT_ACCESS,
   DEFAULT_AGENT_DEFAULTS,
@@ -47,6 +48,7 @@ import {
   HOST_AGENT_LIMIT_DEFAULT,
   isAgentAccess,
   isAgentAdditionalFolders,
+  isAgentAutomationLevel,
   isAgentBackupModels,
   isAgentCompactionSize,
   isAgentMarketplaceProfile,
@@ -223,6 +225,7 @@ function assignAgentSettings(agent: StoredAgent, source: StoredAgent): void {
     "pinnedAccountId",
     "browserProfileId",
     "allowAutomation",
+    "automationLevel",
     "allowNewChat",
     "quickAcknowledgement",
     "autoContinue",
@@ -892,10 +895,18 @@ export class AgentStore {
         if (!isBoolean(input.computerUse)) throw new Error("Invalid Computer Use value.");
         next.computerUse = input.computerUse;
       }
-      if (input.allowAutomation === null) delete next.allowAutomation;
-      else if (input.allowAutomation !== undefined) {
+      if (input.automationLevel === null) {
+        delete next.allowAutomation;
+        delete next.automationLevel;
+      } else if (input.automationLevel !== undefined) {
+        if (!isAgentAutomationLevel(input.automationLevel)) throw new Error("Invalid automation value.");
+        Object.assign(next, automationLevelFields(input.automationLevel));
+      } else if (input.allowAutomation === null) {
+        delete next.allowAutomation;
+        delete next.automationLevel;
+      } else if (input.allowAutomation !== undefined) {
         if (!isBoolean(input.allowAutomation)) throw new Error("Invalid automation value.");
-        next.allowAutomation = input.allowAutomation;
+        Object.assign(next, automationLevelFields(input.allowAutomation ? "full" : "off"));
       }
       if (input.allowNewChat === null) delete next.allowNewChat;
       else if (input.allowNewChat !== undefined) {
@@ -2229,6 +2240,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.excludedFolders === undefined || isAgentAdditionalFolders(record.excludedFolders)) &&
     (record.computerUse === undefined || isBoolean(record.computerUse)) &&
     (record.allowAutomation === undefined || isBoolean(record.allowAutomation)) &&
+    (record.automationLevel === undefined || isAgentAutomationLevel(record.automationLevel)) &&
     (record.allowNewChat === undefined || isBoolean(record.allowNewChat)) &&
     (record.quickAcknowledgement === undefined || isBoolean(record.quickAcknowledgement)) &&
     (record.memory === undefined || record.memory === false) &&
@@ -2332,6 +2344,10 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.allowAutomation === undefined || isBoolean(value.allowAutomation)
       ? value.allowAutomation
       : reset("allowAutomation", undefined);
+  const automationLevel =
+    value.automationLevel === undefined || isAgentAutomationLevel(value.automationLevel)
+      ? value.automationLevel
+      : reset("automationLevel", undefined);
   const allowNewChat =
     value.allowNewChat === undefined || isBoolean(value.allowNewChat)
       ? value.allowNewChat
@@ -2456,6 +2472,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(excludedFolders === undefined || excludedFolders.length === 0 ? {} : { excludedFolders }),
     ...(computerUse === undefined ? {} : { computerUse }),
     ...(allowAutomation === undefined ? {} : { allowAutomation }),
+    ...(automationLevel === undefined ? {} : { automationLevel }),
     ...(allowNewChat === undefined ? {} : { allowNewChat }),
     ...(quickAcknowledgement === undefined ? {} : { quickAcknowledgement }),
     ...(memory === undefined ? {} : { memory }),

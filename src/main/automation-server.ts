@@ -10,6 +10,8 @@ import {
   type AgentModelOption,
   type AgentSummary,
   agentAutomationAllowed,
+  agentAutomationLevel,
+  agentAutomationViewAllowed,
   type CreateRoutineInput,
   type DeleteRoutineInput,
   isAgentModel,
@@ -138,7 +140,9 @@ type ScriptRun = Pick<ScriptRoutineRun, "id" | "deliveryId" | "status" | "error"
 export interface AutomationServerOptions {
   root: string;
   serverName: () => string | null;
-  listAgents: () => readonly (AgentRuntime & AgentAvatarIdentity & Pick<AgentSummary, "name" | "allowAutomation">)[];
+  listAgents: () => readonly (AgentRuntime &
+    AgentAvatarIdentity &
+    Pick<AgentSummary, "name" | "allowAutomation" | "automationLevel">)[];
   renderAvatar: (
     agent: AgentAvatarIdentity,
     options: AgentAvatarRenderOptions,
@@ -206,7 +210,7 @@ export class AutomationServer {
       Effect.suspend(() => {
         const agents = this.#options
           .listAgents()
-          .some((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()));
+          .some((agent) => agentAutomationViewAllowed(agent, this.#options.agentDefaults()));
         const wanted = !this.#stopped && (agents || this.#options.settings?.enabled() === true);
         if (!wanted) return this.#close();
         return Effect.andThen(
@@ -509,8 +513,8 @@ export class AutomationServer {
     route: string,
     encodedRequestId: string | undefined,
   ): Promise<void> {
-    const agent = this.#requireAgent(agentId);
     if (route === "avatar") {
+      const agent = this.#requireAgent(agentId, "view");
       if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
       const avatarOptions = avatarRenderOptions(url.searchParams);
       const version = agentAvatarVersion(agent);
@@ -532,6 +536,7 @@ export class AutomationServer {
       response.end(bytes);
       return;
     }
+    this.#requireAgent(agentId, "full");
     if (route.startsWith("deliveries/")) {
       if (request.method !== "GET") throw new HttpError(405, "method not allowed");
       return send(response, 200, this.#readDelivery(agentId, encodedRequestId));
@@ -738,14 +743,16 @@ export class AutomationServer {
     return { id, status, turnId, error, answer, ...(earlierAnswers.length > 0 ? { earlierAnswers } : {}) };
   }
 
-  #requireAgent(agentId: string, routine = false) {
+  #requireAgent(agentId: string, access: "view" | "full" = "full", routine = false) {
     const agent = this.#options.listAgents().find((candidate) => candidate.id === agentId);
     if (!agent) throw new HttpError(404, "not found");
-    if (!agentAutomationAllowed(agent, this.#options.agentDefaults()))
+    const level = agentAutomationLevel(agent, this.#options.agentDefaults());
+    if (level === "off")
       throw new HttpError(
         403,
         routine ? sourceText("error.agent.automationOff") : sourceText("error.agent.localScriptsOff"),
       );
+    if (access === "full" && level !== "full") throw new HttpError(403, sourceText("error.agent.localScriptsViewOnly"));
     return agent;
   }
 
@@ -760,7 +767,7 @@ export class AutomationServer {
       const error = sourceText("error.agent.automationPayloadTooLong", { limit: INPUT_LIMITS.automationPayload });
       return send(response, 413, { error });
     }
-    this.#requireAgent(agentId, true);
+    this.#requireAgent(agentId, "full", true);
     if (!this.#options.listRoutines(agentId).some((routine) => routine.id === routineId)) {
       return send(response, 404, { error: sourceText("error.backend.routineGone") });
     }
@@ -799,18 +806,26 @@ export class AutomationServer {
 
   #listAgents() {
     const activity = this.#options.agentActivity();
-    return this.#options
-      .listAgents()
-      .filter((agent) => agentAutomationAllowed(agent, this.#options.agentDefaults()))
-      .map((agent) => ({
-        id: agent.id,
-        name: agent.name,
-        avatarVersion: agentAvatarVersion(agent),
-        ...agentStatus(activity.get(agent.id), this.#options.getLocalAttention(agent.id)),
-        routines: this.#options
-          .listRoutines(agent.id)
-          .map((routine) => ({ id: routine.id, name: routine.name, active: routine.active })),
-      }));
+    const defaults = this.#options.agentDefaults();
+    return this.#options.listAgents().flatMap((agent) => {
+      const level = agentAutomationLevel(agent, defaults);
+      if (level === "off") return [];
+      return [
+        {
+          id: agent.id,
+          name: agent.name,
+          access: level,
+          avatarVersion: agentAvatarVersion(agent),
+          ...agentStatus(activity.get(agent.id), this.#options.getLocalAttention(agent.id)),
+          routines:
+            level === "full"
+              ? this.#options
+                  .listRoutines(agent.id)
+                  .map((routine) => ({ id: routine.id, name: routine.name, active: routine.active }))
+              : [],
+        },
+      ];
+    });
   }
 
   #releaseSlot(agentId: string, time: number): void {

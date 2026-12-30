@@ -264,6 +264,8 @@ export const messages = {
     "{detail}\n\nAucun modèle de secours n’a pris le relais : aucun n’est disponible pour le moment. Vérifiez Modèles de secours dans les réglages de l’agent.",
   "error.agent.taskLimitLocalOnly": "La limite de tâches se règle uniquement sur l’ordinateur qui exécute l’agent.",
   "error.agent.localScriptsOff": "Cet agent n’autorise pas les scripts locaux.",
+  "error.agent.localScriptsViewOnly":
+    "Cet agent autorise uniquement les scripts locaux à voir son nom, son avatar et son état.",
   "error.agent.localScriptsRateLimited":
     "Des scripts locaux ont envoyé à cet agent {limit} demandes de message ou de routine au cours de la dernière heure. Réessayez plus tard.",
   "error.agent.automationOff": "Cet agent n’autorise pas les scripts locaux à exécuter ses routines.",

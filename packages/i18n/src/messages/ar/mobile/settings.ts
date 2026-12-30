@@ -657,6 +657,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "الإعدادات الافتراضية",
   "mobile.settings.agents.on": "مفعّل",
   "mobile.settings.agents.off": "متوقف",
+  "mobile.settings.agents.viewOnly": "للعرض فقط",
+  "mobile.settings.agents.full": "كامل",
   "mobile.settings.agents.count": "{on} من {total} مفعّل",
   "mobile.settings.agents.followDefault": "الافتراضي ({value})",
   "mobile.settings.agents.default": "الافتراضي",

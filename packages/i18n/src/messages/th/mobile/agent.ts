@@ -417,6 +417,12 @@ export const messages = {
   "mobile.agent.host.computerUseFooter": "ให้เอเจนต์นี้ควบคุมแอปบนคอมพิวเตอร์โฮสต์",
   "mobile.agent.host.automation": "สคริปต์ในเครื่อง",
   "mobile.agent.host.automationFooter": "ให้สคริปต์บนโฮสต์ส่งข้อความ เรียกใช้งานประจำ ตอบคำถาม และยอมรับหรือปฏิเสธการอนุมัติ",
+  "mobile.agent.host.automationOff": "ปิด",
+  "mobile.agent.host.automationView": "ดูอย่างเดียว",
+  "mobile.agent.host.automationFull": "เต็มสิทธิ์",
+  "mobile.agent.host.automationFooterOff": "สคริปต์ในเครื่องไม่สามารถดูหรือควบคุมเอเจนต์นี้ได้",
+  "mobile.agent.host.automationFooterView":
+    "สคริปต์ในเครื่องอ่านชื่อ อวาตาร์ และสถานะของเอเจนต์นี้ได้เท่านั้น ไม่สามารถส่งข้อความ รันงานประจำ หรืออนุมัติคำขอได้",
   "mobile.agent.host.failed": "เปลี่ยนการตั้งค่านี้ไม่สำเร็จ",
   "mobile.agent.host.unsupported": "โฮสต์นี้เปลี่ยนการตั้งค่าเหล่านี้จากอุปกรณ์ระยะไกลไม่ได้",
   "mobile.agent.backupModels.title": "โมเดลสำรอง",

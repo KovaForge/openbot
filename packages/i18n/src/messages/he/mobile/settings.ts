@@ -617,6 +617,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "ברירות מחדל",
   "mobile.settings.agents.on": "פעיל",
   "mobile.settings.agents.off": "כבוי",
+  "mobile.settings.agents.viewOnly": "צפייה בלבד",
+  "mobile.settings.agents.full": "מלא",
   "mobile.settings.agents.count": "{on} מתוך {total} פעילים",
   "mobile.settings.agents.followDefault": "ברירת מחדל ({value})",
   "mobile.settings.agents.default": "ברירת מחדל",

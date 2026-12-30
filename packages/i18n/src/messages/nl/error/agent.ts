@@ -259,6 +259,8 @@ export const messages = {
     "{detail}\n\nGeen reservemodel heeft het overgenomen: er is er nu geen beschikbaar. Controleer Reservemodellen in de agentinstellingen.",
   "error.agent.taskLimitLocalOnly": "De takenlimiet kun je alleen instellen op de computer waarop de agent draait.",
   "error.agent.localScriptsOff": "Deze agent staat geen lokale scripts toe.",
+  "error.agent.localScriptsViewOnly":
+    "Deze agent staat lokale scripts alleen toe om naam, avatar en status te bekijken.",
   "error.agent.localScriptsRateLimited":
     "Lokale scripts hebben deze agent het afgelopen uur {limit} verzoeken voor berichten of routines gestuurd. Probeer het later opnieuw.",
   "error.agent.automationOff": "Deze agent staat niet toe dat lokale scripts de routines uitvoeren.",

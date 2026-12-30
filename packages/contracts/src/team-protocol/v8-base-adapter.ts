@@ -255,11 +255,13 @@ function encodeTeamProtocolV8BaseEventOutput(
   const promptMultiSelect = options.promptMultiSelect === true && eventHasPromptQuestions(event.type);
   const errorLink = options.errorLink === true && event.type === "error";
   const turnRetry = options.turnRetry === true && event.type === "error";
+  const memberDisplayNames = options.memberDisplayNames === true && event.type === "team-presence";
   const needsCurrentValue =
     event.type === "status" ||
     promptMultiSelect ||
     errorLink ||
     turnRetry ||
+    memberDisplayNames ||
     (hasConversation &&
       Boolean(
         options.uiBlocks ||
@@ -301,7 +303,6 @@ function encodeTeamProtocolV8BaseEventOutput(
   const setupGuide = options.agentSetupGuide === true && event.type === "agents-changed";
   const queueHold = options.queueHold === true && event.type === "queue-changed";
   const queueWelcome = options.queueWelcome === true && event.type === "queue-changed";
-  const memberDisplayNames = options.memberDisplayNames === true && event.type === "team-presence";
   const projected: TeamProtocolV8BaseJsonValue = decoded.event;
   if (
     !preserveBrowserSecrets &&

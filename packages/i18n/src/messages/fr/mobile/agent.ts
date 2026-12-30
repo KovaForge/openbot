@@ -448,6 +448,12 @@ export const messages = {
   "mobile.agent.host.automation": "Scripts locaux",
   "mobile.agent.host.automationFooter":
     "Autoriser les scripts sur l’hôte à envoyer des messages, exécuter des routines, répondre aux questions et accepter ou refuser les demandes d’approbation",
+  "mobile.agent.host.automationOff": "Désactivé",
+  "mobile.agent.host.automationView": "Lecture seule",
+  "mobile.agent.host.automationFull": "Complet",
+  "mobile.agent.host.automationFooterOff": "Les scripts locaux ne peuvent ni voir ni contrôler cet agent.",
+  "mobile.agent.host.automationFooterView":
+    "Les scripts locaux peuvent lire le nom, l’avatar et l’état de cet agent. Ils ne peuvent ni envoyer de messages, ni lancer de routines, ni accepter d’approbations.",
   "mobile.agent.host.failed": "Impossible de modifier ce réglage.",
   "mobile.agent.host.unsupported": "Cet hôte ne permet pas de modifier ces réglages depuis un appareil distant.",
   "mobile.agent.backupModels.title": "Modèles de secours",

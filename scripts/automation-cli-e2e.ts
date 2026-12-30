@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -659,6 +659,7 @@ try {
       const { agent, status } = parsed(run);
       return (
         agent.id === "agent-ada" &&
+        !("access" in agent) &&
         !("status" in agent) &&
         !("turnStartedAt" in agent) &&
         !("avatarVersion" in agent) &&
@@ -1539,6 +1540,179 @@ try {
   busy = false;
   await Effect.runPromise(server.stop());
   await cliError("Report a stopped server", ["list"], 5, "OpenBot is not running");
+  {
+    const viewRoot = join(root, "view-only");
+    let viewLevel: "view" | "off" = "view";
+    const viewAgents = () => [
+      {
+        id: "agent-view",
+        name: "Vera",
+        allowAutomation: false,
+        automationLevel: viewLevel,
+        provider: "claude" as const,
+        model: "claude-sonnet-5-5",
+        reasoningEffort: "high" as const,
+        avatarSeed: "agent-view",
+        avatarHue: 100 as const,
+        avatarUrl: null,
+      },
+      {
+        id: "agent-off",
+        name: "Otto",
+        allowAutomation: false,
+        automationLevel: "off" as const,
+        provider: "claude" as const,
+        model: "claude-sonnet-5-5",
+        reasoningEffort: "high" as const,
+        avatarSeed: "agent-off",
+        avatarHue: null,
+        avatarUrl: null,
+      },
+    ];
+    const viewServer = new AutomationServer({
+      ...options,
+      root: viewRoot,
+      listAgents: viewAgents,
+      listRoutines: (agentId) =>
+        agentId === "agent-view"
+          ? [
+              {
+                id: "routine-view",
+                agentId,
+                name: "Secret routine",
+                instruction: "Private",
+                active: true,
+                timezone: "UTC",
+                trigger: {
+                  id: "trigger-view",
+                  routineId: "routine-view",
+                  schedule: { kind: "daily", time: "09:00" },
+                  nextRunAt: "2026-12-16T09:00:00.000Z",
+                  createdAt: "2026-12-15T09:00:00.000Z",
+                  updatedAt: "2026-12-15T09:00:00.000Z",
+                },
+                createdAt: "2026-12-15T09:00:00.000Z",
+                updatedAt: "2026-12-15T09:00:00.000Z",
+              },
+            ]
+          : [],
+      agentActivity: () =>
+        new Map([["agent-view", { working: true, turnStartedAt: Date.UTC(2026, 11, 30, 12, 0), queuedMessages: 2 }]]),
+    });
+    try {
+      await Effect.runPromise(viewServer.sync());
+      const viewUrl = readFileSync(join(viewRoot, "url"), "utf8").trim();
+      const viewToken = readFileSync(join(viewRoot, "token"), "utf8").trim();
+      const viewHeaders = { authorization: `Bearer ${viewToken}` };
+      const viewJsonHeaders = { ...viewHeaders, "content-type": "application/json" };
+      const listRes = await fetch(`${viewUrl}/v1/agents`, { headers: viewHeaders });
+      const listedJson = await listRes.json();
+      const firstAgent =
+        Array.isArray(listedJson) && listedJson.length === 1 && typeof listedJson[0] === "object" && listedJson[0]
+          ? listedJson[0]
+          : null;
+      checks.push({
+        name: "View-only agent starts the automation server, shows name/avatar/status with access=view, and hides routines",
+        passed:
+          listRes.status === 200 &&
+          firstAgent !== null &&
+          "id" in firstAgent &&
+          firstAgent.id === "agent-view" &&
+          "name" in firstAgent &&
+          firstAgent.name === "Vera" &&
+          "access" in firstAgent &&
+          firstAgent.access === "view" &&
+          "status" in firstAgent &&
+          firstAgent.status === "working" &&
+          "queuedMessages" in firstAgent &&
+          firstAgent.queuedMessages === 2 &&
+          "avatarVersion" in firstAgent &&
+          typeof firstAgent.avatarVersion === "string" &&
+          "routines" in firstAgent &&
+          Array.isArray(firstAgent.routines) &&
+          firstAgent.routines.length === 0,
+        detail: { listed: listedJson },
+      });
+      const avatarRes = await fetch(`${viewUrl}/v1/agents/agent-view/avatar?size=96&state=working`, {
+        headers: viewHeaders,
+      });
+      const avatarBytes = Buffer.from(await avatarRes.arrayBuffer());
+      checks.push({
+        name: "View-only agent allows GET /v1/agents/:agentId/avatar",
+        passed:
+          avatarRes.status === 200 &&
+          avatarRes.headers.get("content-type") === "image/png" &&
+          avatarBytes.equals(fakeAvatarPng("agent-view", 96, "working", 1)),
+        detail: { status: avatarRes.status, bytes: avatarBytes.length },
+      });
+      const blockedCases: Array<[string, string, string | undefined]> = [
+        ["GET", "/v1/agents/agent-view/pending", undefined],
+        ["GET", "/v1/agents/agent-view/deliveries/delivery-1", undefined],
+        ["GET", "/v1/agents/agent-view/instructions", undefined],
+        ["GET", "/v1/agents/agent-view/routines", undefined],
+        ["POST", "/v1/agents/agent-view/messages", JSON.stringify({ text: "hi", clientMessageId: "v1" })],
+        ["POST", "/v1/agents/agent-view/prompts/p1/answer", JSON.stringify({ answers: { "question-0": ["a"] } })],
+        ["POST", "/v1/agents/agent-view/approvals/a1/respond", JSON.stringify({ decision: "allow" })],
+        ["POST", "/v1/agents/agent-view/settings", JSON.stringify({ model: "claude-opus-5-5" })],
+        ["POST", "/v1/agents/agent-view/profile", JSON.stringify({ title: "Lead" })],
+        ["POST", "/v1/agents/agent-view/instructions", JSON.stringify({ text: "changed" })],
+        ["POST", "/v1/agents/agent-view/context/clear", JSON.stringify({})],
+        [
+          "POST",
+          "/v1/agents/agent-view/agents",
+          JSON.stringify({ name: "Sub", description: "Helper", initialMessage: "hi" }),
+        ],
+        [
+          "POST",
+          "/v1/agents/agent-view/routines",
+          JSON.stringify({ name: "R", instruction: "x", schedule: { kind: "daily", time: "09:00" } }),
+        ],
+        ["POST", "/v1/agents/agent-view/routines/routine-view/run", JSON.stringify({ payload: "" })],
+      ];
+      const blockedResults = await Promise.all(
+        blockedCases.map(async ([method, path, body]) => {
+          const res = await fetch(`${viewUrl}${path}`, {
+            method,
+            headers: body === undefined ? viewHeaders : viewJsonHeaders,
+            ...(body === undefined ? {} : { body }),
+          });
+          const data = await res.json();
+          const error = typeof data === "object" && data !== null && "error" in data ? data.error : undefined;
+          return { path, status: res.status, error };
+        }),
+      );
+      checks.push({
+        name: "View-only agent refuses every write, pending, prompt, approval, instruction and routine route with 403",
+        passed: blockedResults.every(
+          (entry) =>
+            entry.status === 403 &&
+            entry.error === "This agent only allows local scripts to view its name, avatar, and status.",
+        ),
+        detail: blockedResults,
+      });
+      const cliAvatar = await cli(["agent", "avatar", "Vera", "--size", "64", "--json"], "", viewRoot);
+      const cliRun = await cli(["run", "Vera", "hello", "--json"], "", viewRoot);
+      checks.push({
+        name: "openbot-cli allows agent avatar and refuses run on a view-only agent",
+        passed:
+          cliAvatar.code === 0 &&
+          parsed(cliAvatar).ok === true &&
+          cliRun.code === 5 &&
+          parsed(cliRun).ok === false &&
+          String(parsed(cliRun).error).includes("only allows local scripts to view"),
+        detail: { avatarCode: cliAvatar.code, runCode: cliRun.code, runOut: cliRun.stdout },
+      });
+      viewLevel = "off";
+      await Effect.runPromise(viewServer.sync());
+      checks.push({
+        name: "Turning the last view-only agent off stops the automation server and deletes its files",
+        passed: !existsSync(join(viewRoot, "url")) && !existsSync(join(viewRoot, "token")),
+        detail: { urlExists: existsSync(join(viewRoot, "url")) },
+      });
+    } finally {
+      await Effect.runPromise(viewServer.stop());
+    }
+  }
   await serversOnThisComputer();
   await check("a wrong command line exits 2 also when the app is stopped", ["agent", "foo", "Ada"], 2, (run) =>
     run.stderr.includes("Usage:"),

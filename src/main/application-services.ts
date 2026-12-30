@@ -802,6 +802,7 @@ import { WatchWidgetPushFailure, WatchWidgetPushService } from "./watch-widget-p
 import { hostWebhookDomain, WEBHOOK_DOMAIN_PREFERENCE_FILE } from "./webhook-domain";
 import { WEBHOOK_EVENT_FILES_DIRECTORY, webhookEventFiles } from "./webhook-event-files";
 import { WebhookRelay } from "./webhook-relay";
+import { captureWindowsDisplay } from "./windows-display-capture";
 import { windowsGpuChoiceAtStart, windowsGpuRelaunchArguments } from "./windows-gpu-recovery";
 import { WindowsTopmostKeeper } from "./windows-topmost-keeper";
 import type { WisperController } from "./wisper";
@@ -1835,10 +1836,14 @@ export async function createApplicationServices({
     getSources: (options) => desktopCapturer.getSources(options),
     ...(process.platform === "darwin" && {
       liveImage: (display, fullRes) => captureMacFrame(display.id, fullRes ? Infinity : 1440),
-      displayImage: (display) => {
-        const pixels = captureMacDisplay(display.id);
-        return pixels && nativeImage.createFromBitmap(pixels.bgra, { width: pixels.width, height: pixels.height });
-      },
+      displayPixels: (display) => captureMacDisplay(display.id),
+    }),
+    ...(process.platform === "win32" && {
+      liveImage: (display, fullRes) =>
+        Effect.sync(() =>
+          captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds), fullRes ? Infinity : 1440),
+        ),
+      displayPixels: (display) => captureWindowsDisplay(screen.dipToScreenRect(null, display.bounds)),
     }),
     ...(process.platform === "linux" &&
       inWaylandSession() && {

@@ -645,6 +645,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Valeurs par défaut",
   "mobile.settings.agents.on": "Activé",
   "mobile.settings.agents.off": "Désactivé",
+  "mobile.settings.agents.viewOnly": "Lecture seule",
+  "mobile.settings.agents.full": "Complet",
   "mobile.settings.agents.count": "Activé pour {on} sur {total}",
   "mobile.settings.agents.followDefault": "Par défaut ({value})",
   "mobile.settings.agents.default": "Par défaut",

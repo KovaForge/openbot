@@ -843,7 +843,7 @@ export class ScreenAskWindowController {
 
   #wantsStandby(): boolean {
     return (
-      process.platform === "darwin" &&
+      (process.platform === "darwin" || process.platform === "win32") &&
       this.available &&
       !this.#standbyFailed &&
       !this.#waiting &&

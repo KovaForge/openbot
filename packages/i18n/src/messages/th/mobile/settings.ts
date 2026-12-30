@@ -686,6 +686,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "ค่าเริ่มต้น",
   "mobile.settings.agents.on": "เปิด",
   "mobile.settings.agents.off": "ปิด",
+  "mobile.settings.agents.viewOnly": "ดูอย่างเดียว",
+  "mobile.settings.agents.full": "เต็มสิทธิ์",
   "mobile.settings.agents.count": "เปิด {on} จาก {total}",
   "mobile.settings.agents.followDefault": "ค่าเริ่มต้น ({value})",
   "mobile.settings.agents.default": "ค่าเริ่มต้น",

@@ -23,7 +23,6 @@ interface ProbeResult {
   generation?: number;
   cached?: boolean;
   pending?: number;
-  rowsWritten?: number;
   hostStateCalls?: { invalidates: number };
   d1: D1Call[];
 }
@@ -42,7 +41,6 @@ interface ProbeReport {
     brokenReadQueries: number;
   };
   objectTruthSource?: {
-    emptyInvalidateRowsWritten: number;
     d1RotateInvalidates: number;
     objectRotateInvalidates: number;
     d1CronQueries: number;
@@ -162,7 +160,6 @@ const hostIds = [
   "h-slow",
   "h-burst",
   "h-retry",
-  "h-empty",
   "h-object",
   "h-d1-rotate",
 ] as const;
@@ -381,13 +378,6 @@ try {
     d1: expiredRetry.d1,
   });
 
-  const emptyInvalidate = await callCurrent("read", { op: "invalidate-direct", hostId: "h-empty" });
-  check(
-    "invalidate on an object with no host_copy table writes 0 SQLite rows",
-    emptyInvalidate.ok && emptyInvalidate.rowsWritten === 0,
-    emptyInvalidate,
-  );
-
   const d1Rotate = await callCurrent(
     "read",
     {
@@ -416,7 +406,6 @@ try {
   );
   const objectCronRetry = await callCurrent("read", { op: "host-state-retry" }, "healthy", false, "object");
   report.objectTruthSource = {
-    emptyInvalidateRowsWritten: emptyInvalidate.rowsWritten ?? -1,
     d1RotateInvalidates: d1Rotate.hostStateCalls?.invalidates ?? -1,
     objectRotateInvalidates: objectRotate.hostStateCalls?.invalidates ?? -1,
     d1CronQueries: expiredRetry.d1.length,

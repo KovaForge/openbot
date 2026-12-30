@@ -469,6 +469,12 @@ export const messages = {
   "mobile.agent.host.automation": "النصوص البرمجية المحلية",
   "mobile.agent.host.automationFooter":
     "اسمح للنصوص البرمجية على المضيف بإرسال الرسائل، وتشغيل المهام الدورية، والإجابة عن الأسئلة، وقبول طلبات الموافقة أو رفضها",
+  "mobile.agent.host.automationOff": "متوقف",
+  "mobile.agent.host.automationView": "للعرض فقط",
+  "mobile.agent.host.automationFull": "كامل",
+  "mobile.agent.host.automationFooterOff": "لا يمكن للسكربتات المحلية رؤية هذا الوكيل أو التحكم فيه.",
+  "mobile.agent.host.automationFooterView":
+    "يمكن للسكربتات المحلية قراءة اسم هذا الوكيل وصورته وحالته فقط، ولا يمكنها إرسال الرسائل أو تشغيل المهام الدورية أو قبول الموافقات.",
   "mobile.agent.host.failed": "تعذّر تغيير هذا الإعداد.",
   "mobile.agent.host.unsupported": "لا يستطيع هذا المضيف تغيير هذه الإعدادات من جهاز بعيد.",
   "mobile.agent.backupModels.title": "النماذج الاحتياطية",

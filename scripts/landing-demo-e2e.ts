@@ -156,6 +156,7 @@ async function openDemo(
   iframe = IFRAME,
 ): Promise<OpenedDemo> {
   const context = await browser.newContext({ viewport, timezoneId: TIME_ZONE, reducedMotion, colorScheme: "dark" });
+  await context.addCookies([{ name: "openbot_consent", value: "v=1&analytics=0&marketing=0", url: origin }]);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

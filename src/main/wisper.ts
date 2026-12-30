@@ -349,8 +349,16 @@ export class WisperController {
     const modifierOnly = config.talkKey.code === null;
     const chord = modifierOnly ? this.#modifierChordState : null;
     const anyMod = chord ? chord.anyModifierDown() : false;
-    const extraMod = chord ? chord.extraModifierDown() : false;
-    const otherKey = chord ? chord.anyNonModifierDown() : false;
+    const hasActiveState =
+      this.#recording ||
+      this.#keyActive ||
+      this.#pendingToggle ||
+      this.#taintedModifiers ||
+      this.#waitForRelease ||
+      this.#downTicks > 0;
+    if (modifierOnly && !anyMod && !hasActiveState) return;
+    const extraMod = chord && anyMod ? chord.extraModifierDown() : false;
+    const otherKey = chord && !(anyMod && extraMod) ? chord.anyNonModifierDown() : false;
 
     if (this.#recording) {
       if (this.#escapeWatcher?.() || (modifierOnly && config.mode === "hold" && (otherKey || extraMod))) {

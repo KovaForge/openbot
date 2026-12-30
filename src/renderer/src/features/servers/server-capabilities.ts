@@ -122,6 +122,7 @@ export function serverSupportsCapability(
       capability === "hosted-sites-v1" ||
       capability === "agent-admin-v1" ||
       capability === "agent-host-settings-v1" ||
+      capability === "agent-automation-level-v1" ||
       capability === "agent-backup-models-v1" ||
       capability === "agent-backup-model-effort-v1" ||
       capability === "agent-backup-switch-percent-v1" ||

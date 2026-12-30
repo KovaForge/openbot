@@ -37,7 +37,7 @@ describe("agent screen for UI checks", () => {
   it("comes before Computer Use when the agent has the server", () => {
     const text = instructions(true, { agentScreen: true });
     expect(text).toContain(UI_CHECK_RULE);
-    expect(text).toContain("Use computer_use for every other GUI task");
+    expect(text).toContain("Use computer_use only for other desktop apps");
   });
 
   it("stays usable while Computer Use is not ready", () => {
@@ -49,7 +49,7 @@ describe("agent screen for UI checks", () => {
   it("changes nothing for an agent without the server", () => {
     const text = instructions(true, {});
     expect(text).not.toContain("hypr-computer");
-    expect(text).toContain("Use computer_use for every GUI task");
+    expect(text).toContain("Use computer_use only for desktop apps");
   });
 
   it("does not override Computer Use turned off", () => {

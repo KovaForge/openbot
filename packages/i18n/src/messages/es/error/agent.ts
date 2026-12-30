@@ -256,6 +256,8 @@ export const messages = {
     "{detail}\n\nNingún modelo de respaldo tomó el relevo: ninguno está disponible ahora. Revisa Modelos de respaldo en los ajustes del agente.",
   "error.agent.taskLimitLocalOnly": "El límite de tareas solo se puede configurar en el equipo que ejecuta el agente.",
   "error.agent.localScriptsOff": "Este agente no permite scripts locales.",
+  "error.agent.localScriptsViewOnly":
+    "Este agente solo permite que los scripts locales vean su nombre, avatar y estado.",
   "error.agent.localScriptsRateLimited":
     "Los scripts locales enviaron {limit} solicitudes de mensajes o rutinas a este agente en la última hora. Inténtalo más tarde.",
   "error.agent.automationOff": "Este agente no permite que los scripts locales ejecuten sus rutinas.",

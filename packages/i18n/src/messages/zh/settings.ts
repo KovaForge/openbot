@@ -185,6 +185,8 @@ export const messages = {
   "settings.agentDefaults.value": "默认为：{value}",
   "settings.agentDefaults.on": "开启",
   "settings.agentDefaults.off": "关闭",
+  "settings.agentDefaults.viewOnly": "仅查看",
+  "settings.agentDefaults.full": "完全",
   "settings.agentDefaults.followDefault": "跟随默认（{value}）",
   "settings.agentDefaults.count": "已开启 {on} 个，共 {total} 个",
   "settings.agentDefaults.open": "查看 {name}",

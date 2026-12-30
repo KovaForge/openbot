@@ -249,6 +249,7 @@ export const messages = {
     "{detail}\n\nNenhum modelo reserva assumiu: nenhum está disponível agora. Confira Modelos de reserva nas configurações do agente.",
   "error.agent.taskLimitLocalOnly": "O limite de tarefas só pode ser definido no computador que executa o agente.",
   "error.agent.localScriptsOff": "Este agente não permite scripts locais.",
+  "error.agent.localScriptsViewOnly": "Este agente só permite que scripts locais vejam seu nome, avatar e status.",
   "error.agent.localScriptsRateLimited":
     "Scripts locais enviaram {limit} mensagens ou pedidos de rotina a este agente na última hora. Tente de novo mais tarde.",
   "error.agent.automationOff": "Este agente não permite que scripts locais executem suas rotinas.",

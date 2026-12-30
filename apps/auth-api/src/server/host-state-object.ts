@@ -688,11 +688,6 @@ export class HostState extends DurableObject<WorkerBindings> {
 
   invalidate(scope: HostStateInvalidation = "all"): number {
     this.#countCall("invalidate");
-    if (!this.#hostTables().copy) {
-      this.#generation = this.#currentGeneration() + 1;
-      this.#invalidationFailed = false;
-      return this.#generation;
-    }
     try {
       const previous = this.#currentGeneration();
       this.#ensureSchema();

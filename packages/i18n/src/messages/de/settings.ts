@@ -199,6 +199,8 @@ export const messages = {
   "settings.agentDefaults.value": "Standard: {value}",
   "settings.agentDefaults.on": "An",
   "settings.agentDefaults.off": "Aus",
+  "settings.agentDefaults.viewOnly": "Nur Ansicht",
+  "settings.agentDefaults.full": "Voll",
   "settings.agentDefaults.followDefault": "Standard ({value})",
   "settings.agentDefaults.count": "{on} von {total} an",
   "settings.agentDefaults.open": "{name} öffnen",

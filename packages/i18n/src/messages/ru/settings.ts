@@ -196,6 +196,8 @@ export const messages = {
   "settings.agentDefaults.value": "По умолчанию: {value}",
   "settings.agentDefaults.on": "Вкл.",
   "settings.agentDefaults.off": "Выкл.",
+  "settings.agentDefaults.viewOnly": "Просмотр",
+  "settings.agentDefaults.full": "Полный",
   "settings.agentDefaults.followDefault": "По умолчанию ({value})",
   "settings.agentDefaults.count": "Вкл.: {on} из {total}",
   "settings.agentDefaults.open": "Открыть: {name}",

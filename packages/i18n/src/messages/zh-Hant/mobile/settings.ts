@@ -598,6 +598,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "預設值",
   "mobile.settings.agents.on": "開",
   "mobile.settings.agents.off": "關",
+  "mobile.settings.agents.viewOnly": "僅檢視",
+  "mobile.settings.agents.full": "完全",
   "mobile.settings.agents.count": "{total} 箇中有 {on} 個已開啟",
   "mobile.settings.agents.followDefault": "預設（{value}）",
   "mobile.settings.agents.default": "預設",

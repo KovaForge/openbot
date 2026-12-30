@@ -424,6 +424,12 @@ export const messages = {
   "mobile.agent.host.computerUseFooter": "允许此智能体控制主机电脑上的应用。",
   "mobile.agent.host.automation": "本地脚本",
   "mobile.agent.host.automationFooter": "允许主机上的脚本发送消息、运行自动化任务、回答问题，以及接受或拒绝批准请求",
+  "mobile.agent.host.automationOff": "关闭",
+  "mobile.agent.host.automationView": "仅查看",
+  "mobile.agent.host.automationFull": "完全",
+  "mobile.agent.host.automationFooterOff": "本地脚本无法查看或控制该助手。",
+  "mobile.agent.host.automationFooterView":
+    "本地脚本只能读取该助手的名称、头像和状态，不能发送消息、运行自动化任务或同意审批。",
   "mobile.agent.host.failed": "无法更改此设置。",
   "mobile.agent.host.unsupported": "此主机无法通过远程设备更改这些设置。",
   "mobile.agent.backupModels.title": "备用模型",

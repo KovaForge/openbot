@@ -446,6 +446,12 @@ export const messages = {
   "mobile.agent.host.automation": "Lokale Skripte",
   "mobile.agent.host.automationFooter":
     "Skripten auf dem Host erlauben, Nachrichten zu senden, Routinen auszuführen, Fragen zu beantworten und Anfragen zu genehmigen oder abzulehnen",
+  "mobile.agent.host.automationOff": "Aus",
+  "mobile.agent.host.automationView": "Nur Ansicht",
+  "mobile.agent.host.automationFull": "Voll",
+  "mobile.agent.host.automationFooterOff": "Lokale Skripte können diesen Agenten weder sehen noch steuern.",
+  "mobile.agent.host.automationFooterView":
+    "Lokale Skripte können Name, Avatar und Status dieses Agenten lesen. Sie können keine Nachrichten senden, Routinen starten oder Freigaben bestätigen.",
   "mobile.agent.host.failed": "Diese Einstellung konnte nicht geändert werden.",
   "mobile.agent.host.unsupported": "Dieser Host kann diese Einstellungen nicht von einem Remote-Gerät aus ändern.",
   "mobile.agent.backupModels.title": "Ersatzmodelle",

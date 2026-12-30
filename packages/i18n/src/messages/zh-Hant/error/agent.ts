@@ -217,6 +217,7 @@ export const messages = {
     "{detail}\n\n沒有備用模型接手：目前沒有可用的備用模型。請在智慧體設定中檢視「備用模型」。",
   "error.agent.taskLimitLocalOnly": "任務上限只能在執行該助手的電腦上設定。",
   "error.agent.localScriptsOff": "該助手不允許本機指令碼。",
+  "error.agent.localScriptsViewOnly": "該助手僅允許本機指令碼檢視名稱、頭像和狀態。",
   "error.agent.localScriptsRateLimited":
     "過去一小時內，本機指令碼已向該助手傳送 {limit} 條訊息或自動化任務請求。請稍後再試。",
   "error.agent.automationOff": "該智慧體不允許本機指令碼執行它的自動化任務。",

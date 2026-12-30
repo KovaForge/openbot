@@ -329,14 +329,22 @@ const Turns = createSimpleContext({
       } catch {
         listed = null;
       }
-      const each = await Promise.all(
-        (listed?.omitted ?? agentIds).map((agentId) =>
-          turnsPort()
+      const remaining = listed?.omitted ?? agentIds;
+      const each: QueueSnapshot[] = [];
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < remaining.length && scopeIsCurrent()) {
+          const agentId = remaining[cursor++];
+          if (!agentId) continue;
+          const queue = await turnsPort()
             .agent.listQueue(agentId)
-            .catch(() => null),
-        ),
-      );
-      return [...(listed?.queues ?? []), ...each.filter((queue) => queue !== null)];
+            .catch(() => null);
+          if (queue) each.push(queue);
+        }
+      };
+      const concurrency = Math.min(4, remaining.length);
+      if (concurrency > 0) await Promise.all(Array.from({ length: concurrency }, worker));
+      return [...(listed?.queues ?? []), ...each];
     }
 
     createEffect(

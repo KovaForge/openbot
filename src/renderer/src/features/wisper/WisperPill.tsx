@@ -1,4 +1,5 @@
 import type { WisperOverlayStyle } from "@openbot/contracts/ipc";
+import { documentDrawsOnCpu } from "@openbot/ui/document-rendering";
 import { useText } from "@openbot/ui/text";
 import { clamp, prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, onSettled } from "solid-js";
@@ -10,6 +11,9 @@ const WISPER_BAR_COUNT = 21;
 
 const HISTORY_COUNT = WISPER_BAR_COUNT + 1;
 const PUSH_INTERVAL_S = 0.06;
+const IDLE_FRAME_MS = 50;
+const COLOR_REFRESH_MS = 500;
+const COLOR_TRANSITION_MS = 350;
 
 export interface WisperBarSampler {
   level: number;
@@ -62,6 +66,12 @@ export function WisperPill(props: {
   let activeDoneStyle: WisperDoneStyle = "normal";
   let waveFrame: number | undefined;
   let lastWaveTime = 0;
+  let lastIdleDraw = 0;
+  let cachedColor = "";
+  let colorReadAt = 0;
+  let colorTransitionUntil = 0;
+  let cachedCtx: CanvasRenderingContext2D | null = null;
+  let cachedCanvas: HTMLCanvasElement | undefined;
 
   createEffect(
     () => ({ phase: props.phase, doneStyle: props.doneStyle ?? "normal" }),
@@ -69,6 +79,8 @@ export function WisperPill(props: {
       activeDoneStyle = doneStyle;
       const prev = activePhase;
       activePhase = next;
+      cachedColor = "";
+      colorTransitionUntil = performance.now() + COLOR_TRANSITION_MS;
       if (next === "recording" && prev !== "recording") {
         history.fill(0);
         displayed.fill(0);
@@ -108,7 +120,12 @@ export function WisperPill(props: {
       element.height = pixelHeight;
     }
 
-    const ctx = element.getContext("2d");
+    if (cachedCanvas !== element) {
+      cachedCanvas = element;
+      cachedCtx = element.getContext("2d");
+      cachedColor = "";
+    }
+    const ctx = cachedCtx;
     if (!ctx) return;
 
     const reduced = prefersReducedMotion();
@@ -147,8 +164,14 @@ export function WisperPill(props: {
     }
 
     ctx.clearRect(0, 0, pixelWidth, pixelHeight);
-    const barColor = getComputedStyle(element).color;
+    const now = performance.now();
+    if (!cachedColor || now < colorTransitionUntil || now - colorReadAt >= COLOR_REFRESH_MS) {
+      cachedColor = getComputedStyle(element).color;
+      colorReadAt = now;
+    }
+    const barColor = cachedColor;
     ctx.fillStyle = barColor;
+    const drawShadow = !documentDrawsOnCpu();
 
     const barWidth = Math.max(2, Math.round((activePhase === "idle" ? 2 : 2.5) * dpr));
     const radius = barWidth / 2;
@@ -237,7 +260,7 @@ export function WisperPill(props: {
           : 0;
 
       ctx.globalAlpha = alpha;
-      if (edgeSoft > 0.04) {
+      if (drawShadow && edgeSoft > 0.04) {
         ctx.shadowColor = barColor;
         ctx.shadowBlur = Math.round(edgeSoft * 4.5 * dpr);
       } else {
@@ -263,10 +286,13 @@ export function WisperPill(props: {
     doneTime = 0;
     drawBars(1 / 60);
     lastWaveTime = performance.now();
+    lastIdleDraw = lastWaveTime;
     const step = (now: number) => {
       waveFrame = requestAnimationFrame(step);
-      const dt = Math.min(1 / 20, Math.max(1 / 240, (now - lastWaveTime) / 1000));
+      if (activePhase === "idle" && now - lastIdleDraw < IDLE_FRAME_MS) return;
+      const dt = Math.min(1 / 10, Math.max(1 / 240, (now - lastWaveTime) / 1000));
       lastWaveTime = now;
+      if (activePhase === "idle") lastIdleDraw = now;
       drawBars(dt);
     };
     waveFrame = requestAnimationFrame(step);

@@ -1362,6 +1362,11 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
                 props.server?.kind === "local" ||
                 (serverCanAdminister(props.server, "agent-host-settings-v1") && agent().allowAutomation !== undefined)
               }
+              automationLevelEditable={
+                props.server?.kind === "local" ||
+                (serverCanAdminister(props.server, "agent-automation-level-v1") &&
+                  agent().automationLevel !== undefined)
+              }
               busyMessageModeEditable={props.server?.kind === "local" || props.remoteBusyMessageModeLoaded === true}
               busyMessageDefaultIsHost={props.server?.kind === "remote"}
               newChatEditable={props.server?.kind === "local" || props.remoteNewChatLoaded === true}

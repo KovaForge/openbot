@@ -1,8 +1,9 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { releasedDatabaseCases, schemaVersionsThatChange } from "./migration-harness";
-import { migration as trustMigration } from "./migrations/0093-crm-agent-trust";
+import { migration as upstreamTrustMigration } from "./migrations/0093-crm-agent-trust";
 import type * as Registry from "./migrations/registry";
+import { MIGRATIONS } from "./migrations/registry";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
 const databases: DatabaseSync[] = [];
@@ -12,6 +13,10 @@ afterEach(() => {
   vi.resetModules();
 });
 
+// The fork adds this migration at a later version than upstream.
+const registered = MIGRATIONS.find((entry) => entry.up === upstreamTrustMigration.up);
+if (!registered) throw new Error("The CRM agent trust migration is not registered.");
+const trustMigration = registered;
 const PREVIOUS = trustMigration.version - 1;
 const SOURCES = schemaVersionsThatChange({
   tables: ["crm_agent_access", "crm_customers", "crm_proposals"],

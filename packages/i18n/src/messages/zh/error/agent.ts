@@ -216,6 +216,7 @@ export const messages = {
     "{detail}\n\n没有备用模型接手：目前没有可用的备用模型。请在智能体设置中查看“备用模型”。",
   "error.agent.taskLimitLocalOnly": "任务上限只能在运行该助手的电脑上设置。",
   "error.agent.localScriptsOff": "该助手不允许本地脚本。",
+  "error.agent.localScriptsViewOnly": "该助手仅允许本地脚本查看名称、头像和状态。",
   "error.agent.localScriptsRateLimited":
     "过去一小时内，本地脚本已向该助手发送 {limit} 条消息或自动化任务请求。请稍后再试。",
   "error.agent.automationOff": "该智能体不允许本地脚本运行它的自动化任务。",

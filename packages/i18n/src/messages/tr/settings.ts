@@ -196,6 +196,8 @@ export const messages = {
   "settings.agentDefaults.value": "Varsayılan: {value}",
   "settings.agentDefaults.on": "Açık",
   "settings.agentDefaults.off": "Kapalı",
+  "settings.agentDefaults.viewOnly": "Salt okunur",
+  "settings.agentDefaults.full": "Tam",
   "settings.agentDefaults.followDefault": "Varsayılan ({value})",
   "settings.agentDefaults.count": "{total} içinden {on} açık",
   "settings.agentDefaults.open": "Aç: {name}",

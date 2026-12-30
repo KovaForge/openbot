@@ -562,6 +562,9 @@ class Mailbox {
   alwaysRefuse = false;
   saveTries = 0;
   searchFails = false;
+  looseSearch = false;
+  holdsSearch = false;
+  heldSearches = 0;
   silent = false;
   keepsDeleted = false;
   refusesMoves = false;
@@ -601,7 +604,7 @@ class Mailbox {
       const quoted = (name: string) => JSON.stringify(headerOf(mail.source, name));
       const [bccName, bccHost] = headerOf(mail.source, "Bcc").split("@");
       const bcc = bccHost ? `((NIL NIL "${bccName}" "${bccHost}"))` : "NIL";
-      const envelope = `(NIL ${quoted("Subject")} NIL NIL NIL NIL NIL ${bcc} NIL ${quoted("Message-ID")})`;
+      const envelope = `(NIL ${quoted("Subject")} NIL NIL NIL NIL NIL ${bcc} ${quoted("In-Reply-To")} ${quoted("Message-ID")})`;
       const flags = [...mail.flags].join(" ");
       return `* ${selected.indexOf(mail) + 1} FETCH (UID ${mail.uid} FLAGS (${flags}) ENVELOPE ${envelope} BODY[HEADER.FIELDS (REFERENCES)] {2}\r\n\r\n)`;
     };
@@ -662,7 +665,14 @@ class Mailbox {
       if (command === "SEARCH") {
         if (this.searchFails) return end("NO not now");
         const id = /<[^>]+>/u.exec(line)?.[0];
-        const found = selected.filter(({ source }) => id === undefined || headerOf(source, "Message-ID") === id);
+        if (this.holdsSearch && id !== undefined) {
+          this.heldSearches += 1;
+          void until(() => !this.holdsSearch, 20_000).then(() => answer(line));
+          return;
+        }
+        const found = selected.filter(
+          ({ source }) => this.looseSearch || id === undefined || headerOf(source, "Message-ID") === id,
+        );
         write(`* SEARCH${found.map((mail) => ` ${mail.uid}`).join("")}`);
       }
       if (command === "STORE") {
@@ -818,6 +828,52 @@ const SAVED_COPY_CASES: Readonly<
         [1, 1],
       );
       return "1 draft, 2 copies";
+    },
+  },
+  "a reply sent from Drafts marks the original as answered, also in Archive": {
+    waits: [50],
+    run: async ({ mailbox, original, send, draft }) => {
+      const archived = mailbox.add("Archive", "Subject: Old\r\nMessage-ID: <old@fieldnotes.test>\r\n\r\nHi");
+      const other = mailbox.add("INBOX", "Subject: Other\r\nMessage-ID: <other@fieldnotes.test>\r\n\r\nHi");
+      const unlinked = await draft({ replyTo: null });
+      assert.deepEqual(await send({ draft: unlinked, replyTo: null }), { ok: true });
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 5_000);
+      assert.deepEqual(
+        [original, archived, other].map((mail) => mail.flags.has("\\Answered")),
+        [false, false, false],
+      );
+      mailbox.looseSearch = true;
+      const toArchive = await draft({ replyTo: { folderPath: "Archive", uid: archived.uid } });
+      assert.deepEqual(await send({ draft: toArchive, replyTo: null }), { ok: true });
+      await until(() => archived.flags.has("\\Answered"), 5_000);
+      assert.equal(mailbox.folders.get("Drafts")?.length, 0);
+      assert(!original.flags.has("\\Answered"));
+      const toInbox = await draft();
+      assert.deepEqual(await send({ draft: toInbox, replyTo: null }), { ok: true });
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      await until(() => mailbox.folders.get("Drafts")?.length === 0, 5_000);
+      assert(!other.flags.has("\\Answered"));
+      return "2 originals marked, 0 others";
+    },
+  },
+  "a sent draft does not come back while the host looks for the original": {
+    waits: [50],
+    run: async ({ mailbox, service, accountId, original, send, draft }) => {
+      const ref = await draft();
+      const drafts = () => Effect.runPromise(service.list({ accountId, folderPath: "Drafts" }));
+      assert.equal((await drafts()).threads.length, 1);
+      mailbox.holdsSearch = true;
+      try {
+        assert.deepEqual(await send({ draft: ref, replyTo: null }), { ok: true });
+        await until(() => mailbox.heldSearches > 0, 5_000);
+        assert.equal(mailbox.folders.get("Drafts")?.length, 0);
+        assert.equal((await drafts()).threads.length, 0);
+        assert(!original.flags.has("\\Answered"));
+      } finally {
+        mailbox.holdsSearch = false;
+      }
+      await until(() => original.flags.has("\\Answered"), 5_000);
+      return "hidden during the search, then marked";
     },
   },
   "a refused save is tried again, and the sent draft does not come back": {

@@ -714,6 +714,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Pengaturan bawaan",
   "mobile.settings.agents.on": "Aktif",
   "mobile.settings.agents.off": "Nonaktif",
+  "mobile.settings.agents.viewOnly": "Hanya lihat",
+  "mobile.settings.agents.full": "Penuh",
   "mobile.settings.agents.count": "{on} dari {total} aktif",
   "mobile.settings.agents.followDefault": "Bawaan ({value})",
   "mobile.settings.agents.default": "Bawaan",

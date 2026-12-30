@@ -438,6 +438,12 @@ export const messages = {
   "mobile.agent.host.automation": "Lokale scripts",
   "mobile.agent.host.automationFooter":
     "Laat scripts op de host berichten sturen, routines uitvoeren, vragen beantwoorden en goedkeuringen accepteren of weigeren",
+  "mobile.agent.host.automationOff": "Uit",
+  "mobile.agent.host.automationView": "Alleen lezen",
+  "mobile.agent.host.automationFull": "Volledig",
+  "mobile.agent.host.automationFooterOff": "Lokale scripts kunnen deze agent niet zien of bedienen.",
+  "mobile.agent.host.automationFooterView":
+    "Lokale scripts kunnen de naam, avatar en status van deze agent lezen. Ze kunnen geen berichten sturen, routines starten of goedkeuringen accepteren.",
   "mobile.agent.host.failed": "Kan deze instelling niet wijzigen.",
   "mobile.agent.host.unsupported": "Deze host kan deze instellingen niet wijzigen vanaf een extern apparaat.",
   "mobile.agent.backupModels.title": "Reservemodellen",

@@ -149,7 +149,7 @@ const SIDE_THREAD_WARNING =
 function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptions, platform: NodeJS.Platform): string {
   return [
     options.agentScreen ? AGENT_SCREEN_RULE : "",
-    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before the first desktop app action; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
+    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for ${options.agentScreen ? "other " : ""}desktop apps, not for websites (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before the first desktop app action; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
     options.agentCursorDrawn ? "OpenBot draws your cursor where you click or scroll." : "",
     !options.computerUseInputRefused && !options.computerUseForegroundInput
       ? "After background_unavailable, reread the window; if nothing happened, retry only that action with delivery_mode foreground."

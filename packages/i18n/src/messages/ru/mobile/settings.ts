@@ -663,6 +663,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "По умолчанию",
   "mobile.settings.agents.on": "Вкл.",
   "mobile.settings.agents.off": "Выкл.",
+  "mobile.settings.agents.viewOnly": "Просмотр",
+  "mobile.settings.agents.full": "Полный",
   "mobile.settings.agents.count": "Вкл.: {on} из {total}",
   "mobile.settings.agents.followDefault": "По умолчанию ({value})",
   "mobile.settings.agents.default": "По умолчанию",

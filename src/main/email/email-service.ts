@@ -65,6 +65,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { redactBeforeSend, redactPostText, registerSecretValue } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope, Semaphore } from "effect";
+import { startsAsHtmlPage } from "../../backend/mail-text";
 import type { EmailAccountEntry, StoredEmailAccount } from "./email-account-store";
 import { canSignIn, EmailAccountStore } from "./email-account-store";
 import { findAliases } from "./email-aliases";
@@ -119,12 +120,16 @@ import {
 } from "./email-imap";
 import {
   type CachedListing,
+  exactMatch,
   type ListedPage,
+  type ListSearch,
   listMessages,
   locateThreadMessages,
   messageIdOf,
   searchesText,
+  type TextSearch,
   textKind,
+  textSearchOf,
   withoutFlags,
 } from "./email-list";
 import {
@@ -369,7 +374,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   const pool = new ImapPool(throttle);
   const smtp = new SmtpPool();
   const listings = new BoundedCache<CachedListing>(LISTING_CACHE_SIZE);
-  const slowTextChecks = new Set<string>();
+  const slowKnownTextChecks = new Set<string>();
+  const slowRandomTextChecks = new Set<string>();
   const messages = new BoundedCache<ReadMessage>(MESSAGE_CACHE_SIZE);
   const threads = new EmailThreadCache({ count: THREAD_CACHE_COUNT, bytes: THREAD_CACHE_BYTES });
   const threadFiles = new EmailThreadFiles({
@@ -520,7 +526,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       const uidValidity = version?.split(":")[0];
       if (!uidValidity || !accounts.get(input.accountId)) continue;
       const box = validityKey(input, uidValidity);
-      for (const message of page.messages) listings.set(messageKey(box, message.uid), withoutFlags(message));
+      for (const message of page.messages)
+        if (!startsAsHtmlPage(message.preview)) listings.set(messageKey(box, message.uid), withoutFlags(message));
     }
   }
 
@@ -673,7 +680,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       listedIds.dropAccount(accountId);
       threads.dropAccount(accountId);
       morePages.dropAccount(accountId);
-      slowTextChecks.delete(accountId);
+      slowKnownTextChecks.delete(accountId);
+      slowRandomTextChecks.delete(accountId);
       return Effect.all([pool.close(accountId), smtp.close(accountId), sync.flush(), saveThreads], {
         concurrency: "unbounded",
         discard: true,
@@ -1033,51 +1041,77 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     } satisfies EmailListPage;
   });
 
-  const cannotSearchText = Effect.fn("EmailService.cannotSearchText")(function* (input: EmailListInput) {
-    const query = input.query?.trim() ?? "";
-    if (query === "" || input.before !== undefined) return false;
-    if (slowTextChecks.has(input.accountId)) return false;
+  const checkText = Effect.fn("EmailService.checkText")(function* <A>(
+    input: EmailListInput,
+    slowChecks: Set<string>,
+    check: (session: ImapSession) => Effect.Effect<A, EmailError>,
+    unknown: A,
+  ) {
+    if (slowChecks.has(input.accountId)) return unknown;
     const access = yield* requireAccess(input.accountId);
     return yield* pool
       .use(
         access,
-        (session) =>
-          slowTextChecks.has(input.accountId)
-            ? Effect.succeed(true)
-            : searchesText(session, input.folderPath, textKind(query)),
+        (session) => (slowChecks.has(input.accountId) ? Effect.succeed(unknown) : check(session)),
         input.folderPath,
       )
       .pipe(
-        Effect.map((searches) => !searches),
         Effect.catch((error: EmailError) =>
           Effect.sync(() => {
-            if (error.code === "timeout") slowTextChecks.add(input.accountId);
-            return false;
+            if (error.code === "timeout") slowChecks.add(input.accountId);
+            return unknown;
           }),
         ),
       );
   });
 
+  const textSearchFor = Effect.fn("EmailService.textSearchFor")(function* (
+    input: EmailListInput,
+    search: ListSearch,
+    isEmpty: boolean,
+  ) {
+    const query = input.query?.trim() ?? "";
+    if (query === "" || (isEmpty && input.before !== undefined)) return "combined";
+    if (!isEmpty)
+      return yield* checkText(
+        input,
+        slowRandomTextChecks,
+        (session) => textSearchOf(session, input.folderPath, search),
+        "combined",
+      );
+    const searches = yield* checkText(
+      input,
+      slowKnownTextChecks,
+      (session) => searchesText(session, input.folderPath, textKind(query)),
+      true,
+    );
+    return searches ? "combined" : "none";
+  });
+
   const listPage = Effect.fn("EmailService.listPage")(function* (input: EmailListInput) {
     const generation = listGenerations.get(input.accountId) ?? 0;
     const version = sync.cachedFolders(input.accountId)?.versions[input.folderPath] ?? null;
-    const page = yield* withSession(input.accountId, (session) =>
-      Effect.andThen(
-        knownFolders(session, input.accountId, [input.folderPath]),
-        listMessages(
-          session,
-          { accountId: input.accountId, folderPath: input.folderPath },
-          { query: input.query, before: input.before, tagId: input.tagId, flag: input.flag },
-          listings,
+    const search: ListSearch = { query: input.query, before: input.before, tagId: input.tagId, flag: input.flag };
+    const pageWith = (textSearch: TextSearch) =>
+      withSession(input.accountId, (session) =>
+        Effect.andThen(
+          knownFolders(session, input.accountId, [input.folderPath]),
+          listMessages(
+            session,
+            { accountId: input.accountId, folderPath: input.folderPath },
+            search,
+            listings,
+            textSearch,
+          ),
         ),
-      ),
-    );
+      );
+    const page = yield* pageWith("combined");
     const key = morePageKey(input);
     if (key !== null && caching() && (listGenerations.get(input.accountId) ?? 0) === generation)
       morePages.set(key, { page, version, at: Date.now() });
-    if (page.messages.length === 0 && (yield* cannotSearchText(input)))
-      return { ...page, unsearchable: true } satisfies ListedPage;
-    return page;
+    const textSearch = yield* textSearchFor(input, search, page.messages.length === 0);
+    if (textSearch === "none") return { messages: [], next: null, unsearchable: true } satisfies ListedPage;
+    return textSearch === "keyed" ? yield* pageWith("keyed") : page;
   });
 
   const morePage = Effect.fn("EmailService.morePage")(function* (input: EmailListInput) {
@@ -1676,6 +1710,32 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     );
   }
 
+  const markOriginalAnswered = Effect.fn("EmailService.markOriginalAnswered")(function* (
+    accountId: string,
+    messageId: string,
+  ) {
+    const folders =
+      sync.cachedFolders(accountId) ??
+      (yield* withSession(accountId, (session) => folderList(session, accountId, false)));
+    const markIn = (folderPath: string) =>
+      untrackedSession(
+        accountId,
+        (session) =>
+          Effect.gen(function* () {
+            const original = yield* session.withMailbox(folderPath, () => exactMatch(session, folderPath, messageId));
+            if (original) yield* markAnswered(session, { folderPath, uid: original.uid });
+            return original !== null;
+          }),
+        folderPath,
+      ).pipe(
+        Effect.catchIf(
+          (error) => LOCATE_FOLDER_ERRORS.has(error.code),
+          () => Effect.succeed(false),
+        ),
+      );
+    for (const folder of foldersToSearch(folders)) if (yield* markIn(folder.path)) return;
+  });
+
   const deliver = Effect.fn("EmailService.deliver")(function* (
     access: MailAccess,
     input: EmailSendInput,
@@ -1707,6 +1767,8 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const markReplied = replyTo
       ? withSession(accountId, (session) => markAnswered(session, replyTo)).pipe(Effect.ignore)
       : Effect.void;
+    const markDraftOriginal =
+      reply && !replyTo ? markOriginalAnswered(accountId, reply.inReplyTo).pipe(Effect.ignore) : null;
     const draftKey = draft ? listedKey({ accountId, folderPath: draft.folderPath }, draft.uid) : null;
     const dropDraft = draft
       ? withSession(accountId, (session) =>
@@ -1770,6 +1832,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
       const kept = Result.isSuccess(yield* Effect.result(saveBeforeQuit));
       yield* markReplied;
       if (kept) yield* dropDraft;
+      if (markDraftOriginal) yield* markDraftOriginal;
     });
     const finish = Effect.gen(function* () {
       if (!saved) {
@@ -1788,6 +1851,10 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         if (outcome === "failed") yield* warnMissingCopy;
       }
       if (saved && mailInUse(accountId)) yield* dropDraft;
+      if (markDraftOriginal && mailInUse(accountId)) {
+        yield* showChanges;
+        yield* markDraftOriginal;
+      }
     });
     yield* Effect.forkIn(
       finish.pipe(

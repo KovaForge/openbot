@@ -441,6 +441,7 @@ export function agentProfilesEqual(left: AgentProfile, right: AgentProfile): boo
     left.access === right.access &&
     left.computerUse === right.computerUse &&
     left.allowAutomation === right.allowAutomation &&
+    left.automationLevel === right.automationLevel &&
     left.allowNewChat === right.allowNewChat &&
     left.quickAcknowledgement === right.quickAcknowledgement &&
     left.autoContinue === right.autoContinue &&

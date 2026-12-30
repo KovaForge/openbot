@@ -17,6 +17,9 @@ import { LandingFooter } from "../landing/LandingFooter";
 import { SiteHeader } from "../landing/SiteHeader";
 import { CREDITS_AMOUNT_SLOT, CREDITS_QUERY_SLOT, type CreditsPageText } from "./credits-page-text";
 import "./CreditsPage.css";
+import "../compare/Compare.css";
+import "../marketplace/Marketplace.css";
+import "../plugins/Plugin.css";
 
 type CreditsFilter = "all" | CreditMediaGenerationKind | "welcome";
 

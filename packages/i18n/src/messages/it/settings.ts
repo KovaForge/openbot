@@ -201,6 +201,8 @@ export const messages = {
   "settings.agentDefaults.value": "Predefinito: {value}",
   "settings.agentDefaults.on": "Attivato",
   "settings.agentDefaults.off": "Disattivato",
+  "settings.agentDefaults.viewOnly": "Solo lettura",
+  "settings.agentDefaults.full": "Completo",
   "settings.agentDefaults.followDefault": "Predefinito ({value})",
   "settings.agentDefaults.count": "Attivo per {on} su {total}",
   "settings.agentDefaults.open": "Apri {name}",

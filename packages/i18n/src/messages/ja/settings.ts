@@ -196,6 +196,8 @@ export const messages = {
   "settings.agentDefaults.value": "デフォルト: {value}",
   "settings.agentDefaults.on": "オン",
   "settings.agentDefaults.off": "オフ",
+  "settings.agentDefaults.viewOnly": "表示のみ",
+  "settings.agentDefaults.full": "フル",
   "settings.agentDefaults.followDefault": "デフォルト ({value})",
   "settings.agentDefaults.count": "{total} 件中 {on} 件がオン",
   "settings.agentDefaults.open": "{name} を開く",

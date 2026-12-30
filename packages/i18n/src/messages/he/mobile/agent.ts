@@ -427,6 +427,12 @@ export const messages = {
   "mobile.agent.host.automation": "סקריפטים מקומיים",
   "mobile.agent.host.automationFooter":
     "מאפשר לסקריפטים במארח לשלוח הודעות, להריץ שגרות, לענות על שאלות ולאשר או לדחות בקשות אישור",
+  "mobile.agent.host.automationOff": "כבוי",
+  "mobile.agent.host.automationView": "צפייה בלבד",
+  "mobile.agent.host.automationFull": "מלא",
+  "mobile.agent.host.automationFooterOff": "סקריפטים מקומיים אינם יכולים לראות את הסוכן הזה או לשלוט בו.",
+  "mobile.agent.host.automationFooterView":
+    "סקריפטים מקומיים יכולים לקרוא את השם, התמונה והמצב של הסוכן הזה. הם אינם יכולים לשלוח הודעות, להריץ שגרות או לאשר בקשות.",
   "mobile.agent.host.failed": "לא ניתן לשנות את ההגדרה הזאת.",
   "mobile.agent.host.unsupported": "המארח הזה לא יכול לשנות את ההגדרות האלה מהתקן מרוחק.",
   "mobile.agent.backupModels.title": "מודלי גיבוי",

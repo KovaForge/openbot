@@ -208,7 +208,10 @@ adapter: Graph only sends, and only when SMTP is off.
 - SMTP uses a pool of one connection for each account. It closes after 60 s without a send, and it
   never sends a message again after a failure. A send returns when the server accepts the message.
   The Sent copy, `\Answered` on the replied message and then the delete of the sent draft run after
-  that, and then `email-changed` goes out. `\Answered` does not depend on the Sent copy. Until the
+  that, and then `email-changed` goes out. `\Answered` does not depend on the Sent copy. A
+  draft that a client sends from Drafts has no `replyTo`. The host then takes the replied message from
+  the `In-Reply-To` of the draft and looks for it in the folders, the inbox first. This is the last
+  step, after the delete of the draft, so a long search cannot keep a sent draft. Until the
   draft is deleted, the host leaves it out of the lists and threads, so that nobody sends it again.
 - `EmailSendInput.from` sets the From header and the envelope sender. It must be the primary address
   or an alias of the account, or, with `catchAll`, an address on the primary domain
@@ -246,6 +249,13 @@ adapter: Graph only sends, and only when SMTP is off.
 - A list without search fetches the UIDs and flags of the newest 50 messages by sequence number, not
   `SEARCH ALL`. A search or a filter still uses `SEARCH`. When the pooled connection already has the
   folder open, a `NOOP` comes first, so the message count includes the changes of other connections.
+- Some servers do not search mail text. After the first text search on a connection, the service
+  checks the server one time for ASCII text and one time for other text, with a limit of 5 s. When the
+  search found no mail, `searchesText` searches for text that is in the folder. When it found mail,
+  `textSearchOf` searches for a random text: a server that finds mail for it ignores the search text.
+  If each key alone works, the service searches subject, sender and body one at a time. Else the page
+  is empty with `EmailListPage.unsearchable`. A check that fails or is too slow gives no verdict, and
+  the result of the search stays.
 - Throttle: `ETHROTTLE`, the response codes `THROTTLED` and `UNAVAILABLE`, and server text
   such as "too many connections" or "rate limit" start a cooldown of the account (`email-throttle.ts`).
   The cooldown is 1 minute, or the wait that the server gives, and it doubles at each new throttle up
@@ -360,7 +370,8 @@ or on the joined server, also while the Email page is closed.
   mailbox is removed, and when the app stops. At start, these values show at once and are stale: the
   first sync loads the folders whose version changed, and all pages when the server has no
   `CONDSTORE`. The messages of the saved pages also fill the message cache, so this sync gets only
-  the UIDs and flags of a message that it knows, not its headers and preview again. A file that
+  the UIDs and flags of a message that it knows, not its headers and preview again. A saved message
+  whose preview is HTML code does not fill the cache, so its preview loads again. A file that
   cannot be decrypted or decoded is not used. Without secret storage, or
   when Email is off, there is no file.
 
@@ -616,6 +627,20 @@ their client sees.
   `isTextTruncated`, which stays false when the text is complete.
   When a thread is larger than one WebRTC frame, the host first removes `html` and `inline` from the
   oldest messages, and then removes messages. Such a message shows its plain text.
+- Some senders put an HTML page in the `text/plain` part, or give no content type. The plain text is
+  a page (`htmlOfPlainPage` in `src/backend/mail-text.ts`) when it starts with `<!doctype html`,
+  `<html`, `<head` or `<body` (after spaces, comments and an XML declaration), has the next tag
+  directly after that, has a closing `</html>` or `</body>`, does not open again before that, leaves
+  no tag, comment, script, style or similar element open, holds no `<name@host>` address, and gives
+  words. When text follows the page, the page must also close each element that the clients or
+  `htmlToText` remove with its content, such as a button, a video or a head (`hidesTextAfter`).
+  Without this rule, the text after the page is hidden. The host then reads the message as an HTML
+  mail: `text` has the words of the page and the words and lines of the text after it. When the
+  `text/html` part of each `multipart/alternative` has words, the host uses the HTML of the message
+  instead, also when the page is not closed. When a later part has HTML of its own, only `text`
+  changes, and `html` stays the HTML of the message, so that its links and pictures stay. A sentence
+  or a piece of code that is not a full page does not change. The list preview uses the same rule on
+  the first 16 KB. A draft keeps its text, because the composer edits it.
 - Desktop, web and mobile clean the HTML again with `packages/brand/src/email-html.ts`. This removes
   scripts, frames, forms, embedded objects, SVG, `meta`, `base` and `link`, all `on*` attributes, and
   each link that is not `http`, `https` or `mailto`. The text and pictures in a form stay. An `img` with
@@ -932,7 +957,10 @@ and no capability or client change is needed. `application-services.ts` gives th
   Email page.
 - `email_send` writes new mail or a reply (`replyTo`, `replyAll`). A reply goes from the address of
   the mailbox that got the mail, to its sender, and `replyAll` adds the other people as Cc. The
-  default signature of the mailbox is added as text. When there is none, or the library cannot be
+  default signature of the mailbox is added as text, and the letter holds its ID, so a sent mail also
+  has the signature card and its logo. The Send card shows only the text. When the text of the
+  signature changes before the send, the mail goes with the approved text and no signature card, and
+  `note` in the answer says so. When there is no default signature, or the library cannot be
   read, the answer to the agent says so in `note`, and the card says it in the field "Signature". The
   card leaves it out on a server with no signatures at all. A reply also has the message that it
   answers below the signature (`emailQuote` in `packages/contracts/src/email-quote.ts`): an "Original
@@ -1017,8 +1045,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
 
 - OAuth sign-in for Gmail (Gmail needs an app password).
 - A shared Microsoft 365 mailbox that has no sign-in of its own.
-- Attachments and signature cards in mail that an agent sends. A draft keeps the text of a template,
-  not its design.
+- Attachments in mail that an agent sends. A draft that an agent saves keeps the text of a template
+  and of a signature card, not their design.
 - Agent changes to the default mailbox, the Email switch and the mailbox accounts. Only owners and
   admins can change them, and an agent can act for a member.
 
@@ -1031,7 +1059,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   message in a reply (also in the designs and in a changed draft), the send card for a member, a
   refused send, draft mode, Email off, and the folders, tags, rules, icons and order of
   `email_mailboxes` and `email_organize`, and the signatures and templates of `email_templates`
-  with a template send. It writes `.openbot-build/email-agent-tools-e2e/report.json`.
+  with a template send, and a send with a signature card. It writes
+  `.openbot-build/email-agent-tools-e2e/report.json`.
 - `scripts/email-microsoft-sign-in-e2e.ts` (`bun run test:email-microsoft-sign-in`) signs in through the
   real relay against a stand-in for Microsoft that checks PKCE and accepts each refresh token once, and
   against IMAP and SMTP servers that accept only XOAUTH2. It covers a declined, cancelled and
@@ -1039,7 +1068,8 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   Team API route. It writes `.openbot-build/email-microsoft-sign-in-e2e/report.json`.
 - `scripts/email-move-e2e.ts` moves mail on a local IMAP server: old message numbers, a server that
   ignores a move or does not confirm it, mail that arrived after the folder was opened, and the undo
-  of an archive from All Mail. It writes `.openbot-build/email-move-e2e/report.json`.
+  of an archive from All Mail. It also reads mail that has an HTML page in its plain text part. It
+  writes `.openbot-build/email-move-e2e/report.json`.
 - `scripts/email-draft-formatting-e2e.ts` saves drafts on a local IMAP server: a draft with
   formatting stays in Drafts after a save, and a draft with plain HTML or text only is replaced. It
   also checks which drafts the desktop and the phone let the user change, a received email with HTML

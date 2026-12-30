@@ -412,8 +412,8 @@ const SETTING_LINKS: Record<SettingLinkId, SettingLinkEntry & { steps?: string }
     title: "Local scripts",
     place: `${AGENT} > Permissions. On a joined server, only the owner or an admin sees this row, and an older server shows it only after an update. A member asks the owner or an admin.`,
     about:
-      "Let scripts on the computer that runs the agent send messages to this agent, run its routines, answer its questions, accept or decline its approvals, change its provider, model and account, and start a new chat. It works on Mac, Windows and Linux. read_agent does not show its value.",
-    words: "applescript automation scripts osascript",
+      "Off blocks local scripts. View only lets scripts on the host read this agent's name, avatar, and status without sending messages or accepting approvals. Full also lets scripts send messages, run routines, answer questions, accept or decline approvals, change provider, model and account, and start a new chat. It works on Mac, Windows and Linux. read_agent does not show its value.",
+    words: "applescript automation scripts osascript view only status avatar",
   },
   "agent.folders": {
     title: "Folders",

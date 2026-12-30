@@ -56,7 +56,7 @@ export interface ScreenCapturerOptions {
     thumbnailSize: { width: number; height: number };
   }) => Promise<CaptureSource[]>;
   desktopScreenshot?: () => Effect.Effect<CaptureImage, PortalScreenshotUnavailable | PortalScreenshotRefused>;
-  displayImage?: (display: CaptureDisplay) => CaptureImage | undefined;
+  displayPixels?: (display: CaptureDisplay) => ScreenAskImage | undefined;
   liveImage?: (display: CaptureDisplay, fullRes?: boolean) => Effect.Effect<ScreenAskImage | undefined>;
 }
 
@@ -267,6 +267,10 @@ export class ScreenCapturer implements ScreenCaptureHost {
       const pixels = yield* this.#options.liveImage(display, fullRes);
       if (pixels) return pixels;
     }
+    if (!live || !this.#options.liveImage) {
+      const directPixels = this.#directPixels(display);
+      if (directPixels) return directPixels;
+    }
     const { image } = yield* this.#displayImage(display, displays, !live || !this.#options.liveImage);
     return yield* Effect.try({
       try: (): ScreenAskImage => {
@@ -284,8 +288,6 @@ export class ScreenCapturer implements ScreenCaptureHost {
     displays: CaptureDisplay[],
     selection: boolean,
   ) {
-    const direct = selection ? this.#directImage(display) : undefined;
-    if (direct) return { image: direct, name: display.label || String(display.id) };
     const desktop = yield* this.#desktopImage(display, displays);
     if (desktop && desktop !== "refused") return { image: desktop, name: display.label || String(display.id) };
     const sourceImage = this.#sourceImage(display, displays, selection);
@@ -293,12 +295,17 @@ export class ScreenCapturer implements ScreenCaptureHost {
     return yield* sourceImage.pipe(Effect.mapError(() => failure(sourceText("error.agent.screenCaptureDenied"))));
   });
 
-  #directImage(display: CaptureDisplay): CaptureImage | undefined {
-    const { displayImage } = this.#options;
-    if (!displayImage) return undefined;
+  #directPixels(display: CaptureDisplay): ScreenAskImage | undefined {
+    const { displayPixels } = this.#options;
+    if (!displayPixels) return undefined;
     try {
-      const image = displayImage(display);
-      return image && !image.isEmpty() ? image : undefined;
+      const pixels = displayPixels(display);
+      return pixels &&
+        pixels.width > 0 &&
+        pixels.height > 0 &&
+        pixels.bgra.byteLength === pixels.width * pixels.height * 4
+        ? pixels
+        : undefined;
     } catch (error) {
       logger.warn("A direct display capture failed.", { cause: toLogValue(error) });
       return undefined;

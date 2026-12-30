@@ -1,5 +1,6 @@
 import { createSignal, lazy, onSettled, Show } from "solid-js";
 import type { LandingTeammate } from "../../lib/landing-content";
+import { FACE_VIEWPORT_MARGIN, watchNearViewport } from "../content/watchNearViewport";
 import "./AudienceAvatar.css";
 
 const StillAvatar = lazy(async () => {
@@ -21,13 +22,12 @@ const StillAvatar = lazy(async () => {
 });
 
 export function AudienceAvatar(props: { agent: LandingTeammate; size?: "small" | "medium" | "large" | "hero" }) {
-  const [mounted, setMounted] = createSignal(false);
-  onSettled(() => {
-    setMounted(true);
-  });
+  let face: HTMLSpanElement | undefined;
+  const [near, setNear] = createSignal(false);
+  onSettled(() => (face ? watchNearViewport(face, () => setNear(true), FACE_VIEWPORT_MARGIN) : undefined));
   return (
-    <span class="audience-face" data-size={props.size} aria-hidden="true">
-      <Show when={mounted()}>
+    <span ref={face} class="audience-face" data-size={props.size} aria-hidden="true">
+      <Show when={near()}>
         <StillAvatar agent={props.agent} />
       </Show>
     </span>

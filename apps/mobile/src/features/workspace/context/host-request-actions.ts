@@ -105,6 +105,7 @@ import {
 import { AGENT_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_CAPABILITY } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import {
+  AGENT_AUTOMATION_LEVEL_CAPABILITY,
   AGENT_HOST_SETTINGS_CAPABILITY,
   AGENT_HOST_SETTINGS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-host-settings-v1";
@@ -2320,6 +2321,8 @@ export function createHostRequestActions({
         : null,
     updateAgentHostSettings: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_HOST_SETTINGS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_HOST_SETTINGS_ROUTES.update, decodeAgentHostSettings, { ...input }, serverId);
     },
     loadAgentBackupModels: async (agentId, serverId) =>
@@ -2444,10 +2447,14 @@ export function createHostRequestActions({
         : null,
     updateAgentDefaults: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.automationLevel !== undefined)
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request("POST", AGENT_DEFAULTS_ROUTES.update, decodeAgentDefaultsOverview, { ...input }, serverId);
     },
     setAgentDefaultChoice: async (input, serverId) => {
       requireCapability(capabilities, serverId, AGENT_DEFAULTS_CAPABILITY, "mobile.agent.host.unsupported");
+      if (input.choice === "view")
+        requireCapability(capabilities, serverId, AGENT_AUTOMATION_LEVEL_CAPABILITY, "mobile.agent.host.unsupported");
       return request(
         "POST",
         AGENT_DEFAULTS_ROUTES.choice,

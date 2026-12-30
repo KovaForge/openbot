@@ -195,6 +195,8 @@ export const messages = {
   "settings.agentDefaults.value": "기본값: {value}",
   "settings.agentDefaults.on": "켜짐",
   "settings.agentDefaults.off": "꺼짐",
+  "settings.agentDefaults.viewOnly": "보기 전용",
+  "settings.agentDefaults.full": "전체",
   "settings.agentDefaults.followDefault": "기본값({value})",
   "settings.agentDefaults.count": "{total}개 중 {on}개 켜짐",
   "settings.agentDefaults.open": "{name} 열기",

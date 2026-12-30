@@ -627,6 +627,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Varsayılanlar",
   "mobile.settings.agents.on": "Açık",
   "mobile.settings.agents.off": "Kapalı",
+  "mobile.settings.agents.viewOnly": "Salt okunur",
+  "mobile.settings.agents.full": "Tam",
   "mobile.settings.agents.count": "{total} içinden {on} açık",
   "mobile.settings.agents.followDefault": "Varsayılan ({value})",
   "mobile.settings.agents.default": "Varsayılan",

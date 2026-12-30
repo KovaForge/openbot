@@ -62,6 +62,7 @@ import {
   type GeminiLiveStatus,
   IDLE_RESTART_TARGETS,
   type IdleRestart,
+  isAgentAutomationLevel,
   isAgentMemoryLimit,
   isAgentModel,
   isAgentProvider,
@@ -332,8 +333,12 @@ export function decodeBusyMessageModePreference(value: unknown): BusyMessageMode
 
 export function decodeAgentDefaults(value: unknown): AgentDefaults {
   const defaults = decodeRecord(value, "agent defaults");
-  const decoded = { ...DEFAULT_AGENT_DEFAULTS };
+  const decoded: AgentDefaults = { ...DEFAULT_AGENT_DEFAULTS };
   for (const key of AGENT_DEFAULT_KEYS) decoded[key] = requiredBoolean(defaults, key);
+  if (defaults.automationLevel !== undefined) {
+    if (!isAgentAutomationLevel(defaults.automationLevel)) throw new Error("Invalid automation level.");
+    decoded.automationLevel = defaults.automationLevel;
+  }
   if (!isPlanStartAfterMs(defaults.planStartAfterMs)) throw new Error("Invalid plan start time.");
   decoded.planStartAfterMs = defaults.planStartAfterMs;
   if (!isAutomationRunsPerHour(defaults.automationRunsPerHour)) throw new Error("Invalid local script limit.");

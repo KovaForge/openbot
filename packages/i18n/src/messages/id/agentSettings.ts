@@ -256,6 +256,14 @@ export const messages = {
   "agentSettings.automation.title": "Skrip lokal",
   "agentSettings.automation.description":
     "Izinkan skrip di host mengirim pesan, menjalankan rutinitas, menjawab pertanyaan, serta menyetujui atau menolak permintaan",
+  "agentSettings.automation.levelOff": "Nonaktif",
+  "agentSettings.automation.levelView": "Hanya lihat",
+  "agentSettings.automation.levelFull": "Penuh",
+  "agentSettings.automation.noteOff": "Skrip lokal tidak dapat melihat atau mengontrol agen ini.",
+  "agentSettings.automation.noteView":
+    "Skrip lokal dapat membaca nama, avatar, dan status agen ini. Skrip tidak dapat mengirim pesan, menjalankan rutinitas, atau menyetujui permintaan.",
+  "agentSettings.automation.noteFull":
+    "Skrip lokal dapat membaca status dan avatar, mengirim pesan, menjalankan rutinitas, menjawab pertanyaan, serta menyetujui atau menolak permintaan.",
   "agentSettings.agentNewChat.title": "Agen memulai obrolan baru",
   "agentSettings.agentNewChat.description":
     "Izinkan agen ini memulai obrolan baru saat obrolannya sudah panjang. Agen ini menyimpan catatan terlebih dahulu. Agen lain juga dapat memulai obrolan baru untuk agen ini.",

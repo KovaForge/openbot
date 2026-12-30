@@ -524,6 +524,8 @@ export const messages = {
   "mobile.settings.agents.defaults": "Standaarden",
   "mobile.settings.agents.on": "Aan",
   "mobile.settings.agents.off": "Uit",
+  "mobile.settings.agents.viewOnly": "Alleen lezen",
+  "mobile.settings.agents.full": "Volledig",
   "mobile.settings.agents.count": "{on} van {total} aan",
   "mobile.settings.agents.followDefault": "Standaard ({value})",
   "mobile.settings.agents.default": "Standaard",
