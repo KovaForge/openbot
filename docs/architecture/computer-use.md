@@ -898,9 +898,6 @@ a click on an element. An app that does not answer holds the driver's one input 
 click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
 `invoke_menu` still has no limit (#19136).
 
-This fork ships its own 0.84.1 build on linux-x64 (`native-runtime.fork.json`), which finds the live
-Hyprland session after a compositor restart. `FORK.md` has the details.
-
 On Windows, Chromium stops drawing a page while other windows cover its window. A tab that is selected
 in that state was never drawn, so `get_window_state` returns a picture with the toolbar and a blank page,
 and no error (#36294): drivers 0.52.9 to 0.84.1 try another capture only when almost the whole picture is

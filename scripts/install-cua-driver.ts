@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
 import { extractCuaDriverArchive } from "./cua-driver-archive";
-import { loadForkCuaDriverLock } from "./cua-driver-fork";
 import {
   CUA_DRIVER_LICENSE_FILE,
   CUA_DRIVER_TARGETS,
@@ -13,6 +12,7 @@ import {
   cuaDriverInstallRoot,
   cuaDriverLicenseUrl,
   cuaDriverTarget,
+  loadCuaDriverLock,
 } from "./cua-driver-lock";
 import { sha256 } from "./remote-desktop-runtime-release";
 import { download, installValidatedTree, isCurrentInstallation } from "./runtime-install";
@@ -22,7 +22,7 @@ const logger = createOpenBotLogger("install-cua-driver");
 async function installCuaDriver(target: CuaDriverTarget): Promise<void> {
   const sourceRoot = process.cwd();
   const outputRoot = cuaDriverInstallRoot(sourceRoot, target);
-  const lock = await loadForkCuaDriverLock(sourceRoot, target);
+  const lock = await loadCuaDriverLock(sourceRoot);
   const artifact = lock.artifacts[target];
 
   if (await isCurrentInstallation(() => verifyCuaDriverTree(outputRoot, target, lock))) {

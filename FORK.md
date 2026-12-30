@@ -342,19 +342,10 @@ whether it could go upstream as a pull request). Update its status when it merge
   until `ModelRecovery` reads its quota.
   `src/backend/channel-mixed-models.test.ts` checks the family helper, setting, tools, and auto-release.
 
-- Computer Use driver (`native-runtime.fork.json`, `scripts/cua-driver-fork.ts`, one hook in
-  `scripts/install-cua-driver.ts`, the fork repository in `scripts/cua-driver-lock.ts`): linux-x64 takes
-  the driver from a `kf-cua-driver-<version>-<N>` release of `KovaForge/computer-use`, branch
-  `fork/cua-driver-<version>` (upstream tag plus patch #1 of its `PATCHES.md`). All other targets keep the
-  upstream pin in `native-runtime.lock.json`, which stays unchanged. The install stops when upstream pins
-  another driver version than the fork build. Then check that version for trycua/cua#10135: if it has the
-  fix, delete these files and the hooks; if not, move the patch to the new version, run
-  `scripts/computer-use-stop-e2e.ts` and `scripts/cua-driver-foreground-input-e2e.ts`, and publish a new
-  release. Build with `--features cua-driver/portal-input`, as upstream does, and with
-  `RUSTFLAGS=--remap-path-prefix=$HOME=/build/home` so the public file names no local folders. Never push a
-  `cua-driver-rs-v*` tag to the fork: it starts upstream's release workflows. Do not pin 0.86.0
-  or newer before upstream OpenBot does: trycua/cua#10280 replaces the single tools OpenBot names with grouped
-  ones (checked with 0.87.0 on 28 December 2026).
+- Computer Use driver: retired on v0.97.0. Upstream now pins `cua-driver` 0.87.0 in
+  `native-runtime.lock.json`, which includes `trycua/cua#10135` (Hyprland session lookup after a
+  compositor restart), so the fork's `native-runtime.fork.json` override and `scripts/cua-driver-fork.ts`
+  hook were removed. All targets use the upstream pin directly.
 
 - Atomic commits rule (`src/main/atomic-commits-preference-store.ts`, `src/main/team-api/route-atomic-commits.ts`,
   `packages/contracts/src/ipc-atomic-commits.ts`, `packages/contracts/src/team-protocol/atomic-commits-v1.ts`,
