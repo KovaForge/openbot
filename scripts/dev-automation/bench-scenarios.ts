@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
-import { join } from "node:path";
+import { loadavg } from "node:os";
+import { dirname, join } from "node:path";
 import { CHANNEL_PARALLEL_LIMIT, type DynamicIslandPreference } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import type { Logger } from "@openbot/logging";
@@ -38,6 +39,7 @@ export interface Scenario {
   settleMs?: number;
   snapshots?: boolean;
   prepare?: (directory: string) => Promise<Record<string, string>>;
+  switches?: string[];
 }
 
 type BenchProvider = "claude" | "opencode" | "grok" | "codex";
@@ -1546,7 +1548,290 @@ function longChatReturn(): Scenario {
   };
 }
 
+const BLOOD_STREAM_DELTAS = 1_200;
+const BLOOD_KEYS = 300;
+const BLOOD_SCROLL_MS = 30 * SECOND;
+const KEY_PROBE = `(() => {
+  const probe = { samples: [] };
+  window.__keyProbe = probe;
+  document.addEventListener("keydown", (event) => {
+    if (event.key.length !== 1) return;
+    const at = event.timeStamp;
+    requestAnimationFrame(() => setTimeout(() => probe.samples.push(performance.now() - at)));
+  }, true);
+})()`;
+const SCROLL_PROBE = `(() => {
+  const probe = { stall: 0, longest: 0, blank: 0, frames: 0, started: performance.now(), stopped: false };
+  window.__scrollProbe = probe;
+  let last = probe.started;
+  const scroller = document.querySelector('main[aria-label="Conversation"] .conversation-scroll');
+  const frame = (now) => {
+    if (probe.stopped) return;
+    const gap = now - last;
+    last = now;
+    probe.frames += 1;
+    probe.longest = Math.max(probe.longest, gap);
+    if (gap > 50) probe.stall += gap - 16.7;
+    const box = scroller.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    if (!hit?.closest("[data-chat-search-message]")) probe.blank += 1;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+})()`;
+const SCROLL_READING = `(() => {
+  const probe = window.__scrollProbe;
+  probe.stopped = true;
+  const seconds = (performance.now() - probe.started) / 1000;
+  return { stallPer10s: (probe.stall / seconds) * 10, longest: probe.longest, blank: probe.blank, frames: probe.frames };
+})()`;
+
+function keyGaps(count: number): number[] {
+  let state = 20_261_231;
+  return Array.from({ length: count }, () => {
+    state = (state * 48_271) % 2_147_483_647;
+    return 70 + (state % 61);
+  });
+}
+
+function percentile(values: number[], fraction: number): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return Math.round((sorted[Math.ceil(sorted.length * fraction) - 1] ?? 0) * 10) / 10;
+}
+
+function bloodChat(arm: "stock" | "blood"): Scenario {
+  const agentId = scaleAgent(1);
+  let logPath = "";
+  return {
+    id: `s21-blood-chat-${arm}`,
+    description: `Chat window (${arm}) on 3,000 messages: open, ${BLOOD_KEYS} keys during a stream, scroll during a stream`,
+    seed: scaled("agents:1,messages:3000"),
+    switches: arm === "blood" ? ["--blood-chat"] : [],
+    prepare: async (scenarioDirectory) => {
+      const codex = await writeFakeCodex(join(scenarioDirectory, "fake-codex"), {
+        deltaMs: STREAM_DELTA_MS,
+        deltas: BLOOD_STREAM_DELTAS,
+        corpus: "markdown",
+      });
+      logPath = codex.logPath;
+      return codex.environment;
+    },
+    act: async (context) => {
+      const loadBefore = loadavg()[0] ?? 0;
+      await useProvider(context, [agentId], "codex", PREFERRED_MODELS.codex);
+      await openAgent(context, agentId);
+      await context.wait(5 * SECOND);
+
+      const openedAt = Date.now();
+      await context.evaluate(`window.openbot.openChatWindow(${json({ serverId: "local", agentId })}).then(() => null)`);
+      const chat = await chatWindowPage(context, agentId);
+      await chat.locator("[data-chat-search-message]").last().waitFor();
+      const composer = chat.locator(arm === "blood" ? "textarea" : COMPOSER_EDITOR).first();
+      await composer.click();
+      await chat.keyboard.type("x");
+      await chat.waitForFunction(
+        (selector) => {
+          const box = document.querySelector(selector);
+          return (box instanceof HTMLTextAreaElement ? box.value : (box?.textContent ?? "")).includes("x");
+        },
+        arm === "blood" ? "textarea" : COMPOSER_EDITOR,
+      );
+      const usableMs = Date.now() - openedAt;
+      await chat.keyboard.press("Backspace");
+      await context.wait(3 * SECOND);
+
+      await chat.evaluate(KEY_PROBE);
+      let sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
+      await context.wait(SECOND);
+      const gaps = keyGaps(BLOOD_KEYS);
+      for (const [index, gap] of gaps.entries()) {
+        await chat.keyboard.press(TYPING_TEXT[index % TYPING_TEXT.length] ?? "a");
+        await context.wait(gap);
+      }
+      const keys = await chat.evaluate<number[]>("window.__keyProbe.samples");
+      await poll("the first fake stream to end", 3 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 1);
+      await poll("the first turn to settle", 2 * MINUTE, SECOND, () => turnsEnded(context, sent));
+      await chat.keyboard.press("ControlOrMeta+A");
+      await chat.keyboard.press("Backspace");
+
+      sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
+      await context.wait(SECOND);
+      await chat.evaluate(SCROLL_PROBE);
+      const box = await chat.locator(".conversation-scroll").first().boundingBox();
+      if (!box) throw new Error("The chat window has no visible transcript.");
+      await chat.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const until = Date.now() + BLOOD_SCROLL_MS;
+      for (let step = 0; Date.now() < until; step += 1) {
+        await chat.mouse.wheel(0, Math.floor(step / 20) % 2 === 0 ? -400 : 400);
+        await context.wait(50);
+      }
+      const scroll = await chat.evaluate<{ stallPer10s: number; longest: number; blank: number; frames: number }>(
+        SCROLL_READING,
+      );
+      await chat.mouse.wheel(0, 1_000_000);
+      await poll("the second fake stream to end", 3 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 2);
+      await poll("the second turn to settle", 2 * MINUTE, SECOND, () => turnsEnded(context, sent));
+      await context.wait(3 * SECOND);
+      await chat.mouse.wheel(0, 1_000_000);
+      await context.wait(2 * SECOND);
+      const words = async (read: Promise<string>) => (await read).replace(/\s+/gu, " ").trim();
+      const chatReply = await words(chat.evaluate<string>(LAST_AGENT_REPLY));
+      const mainReply = await words(context.evaluate<string>(LAST_AGENT_REPLY));
+      if (chatReply !== mainReply) {
+        let at = 0;
+        while (at < chatReply.length && chatReply[at] === mainReply[at]) at += 1;
+        context.logger.warn(
+          `reply text differs at ${at}: chat ${chatReply.length} ${json(chatReply.slice(at - 80, at + 120))}, main ${mainReply.length} ${json(mainReply.slice(at - 80, at + 120))}`,
+        );
+      }
+      const memoryKb = await context.inspector?.evaluate(`(() => {
+        const { app, BrowserWindow } = require("electron");
+        const chat = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("window=chat"));
+        const pid = chat?.webContents.getOSProcessId();
+        return app.getAppMetrics().find((metric) => metric.pid === pid)?.memory.workingSetSize ?? 0;
+      })()`);
+      context.record({
+        "chat.rendererMb": Math.round(Number(memoryKb ?? 0) / 1024),
+        "open.usableMs": usableMs,
+        "key.visibleP95Ms": percentile(keys, 0.95),
+        "key.visibleP50Ms": percentile(keys, 0.5),
+        "key.samples": keys.length,
+        "scroll.stallMsPer10s": Math.round(scroll.stallPer10s * 10) / 10,
+        "scroll.longestGapMs": Math.round(scroll.longest),
+        "scroll.blankFrames": scroll.blank,
+        "scroll.frames": scroll.frames,
+        "parity.replyTextEqual": chatReply === mainReply ? 1 : 0,
+        "parity.replyCharacters": chatReply.length,
+        "host.load1.before": loadBefore,
+        "host.load1.after": loadavg()[0] ?? 0,
+      });
+      await chat.close().catch(() => undefined);
+    },
+  };
+}
+
+const EMPTY_WASM = `WebAssembly.compile(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])).then(() => "compiled", () => "refused")`;
+const ANCHOR = `(() => {
+  const scroller = document.querySelector(".conversation-scroll");
+  const edge = scroller.getBoundingClientRect().top;
+  for (const row of scroller.querySelectorAll("[data-chat-search-message]")) {
+    const box = row.getBoundingClientRect();
+    if (box.bottom > edge) return { id: row.dataset.chatSearchMessage, offset: box.top - edge };
+  }
+  return null;
+})()`;
+
+function bloodChatParity(): Scenario {
+  const agentId = scaleAgent(1);
+  let logPath = "";
+  return {
+    id: "s22-blood-parity",
+    description: "Blood chat window: policy, narrow bridge, IME, double Enter, draft and scroll anchor",
+    seed: scaled("agents:1,messages:400"),
+    switches: ["--blood-chat"],
+    prepare: async (scenarioDirectory) => {
+      const codex = await writeFakeCodex(join(scenarioDirectory, "fake-codex"), {
+        deltaMs: STREAM_DELTA_MS,
+        deltas: 400,
+        corpus: "markdown",
+      });
+      logPath = codex.logPath;
+      return codex.environment;
+    },
+    act: async (context) => {
+      await useProvider(context, [agentId], "codex", PREFERRED_MODELS.codex);
+      await openAgent(context, agentId);
+      await context.wait(3 * SECOND);
+      const open = async () => {
+        await context.evaluate(
+          `window.openbot.openChatWindow(${json({ serverId: "local", agentId })}).then(() => null)`,
+        );
+        const page = await chatWindowPage(context, agentId);
+        await page.locator("[data-chat-search-message]").last().waitFor();
+        return page;
+      };
+      let chat = await open();
+      const checks: MetricValues = {};
+      const check = (name: string, passed: boolean) => {
+        checks[`parity.${name}`] = passed ? 1 : 0;
+      };
+      check("wasmInBloodPage", (await chat.evaluate<string>(EMPTY_WASM)) === "compiled");
+      check("wasmRefusedInStockPage", (await context.evaluate<string>(EMPTY_WASM)) === "refused");
+      check("narrowBridge", await chat.evaluate<boolean>(`!("openbot" in window) && "bloodChat" in window`));
+
+      const box = chat.locator("textarea");
+      await box.fill("kept draft");
+      await chat.close();
+      await context.wait(SECOND);
+      chat = await open();
+      check("draftSurvivesReopen", (await chat.locator("textarea").inputValue()) === "kept draft");
+
+      const users = () => chat.locator('article[data-author="user"]').filter({ hasText: "composed message" }).count();
+      await chat.locator("textarea").fill("");
+      await chat.locator("textarea").click();
+      const session = await chat.context().newCDPSession(chat);
+      await session.send("Input.imeSetComposition", { text: "composed message", selectionStart: 16, selectionEnd: 16 });
+      await session.send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 229,
+      });
+      await context.wait(SECOND);
+      check("imeEnterDoesNotSend", (await users()) === 0);
+      await session.send("Input.insertText", { text: "composed message" });
+
+      await chat.keyboard.press("Enter");
+      await chat.keyboard.press("Enter");
+      await context.wait(2 * SECOND);
+      check("doubleEnterSendsOnce", (await users()) === 1);
+      check("draftClearedAfterReceipt", (await chat.locator("textarea").inputValue()) === "");
+
+      const scroller = chat.locator(".conversation-scroll");
+      const area = await scroller.boundingBox();
+      if (!area) throw new Error("The chat window has no visible transcript.");
+      await chat.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+      await chat.mouse.wheel(0, -1_500);
+      await context.wait(SECOND);
+      const holds = async (during: () => Promise<void>) => {
+        const before = await chat.evaluate<{ id: string; offset: number } | null>(ANCHOR);
+        await during();
+        const after = await chat.evaluate<{ id: string; offset: number } | null>(ANCHOR);
+        return before !== null && after?.id === before.id && Math.abs(after.offset - before.offset) <= 2;
+      };
+      check("anchorWhileStreaming", await holds(() => context.wait(4 * SECOND)));
+      await poll("the fake stream to end", 2 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 1);
+      const first = () => chat.locator("[data-chat-search-message]").first().getAttribute("data-chat-search-message");
+      const oldest = await first();
+      await chat.evaluate(`document.querySelector(".conversation-scroll").scrollTop = 500`);
+      await context.wait(SECOND);
+      const before = await chat.evaluate<{ id: string; offset: number } | null>(
+        `(() => { document.querySelector(".conversation-scroll").scrollTop = 390; return ${ANCHOR}; })()`,
+      );
+      await context.wait(3 * SECOND);
+      const after = await chat.evaluate<number | null>(`(() => {
+        const row = document.querySelector('[data-chat-search-message="${before?.id}"]');
+        return row ? row.getBoundingClientRect().top - document.querySelector(".conversation-scroll").getBoundingClientRect().top : null;
+      })()`);
+      check("anchorOnOlderPage", before !== null && after !== null && Math.abs(after - before.offset) <= 2);
+      check("olderPageLoaded", oldest !== (await first()));
+      check(
+        "accessibleNames",
+        (await chat.getByRole("main", { name: "Conversation" }).count()) === 1 &&
+          (await chat.getByRole("textbox", { name: "Message" }).count()) === 1,
+      );
+      context.record(checks);
+      await chat.screenshot({ path: join(dirname(logPath), "blood-chat.png") });
+      context.logger.info(`screenshot ${join(dirname(logPath), "blood-chat.png")}`);
+      await chat.close().catch(() => undefined);
+    },
+  };
+}
+
 export const SCENARIOS: Scenario[] = [
+  bloodChatParity(),
+  bloodChat("stock"),
+  bloodChat("blood"),
   {
     id: "s0-smoke",
     description: "Harness check: showcase seed, idle 20 s",
