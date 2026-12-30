@@ -371,6 +371,8 @@ const ACP_REPEATED_STEP_CYCLE = 3;
 
 const ACP_REPEATED_TEXT_MIN_LENGTH = 40;
 
+const ACP_INVENTED_PROMPT_DROP_LIMIT = 50_000;
+
 const ACP_CODE_MODE_TOOL = "execute";
 
 const ACP_WAITING_TOOL = /(?:^|[^a-z])(?:sleep|wait|waiting|poll|polling|status)(?:[^a-z]|$)/iu;
@@ -502,6 +504,7 @@ interface AcpTurn {
   signInLost: boolean;
   failureCause: CauseCode | null;
   stoppedByOpenBot: boolean;
+  openBotStop: "repetition" | null;
   quietStop: boolean;
   stoppedAtUsageLimit: boolean;
   refusedTool: boolean;
@@ -4335,6 +4338,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       signInLost: false,
       failureCause: null,
       stoppedByOpenBot: false,
+      openBotStop: null,
       quietStop: false,
       stoppedAtUsageLimit: false,
       refusedTool: false,
@@ -4526,6 +4530,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           return this.#sendPrompt(thread, turn, unread, params);
         });
       let sent = yield* send();
+      if (turn.stoppedByOpenBot && !turn.stopped && turn.providerError !== null) {
+        yield* this.#completeTurn(thread, turn, "failed", turn.providerError);
+        return;
+      }
       if (
         Result.isFailure(sent) &&
         thread.activeTurn === turn &&
@@ -4563,6 +4571,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       while (providerResult(yield* Effect.result(this.#leaveOutFailedMcpServer(thread, turn, response, params))))
         response = providerResult(yield* send());
       if (thread.activeTurn !== turn || turn.completing) return;
+      if (turn.stoppedByOpenBot && !turn.stopped && turn.providerError !== null) {
+        yield* this.#completeTurn(thread, turn, "failed", turn.providerError);
+        return;
+      }
       for (let left = ACP_DECLINE_CONTINUES; left > 0 && continuesAfterDecline(turn, response); left -= 1) {
         turn.declined = false;
         promptedAgain = true;
@@ -4837,7 +4849,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         this.#cleanReply(turn, this.#flavor.withoutToolCallEnding);
       }
       const status =
-        turn.stoppedAtUsageLimit && !turn.stopped
+        (turn.stoppedAtUsageLimit || (turn.stoppedByOpenBot && turn.providerError !== null)) && !turn.stopped
           ? "failed"
           : turn.stopped || response.stopReason === "cancelled"
             ? "interrupted"
@@ -4857,6 +4869,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         yield* this.#endAgentProcess(sourceText("error.provider.acpSignInLost", { provider: this.#label }));
     } catch (error) {
       if (turn.stallCancel !== null && !turn.stopped) return;
+      if (turn.stoppedByOpenBot && !turn.stopped && turn.providerError !== null) {
+        yield* this.#completeTurn(thread, turn, "failed", turn.providerError);
+        return;
+      }
       if (turn.stoppedAtUsageLimit && !turn.stopped) {
         yield* this.#completeTurn(thread, turn, "failed", usageLimitFailure(turn));
         return;
@@ -6559,7 +6575,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (endsAnswerMarker(turn, update)) this.#settleAnswerMarker(thread, turn);
     if (turn.steerCut === "pending" && endsSteeredReply(turn, update)) this.#closeReplyBeforeSteer(thread, turn);
     if (update.sessionUpdate === "agent_message_chunk" && update.content.type === "text") {
-      if (turn.stoppedAtUsageLimit) return;
+      if (turn.stoppedAtUsageLimit || turn.stoppedByOpenBot) return;
       const body = update.content.text.trimStart();
       const reasoningBlock = this.#flavor.replyReasoningBlock?.exec(body)?.[0];
       const received = reasoningBlock
@@ -6656,6 +6672,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       if (update.content.text && !continuesThought) this.#completeThought(thread, turn);
       if (startsHarnessText(this.#flavor.sdkHarness, received)) this.#settleAnswerMarker(thread, turn);
       let text = this.#holdAnswerMarker(turn, messageId, received);
+      if ((turn.inventedPrompt?.dropped ?? 0) > ACP_INVENTED_PROMPT_DROP_LIMIT) {
+        this.#stopInventedPromptLoop(thread, turn);
+        return;
+      }
       if (!text && (turn.answerMarkerTail || turn.inventedPrompt?.hiding)) {
         turn.replyStreaming = true;
         return;
@@ -6841,7 +6861,10 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #holdAnswerMarker(turn: AcpTurn, messageId: string | null, received: string): string {
     const text = turn.inventedPrompt?.push(received) ?? received;
     const markers = this.#flavor.trailingAnswerMarkers;
-    if (!markers) return text;
+    if (!markers) {
+      if (turn.inventedPrompt) turn.answerMarkerMessageId = messageId;
+      return text;
+    }
     const pending = turn.answerMarkerTail + text;
     const tailAt = answerMarkerTailStart(pending, markers);
     turn.answerMarkerTail = pending.slice(tailAt);
@@ -7313,6 +7336,31 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     const count = last?.key === key ? last.count + 1 : 1;
     turn.repeatedTexts.set(kind, { key, count });
     if (count >= ACP_REPEATED_STEPS) this.#stopRepeatingTurn(thread, turn, "error.agent.repeatedStepStopped");
+  }
+
+  #stopInventedPromptLoop(thread: AcpThread, turn: AcpTurn): void {
+    if (turn.stopped || turn.stoppedByOpenBot || turn.completing) return;
+    const dropped = turn.inventedPrompt?.dropped ?? 0;
+    const failure = sourceText("error.agent.repetitionStopped", { provider: this.#providerName(thread) });
+    turn.failureCause = "turn_limit";
+    turn.providerError = failure;
+    turn.stoppedByOpenBot = true;
+    turn.openBotStop = "repetition";
+    this.emit(
+      "diagnostic",
+      `${this.#label} wrote more than ${ACP_INVENTED_PROMPT_DROP_LIMIT} hidden invented-prompt characters (${dropped}); ending turn ${turn.id}.`,
+    );
+    logger.warn("An ACP agent kept writing invented prompts after OpenBot cut the reply; stopping the turn.", {
+      provider: this.provider,
+      version: this.#initialization?.agentInfo?.version ?? null,
+      dropped,
+    });
+    Effect.runFork(
+      Effect.gen({ self: this }, function* () {
+        yield* this.#cancelSession(thread).pipe(Effect.timeoutOption(ACP_STOP_GRACE_MS), Effect.ignore);
+        yield* this.#abandonTurn(thread, turn, "failed", failure);
+      }).pipe(Effect.forkIn(this.#scope, { startImmediately: true })),
+    );
   }
 
   #stopRepeatingTurn(thread: AcpThread, turn: AcpTurn, reason: RepeatedStepStop): void {
@@ -8371,6 +8419,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
           causeCode,
           ...this.#flavor.limitRetryAfter?.(error),
           ...(turn.stoppedByOpenBot ? { stoppedBy: "openbot" } : {}),
+          ...(turn.openBotStop ? { openBotStop: turn.openBotStop } : {}),
           ...(turn.answerCut ? { answerCut: true } : {}),
           ...(this.#stalledWithoutWork(turn) ? { silentWithoutWork: true } : {}),
           ...(turn.accountLink ? { link: turn.accountLink } : {}),

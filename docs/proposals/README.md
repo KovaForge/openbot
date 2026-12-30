@@ -23,6 +23,7 @@ Self-contained fixes and resilience improvements that match [CONTRIBUTING.md](..
 | [OBIP010](OBIP010-minimax-plan-reset-wait.md) | MiniMax Token Plan reset wait | Done | Direct PR |
 | [OBIP011](OBIP011-restart-continuation-and-workflow-retry.md) | Restart continuation and automatic workflow retry | Done | Direct PR (2 PRs) |
 | [OBIP012](OBIP012-channel-routing-and-session-recovery.md) | Channel routing, stale-session recovery, and failed-task handling | Done | Direct PR (12.1 delta only; keep 12.2-12.3 in fork) |
+| [OBIP028](OBIP028-antigravity-runaway-invented-prompt-stop.md) | Stop runaway Antigravity invented-prompt answers | Accepted | Direct PR |
 
 ## Group B: Upstream issue-first feature candidates (require `approved` issue before PR)
 

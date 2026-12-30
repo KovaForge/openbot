@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
 | [Agent Board card completion (`completed: true`)](#agent-board-card-completion-completed-true) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
 | [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live (NDJSON logging staged next) | After 2-week soak (generalize first) |
@@ -84,6 +85,21 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 
 ## 30 December 2026
+
+### Stop runaway Antigravity invented-prompt answers
+
+Extended the Antigravity invented-prompt filter to catch bare `<SYSTEM_MESSAGE>` blocks followed by
+`[Message] timestamp=` (both LF and CRLF, even when streamed one character at a time) at the start
+of a line outside code fences, without matching inside code blocks, mid-sentence, or without the
+timestamp header. Added a per-response counter of hidden characters dropped after a cut in
+`AcpAgentClient`: once dropped characters exceed `50,000`, OpenBot cancels the provider session and
+fails the turn cleanly with `error.agent.repetitionStopped` and `causeCode: "turn_limit"` so the
+turn does not automatically retry or fail over to a backup model. Replaced the filter's full-history
+code-fence rescan with incremental bounded state so normal text and text after a cut run in constant
+time with no growing buffer (an unclosed `<USER_REQUEST>` block is still held as on `main`).
+
+- **Status**: In review (local branch `fix/openbot-stalls`).
+- **Upstream PR**: Direct PR (self-contained bug fix and resilience improvement, no schema or API change).
 
 ### Per-routine model override in agent routine tools
 

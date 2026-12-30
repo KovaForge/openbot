@@ -898,3 +898,18 @@ whether it could go upstream as a pull request). Update its status when it merge
   requests, and enforcing existing routine ownership and workspace-only provider rules). Applies to
   agent routines only (channel routines use a separate table). Checked by
   `src/backend/agent/routine-model-tools.test.ts`.
+- Stop runaway Antigravity invented-prompt answers (`src/backend/invented-prompt.ts`,
+  `src/backend/acp-client.ts`, `src/backend/invented-prompt.test.ts`,
+  `src/backend/acp-invented-prompt-loop.test.ts`): extends `matchAntigravityPrompt` to match a bare
+  `<SYSTEM_MESSAGE>` line followed by `[Message] timestamp=` (LF or CRLF, incremental down to
+  single characters) at the start of a line outside a code fence, while keeping fenced code,
+  mid-sentence text, `<SYSTEM_MESSAGE>` without `[Message] timestamp=`, and provider token-limit
+  diagnostics untouched. Replaces the unbounded `#shown` buffer and full-document `insideCodeFence`
+  rescan in `InventedPromptFilter` with incremental O(1) fence/line tracking and a numeric
+  `dropped` counter after a cut, so normal text and text after a cut stay constant-time with no
+  growing buffer (an unclosed `<USER_REQUEST>` block is still held as on `main`). In `AcpAgentClient`, counts characters dropped after a cut per response (resetting
+  at each response end) and cancels the session and fails the turn once dropped characters exceed
+  `50_000`, using `failureCause: "turn_limit"`, `stoppedBy: "openbot"`, `openBotStop: "repetition"`,
+  and `error.agent.repetitionStopped` so the turn fails cleanly once without automatic retry or
+  backup-model failover. Checked by `src/backend/invented-prompt.test.ts` and
+  `src/backend/acp-invented-prompt-loop.test.ts`.
