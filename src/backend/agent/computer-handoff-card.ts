@@ -13,10 +13,11 @@ export const COMPUTER_HANDOFF_WAITING =
   "A card in this channel already asks the person for approval. Nothing moved. Do not ask again; continue with the parts that do not need their computer.";
 export const COMPUTER_HANDOFF_DECLINED =
   "The person chose to stay in this channel. Nothing moved, and their computer is not available for this request. Continue here without it, and do not ask again for this request.";
+export const COMPUTER_HANDOFF_NOT_APPROVED =
+  "Nothing moved. Only the person's answer on the card approves the step on their computer; a message does not. If they declined, continue here without their computer and do not ask again for this request. If a message closed the card and they still want this step, you can call the tool again to show a new card.";
 export const COMPUTER_HANDOFF_EXPIRED =
   "The person did not answer the approval card in time. Nothing moved. Say in this channel that the step on their own computer still needs their approval, and continue with the other parts here.";
 
-/** All channel members read this card, so it names no computer, path or command. */
 export function computerHandoffCardSpec(name: string): UiBlockSpec | null {
   return normalizeUiBlockSpec({
     type: "confirm",

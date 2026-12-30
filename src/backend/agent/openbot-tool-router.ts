@@ -299,6 +299,7 @@ import {
   COMPUTER_HANDOFF_APPROVED,
   COMPUTER_HANDOFF_DECLINED,
   COMPUTER_HANDOFF_EXPIRED,
+  COMPUTER_HANDOFF_NOT_APPROVED,
   COMPUTER_HANDOFF_WAITING,
   computerHandoffCardSpec,
   MAX_COMPUTER_HANDOFF_ASKS,
@@ -1119,7 +1120,7 @@ export class OpenBotToolRouter {
   >();
   readonly #pendingMessageSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, ToolOperationFailed>>();
   readonly #feedbackChecks = new Map<number, number>();
-  readonly #computerHandoffAsks = new Map<string, { requestId: AppServerRequest["id"]; declined: boolean }>();
+  readonly #computerHandoffAsks = new Map<string, AppServerRequest["id"]>();
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
   readonly #failureAskedTurns = new Set<string>();
   readonly #taskSignInCards = new Set<string>();
@@ -1741,7 +1742,9 @@ export class OpenBotToolRouter {
                   const answer =
                     offer.status === "ask"
                       ? this.#askComputerHandoff(client, toolRequest, offer)
-                      : openBotToolFailure(COMPUTER_HANDOFF_ALREADY_MOVED);
+                      : openBotToolFailure(
+                          offer.status === "declined" ? COMPUTER_HANDOFF_DECLINED : COMPUTER_HANDOFF_ALREADY_MOVED,
+                        );
                   if (answer && client.running)
                     client.respond(toolRequest.id, this.#observeTool(toolRequest.params, answer));
                   return;
@@ -2274,14 +2277,13 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     offer: Extract<ChannelComputerHandoffOffer, { status: "ask" }>,
   ): DynamicToolResult | null {
-    const { key, requester, approve } = offer;
+    const { key, requester, approve, decline } = offer;
     const asked = this.#computerHandoffAsks.get(key);
-    if (asked?.declined) return openBotToolFailure(COMPUTER_HANDOFF_DECLINED);
-    if (asked && this.#attention.promptOpen(asked.requestId)) return openBotToolFailure(COMPUTER_HANDOFF_WAITING);
+    if (asked !== undefined && this.#attention.promptOpen(asked)) return openBotToolFailure(COMPUTER_HANDOFF_WAITING);
     const spec = computerHandoffCardSpec(requester.name);
     if (!spec) return openBotToolFailure("OpenBot could not show the approval card. Nothing moved. Continue here.");
     this.#computerHandoffAsks.delete(key);
-    this.#computerHandoffAsks.set(key, { requestId: request.id, declined: false });
+    this.#computerHandoffAsks.set(key, request.id);
     for (const oldest of this.#computerHandoffAsks.keys()) {
       if (this.#computerHandoffAsks.size <= MAX_COMPUTER_HANDOFF_ASKS) break;
       this.#computerHandoffAsks.delete(oldest);
@@ -2289,12 +2291,10 @@ export class OpenBotToolRouter {
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
       spec,
-      note: COMPUTER_HANDOFF_DECLINED,
+      note: COMPUTER_HANDOFF_NOT_APPROVED,
       requester: {
         memberId: requester.id,
-        declined: () => {
-          this.#computerHandoffAsks.set(key, { requestId: request.id, declined: true });
-        },
+        declined: decline,
         expiredNote: COMPUTER_HANDOFF_EXPIRED,
       },
       confirmed: {

@@ -5,7 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentClient } from "../agent-client";
 import type { AppServerRequest, DynamicToolResult } from "../protocol";
 import { AttentionRegistry, type AttentionRegistryOptions, type PromptResponder } from "./attention-registry";
-import { ChannelComputerHandoff, type ChannelComputerHandoffRequest } from "./channel-computer-handoff";
+import {
+  ChannelComputerHandoff,
+  type ChannelComputerHandoffRequest,
+  type ChannelComputerHandoffStore,
+  type PersistedChannelComputerHandoffs,
+} from "./channel-computer-handoff";
 import { COMPUTER_HANDOFF_ACTION_ID } from "./computer-handoff-card";
 import { OpenBotToolRouter, type OpenBotToolRouterOptions } from "./openbot-tool-router";
 
@@ -21,7 +26,7 @@ afterEach(() => {
   for (const handoff of handoffs.splice(0)) handoff.dispose();
 });
 
-function createFixture() {
+function createFixture(store?: ChannelComputerHandoffStore) {
   const agent: AgentSummary = {
     id: AGENT_ID,
     name: "Alpha",
@@ -84,6 +89,7 @@ function createFixture() {
     postOfflineNote: () => {},
     postChannelNote: ({ text }) => Effect.sync(() => channelNotes.push(text)),
     fork: (work) => Effect.runSync(work),
+    ...(store ? { store } : {}),
   });
   handoffs.push(handoff);
 
@@ -231,6 +237,7 @@ function createFixture() {
   return {
     task,
     handoff,
+    attention,
     results,
     privateThreads,
     privateTurns,
@@ -317,6 +324,39 @@ describe("user_computer in a channel", () => {
       expect(f.cards()).toHaveLength(2);
     },
   );
+
+  it("remembers a decline for the same channel task after a restart", async () => {
+    let saved: PersistedChannelComputerHandoffs | null = null;
+    const store: ChannelComputerHandoffStore = {
+      load: () => Effect.sync(() => structuredClone(saved)),
+      save: (state) =>
+        Effect.sync(() => {
+          saved = structuredClone(state);
+        }),
+    };
+    const before = createFixture(store);
+    await Effect.runPromise(before.handoff.restore());
+    const call = await before.callComputer();
+    await before.answer(call, "stay", AS_REQUESTER);
+
+    const after = createFixture(store);
+    await Effect.runPromise(after.handoff.restore());
+    const repeat = await after.callComputer();
+    expect(after.resultText(repeat)).toContain("chose to stay");
+    expect(after.cards()).toEqual([]);
+    after.expectNothingMoved();
+  });
+
+  it("does not treat a message that closes the card as an answer", async () => {
+    const f = createFixture();
+    const call = await f.callComputer();
+    f.attention.releaseForUserMessage(AGENT_ID, CHANNEL_THREAD, "turn-1");
+    expect(f.resultText(call)).toContain("Nothing moved");
+    expect(f.resultText(call)).not.toContain("chose to stay");
+    f.expectNothingMoved();
+    await f.callComputer();
+    expect(f.cards()).toHaveLength(2);
+  });
 
   it("shows one card for parallel calls", async () => {
     const f = createFixture();

@@ -681,8 +681,8 @@ known=$(sed -n 's/^HOST_ACTION_IDS="\(.*\)"$/\1/p' "$SWITCH")
 for id in $(grep -rhoE '[A-Z_]+_ACTION_ID = "[^"]+"' "$REPO/src/backend" | sed 's/.*= "\(.*\)"/\1/' | sort -u); do
   check "the idle check knows the action $id" grep -qF "'$id'" <<<"$known"
 done
-check "OpenBot runs card actions in four places; check a new one" \
-  eq "$(grep -cE '^ +confirmed: \{$' "$REPO/src/backend/agent/openbot-tool-router.ts")" 4
+check "OpenBot runs card actions in five places; check a new one" \
+  eq "$(grep -cE '^ +confirmed: \{$' "$REPO/src/backend/agent/openbot-tool-router.ts")" 5
 
 echo
 echo "$passed passed, $failed failed"
