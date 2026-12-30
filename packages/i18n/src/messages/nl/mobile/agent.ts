@@ -263,6 +263,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Geven",
   "mobile.agent.webhook.giveFailed": "Kan het ondertekeningsgeheim niet aan de agent geven. Probeer het opnieuw.",
   "mobile.agent.webhook.given": "{name} heeft het nieuwe ondertekeningsgeheim.",
+  "mobile.agent.webhook.verifyNotion": "Notion-webhook verifiëren",
+  "mobile.agent.webhook.notionWaiting":
+    "Wachten op Notion… Maak het webhook-abonnement in Notion aan met het eindpunt hierboven.",
+  "mobile.agent.webhook.notionReady":
+    "Plak dit token in Notion om te verifiëren. OpenBot heeft het opgeslagen als ondertekeningsgeheim.",
+  "mobile.agent.webhook.notionToken": "Notion-verificatietoken",
+  "mobile.agent.webhook.copyNotionToken": "Verificatietoken kopiëren",
+  "mobile.agent.webhook.notionFailed": "De Notion-verificatie kon niet worden gestart.",
+  "mobile.agent.webhook.notionExpired": "De verificatie is verlopen. Start opnieuw om op Notion te wachten.",
+  "mobile.agent.webhook.notionCancel": "Verificatie annuleren",
   "mobile.agent.webhook.activity": "Activiteit",
   "mobile.agent.webhook.activityFailed": "Kan de activiteit niet laden. Probeer het opnieuw.",
   "mobile.agent.webhook.activity.ignored": "Genegeerd",

@@ -304,6 +304,8 @@ export const messages = {
     "Область не помещается в один дисплей. Используйте точки рабочего стола в границах одного дисплея из list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "У OpenBot нет разрешения «Запись экрана». Попросите пользователя открыть «Системные настройки» → «Конфиденциальность и безопасность» → «Запись экрана и системного звука», включить OpenBot, затем закрыть и снова открыть OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "В системных настройках разрешите OpenBot запись экрана. Затем закройте OpenBot и откройте его снова.",
   "error.agent.screenCaptureListPermission":
     "У OpenBot ещё нет разрешения «Запись экрана», поэтому он не может показать список окон. Чтобы снять экран, вызовите capture_screen с target screen. Пользователь сначала одобряет снимок, затем macOS может запросить у него разрешение.",
   "error.agent.screenCaptureEmptyWindows":

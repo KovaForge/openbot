@@ -262,6 +262,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "渡す",
   "mobile.agent.webhook.giveFailed": "署名シークレットをエージェントに渡せませんでした。もう一度お試しください。",
   "mobile.agent.webhook.given": "{name} が新しい署名シークレットを受け取りました。",
+  "mobile.agent.webhook.verifyNotion": "Notion Webhook を検証",
+  "mobile.agent.webhook.notionWaiting":
+    "Notion を待機中… 上記のエンドポイントを使って Notion で Webhook サブスクリプションを作成してください。",
+  "mobile.agent.webhook.notionReady":
+    "このトークンを Notion に貼り付けて検証してください。OpenBot が署名シークレットとして保存しました。",
+  "mobile.agent.webhook.notionToken": "Notion 検証トークン",
+  "mobile.agent.webhook.copyNotionToken": "検証トークンをコピー",
+  "mobile.agent.webhook.notionFailed": "Notion の検証を開始できませんでした。",
+  "mobile.agent.webhook.notionExpired": "検証がタイムアウトしました。もう一度開始して Notion を待機してください。",
+  "mobile.agent.webhook.notionCancel": "検証をキャンセル",
   "mobile.agent.webhook.activity": "アクティビティ",
   "mobile.agent.webhook.activityFailed": "アクティビティを読み込めませんでした。もう一度お試しください。",
   "mobile.agent.webhook.activity.ignored": "無視",

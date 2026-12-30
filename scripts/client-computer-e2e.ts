@@ -417,12 +417,14 @@ async function main() {
     await writeFile(join(home, "long.txt"), "x".repeat(200_000));
     const long = await tool({ action: "read_file", path: "~/long.txt" });
     check(
-      "read_file refuses a special file such as a FIFO and reads at most 150 KB of a long file",
+      "read_file refuses a special file such as a FIFO, reads at most 150 KB on the client, and caps the host output",
       !fifo.success &&
         text(fifo).includes("is not a regular file") &&
         long.success &&
-        text(long).endsWith("[Only the first 146 KB of 195 KB were read.]"),
-      { fifo, long: text(long).slice(-80) },
+        text(long).includes("[Only the first 146 KB of 195 KB were read.]") &&
+        text(long).includes("Output truncated on host") &&
+        text(long).length <= 32_000,
+      { fifo, longChars: text(long).length, longTail: text(long).slice(-140) },
     );
 
     const resultsBeforeCancel = results();
@@ -1275,7 +1277,7 @@ async function main() {
           token: "tok-test",
           sessionId: "sess-test",
           sessionExpiresAt: "2027-01-01T00:00:00.000Z",
-          fromChrome: false,
+          fromChrome: null,
           sentMessage: () => undefined,
           agentLevel: () => "chat",
           json: (status) => {

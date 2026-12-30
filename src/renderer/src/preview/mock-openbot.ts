@@ -1,7 +1,7 @@
 import { AGENT_MEMORY_CONTEXT_BUDGET_BYTES, essentialMemoryBytes } from "@openbot/contracts/agent-memory-context";
 import { agentProviderDescriptor } from "@openbot/contracts/agent-providers";
 import { feedbackSentIssue, feedbackWithdrawnItemType } from "@openbot/contracts/feedback";
-import { IDLE_GAME_ENGINE, type StudioShareResult } from "@openbot/contracts/game-studio";
+import { IDLE_GAME_ENGINE } from "@openbot/contracts/game-studio";
 import {
   GOOGLE_APPS_CALLS_PER_CREDIT,
   GOOGLE_APPS_DEFAULT_LIMIT,
@@ -19,6 +19,7 @@ import type {
   BallastMode,
   CreateAgentInput,
   HiddenAgentsSnapshot,
+  HostedSiteSummary,
   ListArchivedAgentTasksInput,
   McpSignInApp,
   McpSignInAppState,
@@ -139,6 +140,7 @@ import {
   DEFAULT_MACHINE_ALERT_SETTINGS,
   DEFAULT_MCP_SERVER_ACCESS,
   DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
+  DEFAULT_MEET_MODEL_ID,
   DEFAULT_MEMORY_REVIEW_INTERVAL,
   DEFAULT_PROMPT_CACHE_TTL,
   DEFAULT_PROMPT_SUGGESTIONS,
@@ -150,7 +152,6 @@ import {
   DEFAULT_RETENTION_POLICY,
   DEFAULT_SKILL_LEARNING_MODE,
   DEFAULT_TRANSPARENT_WINDOW,
-  DEFAULT_VOICE_MODEL_ID,
   type DirectConversationSnapshot,
   type DirectMessageRealtimeEvent,
   type DirectTypingRealtimeEvent,
@@ -224,6 +225,7 @@ import {
   type RoutineSchedule,
   routineCardMessageId,
   routineRunConversationEventItemType,
+  type SentMessageStats,
   type ServerAuditEntry,
   type SharedTable,
   SIDEBAR_PEOPLE_SECTION_ID,
@@ -242,6 +244,7 @@ import {
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
 import { withoutMcpAccountFragment } from "@openbot/contracts/mcp-accounts";
+import { foldApostrophes } from "@openbot/contracts/search-text";
 import { type StudioAnswer, studioAppPatch } from "@openbot/contracts/studio-apps";
 import { ACTIVE_QUEUE_STATUSES } from "@openbot/contracts/team-protocol/agent-active-queues-v1";
 import type { FollowUpControls, FollowUpControlsChange } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
@@ -335,6 +338,7 @@ import { readMockTable, STORY_SHARED_TABLES } from "./mock-shared-tables";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
 import { createMockSkills, type MockSkillsOptions } from "./mock-skills";
 import { createMockStorage } from "./mock-storage";
+import { createMockStudioExplore, type MockSharedSite } from "./mock-studio-explore";
 import { clone, type Listener, type MockRuntime, matchesQuery } from "./mock-support";
 import { createMockTeam, type MockTeamOptions } from "./mock-team";
 import { createMockVault } from "./mock-vault";
@@ -358,6 +362,7 @@ export interface MockOpenBotOptions
   setupState?: AppSetupState;
   agentStatus?: AgentStatus;
   usage?: AccountUsage;
+  sentMessageStats?: SentMessageStats;
   agents?: ClientAgentSummary[];
   welcomeReply?: (initialMessage: string) => string;
   welcomeReplyMs?: number;
@@ -368,6 +373,9 @@ export interface MockOpenBotOptions
   taskConversations?: Record<string, ConversationSnapshot>;
   taskUnread?: Record<string, number>;
   updateStatus?: UpdateStatus;
+  hostedSites?: HostedSiteSummary[];
+  sharedSiteLimit?: number;
+  sharedSites?: (MockSharedSite & { agentId: string })[];
   memories?: Record<string, AgentMemory[]>;
   assistance?: Record<string, AssistanceSnapshot>;
   followUps?: Record<
@@ -633,7 +641,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let appStudio: AppStudioSetting = { ...DEFAULT_APP_STUDIO };
   let promptSuggestions: PromptSuggestionsSetting = { ...DEFAULT_PROMPT_SUGGESTIONS };
   let voiceAudioProviders: string[] = [];
-  let defaultMeetModel: MeetModelId = DEFAULT_VOICE_MODEL_ID;
+  let defaultMeetModel: MeetModelId = DEFAULT_MEET_MODEL_ID;
   const callModels = new Map<string, MeetModelId>();
   let mediaApprovalCredits: MediaApprovalCreditsSetting = { ...DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING };
   let googleAppsUsage: GoogleAppsUsage = clone(options.googleAppsUsage ?? previewGoogleAppsUsage());
@@ -683,10 +691,16 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let interfaceSizePreference: AppInterfaceSizePreference = { percent: DEFAULT_APP_INTERFACE_SIZE };
   const interfaceSizeListeners = new Set<(preference: AppInterfaceSizePreference) => void>();
   const approvalAutomationListeners = new Set<(preference: ApprovalAutomationPreference) => void>();
-  const sharedGames = new Map<string, StudioShareResult>();
+  const sharedGames = new Map(options.sharedSites?.map(({ agentId, ...site }) => [agentId, site]));
   const savedGames = new Map<string, Record<string, string>>();
   const savedAnswers = new Map<string, StudioAnswer[]>();
   const copyableGames = new Set<string>();
+  const mockExplore = createMockStudioExplore({
+    getAgentName: (agentId) => agents.find((agent) => agent.id === agentId)?.name ?? "Studio App",
+    sites: sharedGames,
+    siteLimit: options.sharedSiteLimit ?? 5,
+    usedSites: () => countActiveSites(),
+  });
   let dynamicIslandPreference: DynamicIslandPreference = { ...DEFAULT_DYNAMIC_ISLAND_PREFERENCE };
   let dynamicIslandPresentation: DynamicIslandPresentation = { serverId: "local", mode: "idle" };
   let agentStatus = clone(options.agentStatus ?? STORY_AGENT_STATUS);
@@ -1029,7 +1043,43 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const usage = clone(options.usage ?? STORY_USAGE);
   const usageResets = new Map<string, number>();
   let agentCounter = agents.length;
-  let hostedSites = clone(STORY_HOSTED_SITES);
+  let hostedSites = clone(options.hostedSites ?? STORY_HOSTED_SITES);
+  const siteHost = (site: { url: string }) => new URL(site.url).host;
+  const sharedGameOf = (site: { url: string }) =>
+    [...sharedGames].find(([, game]) => siteHost(game) === siteHost(site));
+  const removeHostedSite = (site: { url: string }) => {
+    hostedSites = hostedSites.filter((item) => siteHost(item) !== siteHost(site));
+  };
+  const stopSharedGame = (agentId: string) => {
+    sharedGames.delete(agentId);
+    mockExplore.stopAgent(agentId);
+  };
+  const listHostedSites = (): HostedSiteSummary[] => {
+    const hosts = new Set(hostedSites.map(siteHost));
+    const sharedOnly = [...sharedGames]
+      .filter(([, game]) => !hosts.has(siteHost(game)))
+      .map(
+        ([agentId, game]): HostedSiteSummary => ({
+          id: `site-${agentId}`,
+          hostname: siteHost(game),
+          url: game.url,
+          title: agents.find((agent) => agent.id === agentId)?.name ?? "Studio App",
+          description: "",
+          framework: "vanilla",
+          status: "active",
+          fileCount: 1,
+          size: 256_000,
+          expiresAt: null,
+          updatedAt: new Date().toISOString(),
+          serverId: null,
+        }),
+      );
+    return clone([...hostedSites, ...sharedOnly]).map((site) => {
+      const game = sharedGameOf(site)?.[1];
+      return game ? { ...site, liveCreditCap: game.liveCreditCap, liveCreditsUsed: game.liveCreditsUsed } : site;
+    });
+  };
+  const countActiveSites = () => listHostedSites().filter((site) => site.status === "active").length;
   let detectionSettings: ProviderDetectionSettings = clone(DEFAULT_PROVIDER_DETECTION_SETTINGS);
   let customAgents: CustomAgentSummary[] = [];
   const registryEntry: AcpRegistryEntry = {
@@ -1904,11 +1954,40 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       onReading: () => () => undefined,
       finish: async () => undefined,
     },
+    wisper: {
+      configure: async (config) => (config ? "on" : "off"),
+      overlayReady: async () => undefined,
+      onState: () => () => undefined,
+      paste: async ({ text }) => (text.trim() ? { ok: true } : { ok: false, reason: "empty" }),
+      dismissed: async () => undefined,
+    },
     screenAsk: {
-      configure: async () => "unavailable",
+      configure: async () => ({ askScreen: "unavailable", screenMode: "unavailable" }),
+      openMode: async () => undefined,
+      dismissMode: async () => undefined,
+      onModeChange: () => () => undefined,
+      modeClosed: async () => undefined,
+      setIncludeScreen: async () => false,
+      assistantCommand: async () => undefined,
+      takeInk: async () => ({
+        busy: false,
+        model: "",
+        title: "",
+        marks: [],
+        reply: null,
+        error: null,
+        confirmation: null,
+      }),
+      onAssistantView: () => () => undefined,
       previewShortcut: async () => "unavailable",
       onShortcutTaken: () => () => undefined,
       open: async () => undefined,
+      startSession: async () => false,
+      setCompact: async () => undefined,
+      captureSession: async () => {
+        throw new Error("Screen selection requires the desktop app.");
+      },
+      stopControl: async () => undefined,
       takeSnapshot: async () => {
         throw new Error("Screen selection requires the desktop app.");
       },
@@ -1918,9 +1997,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       showChat: async () => undefined,
       openMainChat: async () => undefined,
       onFocusChat: () => () => undefined,
+      openVoiceSettings: async () => undefined,
+      onFocusVoiceSettings: () => () => undefined,
       onWatch: () => () => undefined,
       publishReplies: async () => undefined,
       onReplies: () => () => undefined,
+      microphoneAccess: async () => "granted",
+      requestMicrophone: async () => "granted",
     },
     agentDock: {
       publishPresentation: async () => undefined,
@@ -1950,15 +2033,35 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       history: async () => ({ kind: "versions", items: [], canRestore: true, busy: false, older: false }),
       exportRemoteWeb: async () => ({ kind: "saved", name: "index.html" }),
       share: async ({ kind, agentId }) => {
+        if (kind === "share" && mockExplore.isFull(agentId)) return { kind: "refused", problem: "limit" };
         if (kind === "share")
           sharedGames.set(agentId, {
-            kind: "shared",
-            url: "https://star-chaser-4f2a.openbot.site/",
-            expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
+            url: `https://${agentId.toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}.openbot.site/`,
+            live: true,
+            liveCreditCap: 0,
+            liveCreditsUsed: 0,
+            ...sharedGames.get(agentId),
             current: true,
           });
-        if (kind === "stop") sharedGames.delete(agentId);
-        return sharedGames.get(agentId) ?? { kind: "private" };
+        if (kind === "stop") {
+          const game = sharedGames.get(agentId);
+          if (game) removeHostedSite(game);
+          stopSharedGame(agentId);
+        }
+        const shared = sharedGames.get(agentId);
+        return shared
+          ? { kind: "shared", url: shared.url, expiresAt: 0, current: shared.current }
+          : { kind: "private" };
+      },
+      exploreList: async (input) => mockExplore.list(input),
+      exploreRecordRemix: async (input) => mockExplore.recordRemix(input),
+      exploreHost: async (input) => {
+        const result = mockExplore.host(input);
+        if (input.kind === "publish" && result.kind === "published") {
+          if (input.allowsRemix) copyableGames.add(input.agentId);
+          else copyableGames.delete(input.agentId);
+        }
+        return result;
       },
       app: async (input) => {
         if (input.kind === "remix") {
@@ -2078,8 +2181,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       onStateChanged: () => () => undefined,
     },
     openExternal: async () => undefined,
-    getSentMessageStats: async () => ({ firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 }),
+    getSentMessageStats: async () =>
+      options.sentMessageStats ?? { firstSentAt: "2026-10-01T09:00:00.000Z", sentCount: 40 },
     fileWindowsWork: async () => true,
+    microphoneAllowed: async () => true,
     connectProvider: async () => clone(agentStatus),
     connectProviderInMainlandChina: async () => clone(agentStatus),
     refreshAgentProviders: async () => clone(agentStatus),
@@ -2276,14 +2381,31 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     auth: mockAuth.auth,
     skills: mockSkills.skills,
     hostedSites: {
-      list: async () => ({
-        sites: clone(hostedSites),
-        limit: 3,
-        used: hostedSites.filter((site) => site.status === "active").length,
-      }),
-      delete: async ({ siteId }) => {
-        hostedSites = hostedSites.filter((site) => site.id !== siteId);
+      list: async () => {
+        const sites = listHostedSites();
+        return {
+          sites,
+          limit: mockExplore.limit(),
+          used: countActiveSites(),
+        };
       },
+      delete: async ({ siteId }) => {
+        const site = listHostedSites().find((item) => item.id === siteId);
+        if (!site) return;
+        const agentId = sharedGameOf(site)?.[0];
+        if (agentId) stopSharedGame(agentId);
+        removeHostedSite(site);
+      },
+      setLiveCreditCap: async ({ siteId, liveCreditCap }) => {
+        const existing = listHostedSites().find((site) => site.id === siteId);
+        if (!existing) throw new Error("Hosted site not found.");
+        const game = sharedGameOf(existing)?.[1];
+        if (game) game.liveCreditCap = liveCreditCap;
+        const updated = { ...existing, liveCreditCap };
+        hostedSites = hostedSites.map((site) => (site.id === siteId ? updated : site));
+        return clone(updated);
+      },
+      buySiteSlots: async ({ slots }) => mockExplore.addSlots(slots),
     },
     githubConnector: createMockGitHubConnector(),
     linkAccount: createMockLinkAccount(),
@@ -2914,7 +3036,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           modelId: (callId === null ? defaultMeetModel : callModels.get(callId)) ?? defaultMeetModel,
           defaultModelId: defaultMeetModel,
           serverModelName: null,
-          available: [DEFAULT_VOICE_MODEL_ID, "whisper-turbo", "groq-whisper-large-v3-turbo"],
+          available: [DEFAULT_MEET_MODEL_ID, "whisper-turbo", "groq-whisper-large-v3-turbo"],
         };
       },
       readAgentSessionSettings: async (agentId) => clone(previewSessionSettings(agentId)),
@@ -3374,6 +3496,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       cancelMcpSignIn: async () => {
         cancelPendingMcpSignIn?.();
       },
+      mcpSignInLinkReady: async () => true,
       copyMcpSignInLink: async () => undefined,
       signOutMcpServer: async ({ mcpServerId }) => {
         forgetMcpSignIn(mcpServerId);
@@ -3872,9 +3995,9 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       pasteMessageLink: async () => undefined,
       cancelMessageLink: async () => undefined,
       searchConversationMessages: async (input) => {
-        const query = input.query.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+        const query = foldApostrophes(input.query.trim().replace(/\s+/g, " ").toLocaleLowerCase());
         const matches = (message: ConversationMessage) =>
-          message.text.replace(/\s+/g, " ").toLocaleLowerCase().includes(query);
+          foldApostrophes(message.text.replace(/\s+/g, " ").toLocaleLowerCase()).includes(query);
         const results = agents
           .filter((agent) => input.agentId === undefined || agent.id === input.agentId)
           .flatMap((agent) => [

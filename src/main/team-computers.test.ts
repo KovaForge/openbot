@@ -104,7 +104,7 @@ function fakeContext(
     token: "tok",
     sessionId: `session-${memberId}`,
     sessionExpiresAt: "2027-01-01T00:00:00.000Z",
-    fromChrome: false,
+    fromChrome: null,
     sentMessage: () => undefined,
     agentLevel: () => "manage",
     json: (status, body) => {
@@ -983,7 +983,7 @@ describe("Tailscale deduplication and merging", () => {
       token: "tok",
       sessionId: "s-legacy",
       sessionExpiresAt: "2027-01-01T00:00:00.000Z",
-      fromChrome: false,
+      fromChrome: null,
       sentMessage: () => undefined,
       agentLevel: () => "manage",
       json: (nextStatus) => {

@@ -53,6 +53,8 @@ export const messages = {
   "chat.steps.failed": {
     other: "失敗 {count} 個",
   },
+  "chat.steps.appsFailed": "{names} 失敗",
+  "chat.steps.chatGptApp": "ChatGPT 應用",
   "chat.steps.memory": "記憶變更：{changes}",
   "chat.steps.memorySaved": {
     other: "存了 {count} 條",

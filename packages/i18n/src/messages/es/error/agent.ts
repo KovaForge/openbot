@@ -313,6 +313,8 @@ export const messages = {
     "La región no está dentro de una sola pantalla. Usa puntos del escritorio dentro de los límites de una pantalla de list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot no tiene el permiso de grabación de pantalla. Pide al usuario que abra Ajustes del Sistema > Privacidad y seguridad > Grabación de pantalla y audio del sistema, active OpenBot y después cierre OpenBot y vuelva a abrirlo.",
+  "error.agent.screenPermissionForUser":
+    "Permite que OpenBot grabe la pantalla en Ajustes del Sistema. Luego cierra OpenBot y vuelve a abrirlo.",
   "error.agent.screenCaptureListPermission":
     "OpenBot todavía no tiene el permiso de grabación de pantalla, así que no puede listar las ventanas. Para capturar una pantalla, llama a capture_screen con target screen. El usuario aprueba primero la captura y después macOS puede pedirle el permiso.",
   "error.agent.screenCaptureEmptyWindows":

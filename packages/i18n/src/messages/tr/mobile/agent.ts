@@ -272,6 +272,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Ver",
   "mobile.agent.webhook.giveFailed": "İmzalama gizli anahtarı ajana verilemedi. Tekrar deneyin.",
   "mobile.agent.webhook.given": "{name} yeni imzalama gizli anahtarını aldı.",
+  "mobile.agent.webhook.verifyNotion": "Notion webhook doğrula",
+  "mobile.agent.webhook.notionWaiting":
+    "Notion bekleniyor… Yukarıdaki uç noktayla Notion içinde webhook aboneliğini oluşturun.",
+  "mobile.agent.webhook.notionReady":
+    "Doğrulamak için bu belirteci Notion’a yapıştırın. OpenBot bunu imzalama sırrı olarak kaydetti.",
+  "mobile.agent.webhook.notionToken": "Notion doğrulama belirteci",
+  "mobile.agent.webhook.copyNotionToken": "Doğrulama belirtecini kopyala",
+  "mobile.agent.webhook.notionFailed": "Notion doğrulaması başlatılamadı.",
+  "mobile.agent.webhook.notionExpired": "Doğrulama zaman aşımına uğradı. Notion’ı beklemek için tekrar başlatın.",
+  "mobile.agent.webhook.notionCancel": "Doğrulamayı iptal et",
   "mobile.agent.webhook.activity": "Etkinlik",
   "mobile.agent.webhook.activityFailed": "Etkinlik yüklenemedi. Tekrar deneyin.",
   "mobile.agent.webhook.activity.ignored": "Yok sayıldı",

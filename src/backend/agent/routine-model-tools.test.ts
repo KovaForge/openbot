@@ -173,7 +173,7 @@ async function createHarness(options: { withModels?: boolean } = {}): Promise<Ha
     waitThread: () => null,
     routineThread: () => null,
     routineDeleted: () => Effect.void,
-    checkScriptSkips: () => Effect.succeed(false),
+    runCheckScript: () => Effect.succeed({ kind: "wake", scriptName: "check.sh" }),
     forkRun: (work) => {
       Effect.runFork(work);
     },

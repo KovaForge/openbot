@@ -79,6 +79,8 @@ export const messages = {
   "chat.steps.list": "Langkah agen",
   "chat.steps.count": { other: "{count} langkah" },
   "chat.steps.failed": { other: "{count} gagal" },
+  "chat.steps.appsFailed": "{names} gagal",
+  "chat.steps.chatGptApp": "Aplikasi ChatGPT",
   "chat.steps.memory": "Memori: {changes}",
   "chat.steps.memorySaved": { other: "{count} disimpan" },
   "chat.steps.memoryUpdated": { other: "{count} diperbarui" },

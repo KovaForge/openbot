@@ -184,6 +184,7 @@ beforeEach(async () => {
   const access = new AutomationSettings(sources());
   server = new AutomationServer({
     root,
+    serverName: () => null,
     listAgents: () => [
       {
         id: "agent-ada",

@@ -166,6 +166,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     queues,
     channelTurns,
     workingAgentIds,
+    wholeApproval,
   } = useTurns();
 
   const {
@@ -781,6 +782,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
         onAlwaysAllowApproval={alwaysAllowApproval()}
         onAllowForRequestApproval={allowForRequestApproval()}
         mediaApproval={mediaApproval}
+        wholeApproval={wholeApproval}
         agentAutoApproves={activeAgentAutoApproves()}
         remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}
         backupModelCalls={remoteAgentAdmin.backupModelCalls()}

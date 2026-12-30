@@ -48,6 +48,8 @@ export const messages = {
   "chat.steps.list": "ขั้นตอนของเอเจนต์",
   "chat.steps.count": { other: "{count} ขั้นตอน" },
   "chat.steps.failed": { other: "ล้มเหลว {count}" },
+  "chat.steps.appsFailed": "{names} ล้มเหลว",
+  "chat.steps.chatGptApp": "แอป ChatGPT",
   "chat.steps.memory": "ความจำ: {changes}",
   "chat.steps.memorySaved": { other: "บันทึก {count}" },
   "chat.steps.memoryUpdated": { other: "อัปเดต {count}" },

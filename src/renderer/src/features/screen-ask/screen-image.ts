@@ -9,7 +9,7 @@ function context(canvas: HTMLCanvasElement) {
   return drawing;
 }
 
-export function showScreenImage(canvas: HTMLCanvasElement, { bgra, width, height }: ScreenAskImage) {
+function drawFrame(canvas: HTMLCanvasElement, { bgra, width, height }: ScreenAskImage) {
   const frame = new VideoFrame(bgra, { format: "BGRA", codedWidth: width, codedHeight: height, timestamp: 0 });
   try {
     canvas.width = width;
@@ -18,6 +18,10 @@ export function showScreenImage(canvas: HTMLCanvasElement, { bgra, width, height
   } finally {
     frame.close();
   }
+}
+
+export function showScreenImage(canvas: HTMLCanvasElement, image: ScreenAskImage) {
+  drawFrame(canvas, image);
   const view = { width: window.innerWidth, height: window.innerHeight };
   const sample = document.createElement("canvas");
   const scale = Math.min(1, Math.sqrt(1_600_000 / (view.width * view.height)));
@@ -69,6 +73,23 @@ export async function selectedImage(
 ): Promise<{ blob: Blob; thumbnail: string }> {
   const crop = document.createElement("canvas");
   drawSelection(canvas, crop, selectionPixels(canvas, rect, view), marks);
+  return encodeSelection(crop);
+}
+
+export function sessionImage(image: ScreenAskImage, area: ScreenAskRect, marks: readonly ScreenMark[]) {
+  const crop = document.createElement("canvas");
+  try {
+    if (image.width !== area.width || image.height !== area.height)
+      throw new Error(sourceText("error.agent.screenCaptureFailed"));
+    drawFrame(crop, image);
+    paintMarks(context(crop), area, marks);
+    return encodeSelection(crop);
+  } finally {
+    image.bgra.fill(0);
+  }
+}
+
+function encodeSelection(crop: HTMLCanvasElement): Promise<{ blob: Blob; thumbnail: string }> {
   const preview = document.createElement("canvas");
   const scale = Math.min(1, 352 / crop.width, 192 / crop.height);
   preview.width = Math.max(1, Math.round(crop.width * scale));

@@ -8,7 +8,7 @@ import {
 import { creditModelMakerNamed } from "@openbot/contracts/credits";
 import { CreditIcon } from "@openbot/ui/features/credits/CreditIcon";
 import { MakerLogo } from "@openbot/ui/features/credits/MakerLogo";
-import { ChevronDown, CreditCard, Gift, Search } from "@openbot/ui/icons";
+import { ChevronDown, CreditCard, Gift, Globe2, Search } from "@openbot/ui/icons";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { landingAnalytics } from "../../lib/analytics";
 import { CREDITS_ROUTE } from "../../lib/credits-page";
@@ -76,6 +76,13 @@ function CreditsGuide(props: { text: CreditsPageText }) {
             {props.text.googleApps}
           </h2>
           <p>{props.text.googleAppsBody}</p>
+        </section>
+        <section>
+          <h2>
+            <Globe2 size={18} aria-hidden="true" />
+            {props.text.hosting}
+          </h2>
+          <p>{props.text.hostingBody}</p>
         </section>
       </div>
     </details>

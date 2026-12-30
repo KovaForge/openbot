@@ -54,7 +54,7 @@ async function callBoardRoute(
       token: "test-token",
       sessionId: "session-1",
       sessionExpiresAt: "2026-12-20T00:00:00.000Z",
-      fromChrome: false,
+      fromChrome: null,
       sentMessage: () => {},
       agentLevel: () => "manage",
       request,

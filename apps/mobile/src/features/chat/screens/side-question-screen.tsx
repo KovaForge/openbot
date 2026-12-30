@@ -158,14 +158,18 @@ function SideQuestionChat({ target }: { target: AgentChatTarget }) {
   }, [failures]);
 
   const [ignoredSends, setIgnoredSends] = useState(0);
-  const ask = (value: string) => {
+  const ask = (value: string, keepFocus: boolean) => {
     const question = value.trim();
     if (!question || !canAsk || asking) {
       setIgnoredSends((count) => count + 1);
       return false;
     }
-    motion.beginSendClosingKeyboard();
-    Keyboard.dismiss();
+    if (keepFocus) {
+      motion.beginSend();
+    } else {
+      motion.beginSendClosingKeyboard();
+      Keyboard.dismiss();
+    }
     void haptics.impact();
     askSideQuestion(
       serverId,

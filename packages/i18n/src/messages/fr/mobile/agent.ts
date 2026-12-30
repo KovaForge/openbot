@@ -269,6 +269,16 @@ export const messages = {
   "mobile.agent.webhook.giveConfirm": "Donner",
   "mobile.agent.webhook.giveFailed": "Impossible de donner le secret de signature à l’agent. Réessayez.",
   "mobile.agent.webhook.given": "{name} a le nouveau secret de signature.",
+  "mobile.agent.webhook.verifyNotion": "Vérifier le webhook Notion",
+  "mobile.agent.webhook.notionWaiting":
+    "En attente de Notion… Créez l’abonnement webhook dans Notion avec le point de terminaison ci-dessus.",
+  "mobile.agent.webhook.notionReady":
+    "Collez ce jeton dans Notion pour vérifier. OpenBot l’a enregistré comme secret de signature.",
+  "mobile.agent.webhook.notionToken": "Jeton de vérification Notion",
+  "mobile.agent.webhook.copyNotionToken": "Copier le jeton de vérification",
+  "mobile.agent.webhook.notionFailed": "Impossible de démarrer la vérification Notion.",
+  "mobile.agent.webhook.notionExpired": "La vérification a expiré. Recommencez pour attendre Notion.",
+  "mobile.agent.webhook.notionCancel": "Annuler la vérification",
   "mobile.agent.webhook.activity": "Activité",
   "mobile.agent.webhook.activityFailed": "Impossible de charger l’activité. Réessayez.",
   "mobile.agent.webhook.activity.ignored": "Ignoré",

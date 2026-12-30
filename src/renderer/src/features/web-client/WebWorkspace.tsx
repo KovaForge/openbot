@@ -55,7 +55,7 @@ import {
   STORAGE_CAPABILITY,
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
-import type { PricingOrder } from "@openbot/contracts/license";
+import { licenseOrganizations, type PricingOrder } from "@openbot/contracts/license";
 import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-links";
 import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { AGENT_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-access-v1";
@@ -174,6 +174,9 @@ import { SIGN_IN_RELAY_CAPABILITY } from "@openbot/contracts/team-protocol/sign-
 import { SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
 import { STORAGE_CHANNEL_CAPABILITY } from "@openbot/contracts/team-protocol/storage-channel-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
+import { STUDIO_APPS_CAPABILITY } from "@openbot/contracts/team-protocol/studio-apps-v1";
+import { STUDIO_EXPLORE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-explore-v1";
+import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
   type SetComputerSharingPolicyInput,
   TEAM_COMPUTER_SHARING_POLICY_CAPABILITY,
@@ -209,6 +212,7 @@ import {
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import {
+  buyHostedSiteSlots,
   cancelHostUpdate,
   checkHostForUpdate,
   checkHostRelease,
@@ -262,6 +266,7 @@ import {
   setHostCacheExpiryCompaction,
   setHostCliSettings,
   setHostContextCompactionSize,
+  setHostedSiteLiveBudget,
   setHostGoogleAppsLimit,
   setHostMediaApprovalCredits,
   setHostMemoryReview,
@@ -336,8 +341,6 @@ import { type HiddenServer, ServerRail } from "@openbot/ui/features/servers/Serv
 import type { SettingsPagePlacement } from "@openbot/ui/features/settings/SettingsDialogShell";
 import { createSettingsHostedServersStore } from "@openbot/ui/features/settings/stores/hosted-servers-store";
 import { Sidebar } from "@openbot/ui/features/sidebar/Sidebar";
-import { SidebarCommunityCard } from "@openbot/ui/features/sidebar/SidebarCommunityCard";
-import { SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import {
   computeGlobalAgentActivity,
   type GlobalActivityEntry,
@@ -352,7 +355,6 @@ import {
 } from "@openbot/ui/features/sidebar/sidebar-agent-states";
 import type { SidebarOpenRequest } from "@openbot/ui/features/sidebar/sidebar-open-requests";
 import { PageRail, type PageRailPage } from "@openbot/ui/features/window/PageRail";
-import { WrappedPromoCard } from "@openbot/ui/features/wrapped/WrappedEntry";
 import { useText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import {
@@ -390,8 +392,8 @@ import { createGameStudioDrafts } from "../game-studio/game-studio-draft";
 import { type StudioSpeedPort, studioLimit } from "../game-studio/studio-project-port";
 import { readWebAgentSpeed, updateWebAgentSpeed } from "./web-agent-speed";
 import { webStudioProjectPort } from "./web-studio-project";
-import "katex/contrib/copy-tex";
 import "../../selection-copy";
+import "./web-workspace.css";
 import type { CreationPreference } from "@openbot/ui/features/agents/agent-creation-model";
 import { actionToast } from "../../action-toast";
 import { desktopAnalytics } from "../../analytics";
@@ -531,6 +533,7 @@ import { trackConnectionBar } from "../servers/connection-bar";
 import { createCreditAgentsRail } from "../servers/credit-agents-rail";
 import { openCreditPrices } from "../servers/credit-prices";
 import { createHostedUpsellOffline, HostedServerUpsell } from "../servers/hosted-server-upsell-controller";
+import { createHostedSiteApps } from "../servers/hosted-site-apps";
 import { mcpSignInRecord } from "../servers/mcp-servers";
 import { type HostMediaApprovalCreditsCalls, saveMediaApprovalCredits } from "../servers/media-approval-credits-store";
 import { OwnerTransferPrompt } from "../servers/OwnerTransferPrompt";
@@ -595,9 +598,9 @@ import type { HostPromptCacheTtlCalls } from "../settings/provider-prompt-cache"
 import type { HostPromptSuggestionsCalls } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioCalls } from "../settings/provider-voice-audio";
 import { createSettingsShortcut } from "../settings/settings-shortcut";
-import { createCommunityCardVisibility } from "../sidebar/community-card";
 import { createOpenAnswerDrafts, createOpenRequests } from "../sidebar/open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
+import { SidebarPromoSlot } from "../sidebar/SidebarPromoSlot";
 import { ServerUpgradeOffer } from "../sidebar/server-upgrade-offer";
 import { isReaderAuthor } from "../team/reader-identity";
 import type { HostPaneView } from "../usage/usage-context";
@@ -976,6 +979,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         hidden: host.hidden === true,
         ...(appearance === undefined ? {} : { appearance }),
         ...(host.memberLimit === undefined ? {} : { memberLimit: host.memberLimit }),
+        ...(host.organization === undefined ? {} : { organization: host.organization }),
         ...(host.licenseRaisesMemberLimit === undefined
           ? {}
           : { licenseRaisesMemberLimit: host.licenseRaisesMemberLimit }),
@@ -1336,11 +1340,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   let keyboardFocusNonce = 0;
   const [followUpsFocusRequest, setFollowUpsFocusRequest] = createSignal<number | null>(null);
   let followUpsFocusNonce = 0;
+  const [liveVoiceFocusRequest, setLiveVoiceFocusRequest] = createSignal<number | null>(null);
+  let liveVoiceFocusNonce = 0;
   createEffect(accountSettingsOpen, (open) => {
     if (open) return;
     setNotificationFocusRequest(null);
     setKeyboardFocusRequest(null);
     setFollowUpsFocusRequest(null);
+    setLiveVoiceFocusRequest(null);
   });
   function openNotificationSettings(serverId: string): void {
     setNotificationFocusRequest({ serverId, nonce: ++notificationFocusNonce });
@@ -1357,7 +1364,6 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       hiddenAgentIds: hiddenAgentIds(),
     }),
   );
-  const communityCard = createCommunityCardVisibility();
   const [messageFocusRequest, setMessageFocusRequest] = createSignal<{
     agentId: string;
     messageId: string;
@@ -2266,7 +2272,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (!workspace.state.capabilities.includes(MEMBER_MESSAGE_STATS_CAPABILITY)) return null;
     return hostRequest(serverId)("POST", MEMBER_MESSAGE_STATS_ROUTE, decodeMemberMessageStats, {});
   }
-  const license = createLicenseStore(() => licenseCalls, billingOpen, trackLicenseEvent);
+  const license = createLicenseStore(
+    () => licenseCalls,
+    () => billingOpen() || accountSettingsVisible(),
+    trackLicenseEvent,
+    () => props.accountId,
+  );
   const referralCalls = createWebReferralCalls(props.accountFetch);
   const creditsCalls = createWebCreditsCalls(props.accountFetch);
   const creditModels = useCreditModels();
@@ -2469,14 +2480,40 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       stop: (id, serverId) => runTeamRequest(stopHostBackgroundProcess(hostRequest(serverId), id)),
     },
   };
+  const onlinePromoServerId = () => (workspace.state.status === "online" ? server()?.id : undefined);
   const alertCards = createSidebarAlertCards(
     server,
     () => serverSettings.state.open,
     () => machineCalls,
   );
-  const hostedSiteCalls: ServerHostedSitesOptions["api"] = {
-    list: async (serverId) => runTeamRequest(listHostedSites(hostRequest(serverId))),
-    delete: async ({ siteId }, serverId) => runTeamRequest(deleteHostedSite(hostRequest(serverId), siteId)),
+  const hostedSiteCalls = (): ServerHostedSitesOptions["api"] => {
+    const canManageBudget = workspace.state.capabilities.includes(STUDIO_EXPLORE_CAPABILITY);
+    return {
+      list: async (serverId) => runTeamRequest(listHostedSites(hostRequest(serverId))),
+      delete: async ({ siteId }, serverId) => runTeamRequest(deleteHostedSite(hostRequest(serverId), siteId)),
+      ...(canManageBudget
+        ? {
+            setLiveCreditCap: async ({ siteId, liveCreditCap }, serverId) =>
+              runTeamRequest(setHostedSiteLiveBudget(hostRequest(serverId), siteId, liveCreditCap)),
+            buySiteSlots: async (input, serverId) => runTeamRequest(buyHostedSiteSlots(hostRequest(serverId), input)),
+          }
+        : {}),
+    };
+  };
+  const hostedSiteApps = () => {
+    const { capabilities } = workspace.state;
+    if (!capabilities.includes(STUDIO_EXPLORE_CAPABILITY) || !capabilities.includes(STUDIO_SHARE_CAPABILITY))
+      return undefined;
+    return createHostedSiteApps(
+      () => workspace.state.studioProjects[0]?.id,
+      capabilities.includes(STUDIO_APPS_CAPABILITY),
+      server()?.kind,
+      {
+        share: (input) => workspace.runtime.studioShare(input),
+        exploreHost: (input) => workspace.runtime.studioExplore(input),
+        app: (input) => workspace.runtime.studioApp(input),
+      },
+    );
   };
   const ownerTransferCalls = (): OwnerTransferCalls | undefined => {
     const transfers = workspace.runtime.ownerTransfers;
@@ -4353,7 +4390,12 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       openAccountSettings();
     },
   });
+  const openLiveVoiceSettings = () => {
+    setLiveVoiceFocusRequest(++liveVoiceFocusNonce);
+    openAccountSettings();
+  };
   const webSettingOpener = (id: string) => {
+    if (id === "voice.codex-live") return openLiveVoiceSettings;
     const active = server();
     if (id !== "proactivity.enabled" || !active || !workspace.runtime.followUpRequest?.(active.id)) return;
     return () => followUps.search()?.open();
@@ -4397,7 +4439,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     if (memberComputerOffline())
       return {
         message: t("server.connection.offlineReason"),
-        reference: workspace.state.connectionError?.reference ?? null,
+        reference: "signal/host_unavailable",
       };
     return workspace.state.connectionError ?? null;
   };
@@ -4539,7 +4581,9 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
               logo={{ variant: "production", href: "/" }}
               current={railPage()}
               pinned={layout.railPinned()}
+              unpinned={layout.railUnpinned()}
               onPinChange={layout.setRailPinned}
+              onPageOpened={(page, source) => desktopAnalytics.track("rail_page_opened", { page, source })}
               creditModels={creditModels()}
               usageRows={usageRows()}
               onRefreshUsage={refreshRailUsage}
@@ -5006,6 +5050,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             const port = webStudioProjectPort(
                               workspace,
                               serverId,
+                              props.accountFetch,
                               mediaApproval,
                               (agentId) => controller.promptSuggestions[composerDraftKey({ agentId, serverId })],
                               (id) =>
@@ -5185,6 +5230,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         items: openRequests.items(),
                         answerDraft: answerDrafts,
                         media: mediaApproval,
+                        wholeApproval: workspace.wholeApproval,
                         sendShortcut: deviceSendShortcut(),
                         onAnswer: (request, answers) =>
                           sendOpenRequestAnswer(() => workspace.answer({ requestId: request.requestId, answers })),
@@ -5275,33 +5321,17 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                             members={workspace.state.presence?.members ?? []}
                             onOpenStorage={(serverId) => void openServerSettings(serverId, null, "storage")}
                           />
-                          <Show when={!alertCards.shown() && wrapped.promoShown() ? wrapped.entry() : undefined}>
-                            {(entry) => (
-                              <SidebarPromoDeck
-                                cards={[
-                                  {
-                                    id: "wrapped",
-                                    label: t("wrapped.title"),
-                                    content: () => (
-                                      <WrappedPromoCard
-                                        year={entry().year}
-                                        onOpen={() => entry().onOpen()}
-                                        onDismiss={wrapped.dismissPromo}
-                                        onSeen={wrapped.markPromoSeen}
-                                      />
-                                    ),
-                                  },
-                                ]}
-                              />
-                            )}
-                          </Show>
-                          <Show when={!alertCards.shown() && !wrapped.promoShown() && !communityCard.dismissed()}>
-                            <SidebarCommunityCard
-                              onJoinDiscord={() => void openWebDestination("discord")}
-                              onFollowX={() => void openWebDestination("x")}
-                              onDismiss={communityCard.dismiss}
-                            />
-                          </Show>
+                          <SidebarPromoSlot
+                            surface="web"
+                            serverId={onlinePromoServerId()}
+                            agents={searchAgents()}
+                            signedIn
+                            mobileConnectAvailable={false}
+                            blocked={alertCards.shown()}
+                            wrapped={wrapped}
+                            readStats={readMemberMessageStats}
+                            openExternal={(destination) => void openWebDestination(destination)}
+                          />
                         </>
                       }
                       emptyAction={
@@ -5444,6 +5474,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         page={settingsPlacement("personal")}
                         onOpenChange={setAccountSettingsOpen}
                         account={account()}
+                        licensed={license.state.license?.licensed === true}
+                        licenseOrganizations={licenseOrganizations(license.state.license)}
                         calls={accountCalls}
                         liveVoiceAccount={liveVoiceAccount()}
                         language={props.language}
@@ -5458,6 +5490,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         notificationFocusRequest={notificationFocusRequest()}
                         keyboardFocusRequest={keyboardFocusRequest()}
                         followUpsFocusRequest={followUpsFocusRequest()}
+                        liveVoiceFocusRequest={liveVoiceFocusRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
                         serverDisplayName={
@@ -5554,7 +5587,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         hostedSites={
                           workspace.state.capabilities.includes(HOSTED_SITES_CAPABILITY)
                             ? {
-                                api: hostedSiteCalls,
+                                api: hostedSiteCalls(),
+                                apps: hostedSiteApps(),
                                 onOpenSite: (url) => void openWebLink(url),
                                 onSeePlans: canOfferServerPlans() ? openServerPlans : undefined,
                               }
@@ -5757,6 +5791,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       agents={workspace.profiles()}
                       namedAgents={workspace.namedProfiles()}
                       mediaApproval={mediaApproval}
+                      wholeApproval={workspace.wholeApproval}
                       onOpenLink={(url) => void openWebLink(url)}
                       onAttachmentAction={(attachment) =>
                         void runtime.agent
@@ -5937,6 +5972,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         onTypingChange={() => {}}
                         onAnswerPrompt={channelView.onAnswerPrompt}
                         onRespondToApproval={channelView.onRespondToApproval}
+                        wholeApproval={workspace.wholeApproval}
                         mediaApproval={trackedMediaApproval(
                           {
                             ...channelView.mediaApproval,
@@ -6171,6 +6207,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onRespondToApproval={view.respondToApproval}
                   onAlwaysAllowApproval={view.alwaysAllowApproval()}
                   onAllowForRequestApproval={view.allowForRequestApproval()}
+                  wholeApproval={workspace.wholeApproval}
                   mediaApproval={mediaApproval}
                   agentAutoApproves={remoteAgentAdmin.autoApproves()}
                   remoteBackupModelsLoaded={remoteAgentAdmin.backupModels() !== undefined}

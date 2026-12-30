@@ -19,7 +19,7 @@ import {
   partText,
   type TextPart,
 } from "./email-structure";
-import { clip, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
+import { clip, isMailHtmlTooLong, mailHtml, messageIds, parseHeaderBlock } from "./email-text";
 
 const FULL_SOURCE_LIMIT = 5 * 1024 * 1024;
 const INLINE_SOURCE_BYTES = 256 * 1024;
@@ -40,6 +40,11 @@ export interface ReadMessage {
   message: EmailMessage;
   messageId: string | null;
   at: number;
+  onlyFormattingLost?: boolean;
+}
+
+export function isTextTruncated(read: ReadMessage): boolean {
+  return read.message.truncated && !read.onlyFormattingLost;
 }
 
 function people(addresses: readonly Address[] | undefined): EmailPerson[] {
@@ -148,7 +153,11 @@ const parseFull = Effect.fn("EmailRead.full")(function* (
   const outgoing = isOutgoing(own, folderPath, fromParsed.address);
   const template = outgoing ? templateOf(email) : {};
   const html = mailHtml(email.html);
-  const omitsDraftHtml = folderPath === own.draftsFolder && Boolean(email.html?.trim()) && html === null;
+  const source = email.html?.trim() ?? "";
+  const omitsHtml =
+    html === null &&
+    source !== "" &&
+    (folderPath === own.draftsFolder || (!template.template && isMailHtmlTooLong(source)));
   const { replyTo: envelopeReplyTo, ...rest } = base;
   const message: EmailMessage = {
     ...rest,
@@ -160,11 +169,11 @@ const parseFull = Effect.fn("EmailRead.full")(function* (
     subject: (email.subject ?? base.subject).slice(0, EMAIL_LIMITS.subject),
     outgoing,
     text: body.text,
-    truncated: body.truncated || omitsDraftHtml,
+    truncated: body.truncated || omitsHtml,
     attachments: fetched.bodyStructure ? attachmentsOf(fetched.bodyStructure) : parsedAttachments(email),
     ...(template.template ? template : richOf(html, fetched.bodyStructure)),
   };
-  return message;
+  return readOf(fetched, message, omitsHtml && !body.truncated);
 });
 
 interface WantedPart {
@@ -292,15 +301,19 @@ const readSources = Effect.fn("EmailRead.sources")(function* (
     for (const source of sources) {
       const fetched = meta.get(source.uid);
       if (!fetched || !source.source) continue;
-      const message = yield* parseFull(folderPath, fetched, source.source, own);
-      read.push({ message, messageId: messageIds(fetched.envelope?.messageId)[0] ?? null, at: messageTime(fetched) });
+      read.push(yield* parseFull(folderPath, fetched, source.source, own));
     }
   }
   return read;
 });
 
-function readOf(fetched: FetchMessageObject, message: EmailMessage): ReadMessage {
-  return { message, messageId: messageIds(fetched.envelope?.messageId)[0] ?? null, at: messageTime(fetched) };
+function readOf(fetched: FetchMessageObject, message: EmailMessage, onlyFormattingLost = false): ReadMessage {
+  return {
+    message,
+    messageId: messageIds(fetched.envelope?.messageId)[0] ?? null,
+    at: messageTime(fetched),
+    onlyFormattingLost,
+  };
 }
 
 function wholeSource(source: Buffer): boolean {
@@ -322,8 +335,7 @@ const readUnknown = Effect.fn("EmailRead.unknown")(function* (
   const read: ReadMessage[] = [];
   const rest: FetchMessageObject[] = [];
   for (const item of fetched) {
-    if (item.source && wholeSource(item.source))
-      read.push(readOf(item, yield* parseFull(folderPath, item, item.source, own)));
+    if (item.source && wholeSource(item.source)) read.push(yield* parseFull(folderPath, item, item.source, own));
     else if ((item.size ?? 0) <= FULL_SOURCE_LIMIT) rest.push(item);
     else read.push(readOf(item, yield* readTextOnly(session, folderPath, item, own)));
   }
@@ -344,7 +356,7 @@ const readOneMessage = Effect.fn("EmailRead.one")(function* (
     draftsFolder: null,
   };
   const read = yield* session.withMailbox(ref.folderPath, () => readUnknown(session, ref.folderPath, [ref.uid], own));
-  return read[0]?.message ?? null;
+  return read[0] ?? null;
 });
 
 const findMessageUid = Effect.fn("EmailRead.findUid")(function* (
@@ -373,8 +385,8 @@ export const readArrivalMessage = Effect.fn("EmailRead.arrival")(function* (
     arrival.uid ?? (arrival.messageId ? yield* findMessageUid(session, arrival.folderPath, arrival.messageId) : null);
   if (uid === null) return null;
   const ref = { folderPath: arrival.folderPath, uid };
-  const message = yield* readOneMessage(session, ref, owner);
-  return message ? { ref, text: message.text, truncated: message.truncated } : null;
+  const read = yield* readOneMessage(session, ref, owner);
+  return read ? { ref, text: read.message.text, truncated: isTextTruncated(read) } : null;
 });
 
 const readFolder = Effect.fn("EmailRead.folder")(function* (

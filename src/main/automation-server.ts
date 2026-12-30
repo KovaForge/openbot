@@ -28,7 +28,7 @@ import {
 import { type DynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { sourceText } from "@openbot/i18n/source";
-import { createOpenBotLogger, registerSecretValue } from "@openbot/logging";
+import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { userErrorMessage } from "@openbot/user-errors";
 import { Effect, Exit, Schema, Scope, Semaphore } from "effect";
@@ -48,6 +48,7 @@ import {
 } from "../backend/agent/model-tools";
 import { onlyAnnouncesNextStep } from "../backend/agent/plan-continuation";
 import { ProviderUnavailableError } from "../backend/agent/provider-unavailable";
+import type { ScriptRoutineRun } from "../backend/agent/routine-scheduler";
 import type { AgentActivity, AgentLifecycleFailed, AgentService } from "../backend/agent-service";
 import { writeFileAtomically } from "../backend/atomic-json-file";
 import {
@@ -84,6 +85,7 @@ import { approvalDecision, promptAnswers } from "./team-api/request-helpers";
 import { memberUpdateHttpError, parseServerDisplayNameField } from "./team-api/route-member-display-name";
 
 const logger = createOpenBotLogger("automation");
+const SERVER_NAME_HEADER = "x-openbot-server-name";
 
 const INTERNAL_ERROR = "internal error";
 const HOUR_MS = 60 * 60 * 1000;
@@ -131,8 +133,11 @@ export interface AutomationTeammateInput {
   runtime: Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort"> & { providerAccountId?: string };
 }
 
+type ScriptRun = Pick<ScriptRoutineRun, "id" | "deliveryId" | "status" | "error" | "waitMatched" | "wokenWaitId">;
+
 export interface AutomationServerOptions {
   root: string;
+  serverName: () => string | null;
   listAgents: () => readonly (AgentRuntime & AgentAvatarIdentity & Pick<AgentSummary, "name" | "allowAutomation">)[];
   renderAvatar: (
     agent: AgentAvatarIdentity,
@@ -155,7 +160,7 @@ export interface AutomationServerOptions {
     routineId: string;
     payload: string;
     waitId?: string;
-  }) => Effect.Effect<Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">, AgentLifecycleFailed>;
+  }) => Effect.Effect<ScriptRun, AgentLifecycleFailed>;
   sendMessage: AgentService["sendQueuedMessage"];
   agentActivity: AgentService["agentActivity"];
   getLocalAttention: AgentService["getLocalAttention"];
@@ -350,6 +355,8 @@ export class AutomationServer {
       if (!full) return send(response, 403, { error: "This token opens only the Board routes." });
       if (path === "/v1/agents") {
         if (request.method !== "GET") return send(response, 405, { error: "method not allowed" });
+        const serverName = this.#options.serverName();
+        if (serverName) response.setHeader(SERVER_NAME_HEADER, encodeURIComponent(String(toLogValue(serverName))));
         return send(response, 200, this.#listAgents());
       }
       const agentMatch = AGENT_PATH.exec(path);
@@ -758,7 +765,7 @@ export class AutomationServer {
       return send(response, 404, { error: sourceText("error.backend.routineGone") });
     }
     const now = this.#takeSlot(agentId, true);
-    let run: Pick<RoutineRun, "id" | "deliveryId" | "status" | "error">;
+    let run: ScriptRun;
     try {
       run = await runCauseEffect(
         this.#options.runRoutine({ agentId, routineId, payload, ...(waitId === undefined ? {} : { waitId }) }),
@@ -769,7 +776,7 @@ export class AutomationServer {
       throw error;
     }
     logger.info(`A local script ran routine ${routineId} of agent ${agentId}.`);
-    send(response, 202, { runId: run.id, deliveryId: run.deliveryId, ...cancelledRunFields(run) });
+    send(response, 202, { runId: run.id, deliveryId: run.deliveryId, ...cancelledRunFields(run), ...waitFields(run) });
   }
 
   #takeSlot(agentId: string, routine = false): number {
@@ -840,6 +847,11 @@ function writeAutomationFile(path: string, content: string): Effect.Effect<void,
 function cancelledRunFields(run: Pick<RoutineRun, "status" | "error">): { status?: "cancelled"; reason?: string } {
   if (run.status !== "cancelled") return {};
   return run.error ? { status: "cancelled", reason: run.error } : { status: "cancelled" };
+}
+
+function waitFields({ waitMatched, wokenWaitId }: ScriptRun): Pick<ScriptRun, "waitMatched" | "wokenWaitId"> {
+  if (waitMatched !== false) return {};
+  return wokenWaitId ? { waitMatched, wokenWaitId } : { waitMatched };
 }
 
 function avatarRenderOptions(params: URLSearchParams): AgentAvatarRenderOptions {

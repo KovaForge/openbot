@@ -152,37 +152,37 @@ export function ConversationSideThread(props: {
     () => agent()?.id,
     () => (hasResults() ? openedResult : undefined),
   );
-  const convertedMessages = createMemo(() => {
-    const rows = thread()?.channel?.rows;
-    if (rows) return rows.filter((message) => message.questionPrompt?.resolution !== null);
-    return projectedSourceMessages();
-  });
-  const messages = createProjection<AgentMessage[]>(() => convertedMessages(), [], { key: "id" });
+  const channelMessages = createProjection<AgentMessage[]>(
+    () => thread()?.channel?.rows?.filter((message) => message.questionPrompt?.resolution !== null) ?? [],
+    [],
+    { key: "id" },
+  );
+  const messages = () => (thread()?.channel?.rows ? channelMessages : projectedSourceMessages());
   const streamHeld = createTurnStreamHold(() => thread()?.task.activeTurnId);
   const showAcpNotes = useShowAcpNotes();
   const threadProvider = () => thread()?.task.model?.provider ?? agent()?.provider;
-  const answerTexts = createTurnAnswers(() => messages);
+  const answerTexts = createTurnAnswers(messages);
   const shownMessages = createMemo(
     () =>
       view.responseStyle === "natural"
         ? naturalThreadRows(
-            messages,
+            messages(),
             threadProvider(),
             streamHeld,
             showAcpNotes(),
             thread()?.channel !== undefined,
             answerTexts,
           )
-        : classicThreadRows(messages, threadProvider(), thread()?.channel !== undefined, answerTexts),
+        : classicThreadRows(messages(), threadProvider(), thread()?.channel !== undefined, answerTexts),
     { equals: sameList },
   );
   const placedPages = createPlacedPages(
     shownMessages,
     untrack(() => conversationRuntime(view).visualPage),
   );
-  const stepLines = createMemo(() => linesUntilTrace(view.turnStepLines, messages, thread()?.task.activeTurnId));
+  const stepLines = createMemo(() => linesUntilTrace(view.turnStepLines, messages(), thread()?.task.activeTurnId));
   const turnSteps = createTurnSteps({
-    messages: () => messages,
+    messages,
     lines: stepLines,
     pagePlaced: (messageId) => placedPages().replyByPage.has(messageId),
     drawnAsPage: (message) => shownVisualReply(message, conversationRuntime(view).visualPage) !== null,
@@ -200,7 +200,11 @@ export function ConversationSideThread(props: {
   const { appFocused } = usePlatform();
   createEffect(
     () => ({
-      messageId: !appFocused() ? null : thread()?.channel ? messages.at(-1)?.id : latestVisibleAgentMessageId(messages),
+      messageId: !appFocused()
+        ? null
+        : thread()?.channel
+          ? messages().at(-1)?.id
+          : latestVisibleAgentMessageId(messages()),
       read: thread()?.onRead,
     }),
     ({ messageId, read }) => {
@@ -289,7 +293,7 @@ export function ConversationSideThread(props: {
   const usageReadingCard = useThreadUsageReadingCard();
   const dashboardPageCard = useThreadDashboardPageCard();
   const { webhookRoutineCard, threadMarkerActions } = useThreadWebhookRoutineCard(() =>
-    props.teammate ? [] : messages,
+    props.teammate ? [] : messages(),
   );
   const paymentRecordCard = useThreadNearPaymentCard();
   const visualReplyCard = useThreadVisualReplyCard(draftKey, undefined, () => props.threadId);
@@ -327,7 +331,7 @@ export function ConversationSideThread(props: {
   };
   const replyTo = () => {
     const id = threads()?.acceptsReplies ? draft()?.replyToMessageId : null;
-    return id ? messages.find((message) => message.id === id) : undefined;
+    return id ? messages().find((message) => message.id === id) : undefined;
   };
   const selectionActions = (side: SideThread) => ({
     onSend: (messageId: string, body: string) => {
@@ -442,6 +446,7 @@ export function ConversationSideThread(props: {
             backdropAction={backdropAction}
             approval={current().thread.approval}
             media={view.mediaApproval}
+            wholeApproval={view.wholeApproval}
             onRespondApproval={(decision) =>
               current().thread.onRespondApproval(decision, failureToast("prompt.approval.answerFailed"))
             }

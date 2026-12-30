@@ -1,6 +1,7 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { SIDEBAR_FOLDER_LEVELS, workflowTriggerFields } from "@openbot/contracts/ipc";
 import { browserRefusesPasskeys, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
+import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { APPROVAL_ITEMS_GUIDANCE, APPROVAL_ITEMS_TOOL } from "./approval-items-tools";
 import { CUSTOM_WIDGET_GUIDANCE } from "./custom-widget-tools";
 import { DELEGATE_TASK_TOOL } from "./delegate-task-tool";
@@ -108,7 +109,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "delete_routine":
     case "test_routine":
     case "complete_routine":
-      return "list_routines first; update matches (omit agentId for self). Name concrete tools/tabs/steps. Min 3 min (15 min folder watch). Set missedPolicy (off/busy) or limitPolicy only when asked. Pass model from openbot.list_models to create_routine or update_routine to run a routine on another model, or pass null on update_routine to use the agent's default model. One-time: kind=once. Set endsAt on wait routines; complete_routine if met early (person turns only to extend/remove/resume).";
+      return "list_routines first; update matches (omit agentId=self). Put repeatable checks/fetches in scripts/ via checkScript (stdout feeds run). Name tools/tabs/steps; min 3m (15m folder). missedPolicy/limitPolicy only if asked. model from list_models runs a routine on another model (null on update = agent default). One-time: kind=once. Wait: endsAt + complete_routine (person only to extend/remove/resume).";
     case "create_webhook_routine":
     case "update_webhook_routine":
       return "Prefer webhooks over polling (person turns only; unique name). Share URL, format, and secret location (never ask/store secret). On update, list_routines first and keep unmentioned filters.";
@@ -190,7 +191,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "list_api_keys":
     case "save_api_key":
     case "remove_api_key":
-      return "list_api_keys first; request_api_key(env var) if missing and user did not close its form. Save pasted via save_api_key. Use KEY=\"$(cat '<path>')\" cmd. Never print/log/commit/copy; ask before .env.";
+      return `list_api_keys first; request_api_key(env var) if not listed and user did not close its form; replace:true only to change a saved key. Save pasted via save_api_key. Use KEY="$(cat '<path>')" cmd. Never print/log/commit/copy; ask before .env. ${MISSING_KEY_FOLDER_RULE}`;
     case "send_gmail_draft":
     case "save_gmail_attachments":
       return "Gmail search_threads costs 10 calls: one precise search. send_gmail_draft after create_draft (no pre-confirm).";
@@ -199,7 +200,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case READ_USAGE_TOOL:
       return "Check before large steps (no loops); use once routine after reset.";
     case "interrupt_agent":
-      return "Cancels only your active/queued requests (no new turn). Check list_agents first; not for slow work.";
+      return "Stops only your own requests and threads (no new turn). Check list_agents first; not for slow work.";
     case "list_agents":
     case "send_message":
       return "Prefer section_teammates (user-named/replies first); check list_agents. newThreadTitle per parallel job. Replies don't auto-forward. Channels: use channel tools. expectsReply:true waits; no ack-only sends.";

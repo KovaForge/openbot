@@ -321,6 +321,8 @@ export const messages = {
     "Area tersebut tidak berada dalam satu layar. Gunakan titik desktop di dalam batas satu layar dari list_capture_sources.",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot tidak memiliki izin Perekaman Layar. Minta pengguna membuka Pengaturan Sistem > Privasi & Keamanan > Perekaman Layar & Audio Sistem, mengaktifkan OpenBot, lalu menutup dan membuka kembali OpenBot.",
+  "error.agent.screenPermissionForUser":
+    "Izinkan Perekaman Layar untuk OpenBot di Pengaturan Sistem. Lalu tutup dan buka kembali OpenBot.",
   "error.agent.screenCaptureListPermission":
     "OpenBot belum memiliki izin Perekaman Layar sehingga tidak dapat menampilkan daftar jendela. Untuk mengambil tangkapan layar, panggil capture_screen dengan target screen. Pengguna menyetujui pengambilan gambar terlebih dahulu, lalu macOS dapat meminta izin tersebut.",
   "error.agent.screenCaptureEmptyWindows":

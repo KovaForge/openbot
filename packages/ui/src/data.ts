@@ -65,6 +65,7 @@ export type AgentStep =
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
+  failedApps: string[];
   closesTurn: boolean;
 }
 

@@ -5,6 +5,7 @@ import {
   type CentralAuthState,
   type ChannelWindowTarget,
   type ChatWindowTarget,
+  type ComputerUseCursorPoint,
   type ComputerUseHighlightPlacement,
   type DashboardWindowTarget,
   type DynamicIslandNotchSize,
@@ -64,6 +65,7 @@ import {
   windowMinimumSize,
 } from "./linux-tiling-desktop";
 import { usesX11Windows } from "./linux-wayland-output";
+import { keepX11WindowOffTaskbar } from "./linux-x11-activation";
 import { isMacDockHidden, keepDockWhileWindowShows, showMacDock, startMacDockWithoutWindow } from "./mac-dock";
 import {
   hidePanelFromWindowSwitchers,
@@ -79,6 +81,7 @@ import {
   resolveMainWindowBounds,
   writeMainWindowBounds,
 } from "./main-window-state";
+import { fitPdfPasswordPrompt } from "./pdf-password-prompt";
 import { createQuitShortcut, isQuitGuarded, type QuitShortcut } from "./quit-shortcut";
 import type { RemoteServerManager } from "./remote-server-manager";
 import type { RemoteWorkflowError } from "./remote-service-effects";
@@ -475,6 +478,7 @@ export function createMainWindowController({
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: true, quitShortcut });
     if (process.platform === "darwin") followNavigationSwipes(window);
     allowPinchZoom(window.webContents);
+    fitPdfPasswordPrompt(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     window.webContents.on("will-navigate", (event, targetUrl) => {
       if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
@@ -630,6 +634,7 @@ export function createMainWindowController({
     });
     attachAppInput(window, getServices, getTranslate, { closesBrowserTabs: false, quitShortcut });
     allowPinchZoom(window.webContents);
+    fitPdfPasswordPrompt(window.webContents);
     followWindowButtonSide(window, getLayoutDirection);
     return window;
   }
@@ -1017,6 +1022,14 @@ function x11AboveAppsWindowType(): "splash" | "dock" {
   return process.env.HYPRLAND_INSTANCE_SIGNATURE ? "splash" : "dock";
 }
 
+function separateLinuxOverlay(window: BrowserWindow, label: string): void {
+  if (process.platform !== "linux") return;
+  window.setTitle(`${app.name} — ${label}`);
+  window.on("page-title-updated", (event) => event.preventDefault());
+  if (usesX11Windows()) window.on("show", () => keepX11WindowOffTaskbar(window));
+  keepOverlayOnAllHyprlandWorkspaces(window, process.env);
+}
+
 export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
   const x11 = process.platform === "linux";
   const window = new BrowserWindow({
@@ -1048,11 +1061,7 @@ export function createDynamicIslandWindow(bounds: Rectangle, translate: AppTrans
   });
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
-  keepOverlayOnAllHyprlandWorkspaces(
-    window,
-    process.env,
-    `${app.name} — ${translate("settings.tab.dynamicIsland.title")}`,
-  );
+  separateLinuxOverlay(window, translate("settings.tab.dynamicIsland.title"));
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -1095,7 +1104,7 @@ function createAgentPanel(bounds: Rectangle, kind: "dock" | "screen" | "speech",
   preventPanelActivation(window);
   hidePanelFromWindowSwitchers(window);
   keepPanelThroughAppHide(window);
-  keepOverlayOnAllHyprlandWorkspaces(window, process.env, `${app.name} — ${label}`);
+  separateLinuxOverlay(window, label);
   window.webContents.setZoomMode("isolated");
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, targetUrl) => {
@@ -1114,6 +1123,18 @@ export function createSelectionSpeechWindow(bounds: Rectangle, translate: AppTra
   window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   keepPanelStationary(window);
   showPanelWithoutAnimation(window);
+  window.webContents.setZoomFactor(1);
+  return window;
+}
+
+export function createWisperWindow(bounds: Rectangle, translate: AppTranslate): BrowserWindow {
+  const window = createAgentPanel(bounds, "speech", translate("settings.tab.wisper.title"));
+  window.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "normal");
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  keepPanelStationary(window);
+  showPanelWithoutAnimation(window);
+  window.setMovable(false);
+  window.setIgnoreMouseEvents(true);
   window.webContents.setZoomFactor(1);
   return window;
 }
@@ -1391,8 +1412,20 @@ export function computerUseDisplays(): HighlightDisplay[] {
   return screen.getAllDisplays().map((display) => ({ id: display.id, bounds: display.bounds }));
 }
 
+function rectThroughCorners({ x, y, width, height }: Rectangle, convert: (point: Point) => Point): Rectangle {
+  const start = convert({ x, y });
+  const end = convert({ x: x + width, y: y + height });
+  return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
+}
+
 export function computerUseDesktopRect(rect: Rectangle): Rectangle {
-  return process.platform === "win32" ? screen.screenToDipRect(null, rect) : rect;
+  if (process.platform === "win32") return screen.screenToDipRect(null, rect);
+  return process.platform === "linux" ? rectThroughCorners(rect, (point) => screen.screenToDipPoint(point)) : rect;
+}
+
+export function computerUseScreenRect(rect: Rectangle): Rectangle {
+  if (process.platform === "win32") return screen.dipToScreenRect(null, rect);
+  return process.platform === "linux" ? rectThroughCorners(rect, (point) => screen.dipToScreenPoint(point)) : rect;
 }
 
 export function computerUseCoveringWindowIds(): Set<number> {
@@ -1405,8 +1438,14 @@ export function computerUseCoveringWindowIds(): Set<number> {
   return ids;
 }
 
-export function computerUseDesktopPoint<P extends Point>(point: P): P {
-  return process.platform === "win32" ? { ...point, ...screen.screenToDipPoint(point) } : point;
+export function computerUseDesktopPoint(point: ComputerUseCursorPoint): ComputerUseCursorPoint {
+  if (process.platform === "darwin") return point;
+  const { dragFrom } = point;
+  return {
+    ...point,
+    ...screen.screenToDipPoint(point),
+    ...(dragFrom ? { dragFrom: { ...dragFrom, ...screen.screenToDipPoint(dragFrom) } } : {}),
+  };
 }
 
 export function sendComputerUseHighlightPlacement(
@@ -1519,6 +1558,16 @@ export function loadSelectionSpeechRenderer(window: BrowserWindow): Promise<void
   return window.loadURL(url.toString());
 }
 
+export function loadWisperRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl("wisper");
+  return window.loadURL(url.toString());
+}
+
+export function loadScreenInkRenderer(window: BrowserWindow): Promise<void> {
+  const url = helperRendererUrl("screen-ink");
+  return window.loadURL(url.toString());
+}
+
 export function loadScreenAskRenderer(window: BrowserWindow): Promise<void> {
   const url = helperRendererUrl("screen-ask");
   return window.loadURL(url.toString());
@@ -1619,6 +1668,7 @@ export function configureApplicationMenu(
   quitGuard: () => QuitGuard,
   quit: (source: MenuQuitSource) => void,
   askScreen: (() => void) | null,
+  screenMode: (() => void) | null,
 ): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -1676,6 +1726,9 @@ export function configureApplicationMenu(
       {
         role: "viewMenu",
         submenu: [
+          ...(screenMode
+            ? [{ id: "screen-mode", label: translate("agent.screenAsk.live.title"), click: screenMode }]
+            : []),
           ...(askScreen
             ? [{ label: translate("agent.screenAsk.title"), click: askScreen }, { type: "separator" as const }]
             : []),

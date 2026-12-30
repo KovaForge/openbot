@@ -86,6 +86,7 @@ import { migration as agentThreadModelsMigration } from "./0090-agent-thread-mod
 import { migration as boardCardSourcesMigration } from "./0090-board-card-sources";
 import { migration as threadContextUsageMigration } from "./0091-thread-context-usage";
 import { migration as joinedMessageOrderMigration } from "./0092-joined-message-order";
+import { migration as crmAgentTrustMigration } from "./0093-crm-agent-trust";
 import { migration as boardOutsideCardsMigration } from "./0094-board-outside-cards";
 import { migration as privateAgentThreadsMigration } from "./0096-private-agent-threads";
 import type { OpenBotMigration } from "./migration";
@@ -182,4 +183,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...threadContextUsageMigration, version: 95 },
   privateAgentThreadsMigration,
   { ...joinedMessageOrderMigration, version: 97 },
+  { ...crmAgentTrustMigration, version: 98 },
 ];

@@ -47,6 +47,7 @@ import { isAgentThreadRequestsWithinLimits } from "./team-protocol/agent-thread-
 import type { AgentThreadRequests } from "./team-protocol/agent-thread-requests-v1";
 import { type BoardNoticeEvent, boardNoticeEvent } from "./team-protocol/board-notices-v1";
 import type { FollowUpsEvent } from "./team-protocol/follow-ups-v1";
+import { MEMBER_LICENSED_LIMIT } from "./team-protocol/member-licensed-v1";
 import { isModelSwitchErrorEvent, type ModelSwitchErrorEvent } from "./team-protocol/model-switch-error-v1";
 import { isProviderAccountsReload, type ProviderAccountsReload } from "./team-protocol/provider-accounts-events-v1";
 import { isRunningTurnStepsEvent, type RunningTurnStepsEvent } from "./team-protocol/running-turn-steps-v1";
@@ -167,6 +168,7 @@ export type AgentEvent =
   | { type: "agent-colors-changed"; agents: AgentColorEntry[] }
   | { type: "chat-colors-changed"; agents: AgentChatColorEntry[]; members: MemberChatColorEntry[] }
   | { type: "agent-voices-changed"; agents: AgentVoiceEntry[] }
+  | { type: "member-licensed-changed"; memberIds: string[] }
   | {
       type: "agent-notification-levels-changed";
       server: ServerNotificationLevel | null;
@@ -237,6 +239,7 @@ export type AgentEvent =
       turnId: string;
       questions: AgentPromptQuestion[];
       detached?: true;
+      teammateAsked?: true;
     }
   | {
       type: "agent-input-resolved";
@@ -265,6 +268,7 @@ export type AgentEvent =
   | {
       type: "error";
       agentId?: string;
+      aboutAgentId?: string;
       code: string;
       message: string;
       provider?: AgentProviderId;
@@ -363,6 +367,12 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
       return isAgentColors({ agents: value.agents });
     case "chat-colors-changed":
       return isChatColors({ agents: value.agents, members: value.members });
+    case "member-licensed-changed":
+      return (
+        Array.isArray(value.memberIds) &&
+        value.memberIds.length <= MEMBER_LICENSED_LIMIT &&
+        value.memberIds.every(isIdentifier)
+      );
     case "agent-voices-changed":
       return isAgentVoices({ agents: value.agents });
     case "agent-notification-levels-changed":
@@ -483,7 +493,8 @@ export function isAgentEvent(value: unknown): value is AgentEvent {
         Array.isArray(value.questions) &&
         value.questions.length <= INPUT_LIMITS.promptQuestions &&
         value.questions.every(isAgentPromptQuestion) &&
-        (value.detached === undefined || value.detached === true)
+        (value.detached === undefined || value.detached === true) &&
+        (value.teammateAsked === undefined || value.teammateAsked === true)
       );
     case "agent-input-resolved":
       return (

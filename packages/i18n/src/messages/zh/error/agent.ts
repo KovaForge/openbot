@@ -275,6 +275,7 @@ export const messages = {
     "该区域不在同一块显示器内。请使用 list_capture_sources 返回的某一块显示器范围内的桌面坐标点。",
   "error.agent.screenCapturePermissionMissing":
     "OpenBot 没有“屏幕录制”权限。请让用户打开“系统设置 > 隐私与安全性 > 屏幕与系统音频录制”，开启 OpenBot，然后退出并重新打开 OpenBot。",
+  "error.agent.screenPermissionForUser": "请在“系统设置”中允许 OpenBot 录制屏幕，然后退出并重新打开 OpenBot。",
   "error.agent.screenCaptureListPermission":
     "OpenBot 还没有屏幕录制权限，因此无法列出窗口。要截取显示器，请以 target screen 调用 capture_screen。用户先批准截取，然后 macOS 可能会向用户请求该权限。",
   "error.agent.screenCaptureEmptyWindows":

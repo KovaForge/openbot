@@ -85,7 +85,7 @@ import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "..
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { screenAskForChat } from "../screen-ask/screen-ask-preference";
-import { marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
+import { ensureMarketplacePlugins, marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { copyComposerSelection, pasteComposerCopy } from "./composer-clipboard";
@@ -197,6 +197,9 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    gptLiveVoiceNotice,
+    dismissGptLiveVoiceNotice,
+    turnOnGptLiveVoice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voiceLivePreview,
@@ -206,6 +209,7 @@ export function ConversationComposer() {
     sideQuestionAvailable,
     openSideQuestion,
     voiceConversationAvailable,
+    offersGptLiveCall,
     voiceConversationOpen,
     mainVoiceConversationOpen,
     toggleVoiceConversation,
@@ -224,17 +228,24 @@ export function ConversationComposer() {
     startNewMainChat,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
-  const connectableApps = createMemo(() =>
-    props.onOpenMarketplaceApp && !channel
-      ? appsToConnect({
-          connectors: props.connectors,
-          plugins: marketplacePluginsForServer(props.server),
-          mcpServers: mcpServers(),
-          macAppsUnavailable: conversationMacAppsUnavailable(props),
-          t,
-        })
-      : [],
+  const connectableApps = createMemo(
+    () => {
+      if (!props.onOpenMarketplaceApp || channel) return [];
+      void ensureMarketplacePlugins();
+      return appsToConnect({
+        connectors: props.connectors,
+        plugins: marketplacePluginsForServer(props.server),
+        mcpServers: mcpServers(),
+        macAppsUnavailable: conversationMacAppsUnavailable(props),
+        t,
+      });
+    },
+    { lazy: true },
   );
+  const languageNoticeText = (kind: "dictation" | "live") =>
+    kind === "live"
+      ? t("composer.voice.liveLanguageNotice")
+      : t("composer.voice.languageNotice", { size: format.fileSize(localVoiceModelBytes("tinyasr")) });
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
   const voiceStatusText = () => {
@@ -251,6 +262,7 @@ export function ConversationComposer() {
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   const pickSkill = () => (channel ? undefined : () => setSkillPickerRequest((current) => current + 1));
   const teachTask = () => (channel || !canTeachBrowserTask() ? undefined : () => void openBrowserTeach());
+  const screenMode = () => (channel ? undefined : screenAskForChat(props.server?.id, props.agent?.id, "quick"));
   const askScreen = () => (channel ? undefined : screenAskForChat(props.server?.id, props.agent?.id));
   const askSideQuestion = () => {
     if (channel || !sideQuestionAvailable()) return undefined;
@@ -262,11 +274,13 @@ export function ConversationComposer() {
     };
   };
   const callVoice = (): ComposerSendVoice | undefined => {
-    if (!(props.agent || channel) || !voiceConversationAvailable() || voicePhase() === "recording") return undefined;
+    if (!(props.agent || channel) || voicePhase() === "recording") return undefined;
+    if (!voiceConversationAvailable() && !offersGptLiveCall()) return undefined;
     return mainVoiceConversationOpen() ? "end" : "start";
   };
   const callBlocked = () =>
     callVoice() === "start" && (!agentReady() || Boolean(providerUpdateRequired()) || sharedVoicePhase() !== "idle");
+  const gptLiveCallBlocked = () => callVoice() !== "start" || callBlocked();
   const savePending = () => Boolean(editingDeliveryId() && editingPendingSave());
   const uploadFiles = createMemo(() => composerUploadFiles(currentUploads()));
   const composerAttachmentRow = () =>
@@ -477,7 +491,7 @@ export function ConversationComposer() {
   };
   const otherLanguageOfferText = () =>
     currentKeptRecording()?.otherLanguage?.phase === "offered"
-      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("whisper-turbo")) })
+      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("tinyasr")) })
       : undefined;
   const errorBannerAction = () => {
     if (currentChatErrorRetry()) return retryActions(currentRetryModels());
@@ -998,12 +1012,10 @@ export function ConversationComposer() {
             )}
           </ComposerStackCard>
           <ComposerStackCard when={voiceLanguageNotice()}>
-            {() => (
+            {(kind) => (
               <ComposerNotice
                 tone="info"
-                body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
-                })}
+                body={languageNoticeText(kind())}
                 action={
                   <VoiceLanguageChoice
                     disabled={false}
@@ -1012,6 +1024,28 @@ export function ConversationComposer() {
                 }
                 onDismiss={() => {
                   dismissVoiceLanguageNotice();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+              />
+            )}
+          </ComposerStackCard>
+          <ComposerStackCard when={gptLiveVoiceNotice()}>
+            {(offer) => (
+              <ComposerNotice
+                tone="info"
+                body={t(offer().serverSignIn ? "composer.voice.gptLiveNotice.server" : "composer.voice.gptLiveNotice")}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={offer().startsCall && gptLiveCallBlocked()}
+                    onClick={() => void turnOnGptLiveVoice()}
+                  >
+                    {t("composer.voice.gptLiveNotice.action")}
+                  </Button>
+                }
+                onDismiss={() => {
+                  dismissGptLiveVoiceNotice();
                   setComposerFocusRequest((current) => current + 1);
                 }}
               />
@@ -1237,6 +1271,7 @@ export function ConversationComposer() {
                 attachmentBusy() || submitting() || voicePhase() === "transcribing" || !agentReady() || savePending()
               }
               onAttach={openAttachmentPicker}
+              onScreenMode={screenMode()}
               onAskScreen={askScreen()}
               onPickSkill={pickSkill()}
               onTeach={teachTask()}

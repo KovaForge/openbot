@@ -1,7 +1,7 @@
 import { decodeAgentAnalytics } from "../ipc-agent-analytics";
 import { BROWSER_SECRET_RESPONSE_PATH, parseBrowserSecretResponse } from "../ipc-browser-secret";
 import { decodeHostAnalytics } from "../ipc-host-analytics";
-import { copyJsonValue, parseJsonObject, parseJsonValue } from "../json-value";
+import { copyJsonValue } from "../json-value";
 import { isBoolean, isDynamicRecord, isOneOf, isString } from "../runtime-values";
 import { TEAM_API_ROUTES } from "../team-api-routes";
 import { isAgentListRoute, withAgentPendingRuntimes } from "./agent-pending-runtime-v1";
@@ -74,6 +74,7 @@ import {
   decodeTeamProtocolV8BaseCurrentHttpRequest,
   decodeTeamProtocolV8BaseCurrentHttpResponse,
   encodeTeamProtocolV8BaseCurrentHttpRequest,
+  encodeTeamProtocolV8BaseCurrentHttpRequestValue,
   encodeTeamProtocolV8BaseCurrentHttpResponseValue,
 } from "./v8-base-adapter";
 import { withConversationVideoGeneration } from "./video-generation-v1";
@@ -144,11 +145,11 @@ export function encodeTeamProtocolV8CurrentHttpRequest(
   }
   if (!duplicateRoute(method, path)) {
     if (isAgentCreateRoute(method, path) && options.agentCreateModel) {
-      const projected = parseJsonObject(encodeTeamProtocolV8BaseCurrentHttpRequest(method, path, value, options));
+      const projected = encodeTeamProtocolV8BaseCurrentHttpRequestValue(method, path, value, options);
       return JSON.stringify({ ...projected, ...decodeAgentCreateModel(value) });
     }
     if (isAgentMessageRoute(method, path)) {
-      const projected = parseJsonObject(encodeTeamProtocolV8BaseCurrentHttpRequest(method, path, value, options));
+      const projected = encodeTeamProtocolV8BaseCurrentHttpRequestValue(method, path, value, options);
       return JSON.stringify({ ...projected, ...messageTimezone(value), ...decodeMessageClientId(value) });
     }
     return encodeTeamProtocolV8BaseCurrentHttpRequest(method, path, value, options);
@@ -180,7 +181,7 @@ export function decodeTeamProtocolV8CurrentHttpRequest(
       : decodeTeamProtocolV8BaseCurrentHttpRequest(
           method,
           path,
-          parseJsonValue(encodeTeamProtocolV8BaseCurrentHttpRequest(method, path, value)),
+          encodeTeamProtocolV8BaseCurrentHttpRequestValue(method, path, value),
         );
     if (isAgentCreateRoute(method, path) && options.agentCreateModel) {
       return { ...decoded, ...decodeAgentCreateModel(value) };

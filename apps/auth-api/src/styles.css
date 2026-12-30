@@ -12526,3 +12526,27 @@ html:has(.landing-machine:target) {
     flex: 1 1 100%;
   }
 }
+
+.landing-footer-action {
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--openbot-text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: color var(--openbot-duration-normal) ease;
+}
+
+.landing-footer-action:hover,
+.landing-footer-action:focus-visible {
+  color: var(--openbot-text-primary);
+}
+
+.landing-footer-action:focus-visible {
+  outline: 2px solid var(--openbot-focus-ring);
+  outline-offset: 2px;
+}

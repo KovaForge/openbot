@@ -1223,6 +1223,11 @@ export class AgentTasks implements TaskLanes {
     return Boolean(task && task.agentId === agentId && this.#startedItself(task));
   }
 
+  threadTitle(threadId: string): string | null {
+    const task = this.#store.taskForThread(threadId);
+    return task ? redactText(task.title) : null;
+  }
+
   isBranchThread(threadId: string): boolean {
     return Boolean(this.#store.taskForThread(threadId)?.branch);
   }
@@ -1233,8 +1238,12 @@ export class AgentTasks implements TaskLanes {
   }
 
   isMcpTaskThread(threadId: string): boolean {
+    return this.mcpTaskSender(threadId) !== null;
+  }
+
+  mcpTaskSender(threadId: string): string | null {
     const taskId = this.taskForThread(threadId);
-    return taskId !== null && this.#mailbox.taskHasSender(taskId, isMcpTaskSender);
+    return taskId === null ? null : this.#mailbox.taskSender(taskId, isMcpTaskSender);
   }
 
   isRoutineThreadId(threadId: string): boolean {

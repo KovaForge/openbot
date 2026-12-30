@@ -268,6 +268,16 @@ export const messages = {
   "mobile.agent.webhook.giveFailed":
     "Das Signaturgeheimnis konnte nicht an den Agenten weitergegeben werden. Versuche es erneut.",
   "mobile.agent.webhook.given": "{name} hat das neue Signaturgeheimnis.",
+  "mobile.agent.webhook.verifyNotion": "Notion-Webhook verifizieren",
+  "mobile.agent.webhook.notionWaiting": "Warten auf Notion… Erstelle das Webhook-Abo in Notion mit dem Endpunkt oben.",
+  "mobile.agent.webhook.notionReady":
+    "Füge dieses Token in Notion zur Verifizierung ein. OpenBot hat es als Signaturgeheimnis gespeichert.",
+  "mobile.agent.webhook.notionToken": "Notion-Bestätigungstoken",
+  "mobile.agent.webhook.copyNotionToken": "Bestätigungstoken kopieren",
+  "mobile.agent.webhook.notionFailed": "Die Notion-Verifizierung konnte nicht gestartet werden.",
+  "mobile.agent.webhook.notionExpired":
+    "Zeitüberschreitung bei der Verifizierung. Starte erneut, um auf Notion zu warten.",
+  "mobile.agent.webhook.notionCancel": "Verifizierung abbrechen",
   "mobile.agent.webhook.activity": "Aktivität",
   "mobile.agent.webhook.activityFailed": "Die Aktivität konnte nicht geladen werden. Versuche es erneut.",
   "mobile.agent.webhook.activity.ignored": "Ignoriert",

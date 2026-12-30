@@ -103,6 +103,7 @@ beforeEach(async () => {
   closed = await createChannel("closed", bob.id);
   server = new AutomationServer({
     root,
+    serverName: () => null,
     listAgents: agents,
     renderAvatar: unused,
     agentActivity: () => new Map(),

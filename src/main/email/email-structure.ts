@@ -123,10 +123,19 @@ export function contentIdOf(value: string | undefined): string {
   return (value ?? "").trim().replace(/^<|>$/gu, "").trim();
 }
 
-const SHOWN_PICTURE_TYPES = new Set<string>([...EMAIL_INLINE_PICTURE_TYPES, "image/jpg", "image/pjpeg"]);
+const SHOWN_PICTURE_TYPES = new Set<string>([
+  ...EMAIL_INLINE_PICTURE_TYPES,
+  "image/jpg",
+  "image/pjpeg",
+  "application/octet-stream",
+]);
 
-function isShownPictureType(type: string): boolean {
-  return SHOWN_PICTURE_TYPES.has(type.toLowerCase());
+function isShownPicture(node: MessageStructureObject): boolean {
+  return SHOWN_PICTURE_TYPES.has(node.type.toLowerCase()) && decodedSize(node) <= EMAIL_LIMITS.inlinePictureBytes;
+}
+
+function isUnshownPicture(node: MessageStructureObject): boolean {
+  return node.type.toLowerCase().startsWith("image/") && !isShownPicture(node);
 }
 
 export function inlinePartsOf(
@@ -136,8 +145,7 @@ export function inlinePartsOf(
   if (!structure) return [];
   const found: EmailInlinePart[] = [];
   walk(structure, (node) => {
-    if (found.length >= EMAIL_LIMITS.inlinePictures || !isShownPictureType(node.type)) return;
-    if (decodedSize(node) > EMAIL_LIMITS.inlinePictureBytes) return;
+    if (found.length >= EMAIL_LIMITS.inlinePictures || !isShownPicture(node)) return;
     const contentId = contentIdOf(node.id);
     if (!contentId || contentId.length > EMAIL_LIMITS.contentId || /[\s<>]/u.test(contentId)) return;
     if (!used.has(contentId.toLowerCase())) return;
@@ -148,21 +156,24 @@ export function inlinePartsOf(
 
 export function attachmentsOf(structure: MessageStructureObject | undefined): EmailAttachment[] {
   if (!structure) return [];
-  const found: EmailAttachment[] = [];
+  const files: MessageStructureObject[] = [];
+  const pictures: MessageStructureObject[] = [];
   walk(structure, (node) => {
-    if (found.length >= EMAIL_LIMITS.attachments || !isAttachmentNode(node)) return;
-    found.push({
-      name: fileName(node).slice(0, EMAIL_LIMITS.fileName),
-      size: decodedSize(node),
-      type: node.type.toLowerCase().slice(0, EMAIL_LIMITS.mimeType),
-      part: partKey(node),
-    });
+    if (isAttachmentNode(node)) files.push(node);
+    else if (isUnshownPicture(node)) pictures.push(node);
   });
-  return found;
+  return [...files, ...pictures].slice(0, EMAIL_LIMITS.attachments).map((node) => ({
+    name: fileName(node).slice(0, EMAIL_LIMITS.fileName),
+    size: decodedSize(node),
+    type: node.type.toLowerCase().slice(0, EMAIL_LIMITS.mimeType),
+    part: partKey(node),
+  }));
 }
 
 export function hasAttachments(structure: MessageStructureObject | undefined): boolean {
-  return attachmentsOf(structure).length > 0;
+  let found = false;
+  if (structure) walk(structure, (node) => (found ||= isAttachmentNode(node)));
+  return found;
 }
 
 function partSource(message: FetchMessageObject, part: TextPart): string | null {

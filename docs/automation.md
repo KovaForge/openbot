@@ -69,6 +69,13 @@ addresses and secrets. OpenBot refuses an update that saves such a mask over the
 name. The command ignores case in names. Use `default` for `<accountId>` to use the provider's
 own sign-in.
 
+The command finds the agents of each running server on this computer: the first server and the ones
+that you add with **New server on this computer**. For an agent on an added server, `list` also shows
+the server name, in a third column or in `server` with `--json`. If the first server has an agent with
+the name that you enter, the command uses that agent. To use an agent with the same name on an added
+server, enter its ID. If a server does not answer, `list` shows the other agents and writes a warning
+to standard error. Until that server answers, use the ID for an agent on an added server.
+
 - `run` returns the delivery ID when OpenBot queues the message. Give this ID to `status` to
   check the delivery later. Use `-` to read the task from standard input.
 - Add `--wait` to get the answer when all work of the task ends. After a turn that used tools, OpenBot can
@@ -93,7 +100,7 @@ own sign-in.
 
 The command reads the files below each time and sends the token only in a request header. When
 OpenBot restarts during a wait, the command reads the new files and continues the wait.
-For a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
+To use only one server or a different profile, set `OPENBOT_AUTOMATION_DIR` to its automation folder.
 
 ## Server settings
 
@@ -202,6 +209,9 @@ OpenBot quits, OpenBot stops listening and deletes the files.
 - Linux: `~/.config/OpenBot`
 - Windows: `%APPDATA%\OpenBot`
 
+A server that you add with **New server on this computer** has its own `<userData>`:
+`local-servers/<server ID>` in the folder above.
+
 ## Routes
 
 Each request needs `Authorization: Bearer <token>`. The Board token gets `403` on each route that is
@@ -213,7 +223,8 @@ Responses remove secrets from text. These ID fields always have their real value
 
 ### `GET /v1/agents`
 
-The agents that allow local scripts, with their status, avatar version and routines:
+The agents that allow local scripts, with their status, avatar version and routines. The
+`x-openbot-server-name` header has the URL-encoded server name, if the server has one.
 
 ```json
 [
@@ -278,8 +289,10 @@ interrupts sends it again.
 
 An agent can stop a request and wait for an event: it opens a wait with `openbot.await_event` and
 gives the user its wait ID. A run without `waitId` wakes every open wait of the agent that has no
-routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open,
-the run starts without a wait. The run's input repeats the request and the agent's note, so the
+routine or has this routine. A run with `waitId` wakes only that wait. When no such wait is open, but
+exactly one open wait of the agent has almost the same ID (a UUID with at most 8 different characters),
+the run wakes that wait and tells the agent to check first that the event belongs to it. In all other
+cases the run starts without a wait. The run's input repeats the request and the agent's note, so the
 agent can continue the request.
 
 A wait that opens after a run started wakes when that run ends, or at once when the run ended earlier
@@ -303,7 +316,15 @@ the run's instruction and the wait. That message continues the wait; it does not
 gone, or no more side threads can be open, the wait continues in the run's place. A channel or
 messaging conversation cannot open a wait.
 
-Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string }`.
+Answer: `202 { "runId": string, "deliveryId": string | null, "status"?: "cancelled", "reason"?: string,
+"waitMatched"?: false, "wokenWaitId"?: string }`.
+
+`"waitMatched": false` means that no open wait of the agent has the `waitId` of the request: the ID is
+wrong, or the wait is closed. The run starts all the same, so do not send the same event again. When the
+run woke the wait with almost the same ID, `wokenWaitId` names that wait. When an earlier wake of that
+wait is in progress, there is no `wokenWaitId`: the run wakes the wait after the run ends, if the wait is
+still open. An answer without `waitMatched` means that the wait was open, or that the request had no
+`waitId`. An older version of OpenBot never gives these two fields.
 
 `202` means that the run is in the queue, not that it ran. When the agent's provider account is at
 its usage limit, the run waits in the queue, with its payload, and starts after the reset. A routine

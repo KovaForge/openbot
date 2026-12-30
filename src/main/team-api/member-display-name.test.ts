@@ -823,7 +823,7 @@ describe("admin-set server member names", () => {
           token: "tok",
           sessionId: "sess",
           sessionExpiresAt: "2027-12-28T00:00:00.000Z",
-          fromChrome: false,
+          fromChrome: null,
           sentMessage: () => {},
           agentLevel: () => "manage",
           request: patchRequest,
