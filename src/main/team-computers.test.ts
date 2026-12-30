@@ -12,7 +12,7 @@ import {
   decodeTeamProtocolSupportExpanded,
   encodeTeamCapabilitiesV10,
   expandTeamCapabilitiesV10,
-  TEAM_CURRENT_CAPABILITIES,
+  TEAM_HOST_CAPABILITIES,
   TEAM_PROTOCOL_V10_BASELINE_CAPABILITIES,
 } from "@openbot/contracts/team-protocol/current";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
@@ -494,7 +494,7 @@ describe("TeamComputersService access rules and restart persistence", () => {
     });
     expect(olderV10.capabilities).not.toContain(TEAM_COMPUTERS_CAPABILITY);
 
-    const lists = encodeTeamCapabilitiesV10(TEAM_CURRENT_CAPABILITIES);
+    const lists = encodeTeamCapabilitiesV10(TEAM_HOST_CAPABILITIES);
     const read = readTeamCapabilitiesV10(lists.capabilities, lists.absent);
     expect(read).not.toBeNull();
     if (!read) return;

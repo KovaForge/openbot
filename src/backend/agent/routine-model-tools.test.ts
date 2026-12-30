@@ -15,6 +15,7 @@ import { runCauseEffect } from "../effect-boundary";
 import { MailboxStore } from "../mailbox-store";
 import { OpenBotDatabase } from "../openbot-database";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
+import { workspaceOnlyRefusedText } from "../process-confinement";
 import type { DynamicToolCallParams } from "../protocol";
 import { RoutineTimer } from "../routine-timer";
 import { routineModelZodSchema } from "../routine-tool-schema";
@@ -505,7 +506,7 @@ describe("routine tool model exposure", () => {
       model: GROK_MODEL,
     });
     expect(workspaceBlocked.success).toBe(false);
-    expect(workspaceBlocked.text).toContain(sourceText("error.agent.workspaceOnlyMacOnly"));
+    expect(workspaceBlocked.text).toContain(workspaceOnlyRefusedText(h.workspaceAgent.provider));
     expect(h.scheduler.list(h.workspaceAgent.id)).toHaveLength(0);
 
     const workspaceAllowed = await h.callTool("create_routine", {
