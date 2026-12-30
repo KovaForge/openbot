@@ -101,6 +101,7 @@ export const messages = {
   "status.agent.channelRoutineDeleted": "{agent} がルーティン {routine} を削除しました。{person} の依頼です。",
   "status.agent.channelTaskCancelled":
     "{agent} がタスク「{task}」とそのサブタスクをキャンセルしました。{person} の依頼です。",
+  "status.agent.channelTaskStopped": "{agent} がタスク「{task}」を停止しました。{person} の依頼です。",
   "status.agent.screenCaptureScreen": "メイン画面をキャプチャし、その画像をエージェントのモデルに送信します。",
   "status.agent.screenCaptureChannel":
     "画像はチャンネル {channel} に表示され、このサーバーでチャンネルを読むメンバー全員が見ることができます。",

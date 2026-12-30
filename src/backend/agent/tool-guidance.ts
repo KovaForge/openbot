@@ -209,6 +209,8 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "create_channel":
     case "update_channel":
       return "list_channels {} first; update matches. Confirm member removal/archive via ask_ui unless requested.";
+    case "channel_stop":
+      return "From a direct chat on a person's own message, pass channelId (from openbot.list_channels) and optional taskId to pause an active run in that channel (Continue still works; does not cancel). Omit taskId to list up to 10 active stoppable runs first. Requires channel membership and the person's channel access. Refused for routine runs, agent-started turns, hidden triggers, relayed approvals, and finished runs.";
     case "channel_list_routines":
     case "channel_create_routine":
     case "channel_update_routine":

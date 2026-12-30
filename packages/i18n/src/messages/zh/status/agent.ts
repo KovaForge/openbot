@@ -90,6 +90,7 @@ export const messages = {
   "status.agent.channelRoutineUpdated": "{agent} 更改了自动化任务 {routine}。这是 {person} 的请求。",
   "status.agent.channelRoutineDeleted": "{agent} 删除了自动化任务 {routine}。这是 {person} 的请求。",
   "status.agent.channelTaskCancelled": "{agent} 已取消任务“{task}”及其子任务，这是 {person} 的请求。",
+  "status.agent.channelTaskStopped": "{agent} 已停止任务“{task}”，这是 {person} 的请求。",
   "status.agent.screenCaptureScreen": "截取主屏幕，并把图片发送给该助手的模型。",
   "status.agent.screenCaptureChannel": "图片会显示在频道 {channel} 中，此服务器上每位阅读该频道的成员都能看到。",
   "status.agent.creditImageApproval": "使用 {model} 生成一张图片。将花费 {credits} 积分。",

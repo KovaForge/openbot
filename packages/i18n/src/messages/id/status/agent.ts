@@ -114,6 +114,7 @@ export const messages = {
   "status.agent.channelRoutineUpdated": "{agent} mengubah rutinitas {routine} atas permintaan {person}.",
   "status.agent.channelRoutineDeleted": "{agent} menghapus rutinitas {routine} atas permintaan {person}.",
   "status.agent.channelTaskCancelled": "{agent} membatalkan tugas “{task}” dan subtugasnya atas permintaan {person}.",
+  "status.agent.channelTaskStopped": "{agent} menghentikan tugas “{task}” atas permintaan {person}.",
   "status.agent.screenCaptureScreen": "Ambil tangkapan layar utama dan kirim gambarnya ke model agen.",
   "status.agent.screenCaptureChannel":
     "Gambar muncul di saluran {channel} dan dapat dilihat oleh setiap anggota server ini yang membaca saluran tersebut.",

@@ -93,6 +93,7 @@ export const messages = {
   "status.agent.channelRoutineUpdated": "{agent} שינה את השגרה {routine}. {person} ביקש זאת.",
   "status.agent.channelRoutineDeleted": "{agent} מחק את השגרה {routine}. {person} ביקש זאת.",
   "status.agent.channelTaskCancelled": "{agent} ביטל את המשימה ״{task}״ ואת תתי-המשימות שלה. {person} ביקש זאת.",
+  "status.agent.channelTaskStopped": "{agent} עצר את המשימה ״{task}״. {person} ביקש זאת.",
   "status.agent.screenCaptureScreen": "צילום המסך הראשי ושליחת התמונה אל המודל של הסוכן.",
   "status.agent.screenCaptureChannel": "התמונה מוצגת בערוץ {channel}, וכל חבר בשרת הזה שקורא את הערוץ יכול לראות אותה.",
   "status.agent.creditImageApproval": "יצירת תמונה עם {model}. זה עולה {credits} קרדיטים.",

@@ -101,6 +101,7 @@ export const messages = {
   "status.agent.channelRoutineUpdated": "{agent}, {routine} rutinini değiştirdi. İsteyen: {person}.",
   "status.agent.channelRoutineDeleted": "{agent}, {routine} rutinini sildi. İsteyen: {person}.",
   "status.agent.channelTaskCancelled": "{agent}, “{task}” görevini ve alt görevlerini iptal etti. İsteyen: {person}.",
+  "status.agent.channelTaskStopped": "{agent}, “{task}” görevini durdurdu. İsteyen: {person}.",
   "status.agent.screenCaptureScreen": "Ana ekranı yakala ve görüntüyü ajanın modeline gönder.",
   "status.agent.screenCaptureChannel":
     "Görüntü {channel} kanalında görünür ve bu sunucuda kanalı okuyan her üye onu görebilir.",

@@ -100,6 +100,7 @@ export const messages = {
   "status.agent.channelRoutineUpdated": "{agent} เปลี่ยนงานประจำ {routine} แล้ว ตามคำขอของ {person}",
   "status.agent.channelRoutineDeleted": "{agent} ลบงานประจำ {routine} แล้ว ตามคำขอของ {person}",
   "status.agent.channelTaskCancelled": "{agent} ยกเลิกงาน “{task}” และงานย่อยแล้ว ตามคำขอของ {person}",
+  "status.agent.channelTaskStopped": "{agent} หยุดงาน “{task}” แล้ว ตามคำขอของ {person}",
   "status.agent.screenCaptureScreen": "จับภาพหน้าจอหลักและส่งภาพไปยังโมเดลของเอเจนต์",
   "status.agent.screenCaptureChannel": "ภาพจะแสดงในช่อง {channel} และสมาชิกทุกคนของเซิร์ฟเวอร์นี้ที่อ่านช่องนั้นจะเห็นภาพได้",
   "status.agent.creditImageApproval": "สร้างรูปภาพด้วย {model} ใช้ {credits} เครดิต",

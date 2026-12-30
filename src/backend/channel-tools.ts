@@ -36,6 +36,19 @@ const ROUTINE_CHANNEL_ID = z
   .describe("Optional inside a channel task. Required from a direct chat (use an id from openbot.list_channels).")
   .optional();
 
+export const channelStopToolShape = {
+  channelId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).describe("Channel id from openbot.list_channels."),
+  taskId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(INPUT_LIMITS.identifier)
+    .describe("Task id of the active channel run to stop. Omit to list active runs in the channel.")
+    .optional(),
+};
+
+export const channelStopToolSchema = z.strictObject(channelStopToolShape);
+
 export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: string; shape: z.ZodRawShape }[] = [
   {
     name: "channel_history",
@@ -77,6 +90,12 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly { name: string; description: str
     name: "channel_cancel",
     description: `Cancel another channel run you own by taskId (stops queued/running subtasks). ${PERSON_ONLY}`,
     shape: { taskId: z.string().min(1).max(INPUT_LIMITS.identifier) },
+  },
+  {
+    name: "channel_stop",
+    description:
+      "Pause an active run in a channel from a direct chat on a person's request (reuses the channel Stop control so Continue still works; does not cancel). Pass channelId (from openbot.list_channels) and optional taskId. Omit taskId (or pass an unknown taskId) to stop nothing and list up to 10 active stoppable runs in that channel. Only for a person's own direct message when they can access the channel and you are a member; refused for routine runs, agent turns, hidden triggers, relayed approvals, and finished runs.",
+    shape: channelStopToolShape,
   },
   {
     name: "channel_remember",

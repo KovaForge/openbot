@@ -97,6 +97,7 @@ export const messages = {
   "status.agent.channelRoutineDeleted": "{agent} 에이전트가 루틴 {routine}을(를) 삭제했어요. {person} 님이 요청했어요.",
   "status.agent.channelTaskCancelled":
     "{agent} 에이전트가 작업 “{task}”과(와) 하위 작업을 취소했어요. {person} 님이 요청했어요.",
+  "status.agent.channelTaskStopped": "{agent} 에이전트가 작업 “{task}”을(를) 중지했어요. {person} 님이 요청했어요.",
   "status.agent.screenCaptureScreen": "메인 화면을 캡처해서 이미지를 에이전트의 모델에 보내요.",
   "status.agent.screenCaptureChannel":
     "이미지가 {channel} 채널에 표시되고, 이 채널을 읽는 서버의 모든 멤버가 볼 수 있어요.",

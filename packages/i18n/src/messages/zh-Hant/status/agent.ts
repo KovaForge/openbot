@@ -91,6 +91,7 @@ export const messages = {
   "status.agent.channelRoutineUpdated": "{agent} 更改了自動化任務 {routine}。這是 {person} 的請求。",
   "status.agent.channelRoutineDeleted": "{agent} 刪除了自動化任務 {routine}。這是 {person} 的請求。",
   "status.agent.channelTaskCancelled": "{agent} 已取消任務「{task}」及其子任務，這是 {person} 的請求。",
+  "status.agent.channelTaskStopped": "{agent} 已停止任務「{task}」，這是 {person} 的請求。",
   "status.agent.screenCaptureScreen": "擷取主螢幕，並把圖片傳送給該助手的模型。",
   "status.agent.screenCaptureChannel": "圖片會顯示在頻道 {channel} 中，此伺服器上每位閱讀該頻道的成員都能看到。",
   "status.agent.creditImageApproval": "使用 {model} 生成一張圖片。將花費 {credits} 點數。",

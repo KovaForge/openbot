@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
 | [Agent Board card completion (`completed: true`)](#agent-board-card-completion-completed-true) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
@@ -85,6 +86,25 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 
 ## 30 December 2026
+
+### Stop a stuck channel run from direct chat
+
+Added `openbot.channel_stop` (`{ channelId, taskId? }`) so a person can ask a channel member agent
+in a direct chat to pause an active run in that channel without cancelling it. Omitting `taskId` or
+passing an unknown `taskId` stops nothing and returns up to 10 active stoppable runs (`taskId`,
+`owner`, `state`, and `firstLine`) for that person, leaving out runs with hidden or inaccessible
+owners after the same person, membership, and channel access checks pass. When stopping a run, it
+reuses `ChannelService`'s Stop button command (`type: "stop"`), interrupts active turns, leaves
+**Continue** working, and posts a channel system note (`status.agent.channelTaskStopped`) naming
+both the agent and the person. Allowed only when the direct-chat turn started from the person's own
+message (refusing routine runs, agent-started turns, relayed approvals, external chats, hidden
+triggers such as welcome messages, reminders, and late browser takeovers, script deliveries, and
+workflow run reports), the person has access to the channel and stopped task branch, the calling
+agent is a channel member, and the target run is still active. Existing `channel_cancel` and
+`interrupt_agent` behavior is unchanged.
+
+- **Status**: In review (local branch `fix/openbot-stalls`).
+- **Upstream PR**: Issue first (widens direct-chat agent tool reach to pause a channel run).
 
 ### Stop runaway Antigravity invented-prompt answers
 

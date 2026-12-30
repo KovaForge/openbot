@@ -110,6 +110,7 @@ export const messages = {
   "status.agent.channelRoutineDeleted": "{agent} ha eliminato la routine {routine}. Lo ha chiesto {person}.",
   "status.agent.channelTaskCancelled":
     "{agent} ha annullato l’attività «{task}» e le sue sottoattività. Lo ha chiesto {person}.",
+  "status.agent.channelTaskStopped": "{agent} ha interrotto l’attività «{task}». Lo ha chiesto {person}.",
   "status.agent.screenCaptureScreen":
     "Acquisizione dello schermo principale e invio dell'immagine al modello dell'agente.",
   "status.agent.screenCaptureChannel":

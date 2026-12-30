@@ -913,3 +913,21 @@ whether it could go upstream as a pull request). Update its status when it merge
   and `error.agent.repetitionStopped` so the turn fails cleanly once without automatic retry or
   backup-model failover. Checked by `src/backend/invented-prompt.test.ts` and
   `src/backend/acp-invented-prompt-loop.test.ts`.
+- Stop a stuck channel run from direct chat (`src/backend/channel-tools.ts`,
+  `src/backend/channel-service.ts`, `src/backend/agent/openbot-tool-router.ts`,
+  `src/backend/agent/tool-guidance.ts`, `src/backend/agent/developer-instructions.ts`,
+  `packages/i18n/src/messages/*/status/agent.ts`, `src/backend/dm-channel-stop.test.ts`): adds
+  `openbot.channel_stop` (`{ channelId, taskId? }`) so a person's direct message to a channel member
+  agent can pause an active run in that channel by reusing `ChannelService`'s `type: "stop"`
+  command path (pausing so **Continue** still works, never cancelling) and atomically posting a
+  system note (`CHANNEL_CHANGE_ITEM_TYPE`, `status.agent.channelTaskStopped`) naming both the agent
+  and the person. Omitting `taskId` or passing an unknown `taskId` stops nothing and returns up to
+  10 active stoppable runs (`taskId`, `owner`, `state`, `firstLine`), omitting runs with hidden or
+  inaccessible owners after running the same person, membership, and channel access checks first.
+  Follows the direct-chat channel routine route (`#requestedByPerson` plus explicit refusal of
+  external chats, hidden triggers via `isHiddenTriggerDelivery` covering welcome messages,
+  reminders, and late browser takeovers, script deliveries, workflow run reports, and multi-sender
+  turns), requires the calling agent to be a channel member, verifies the person's channel and task
+  branch access, refuses routine runs, agent-started turns (including relayed approvals), finished
+  or already-stopped runs, and in-channel calls, and keeps existing `channel_cancel` and
+  `interrupt_agent` contracts intact. Checked by `src/backend/dm-channel-stop.test.ts`.

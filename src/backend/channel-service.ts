@@ -1469,7 +1469,9 @@ export class ChannelService {
           command.type === "reassign" && task.id === selected.id ? command.recipientAgentId : task.ownerAgentId,
       }),
     );
-    const result = yield* channelSync(() => this.store.update(channel, { tasks: updated }, operationId));
+    const result = yield* channelSync(() =>
+      this.store.update(channel, { tasks: updated, ...(notes.length ? { messages: notes } : {}) }, operationId),
+    );
     this.publish(channel.id);
     yield* this.interruptTasks(channel.id, affected);
     if (command.type === "stop") yield* this.#stopSelfStartedWork(channel, taskBranch(tasks, selected.id), actor);
@@ -4440,6 +4442,144 @@ export class ChannelService {
     },
   );
 
+  readonly stopChannelRunFromDirectChat = Effect.fn("ChannelService.stopChannelRunFromDirectChat")(function* (
+    this: ChannelService,
+    params: {
+      channelId: string;
+      taskId?: string;
+      agentId: string;
+      operationId: string;
+      person: { id: string; name: string };
+    },
+  ): Effect.fn.Return<unknown, ChannelOperationError> {
+    const channel = yield* channelSync(() => {
+      if (!this.store.exists(params.channelId)) throw new Error("No channel has that id. Call openbot.list_channels.");
+      const current = this.store.get(params.channelId);
+      if (current.archived) throw new Error(sourceText("error.backend.channelArchived"));
+      return current;
+    });
+    if (
+      !channel.members.some((member) => member.agentId === params.agentId) ||
+      !this.hooks.agents().some((agent) => agent.id === params.agentId)
+    )
+      return yield* channelFailure(
+        new Error("Only a member of the target channel can stop its runs from a direct chat."),
+      );
+    const levelOf = (agentId: string) => this.hooks.personAgentLevel?.(params.person.id, agentId) ?? "manage";
+    const canChatWith = (agentId: string) => agentAccessRank(levelOf(agentId)) >= agentAccessRank("chat");
+    const seesTargetChannel =
+      channel.members.length === 0 || channel.members.some((member) => levelOf(member.agentId) !== "none");
+    if (!seesTargetChannel || !canChatWith(params.agentId))
+      return yield* channelFailure(new Error("The person who asked does not have access to this channel."));
+    const unusableAgentIds = new Set(
+      channel.members.map((member) => member.agentId).filter((agentId) => !canChatWith(agentId)),
+    );
+    const actor: ChannelActor = {
+      id: params.person.id,
+      name: params.person.name,
+      ...(unusableAgentIds.size > 0 ? { unusableAgentIds } : {}),
+    };
+    const scopedOperationId = `${params.agentId}:${params.operationId}`;
+    const receiptKey = `channels:${actor.id}:${scopedOperationId}`;
+    if (
+      params.taskId !== undefined &&
+      (yield* channelSync(() => this.store.database.commandResult(receiptKey))) !== undefined
+    ) {
+      yield* this.#finishCommitted(params.channelId);
+      return { accepted: true, channelId: params.channelId, taskId: params.taskId };
+    }
+    const tasks = yield* channelSync(() => this.store.tasks(params.channelId));
+    const branchOwnersOf = (task: ChannelTask, branch: readonly ChannelTask[]) =>
+      new Set(
+        [task.ownerAgentId, ...branch.map((item) => item.ownerAgentId)].filter(
+          (ownerId): ownerId is string => ownerId !== null,
+        ),
+      );
+    const canStopOwners = (owners: ReadonlySet<string>) => {
+      for (const ownerId of owners) {
+        if (!canChatWith(ownerId)) return false;
+      }
+      return true;
+    };
+    const shortFirstLine = (instruction: string, fallback: string) => {
+      const firstLine = [...(instruction.trim().split(/\r?\n/u, 1)[0]?.trim() ?? "")];
+      return firstLine.length > 80 ? `${firstLine.slice(0, 79).join("")}…` : firstLine.join("") || fallback;
+    };
+    const listActiveRuns = () =>
+      tasks
+        .filter((task) => {
+          if (terminal(task)) return false;
+          const branch = descendants(tasks, task.id);
+          return (
+            branch.some((item) => !terminal(item) && !stopped(item)) && canStopOwners(branchOwnersOf(task, branch))
+          );
+        })
+        .slice(-CHANNEL_STOP_ACTIVE_RUN_LIMIT)
+        .reverse()
+        .map((task) => ({
+          taskId: task.id,
+          owner: task.ownerAgentId ? this.memberName(task.ownerAgentId) : null,
+          state: task.state,
+          firstLine: shortFirstLine(task.instruction, task.id),
+        }));
+    if (params.taskId === undefined) {
+      return {
+        accepted: false,
+        channelId: params.channelId,
+        activeRuns: listActiveRuns(),
+      };
+    }
+    const selected = tasks.find((task) => task.id === params.taskId);
+    if (!selected) {
+      return {
+        accepted: false,
+        channelId: params.channelId,
+        taskId: params.taskId,
+        reason: sourceText("error.backend.channelTaskNotFound"),
+        activeRuns: listActiveRuns(),
+      };
+    }
+    const branch = descendants(tasks, selected.id);
+    if (!canStopOwners(branchOwnersOf(selected, branch)))
+      return yield* channelFailure(new Error("The person who asked does not have access to stop this channel run."));
+    if (terminal(selected)) return yield* channelFailure(new Error(sourceText("error.backend.channelTaskComplete")));
+    const hasActiveWork = branch.some((task) => !terminal(task) && !stopped(task));
+    if (!hasActiveWork) return yield* channelFailure(new Error("That channel task is already stopped."));
+    const changedIds = branch.filter((task) => task.id === selected.id || !stopped(task)).map((task) => task.id);
+    const agentName = this.memberName(params.agentId);
+    const taskLabel = shortFirstLine(selected.instruction, selected.id);
+    const note = this.message(
+      params.channelId,
+      null,
+      { kind: "agent", id: params.agentId, name: agentName },
+      sourceText("status.agent.channelTaskStopped", {
+        agent: agentName,
+        person: params.person.name,
+        task: taskLabel,
+      }),
+      undefined,
+      CHANNEL_CHANGE_ITEM_TYPE,
+    );
+    const systemNote: ChannelMessage = { ...note, message: { ...note.message, source: "system" } };
+    yield* this.apply(
+      {
+        type: "stop",
+        operationId: scopedOperationId,
+        channelId: params.channelId,
+        taskId: selected.id,
+        recipientAgentId: null,
+      },
+      actor,
+      [systemNote],
+    );
+    return {
+      accepted: true,
+      channelId: params.channelId,
+      taskId: selected.id,
+      stoppedTaskIds: changedIds,
+    };
+  });
+
   readonly #finishCommitted = Effect.fn("ChannelService.finishCommitted")(function* (
     this: ChannelService,
     channelId: string,
@@ -4822,6 +4962,12 @@ export class ChannelService {
       if (!person) return yield* channelFailure(new Error(PERSON_CANCEL_REQUIRED));
       return yield* this.#cancelOwnRun(channelId, task, agentId, turnId, callId, person, args);
     }
+    if (tool === "channel_stop")
+      return yield* channelFailure(
+        new Error(
+          "channel_stop only works from a person's direct chat. Inside a channel, use channel_cancel for earlier work you own, or ask a person to use the channel Stop control.",
+        ),
+      );
     if (CHANNEL_MANAGEMENT_TOOLS.has(tool)) {
       const person = requester();
       if (!person) return yield* channelFailure(new Error(PERSON_REQUEST_REQUIRED));
@@ -6217,6 +6363,7 @@ function terminal(task: ChannelTask): boolean {
 const ACTIVE_ASSIGNMENT_STATES: readonly ChannelAssignment["state"][] = ["starting", "running", "queued"];
 const UNFINISHED_TASK_STATES: readonly ChannelTask["state"][] = ["queued", "running", "waiting", "paused"];
 const STOPPED_TASK_STATES: readonly ChannelTask["state"][] = ["paused", "failed", "cancelled"];
+const CHANNEL_STOP_ACTIVE_RUN_LIMIT = 10;
 const FAILED_PART_CHARACTERS = 300;
 const PARENT_REQUEST_CHANGED = "The parent request changed.";
 function channelCandidate(message: ConversationMessage): boolean {

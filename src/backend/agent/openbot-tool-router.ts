@@ -153,6 +153,7 @@ import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { ChannelBoardService } from "../channel-board-service";
 import { isChannelRoutineTool } from "../channel-management";
 import type { ChannelService } from "../channel-service";
+import { channelStopToolSchema } from "../channel-tools";
 import type { CrmHandle } from "../crm/crm";
 import type { ProviderSession } from "../database/provider-sessions";
 import type { FreeResetActionResult, FreeResetModeToolInput } from "../free-reset-mode";
@@ -3407,6 +3408,36 @@ export class OpenBotToolRouter {
         }),
       );
     }
+    if (params.tool === "channel_stop") {
+      if (!this.#requestedDirectlyByPerson(senderAgentId, params.turnId, executionThreadId))
+        return openBotToolFailure(
+          "Only a person's own direct message in your OpenBot chat can stop a channel run. Routine runs, agent-started turns, and relayed approvals are refused.",
+        );
+      const parsed = channelStopToolSchema.safeParse(params.arguments);
+      if (!parsed.success)
+        return openBotToolFailure(
+          "Provide channelId (from openbot.list_channels) and optional taskId (omit taskId to list active runs in that channel).",
+        );
+      const senderMember = this.#mailbox
+        .findDeliveriesByTurn(senderAgentId, params.turnId)
+        .map(({ delivery }) => this.#mailbox.senderMember(delivery.messageId))
+        .find((member) => member !== undefined);
+      const resolvedSender = senderMember
+        ? resolveMemberSender(senderMember, this.#channels.hooks.memberName)
+        : undefined;
+      const person = resolvedSender
+        ? { id: resolvedSender.id, name: resolvedSender.name }
+        : (this.#channels.hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" });
+      return openBotToolResult(
+        yield* this.#channels.stopChannelRunFromDirectChat({
+          channelId: parsed.data.channelId,
+          taskId: parsed.data.taskId,
+          agentId: senderAgentId,
+          operationId: toolCallIdempotencyKey(params),
+          person,
+        }),
+      );
+    }
     if (params.tool.startsWith("channel_")) {
       return {
         success: false,
@@ -5425,6 +5456,40 @@ export class OpenBotToolRouter {
         .findDeliveriesByTurn(agentId, turnId)
         .every(({ delivery }) => !this.#remoteMember(delivery.messageId))
     );
+  }
+
+  #requestedDirectlyByPerson(agentId: string, turnId: string, threadId: string): boolean {
+    if (!this.#requestedByPerson(agentId, turnId, threadId)) return false;
+    if (
+      this.#messaging.store.linkForThread(threadId) !== undefined ||
+      this.#mailbox.turnServesExternalChat(agentId, turnId) ||
+      this.#mailbox.answersMessagingRequest(agentId, turnId)
+    )
+      return false;
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    const senderIds = new Set<string>();
+    for (const {
+      delivery,
+      channelId,
+      senderChannelId,
+      senderTaskId,
+      informationalTaskUpdate,
+      workflowRunReport,
+    } of deliveries) {
+      if (
+        channelId !== undefined ||
+        senderChannelId !== undefined ||
+        senderTaskId !== undefined ||
+        informationalTaskUpdate === true ||
+        workflowRunReport !== undefined ||
+        this.#mailbox.isHiddenTriggerDelivery(delivery.id) ||
+        this.#mailbox.isScriptDelivery(delivery.id)
+      )
+        return false;
+      const member = this.#mailbox.senderMember(delivery.messageId);
+      if (member) senderIds.add(member.id);
+    }
+    return senderIds.size <= 1;
   }
 
   #requestedByAdministrator(agentId: string, turnId: string, threadId: string): boolean {
