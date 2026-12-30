@@ -101,14 +101,14 @@ priv fn split_blocks(text: str) -> Vec<str> {
 
 priv fn tone_class(tone: syntax.Tone) -> str {
     match tone {
-        .Keyword => "tok-keyword"
-        .StringLit => "tok-string"
-        .Comment => "tok-comment"
-        .Number => "tok-number"
-        .Type => "tok-type"
-        .Function => "tok-function"
-        .Property => "tok-property"
-        .Constant => "tok-constant"
+        .Keyword => "keyword"
+        .StringLit => "string"
+        .Comment => "comment"
+        .Number => "number"
+        .Type => "type"
+        .Function => "function"
+        .Property => "property"
+        .Constant => "constant"
         _ => ""
     }
 }
@@ -135,7 +135,7 @@ priv fn render_code(source: str) -> str {
             if class.is_empty() {
                 push_escaped(mut out, line[span.start..span.end])
             } else {
-                out.push("<span class=\"$class\">")
+                out.push("<span data-tone=\"$class\">")
                 push_escaped(mut out, line[span.start..span.end])
                 out.push("</span>")
             }
