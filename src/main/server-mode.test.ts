@@ -122,6 +122,7 @@ describe("ServerMode local daemon endpoints", () => {
       cancelCompanySignIn: vi.fn(() => Effect.succeed(authState)),
       verifyEmailCode: vi.fn(() => Effect.succeed(authState)),
       hasSession: vi.fn(() => options.signedIn),
+      hasUnreadableKeyringSession: vi.fn(() => false),
       retry: vi.fn(() => Effect.succeed(authState)),
       canPersistSession: vi.fn(() => true),
       redeemServerClaim: vi.fn(() => Effect.succeed(null)),

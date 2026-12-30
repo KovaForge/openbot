@@ -5,6 +5,8 @@ import { CRM_CAPABILITY } from "@openbot/contracts/team-protocol/crm-v1";
 import { MACHINE_RESOURCES_CAPABILITY } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { STORAGE_USER_FILES_CAPABILITY } from "@openbot/contracts/team-protocol/storage-user-files-v1";
 import { TEAM_COMPUTERS_CAPABILITY } from "@openbot/contracts/team-protocol/team-computers-v1";
+import { toast } from "@openbot/ui";
+import type { AccountsMenu } from "@openbot/ui/features/account/AccountMenu";
 import { createRailCreditMove, creditsRailMenu, serverCreditPayment } from "@openbot/ui/features/credits/credits-store";
 import { RailMoveCreditsDialog } from "@openbot/ui/features/credits/MoveCreditsDialog";
 import { ServerMenu } from "@openbot/ui/features/servers/ServerMenu";
@@ -40,6 +42,7 @@ import {
   serverCanAdminister,
   serverSupportsCapability,
 } from "../servers/server-capabilities";
+import { useServerSelection } from "../servers/server-selection";
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
@@ -70,6 +73,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
   const approvals = useApprovals();
   const platform = usePlatform();
   const serverActions = useServerActions();
+  const { selectAccount } = useServerSelection();
   const { openServerSettings, serverSettingsTarget, serverSettingsShownSection } = useServerSettings();
   const logo = () => {
     const info = platform.appInfo();
@@ -93,6 +97,19 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
     },
   );
   const auth = useAuth();
+  function changeAccount(change: Promise<unknown>): void {
+    change.catch((error: unknown) => toast.error(text.errorMessage(error, text.t("account.switch.failed"))));
+  }
+  function accountsMenu(): AccountsMenu | undefined {
+    const active = auth.signedInAccount();
+    if (!active || platform.secondaryWindow) return undefined;
+    return {
+      active,
+      saved: auth.savedAccounts(),
+      onSwitch: (accountId) => changeAccount(selectAccount(accountId)),
+      onAdd: () => changeAccount(auth.startAddingAccount()),
+    };
+  }
   const { refreshHostAccountUsage } = useAgents();
   async function refreshUsage(provider: AgentProviderId) {
     const { failed } = await accountPort().agent.refreshUsage(provider);
@@ -305,6 +322,7 @@ export function WorkspacePageRail(props: { hidden: boolean }) {
               hiddenServers={serverActions.hiddenServers()}
               credits={windowPage.creditsMenu()}
               wrapped={wrapped.entry()}
+              accounts={accountsMenu()}
               {...serverActions.callbacks}
             />
           </Show>

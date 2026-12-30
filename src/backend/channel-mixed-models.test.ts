@@ -1689,10 +1689,12 @@ describe("model families of idle agents when a quota ends", () => {
         readUsage: () => Effect.sync(usage),
         held: () => Effect.void,
         waits: () => false,
+        paused: () => Effect.void,
         released: () => Effect.sync(released),
         signInCoversAccount: () => false,
         readsUsage: () => true,
         offeredNoMore: () => {},
+        sharedModels: () => [],
       },
     });
     gates.push(gate);

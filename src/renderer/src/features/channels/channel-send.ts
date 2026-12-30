@@ -1,5 +1,6 @@
 import { leadingAddress } from "@openbot/contracts/chat-tag-references";
 import type { ChannelCommand, ChannelPage } from "@openbot/contracts/ipc";
+import { isConnectionDrop } from "../../ui-errors";
 import type { SendMessageResult } from "../conversation/conversation-types";
 import { laterSentChannelMessageId, sentChannelMessageId } from "./channel-conversation-rows";
 
@@ -44,6 +45,7 @@ export async function sendChannelMessage(input: SendChannelMessageInput): Promis
     return messageId ? { messageId } : { unconfirmed: true };
   } catch (error) {
     const details = input.errorDetails(error, input.sendErrorFallback);
-    return { error: details.message, reference: details.reference };
+    const failure = { error: details.message, reference: details.reference };
+    return isConnectionDrop(error) ? { ...failure, connectionDrop: true } : failure;
   }
 }

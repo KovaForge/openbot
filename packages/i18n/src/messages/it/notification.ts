@@ -6,6 +6,15 @@ export const messages = {
   "notification.needsApproval": "Serve la tua approvazione.",
   "notification.needsBrowserStep": "Ha bisogno che tu completi un passaggio nel browser.",
   "notification.waitsForSignIn": "Attende l’accesso a {provider}.",
+  "notification.requestReminder.one": "Ti sta ancora aspettando: {request}",
+  "notification.requestReminder.many": {
+    one: "{count} richiesta ti sta ancora aspettando.",
+    other: "{count} richieste ti stanno ancora aspettando.",
+  },
+  "notification.requestReminder.agents": {
+    one: "{count} agente ti aspetta",
+    other: "{count} agenti ti aspettano",
+  },
   "notification.needsApprovalFor": "Serve la tua approvazione: {action}",
   "notification.finished": "Lavoro terminato.",
   "notification.workflowApproval": "Un passaggio attende la tua approvazione.",
@@ -15,6 +24,7 @@ export const messages = {
   "notification.boardFailed": "Serve il tuo intervento in {channel}: il lavoro non è riuscito",
   "notification.boardStopped": "Serve il tuo intervento in {channel}: il lavoro si è interrotto",
   "notification.boardChannelUnavailable": "Serve il tuo intervento in {channel}: il canale non è disponibile",
+  "notification.workflowFailed": "Il flusso di lavoro non è riuscito. Aprilo per vedere il motivo.",
   "notification.failed": "Si è fermato con un errore.",
   "notification.workStopped": "Il lavoro si è interrotto prima di finire. Continualo o riassegnalo.",
   "notification.subagentFailed": "Un subagente si è fermato per un errore.",

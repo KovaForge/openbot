@@ -114,8 +114,11 @@ async function createHarness(options: { withModels?: boolean } = {}): Promise<Ha
     hooks: {
       agent: (agentId) => store.get(agentId),
       allowed: (target, choice) => !(target.access === "workspace" && choice.provider === "grok"),
-      offered: (choice: AgentModelChoice) =>
-        offeredKeys.has(`${choice.provider}:${choice.model}:${choice.providerAccountId ?? "default"}`),
+      backupOrder: (target) => target.backupModels?.order ?? [],
+      offeredAccount: (choice: AgentModelChoice) => {
+        const accountId = choice.providerAccountId ?? "default";
+        return offeredKeys.has(`${choice.provider}:${choice.model}:${accountId}`) ? accountId : undefined;
+      },
       held: () => false,
       mayTryRefused: (target, choice, chosenAt) => {
         mayTryRefusedCalls.push({ agentId: target.id, provider: choice.provider, model: choice.model, chosenAt });
@@ -162,7 +165,9 @@ async function createHarness(options: { withModels?: boolean } = {}): Promise<Ha
     syncMailboxMessages: ignore,
     queueHold: () => null,
     scheduleDrain: ignore,
-    awaitDrain: () => undefined,
+    endStarts: () => undefined,
+    reportThreadHasRoom: () => true,
+    openReportThread: () => true,
     interrupt: () => Effect.void,
     waitThread: () => null,
     routineThread: () => null,

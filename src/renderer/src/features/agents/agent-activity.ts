@@ -16,7 +16,7 @@ import { useAgentTasks } from "../agent-tasks/agent-tasks-context";
 import { useConversation } from "../conversation/conversation-context";
 import { useServers } from "../servers/servers-context";
 import { attentionByAgent, keepEqualRecord } from "./agent-runtime-snapshot";
-import { agentThreadAttention, threadWaitsOf, withSideThreadAttention } from "./agent-thread-attention";
+import { agentThreadAttention, threadWaitsOf, turnRunsIn, withSideThreadAttention } from "./agent-thread-attention";
 import { useAgents } from "./agents-context";
 
 interface CreateAgentActivityOptions {
@@ -81,7 +81,7 @@ export function createAgentActivity(options?: CreateAgentActivityOptions) {
         queues: queues(),
         workingAgentIds: workingIds(),
         failedTurns: failedTurns(),
-        pendingPrompts: attentionByAgent(pendingPrompts(), agentList()),
+        pendingPrompts: attentionByAgent(pendingPrompts(), agentList(), turnRunsIn(agentTasks, activeTurns())),
         pendingApprovals: pendingApprovals(),
         recentReplies: recentReplies(),
       }),

@@ -14,7 +14,7 @@ import {
   SVG_ATTACHMENT_EXTENSIONS,
   supportedAttachmentExtensions,
 } from "@openbot/contracts/attachment-files";
-import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
+import { ATTACHMENT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   type DownloadAttachmentsInput,
   decodeFoundWorkspacePath,
@@ -37,6 +37,11 @@ import {
   TEAM_SVG_ATTACHMENTS_CAPABILITY,
   TEAM_ZIP_ATTACHMENTS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/current";
+import type { HostFileTarget } from "@openbot/contracts/team-protocol/file-ranges-v1";
+import {
+  MESSAGE_ATTACHMENTS_CAPABILITY,
+  messageAttachmentLimit,
+} from "@openbot/contracts/team-protocol/message-attachments-v1";
 import {
   SPREADSHEET_CELLS_CAPABILITY,
   SPREADSHEET_CELLS_ROUTES,
@@ -67,6 +72,13 @@ import { filePreviewFromBytes, localFilePreview } from "../file-preview";
 import { filePreviewPages } from "../file-preview-pages";
 import { AttachmentDownloadStopped } from "../remote-attachment-cache";
 import { decodeVoid } from "../remote-host-decoding";
+import {
+  isHtmlPageName,
+  type PageFileDownload,
+  remotePageSibling,
+  remotePreviewFiles,
+  writeRemotePage,
+} from "../remote-page-files";
 import type { RemoteServerManager } from "../remote-server-manager";
 import { remoteCall, remoteDecode } from "../remote-service-effects";
 import {
@@ -128,6 +140,8 @@ export interface AttachmentIpcDependencies {
     | "stopAttachmentDownload"
     | "downloadSharedFile"
     | "downloadWorkspaceFile"
+    | "downloadPageFile"
+    | "previewMediaFile"
     | "uploadAttachment"
     | "finishAttachmentDraft"
   >;
@@ -190,6 +204,7 @@ export function attachmentIpcHandlers({
     hostPath: string,
     download: () => Promise<{ name: string; bytes: Uint8Array }>,
     action: FileAction | undefined,
+    downloadPageFile: PageFileDownload,
   ) {
     if (action === "download") {
       const suggestedName = safeFileName(withoutLocationSuffix(hostPath)) || "file";
@@ -197,9 +212,21 @@ export function attachmentIpcHandlers({
       if (filePath) await saveDownloadTo(filePath, async () => (await download()).bytes);
       return;
     }
-    const cached = await cacheRemoteFile(directory, cacheKey, await download());
+    const downloaded = await download();
+    const cached = isHtmlPageName(downloaded.name)
+      ? await writeRemotePage(
+          remoteFileFolder(directory, cacheKey),
+          { name: safeFileName(downloaded.name) || "page.html", bytes: downloaded.bytes },
+          downloadPageFile,
+        )
+      : await cacheRemoteFile(directory, cacheKey, downloaded);
     if (action === "reveal") shell.showItemInFolder(cached);
     else await openOrRevealPath(cached);
+  }
+
+  function pageFiles(page: HostFileTarget, serverId: string): PageFileDownload {
+    return (siblingPath, maxBytes, signal) =>
+      runCauseEffect(remoteServers.downloadPageFile(remotePageSibling(page, siblingPath), serverId, maxBytes, signal));
   }
 
   function importRoutes<Input>(decode: (raw: unknown) => Input, toImport: (input: Input) => ImportAttachmentsInput) {
@@ -345,6 +372,7 @@ export function attachmentIpcHandlers({
             parsed.path,
             () => runCauseEffect(remoteServers.downloadSharedFile(parsed.path, serverId)),
             parsed.action,
+            pageFiles({ kind: "shared", path: parsed.path }, serverId),
           );
         },
       }),
@@ -364,6 +392,7 @@ export function attachmentIpcHandlers({
             decodeURIComponentSafely(parsed.path.trim()),
             () => runCauseEffect(remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId)),
             parsed.action,
+            pageFiles({ kind: "workspace", agentId: parsed.agentId, path: parsed.path, exactPath: true }, serverId),
           );
         },
       }),
@@ -398,10 +427,19 @@ export function attachmentIpcHandlers({
         local: ({ path, maxBytes }) => previewLocal(service.resolveSharedFile(path, { followLinks: true }), maxBytes),
         remote: async (parsed, serverId) => {
           const generation = filePreviewPages.generation;
+          const file: HostFileTarget = { kind: "shared", path: parsed.path };
+          const media = await runCauseEffect(remoteServers.previewMediaFile(file, serverId));
+          if (media) return media;
           const downloaded = await runCauseEffect(
             remoteServers.downloadSharedFile(parsed.path, serverId, parsed.maxBytes),
           );
-          return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation);
+          const files = isHtmlPageName(downloaded.name)
+            ? await remotePreviewFiles(
+                remoteFileFolder("remote-shared-files", `${serverId}:${parsed.path}`),
+                pageFiles(file, serverId),
+              )
+            : undefined;
+          return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation, files);
         },
       }),
       previewWorkspaceFile: scopedHandler(parsePreviewWorkspaceFile, {
@@ -409,16 +447,20 @@ export function attachmentIpcHandlers({
           previewLocal(service.resolveLocalWorkspaceFile(agentId, path, { exactPath: exactPath === true }), maxBytes),
         remote: async (parsed, serverId) => {
           const generation = filePreviewPages.generation;
+          const exactPath = parsed.exactPath === true;
+          const file: HostFileTarget = { kind: "workspace", agentId: parsed.agentId, path: parsed.path, exactPath };
+          const media = await runCauseEffect(remoteServers.previewMediaFile(file, serverId));
+          if (media) return media;
           const downloaded = await runCauseEffect(
-            remoteServers.downloadWorkspaceFile(
-              parsed.agentId,
-              parsed.path,
-              serverId,
-              parsed.maxBytes,
-              parsed.exactPath === true,
-            ),
+            remoteServers.downloadWorkspaceFile(parsed.agentId, parsed.path, serverId, parsed.maxBytes, exactPath),
           );
-          return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation);
+          const files = isHtmlPageName(downloaded.name)
+            ? await remotePreviewFiles(
+                remoteFileFolder("remote-workspace-files", `${serverId}:${parsed.agentId}:${parsed.path}`),
+                pageFiles(file, serverId),
+              )
+            : undefined;
+          return filePreviewFromBytes(downloaded.name, downloaded.bytes, generation, files);
         },
       }),
       readSpreadsheetCell: scopedHandler(parseSpreadsheetCell, {
@@ -545,13 +587,16 @@ export function openAttachmentForServer(
   });
 }
 
+function remoteFileFolder(directory: string, cacheKeyInput: string): string {
+  return join(app.getPath("userData"), directory, createHash("sha256").update(cacheKeyInput).digest("hex"));
+}
+
 async function cacheRemoteFile(
   directory: string,
   cacheKeyInput: string,
   downloaded: { name: string; bytes: Uint8Array },
 ): Promise<string> {
-  const cacheKey = createHash("sha256").update(cacheKeyInput).digest("hex");
-  const cacheFolder = join(app.getPath("userData"), directory, cacheKey);
+  const cacheFolder = remoteFileFolder(directory, cacheKeyInput);
   await mkdir(cacheFolder, { recursive: true, mode: 0o700 });
   const target = join(cacheFolder, safeFileName(downloaded.name) || "file");
   await writeFile(target, downloaded.bytes, { mode: 0o600 });
@@ -714,15 +759,15 @@ function assertUploadSizes(sizes: readonly number[]): void {
   }
 }
 
+const PARALLEL_UPLOADS = 8;
+
 const uploadRemotePaths = Effect.fn("AttachmentIpc.uploadRemotePaths")(function* (
   remoteServers: AttachmentIpcDependencies["remoteServers"],
   serverId: string,
   paths: string[],
 ) {
   yield* remoteDecode(() => {
-    if (paths.length > INPUT_LIMITS.attachments) {
-      throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
-    }
+    assertRemoteAttachmentCount(remoteServers, serverId, paths.length);
     assertRemoteAttachmentSupport(
       remoteServers,
       serverId,
@@ -739,9 +784,7 @@ export const uploadRemoteImports = Effect.fn("AttachmentIpc.uploadRemoteImports"
   input: ImportAttachmentsInput,
 ) {
   yield* remoteDecode(() => {
-    if (input.paths.length + input.data.length > INPUT_LIMITS.attachments) {
-      throw new Error(sourceText("error.attachment.tooMany", { limit: INPUT_LIMITS.attachments }));
-    }
+    assertRemoteAttachmentCount(remoteServers, serverId, input.paths.length + input.data.length);
     assertRemoteAttachmentSupport(remoteServers, serverId, [
       ...input.paths.map((path) => basename(path)),
       ...input.data.map((item) => basename(item.name)),
@@ -774,10 +817,19 @@ function uploadRemoteFiles(
       Effect.forEach(
         files,
         (file) => remoteServers.uploadAttachment(file.name, file.mimeType, file.bytes, serverId, progressId),
-        { concurrency: "unbounded" },
+        { concurrency: PARALLEL_UPLOADS },
       ),
     ),
   );
+}
+
+function assertRemoteAttachmentCount(
+  remoteServers: AttachmentIpcDependencies["remoteServers"],
+  serverId: string,
+  count: number,
+): void {
+  const limit = messageAttachmentLimit(remoteServers.supportsCapability(serverId, MESSAGE_ATTACHMENTS_CAPABILITY));
+  if (count > limit) throw new Error(sourceText("error.attachment.tooMany", { limit }));
 }
 
 function assertRemoteAttachmentNames(

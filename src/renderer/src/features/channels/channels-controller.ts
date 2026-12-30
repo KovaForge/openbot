@@ -9,13 +9,11 @@ import {
   type ChannelThreadCommand,
   channelAssignmentLimit,
   channelParallelLimit,
-  channelThreadTitle,
   closedChannelTaskSequences,
   earlierChannelMessages,
   mergeChannelTasks,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { plainTaskTitle } from "@openbot/team-client/agent-tasks";
 import type { AgentProfile } from "@openbot/ui/data";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore, flush, onCleanup, onSettled, reconcile, snapshot, untrack } from "solid-js";
@@ -30,7 +28,7 @@ function takeOlderWindow(target: ChannelPage, source: ChannelPage): void {
   else target.oldestAt = source.oldestAt;
 }
 
-import { channelDraftId, forgetChannelDraftId } from "./channel-draft-ids";
+import { channelDraftId, createDraftThreadOnHost, forgetChannelDraftId } from "./channel-draft-ids";
 import type { ChannelFoldersMode } from "./channel-folders-port";
 import type { ChannelsPort } from "./channels-port";
 
@@ -122,7 +120,8 @@ function channelAction(input: ChannelCommand, creating: boolean, page: ChannelPa
 }
 
 function summaryWith(summary: ChannelSummary, channel: Channel): ChannelSummary {
-  const { unreadCount, activeTasks, openTasks, workingAgentIds, stoppedWork, lastMessage, threads } = summary;
+  const { unreadCount, activeTasks, openTasks, workingAgentIds, stoppedWork, failedWork, lastMessage, threads } =
+    summary;
   return {
     ...channel,
     unreadCount,
@@ -131,6 +130,7 @@ function summaryWith(summary: ChannelSummary, channel: Channel): ChannelSummary 
     ...(openTasks === undefined ? {} : { openTasks }),
     ...(workingAgentIds === undefined ? {} : { workingAgentIds }),
     ...(stoppedWork === undefined ? {} : { stoppedWork }),
+    ...(failedWork === undefined ? {} : { failedWork }),
     ...(threads === undefined ? {} : { threads }),
   };
 }
@@ -493,16 +493,12 @@ export function createChannelsController(env: ChannelsEnvironment) {
     await refresh(channelId);
   }
   async function createDraftThread(draft: ChannelThreadDraft, text: string): Promise<void> {
-    const title = channelThreadTitle(plainTaskTitle(text)) || currentText().t("conversation.threads.new");
     const { id: threadId, parentChannelId } = draft;
-    await env.port().agent.channelThreadCommand?.({
-      type: "create",
-      operationId: crypto.randomUUID(),
-      threadId,
-      channelId: parentChannelId,
-      title,
-    });
-    forgetChannelDraftId(parentChannelId);
+    const title = await createDraftThreadOnHost(
+      env.port().agent.channelThreadCommand,
+      { threadId, parentChannelId },
+      text,
+    );
     const now = new Date().toISOString();
     flush(() =>
       setState((state) => {

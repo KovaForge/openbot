@@ -216,6 +216,7 @@ try {
       desktopNotificationsEnabled: () => true,
       notificationPreviewEnabled: () => false,
       boardNotificationsEnabled: () => false,
+      agentPicture: () => null,
       ownAgentNotificationLevels: () => new Map(),
       ownNotificationRules: () => null,
     }).forwardAgentEvent(LOCAL_SERVER_ID, {

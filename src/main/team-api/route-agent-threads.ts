@@ -45,6 +45,7 @@ import type { TeamApiAgentTasks } from "./dependencies";
 import { HttpError } from "./http-error";
 import { countSentMessage, type RouteOutcome, type TeamApiRequestContext } from "./request-context";
 import {
+  attachmentIds,
   conversationSnapshotForCapabilities,
   markerExclusionsForCapabilities,
   memberSender,
@@ -161,7 +162,7 @@ export async function routeAgentThreadFiles(
   const message = {
     agentId,
     text: stringField(body, "text", true, INPUT_LIMITS.messageText),
-    attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+    attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
     ...(isString(body.clientMessageId) ? { clientMessageId: body.clientMessageId } : {}),
   };
   if (url.pathname === AGENT_THREAD_FILES_ROUTES.start)
@@ -218,7 +219,7 @@ export async function routeAgentThreadReplies(
     agentId,
     taskId,
     text: stringField(body, "text", true, INPUT_LIMITS.messageText),
-    attachmentDraftIds: stringArray(body, "attachmentDraftIds"),
+    attachmentDraftIds: attachmentIds(body, "attachmentDraftIds"),
     replyToMessageId: stringField(body, "replyToMessageId"),
     ...(isString(body.clientMessageId) ? { clientMessageId: body.clientMessageId } : {}),
   };

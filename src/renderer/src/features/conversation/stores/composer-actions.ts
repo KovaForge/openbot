@@ -31,6 +31,7 @@ import { flush } from "solid-js";
 import { playActionSound } from "../../../action-sounds";
 import { claimDictatedSend, forgetDictatedMessage } from "../../speech/speech-replies";
 import { rememberAttachmentKinds } from "../attachment-analytics";
+import { serverAttachmentLimit } from "../attachment-limit";
 import { type PastedComposerCopy, rememberComposerFile } from "../composer-clipboard";
 import {
   appendRestoredDraft,
@@ -47,7 +48,13 @@ import { conversationRuntime, discardDraft } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget } from "../conversation-types";
 import type { AttachmentUploadStore } from "./attachment-upload-store";
 import { conversationOwnerId } from "./composer-store";
-import { type PendingSend, type PendingSendStore, pendingSendRestorable } from "./pending-send-store";
+import {
+  type PendingSend,
+  type PendingSendOutcome,
+  type PendingSendStore,
+  pendingSendHoldsQueue,
+  pendingSendRestorable,
+} from "./pending-send-store";
 import { busyMessagesSteer } from "./queue-store";
 
 const { t, errorMessage } = currentText();
@@ -115,6 +122,8 @@ export interface ComposerActionsDeps {
   props: ConversationProps;
   agentReady: () => boolean;
   sendReady: () => boolean;
+  canSend: () => boolean;
+  sendsLater: () => boolean;
   attachmentBusy: (target?: ConversationTarget) => boolean;
   uploadFailed: () => boolean;
   refuseUpload: AttachmentUploadStore["refuse"];
@@ -188,6 +197,7 @@ export async function importPastedFiles(
   attached: () => number,
   importData: (data: AttachmentDataInput[]) => Promise<DraftAttachment[]>,
   onAccepted?: (files: readonly File[]) => void,
+  limit: number = INPUT_LIMITS.attachments,
 ): Promise<DraftAttachment[]> {
   const originals = await Promise.all(files);
   const refuse = (message: string) =>
@@ -195,8 +205,7 @@ export async function importPastedFiles(
       message,
       originals.map(({ name, size }) => ({ name, size })),
     );
-  if (originals.length + attached() > INPUT_LIMITS.attachments)
-    throw refuse(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }));
+  if (originals.length + attached() > limit) throw refuse(t("composer.error.attachmentLimit", { limit }));
   const tooLarge = originals.find((file) => file.size > ATTACHMENT_LIMITS.fileBytes);
   if (tooLarge) throw refuse(t("error.attachment.namedFileTooLarge", { name: tooLarge.name }));
   if (originals.reduce((total, file) => total + file.size, 0) > ATTACHMENT_LIMITS.totalBytes)
@@ -233,11 +242,13 @@ function pastedReferences(attachments: readonly DraftAttachment[], source?: Clip
   return rewriteAttachmentReferences(source.text, ({ attachmentId }) => bySource.get(attachmentId));
 }
 
-function attachmentSlots(draft: ComposerDraft): number {
-  return Math.max(INPUT_LIMITS.attachments - draft.attachments.length, 0);
-}
-
 export function createComposerActions(deps: ComposerActionsDeps) {
+  const attachmentLimit = () => serverAttachmentLimit(deps.props.server);
+
+  function attachmentSlots(draft: ComposerDraft): number {
+    return Math.max(attachmentLimit() - draft.attachments.length, 0);
+  }
+
   function storeQueueEdit(edit: StoredQueueEdit): void {
     if (deps.persistQueueEdit) window.localStorage.setItem(QUEUE_EDIT_STORAGE_KEY, JSON.stringify(edit));
   }
@@ -322,7 +333,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       },
     }));
     if (accepted.length < selected.length) {
-      const exceeded = t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments });
+      const exceeded = t("composer.error.attachmentLimit", { limit: attachmentLimit() });
       deps.refuseUpload(target, selected.slice(accepted.length), exceeded);
     }
     deps.setShowComposerActions(false);
@@ -365,6 +376,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
         () => draft().attachments.length,
         (data) => agent.importAttachmentData(data, target.serverId),
         previews.onAccepted,
+        attachmentLimit(),
       );
       const retained = await addAttachments(imported, target);
       if (retained.length === 0) return fallback();
@@ -865,8 +877,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.props.agentStatus.providers?.some((status) => status.id === provider && status.state === "outdated")
     )
       return false;
-    if (draft.attachments.length > INPUT_LIMITS.attachments) {
-      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
+    if (draft.attachments.length > attachmentLimit()) {
+      deps.setComposerError(t("composer.error.attachmentLimit", { limit: attachmentLimit() }), target);
       return false;
     }
     if (
@@ -879,7 +891,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     deps.stopComposerTyping();
     deps.setComposerError(null, target);
     deps.clearConversationError(target);
-    queueSend(target, draft, text, voice, steer);
+    queueSend(target, draft, text, { voice, steer });
     deps.clearSubmittedDraft(target, submittedSnapshot ?? draft);
     return true;
   }
@@ -905,9 +917,10 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       !deps.props.channel &&
       !welcomeRuns(target) &&
       !hostSteers() &&
+      !deps.sendsLater() &&
       (Boolean(deps.props.activeTurnId) ||
         deps.orderedQueuedDeliveries().length > 0 ||
-        deps.pendingSends.list(target).some((send) => send.state !== "failed"))
+        deps.pendingSends.list(target).some((send) => send.state !== "failed" && send.state !== "expired"))
     );
   }
 
@@ -915,8 +928,11 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     target: ConversationTarget,
     draft: ComposerDraft,
     text: string,
-    voice?: VoiceSend,
-    steer = false,
+    {
+      voice,
+      steer,
+      onResult,
+    }: { voice?: VoiceSend | undefined; steer?: boolean; onResult?: (outcome: PendingSendOutcome) => void } = {},
   ): void {
     const onScreen = () => targetShown(target);
     if (onScreen()) deps.followSentMessage();
@@ -933,28 +949,37 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     const voiceRecordingDraftId = voice?.recordingDraftId ?? null;
     const dictatedSent = claimDictatedSend(target);
     const spoken = voice !== undefined;
-    const input = { draft, text, retrySafe, voiceRecordingDraftId, spoken, queued, sentDuringWelcome };
-    deps.pendingSends.add(target, input, async (pending) => {
-      rememberAttachmentKinds(pending.draft.attachments);
-      const sentFromOldMessages = onScreen() && deps.props.discontinuous === true;
-      const result = await send(
-        pending.text,
-        pending.draft.attachments.map((item) => item.id),
-        pending.draft.replyToMessageId,
-        target,
-        pending.clientMessageId,
-        pending.voiceRecordingDraftId ?? undefined,
-        pending.spoken,
-      );
-      if ("messageId" in result) {
-        dictatedSent?.(result.messageId);
-        if (steer && onScreen()) steerQueued?.(result.messageId);
-        if (sentFromOldMessages && onScreen()) void deps.leaveOldMessages();
-      } else {
+    const channel = Boolean(deps.props.channel);
+    const input = { channel, draft, text, retrySafe, voiceRecordingDraftId, spoken, queued, sentDuringWelcome };
+    deps.pendingSends.add(target, input, {
+      deliver: async (pending) => {
+        rememberAttachmentKinds(pending.draft.attachments);
+        const sentFromOldMessages = onScreen() && deps.props.discontinuous === true;
+        const result = await send(
+          pending.text,
+          pending.draft.attachments.map((item) => item.id),
+          pending.draft.replyToMessageId,
+          target,
+          pending.clientMessageId,
+          pending.voiceRecordingDraftId ?? undefined,
+          pending.spoken,
+        );
+        if ("messageId" in result) {
+          dictatedSent?.(result.messageId);
+          if (steer && onScreen()) steerQueued?.(result.messageId);
+          if (sentFromOldMessages && onScreen()) void deps.leaveOldMessages();
+        }
+        return result;
+      },
+      online: () => {
+        const current = deps.props.server;
+        return current?.id === target.serverId && (current.kind !== "remote" || current.state === "online");
+      },
+      onFailed: () => {
         playActionSound("error");
         voice?.onFailed();
-      }
-      return result;
+      },
+      onResult,
     });
   }
 
@@ -968,8 +993,8 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     if (!target || deps.currentEditingDeliveryId()) return;
     const failed = deps.pendingSends.list(target).find((send) => send.clientMessageId === clientMessageId);
     if (!failed || !pendingSendRestorable(failed)) return;
-    if (appendRestoredDraft(deps.currentDraft(), failed.draft).attachments.length > INPUT_LIMITS.attachments) {
-      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.attachments }), target);
+    if (appendRestoredDraft(deps.currentDraft(), failed.draft).attachments.length > INPUT_LIMITS.messageAttachments) {
+      deps.setComposerError(t("composer.error.attachmentLimit", { limit: INPUT_LIMITS.messageAttachments }), target);
       return;
     }
     const removed = deps.pendingSends.remove(target, clientMessageId);
@@ -1029,7 +1054,7 @@ export function createComposerActions(deps: ComposerActionsDeps) {
       deps.stopVoiceRecording();
       return;
     }
-    if (voiceHoldsSend() || !deps.sendReady()) return;
+    if (voiceHoldsSend() || !(deps.sendReady() || deps.canSend())) return;
     dropVoiceStartBeforeSend(deps.currentDraft());
     void submitMessage();
   }
@@ -1111,9 +1136,16 @@ export function createComposerActions(deps: ComposerActionsDeps) {
     return true;
   }
 
-  function sendCardReplyNow(body: string, target = deps.currentTarget()): boolean {
-    if (!target || !targetShown(target) || sendWaits(target)) return false;
-    return sendCardMessage(body, target);
+  async function sendCardReplyNow(body: string, target = deps.currentTarget()): Promise<"sent" | "unconfirmed" | null> {
+    if (!target || !targetShown(target) || deps.submitting() || !deps.agentReady() || sendWaits(target)) return null;
+    if (deps.pendingSends.list(target).some(pendingSendHoldsQueue)) return null;
+    const send = await new Promise<PendingSendOutcome>((resolve) => {
+      queueSend(target, { text: body, attachments: [], replyToMessageId: null }, body, { onResult: resolve });
+    });
+    if (typeof send === "string") return send;
+    deps.pendingSends.remove(target, send.clientMessageId);
+    if (send.error) throw new Error(send.error);
+    return null;
   }
 
   async function sendCardFile(body: string, file: File): Promise<boolean> {

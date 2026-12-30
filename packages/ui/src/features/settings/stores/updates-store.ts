@@ -98,7 +98,7 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
   async function runAction(): Promise<void> {
     if (presentation().busy || !presentation().supported) return;
     setError(null);
-    const installing = props.updateStatus.phase === "ready";
+    const installing = props.updateStatus.phase === "ready" && !needsManualDownload(props.updateStatus);
     try {
       await props.onUpdateAction();
     } catch (failure) {
@@ -128,7 +128,8 @@ export function createSettingsUpdatesStore(props: UpdatesStoreProps) {
 
   const [idleRestartBusy, setIdleRestartBusy] = createSignal(false);
   const idleRestart = () => (props.updateStatus.phase === "installing" ? undefined : props.updateStatus.idleRestart);
-  const idleRestartInstalls = () => props.updateStatus.phase === "ready" && !presentation().managed;
+  const idleRestartInstalls = () =>
+    props.updateStatus.phase === "ready" && !presentation().managed && !needsManualDownload(props.updateStatus);
   const idleRestartOffered = () => Boolean(props.onRestartWhenIdle) && props.updateStatus.phase !== "installing";
 
   async function changeIdleRestart(action: (() => Promise<void>) | undefined, fallback: AppTextKey): Promise<void> {

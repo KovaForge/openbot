@@ -317,6 +317,7 @@ function measureIpcEvents() {
     desktopNotificationsEnabled: () => false,
     notificationPreviewEnabled: () => false,
     boardNotificationsEnabled: () => false,
+    agentPicture: () => null,
     ownAgentNotificationLevels: () => new Map(),
     ownNotificationRules: () => null,
   });

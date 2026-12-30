@@ -25,6 +25,7 @@ const ROUTING_ID_KEYS: ReadonlySet<string> = new Set([
   "deliveryId",
   "runId",
   "providerAccountId",
+  "avatarVersion",
   "cardId",
   "channelId",
   "dedupeKey",

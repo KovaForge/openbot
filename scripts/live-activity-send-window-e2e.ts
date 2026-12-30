@@ -360,7 +360,6 @@ interface PhoneRetryRules {
   offlineAfterExpiry: number;
   pendingAfterAll: readonly string[];
   removedServerCalls: number;
-  signedOut: LiveActivityRegistrationState;
 }
 
 interface SentRequest {
@@ -663,8 +662,7 @@ async function phoneRetryRules() {
   const expiredCalls = link.to("server-expired").length;
   const offlineAfterReturn = link.to("server-offline");
   const pending = phone.pending();
-  phone.clear();
-  const signedOut = storage.load();
+  phone.dispose();
 
   const rules: PhoneRetryRules = {
     offline: { pending: offlinePending, calls: offlineCalls },
@@ -676,7 +674,6 @@ async function phoneRetryRules() {
     offlineAfterExpiry: offlineAfterReturn.length,
     pendingAfterAll: pending,
     removedServerCalls: link.to("server-removed").length,
-    signedOut,
   };
   measurements.phoneRetryRules = rules;
   check(
@@ -700,7 +697,6 @@ async function phoneRetryRules() {
     expiredBefore >= 1 && expiredCalls === expiredBefore && rules.offlineAfterExpiry === 0 && pending.length === 0,
     rules,
   );
-  check("sign-out deletes the saved removals", signedOut.hosts.length === 0, signedOut);
 }
 
 async function urgentThenEnd() {

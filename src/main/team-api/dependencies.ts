@@ -36,6 +36,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { McpManagementInput, McpManagementState } from "@openbot/contracts/openbot-mcp";
 import type { TeamClientUseKind } from "@openbot/contracts/team-protocol/client-kind-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import type { WatchRelaySetup } from "@openbot/contracts/team-protocol/watch-relay-v1";
 import type { WorkflowSpotEvent } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type { Logger } from "@openbot/logging";
@@ -213,6 +214,7 @@ type TeamApiAgentMethods = Pick<
   | "resolveAvatar"
   | "readConversation"
   | "readConversationFor"
+  | "readConversationHeaderFor"
   | "readConversationMetadataFor"
   | "readConversationPageFor"
   | "searchConversationMessages"
@@ -280,6 +282,7 @@ export type TeamApiAgents = TeamApiAgentMethods & {
   studioHistory?: AgentService["studioHistory"];
   runningTurnSteps?: AgentService["runningTurnSteps"];
   studioShare?: AgentService["studioShare"];
+  studioApp?: AgentService["studioApp"];
   routineCalendarRows?: AgentService["routineCalendarRows"];
   followUps?: Pick<
     AgentService["followUps"],
@@ -378,6 +381,7 @@ export type TeamApiSignInRelay = Pick<
   | "startProvider"
   | "startProviderAccount"
   | "startLink"
+  | "startEmail"
   | "status"
   | "complete"
   | "cancel"
@@ -746,6 +750,7 @@ export type TeamApiMailbox = Pick<MailboxStore, "resolveAttachment"> &
 export interface TeamApiAttachmentPreviews {
   file(attachmentId: string, source: PreviewFile): Effect.Effect<PreviewFile | null>;
   thumbhash?(attachmentId: string, source: PreviewFile): Effect.Effect<string | null, unknown>;
+  poster?(attachmentId: string, video: PreviewFile): Effect.Effect<PreviewFile | null>;
 }
 export type TeamApiSidebarLayout = Pick<
   SidebarLayoutStore,
@@ -848,6 +853,10 @@ export type TeamApiNearWallet = Pick<
   | "receiveSignature"
 >;
 
+interface TeamApiSpokenReplies {
+  subscribe(listener: (event: SpokenReplyEvent, memberId: string | null) => void): () => void;
+}
+
 export type TeamApiLiveVoice = Pick<AgentService, "prepareVoiceAgent" | "startLiveVoice" | "stopLiveVoice"> & {
   subscribe(listener: (event: VoiceLiveEvent, memberId: string | null) => void): () => void;
 };
@@ -920,6 +929,7 @@ export interface TeamApiOptions {
   backgroundProcesses?: TeamApiBackgroundProcesses;
   liveVoice?: TeamApiLiveVoice;
   geminiLive?: TeamApiGeminiLiveVoice;
+  spokenReplies?: TeamApiSpokenReplies;
   voiceTranscription?: TeamApiVoiceTranscription;
   clientBrowser?: TeamApiClientBrowser;
   clientComputer?: TeamApiClientComputer;

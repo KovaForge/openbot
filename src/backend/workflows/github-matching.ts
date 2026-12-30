@@ -142,6 +142,7 @@ export function githubEventFacts(
       data: {
         action,
         ...itemData(subject, item),
+        ...(pullRequest ? headBranchData(subject) : {}),
         ...(label && action === "labeled" ? { label } : {}),
         ...(assignee && action === "assigned" ? { assignee } : {}),
         ...(reviewer && action === "review_requested" ? { reviewer } : {}),
@@ -202,6 +203,7 @@ export function githubEventFacts(
       data: {
         action,
         ...itemData(pull, item),
+        ...headBranchData(pull),
         review: {
           author: text(record(review.user)?.login),
           state: text(review.state),
@@ -220,6 +222,7 @@ export function githubEventFacts(
     const number = pull?.number;
     if (!pull || !isPositiveInteger(number)) return null;
     const item: WorkflowGitHubItem = { repository: fullName, number, pullRequest: true, title: "" };
+    const headBranch = text(suite.head_branch);
     return {
       ...base,
       events: ["pr.checksFailed"],
@@ -235,7 +238,8 @@ export function githubEventFacts(
         number,
         pullRequest: true,
         url: `https://github.com/${fullName}/pull/${number}`,
-        checks: { conclusion, app: text(record(suite.app)?.name), headBranch: text(suite.head_branch) },
+        ...(headBranch ? { headBranch } : {}),
+        checks: { conclusion, app: text(record(suite.app)?.name), headBranch },
       },
     };
   }
@@ -399,4 +403,9 @@ function itemData(subject: DynamicRecord, item: WorkflowGitHubItem): DynamicReco
     state: text(subject.state),
     labels: labelsOf(subject),
   };
+}
+
+function headBranchData(pull: DynamicRecord): DynamicRecord {
+  const headBranch = text(record(pull.head)?.ref);
+  return headBranch ? { headBranch } : {};
 }

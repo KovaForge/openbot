@@ -5,6 +5,7 @@ import { useNavigation } from "../../navigation";
 import { usePlatform } from "../../platform";
 import { useTurns } from "../../turns";
 import { useAuth } from "../account/account-context";
+import { useAgentThreads } from "../agent-threads/agent-threads-context";
 import { useAgents } from "../agents/agents-context";
 import { withHostAccountUsage } from "../agents/host-provider-accounts";
 import { useBrowserTabs } from "../browser/browser-context";
@@ -62,7 +63,8 @@ function useDesktopChannelEnvironment(): Omit<ChannelConversationEnvironment, "c
     }
     return withHostAccountUsage(auth.accountUsage(), hostAccountLimits());
   });
-  const { approvals, pendingPrompts, usageLimits } = useTurns();
+  const { chatRefused } = useAgentThreads();
+  const { approvals, pendingPrompts, usageLimits, heldModels, channelTurns } = useTurns();
   const takeovers = createMemo(() => {
     const requests: BrowserTakeoverRequest[] = [];
     for (const event of Object.values(pendingPrompts()))
@@ -106,8 +108,11 @@ function useDesktopChannelEnvironment(): Omit<ChannelConversationEnvironment, "c
     approvals,
     takeovers,
     prompts,
+    channelTurns: () => Object.values(channelTurns()).flat(),
+    chatRefused,
     pausedAgentIds: userPausedAgentIds,
     usageLimits,
+    heldModels,
   };
 }
 
@@ -159,12 +164,12 @@ function DesktopChannelConversation(props: {
   const device = () => platform.appInfo()?.platform;
   const scope = useServerScope();
   const connectors = useConnectors();
-  const { selectAgent, messageFocusRequest } = useNavigation();
+  const { selectAgent, canOpenAgent, messageFocusRequest } = useNavigation();
   const { teamPresence } = usePresence();
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
   const appLinks = useConversationAppLinks();
   const { skillsMarketplaceOpen, openMarketplaceApp, generalSettings } = useSettings();
-  const { agentStatus, agentList, updateAgent, setAgentAvatar } = useAgents();
+  const { agentStatus, agentList, allProfiles, updateAgent, setAgentAvatar } = useAgents();
   const { usageLimits } = useTurns();
   const {
     browserTabs,
@@ -219,6 +224,8 @@ function DesktopChannelConversation(props: {
       agent={undefined}
       agents={agentList()}
       mentionAgents={view.mentionAgents()}
+      namedAgents={allProfiles()}
+      canOpenAgent={canOpenAgent}
       modelOptions={[]}
       messages={view.messages()}
       unreadCount={view.unreadCount()}

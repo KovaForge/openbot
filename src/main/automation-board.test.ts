@@ -104,6 +104,7 @@ beforeEach(async () => {
   server = new AutomationServer({
     root,
     listAgents: agents,
+    renderAvatar: unused,
     agentActivity: () => new Map(),
     agentDefaults: () => DEFAULT_AGENT_DEFAULTS,
     listRoutines: () => [],

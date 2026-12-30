@@ -122,8 +122,9 @@ export class OpenBotDatabase {
     readonly userDataPath: string,
     checkIntegrity?: DatabaseCoreOptions["checkIntegrity"],
     findDamagedIndexes?: FindDamagedIndexes,
+    readAhead?: DatabaseCoreOptions["readAhead"],
   ) {
-    this.#core = new DatabaseCore({ userDataPath, checkIntegrity });
+    this.#core = new DatabaseCore({ userDataPath, checkIntegrity, readAhead });
     this.#indexRepair = new IndexRepair({ core: this.#core, findDamagedIndexes });
     this.usage = new AgentUsage(this.#core);
     this.#conversations = new ConversationQueries({ core: this.#core });
@@ -282,6 +283,12 @@ export class OpenBotDatabase {
     return this.#conversations.readConversationRuntime(agentId, threadId);
   }
 
+  readConversationRuntimes(
+    pairs: readonly { agentId: string; threadId: string }[],
+  ): Map<string, { activeTurnId: string | null; latestMessage: ConversationMessage | null }> {
+    return this.#conversations.readConversationRuntimes(pairs);
+  }
+
   readTurnMessagesOfItemType(
     agentId: string,
     threadId: string,
@@ -358,6 +365,10 @@ export class OpenBotDatabase {
 
   readLatestConversation(agentId: string, threadId: string | null, limit?: number): ConversationSnapshot {
     return this.#conversations.readLatestConversation(agentId, threadId, limit);
+  }
+
+  readConversationHeader(agentId: string, threadId: string | null) {
+    return this.#conversations.readConversationHeader(agentId, threadId);
   }
 
   readConversationMetadata(agentId: string, threadId: string | null, options: ConversationMarkerExclusions) {
@@ -682,6 +693,13 @@ export class OpenBotDatabase {
 
   activeProviderSession(threadId: string, provider: AgentProviderId): ProviderSession | null {
     return this.#sessions.activeProviderSession(threadId, provider);
+  }
+
+  activeProviderExternalSessionIds(threadIds: readonly string[]): {
+    byThreadProvider: Map<string, string>;
+    activeThreads: Set<string>;
+  } {
+    return this.#sessions.activeProviderExternalSessionIds(threadIds);
   }
 
   threadHasEvent(threadId: string, eventType: string): boolean {

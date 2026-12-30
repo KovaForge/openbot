@@ -176,6 +176,7 @@ export interface ChannelSideThread {
   openTasks: number;
   workingAgentIds?: string[] | undefined;
   stoppedWork?: ChannelStoppedWork[] | undefined;
+  failedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads: ChannelThread[];
 }
@@ -226,6 +227,7 @@ export interface ChannelTask {
   seenDependencies?: string[];
   historyScope?: ChannelHistoryScope;
   unexpectedStop?: { revision: number; at: string };
+  failure?: { revision: number; at: string };
 }
 
 export interface ChannelMessage {
@@ -269,12 +271,14 @@ export interface ChannelSummary extends Channel {
   openTasks?: number;
   workingAgentIds?: string[] | undefined;
   stoppedWork?: ChannelStoppedWork[] | undefined;
+  failedWork?: ChannelStoppedWork[] | undefined;
   lastMessage: ChannelPreview | null;
   threads?: ChannelThread[];
 }
 
 export const CHANNEL_WAIT_AGENT_LIMIT = 16;
 export const CHANNEL_WAIT_FOLDER_NAME_LIMIT = 255;
+export const CHANNEL_WAIT_SERVICE_NAME_LIMIT = 128;
 
 export type ChannelTaskWait =
   | { taskId: string; agentId: string; reason: "agent-busy"; channelId: string; channelName: string }
@@ -288,7 +292,8 @@ export type ChannelTaskWait =
       holderAgentId?: string;
     }
   | { taskId: string; agentId: string; reason: "agent-working" }
-  | { taskId: string; agentId: string; reason: "queue-held"; hold?: ChannelQueueHold };
+  | { taskId: string; agentId: string; reason: "queue-held"; hold?: ChannelQueueHold }
+  | { taskId: string; agentId: string; reason: "service-silent"; service: string };
 
 export const CHANNEL_QUEUE_HOLDS = ["task-limit", "agent-restarting", "server-busy", "agent-busy", "one-turn"] as const;
 export type ChannelQueueHold = (typeof CHANNEL_QUEUE_HOLDS)[number];
@@ -554,6 +559,15 @@ export function channelPageTasks(
   return tasks.filter((task) => openRuns.has(task.rootTaskId) || linked(task));
 }
 
+export function ownChannelTurns<Turn extends { agentId: string; channelId: string }>(
+  { channel, tasks }: Pick<ChannelPage, "tasks"> & { channel: Pick<Channel, "id" | "archived"> },
+  turns: readonly Turn[],
+): Turn[] {
+  if (channel.archived) return [];
+  const taskWorkers = new Set(tasks.flatMap((task) => (task.state === "running" ? [task.ownerAgentId] : [])));
+  return turns.filter((turn) => turn.channelId === channel.id && !taskWorkers.has(turn.agentId));
+}
+
 export function earlierChannelMessages(current: ChannelPage, page: ChannelPage): ChannelMessage[] {
   const first = page.messages[0]?.sequence;
   if (!first || page.olderCursor === null || current.olderCursor === page.olderCursor) return [];
@@ -647,6 +661,8 @@ export function decodeChannelPage(value: unknown): ChannelPage {
 function isChannelTaskWait(value: unknown): value is ChannelTaskWait {
   if (!isDynamicRecord(value) || !isIdentifier(value.taskId) || !isIdentifier(value.agentId)) return false;
   if (value.reason === "agent-working") return true;
+  if (value.reason === "service-silent")
+    return isBoundedString(value.service, CHANNEL_WAIT_SERVICE_NAME_LIMIT) && value.service.length > 0;
   if (value.reason === "queue-held") return value.hold === undefined || isOneOf(CHANNEL_QUEUE_HOLDS, value.hold);
   if (value.reason === "channel-full")
     return (
@@ -687,6 +703,7 @@ function isChannelSummary(value: unknown): value is ChannelSummary {
     (value.openTasks === undefined || isCount(value.openTasks)) &&
     (value.workingAgentIds === undefined || isChannelWorkingAgentIds(value.workingAgentIds)) &&
     (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
+    (value.failedWork === undefined || isChannelStoppedWork(value.failedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     (value.threads === undefined ||
       (Array.isArray(value.threads) &&
@@ -743,6 +760,7 @@ function isChannelSideThread(value: unknown): value is ChannelSideThread {
     isCount(value.openTasks) &&
     (value.workingAgentIds === undefined || isChannelWorkingAgentIds(value.workingAgentIds)) &&
     (value.stoppedWork === undefined || isChannelStoppedWork(value.stoppedWork)) &&
+    (value.failedWork === undefined || isChannelStoppedWork(value.failedWork)) &&
     (value.lastMessage === null || isChannelPreview(value.lastMessage)) &&
     Array.isArray(value.threads) &&
     value.threads.every(isChannelThread)

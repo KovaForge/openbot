@@ -515,6 +515,10 @@ export class ClientComputerClient {
     });
   };
 
+  hasRunningCommands(): boolean {
+    return this.#running.size > 0;
+  }
+
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;

@@ -23,7 +23,7 @@ const waitOwnerSchema = z
   .trim()
   .min(1)
   .max(INPUT_LIMITS.identifier)
-  .describe("Stable id from list_agents. Omit it for your own waits.");
+  .describe("Id from list_agents. Omit for your own.");
 
 export const awaitEventToolSchema = z.strictObject({
   note: z.string().trim().min(1).max(INPUT_LIMITS.agentWaitNote),
@@ -249,18 +249,7 @@ export class AgentWaits {
       });
     } catch (error) {
       if (!(error instanceof AgentWaitLimitError)) throw error;
-      return {
-        success: false,
-        contentItems: [
-          {
-            type: "inputText",
-            text: JSON.stringify({
-              error: error.message,
-              waits: this.#store.list(caller.agentId).map(waitSummary),
-            }),
-          },
-        ],
-      };
+      return this.#refusalWithWaits(error.message, caller.agentId);
     }
     this.#changed(caller.agentId);
     const openWaits = this.#store.count(caller.agentId);
@@ -285,8 +274,7 @@ export class AgentWaits {
     const agentId = this.#waitOwner(parsed.data.agentId, caller);
     const existing = this.#store.get(agentId, parsed.data.waitId);
     const wakeDeliveryId = existing?.wakeDeliveryId ?? null;
-    if (!this.#store.delete(agentId, parsed.data.waitId))
-      return openBotToolFailure(sourceText("error.backend.agentWaitGone"));
+    if (!this.#store.delete(agentId, parsed.data.waitId)) return this.#closeRefusal(agentId, parsed.data.waitId);
     if (wakeDeliveryId !== null && existing) {
       const kept = this.#closedByWake.get(wakeDeliveryId) ?? [];
       if (!kept.some((entry) => entry.id === existing.id)) {
@@ -308,6 +296,22 @@ export class AgentWaits {
       closed: parsed.data.waitId,
       ...(answerDue ? { status: "shown", note: ANSWER_DUE_NOTE } : {}),
     });
+  }
+
+  #closeRefusal(agentId: string, waitId: string): OpenBotToolResponse {
+    const holder = this.#store.agentOf(waitId);
+    return holder === null
+      ? this.#refusalWithWaits(sourceText("error.backend.agentWaitUnknown"), agentId)
+      : openBotToolFailure(sourceText("error.backend.agentWaitOtherAgent", { agentId: holder }));
+  }
+
+  #refusalWithWaits(error: string, agentId: string): OpenBotToolResponse {
+    return {
+      success: false,
+      contentItems: [
+        { type: "inputText", text: JSON.stringify({ error, waits: this.#store.list(agentId).map(waitSummary) }) },
+      ],
+    };
   }
 
   #listWaits(params: DynamicToolCallParams, caller: AgentWaitCaller): OpenBotToolResponse {

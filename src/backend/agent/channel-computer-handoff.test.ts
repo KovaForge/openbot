@@ -53,6 +53,8 @@ function makeFakeComputer(): FakeComputer {
   const hub: ClientComputer = {
     computers: (memberId) => (online.has(memberId) ? [info(memberId)] : []),
     lostComputers: () => [],
+    hadComputerUse: () => false,
+    waitForComputerUse: () => Effect.void,
     call: () => Effect.die(new Error("unused")),
     onComputerOnline: (listener) => {
       listeners.add(listener);

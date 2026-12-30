@@ -32,7 +32,7 @@ export interface ConversationHeaderProps {
 export interface ConversationHeaderPendingModel {
   running: string;
   next: string;
-  waitsForThreads?: boolean | undefined;
+  waitsFor?: "otherWork" | "backgroundWork" | undefined;
   onKeepRunning?: (() => void) | undefined;
 }
 
@@ -48,7 +48,21 @@ function PendingModelBadge(props: { change: ConversationHeaderPendingModel }) {
   );
 }
 
-function ThreadsHoldModel(props: { change: ConversationHeaderPendingModel }) {
+const MODEL_WAIT_TEXT = {
+  otherWork: {
+    label: "conversation.header.modelAfterWork",
+    detail: "conversation.header.modelAfterWorkDetail",
+  },
+  backgroundWork: {
+    label: "conversation.header.modelAfterBackground",
+    detail: "conversation.header.modelAfterBackgroundDetail",
+  },
+} as const;
+
+function WorkHoldsModel(props: {
+  change: ConversationHeaderPendingModel;
+  work: NonNullable<ConversationHeaderPendingModel["waitsFor"]>;
+}) {
   const { t } = useText();
   const [open, setOpen] = createSignal(false);
   const keep = () => {
@@ -61,12 +75,12 @@ function ThreadsHoldModel(props: { change: ConversationHeaderPendingModel }) {
         class={`${badgeVariants({ variant: "info-light" })} conversation-model-pending conversation-model-wait-trigger`}
       >
         <Clock3 aria-hidden="true" />
-        {t("conversation.header.modelAfterThreads")}
+        {t(MODEL_WAIT_TEXT[props.work].label)}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content class="ui-popover-menu-surface conversation-model-wait">
           <Popover.Description class="conversation-model-wait-detail">
-            {t("conversation.header.modelAfterThreadsDetail", props.change)}
+            {t(MODEL_WAIT_TEXT[props.work].detail, { running: props.change.running, next: props.change.next })}
           </Popover.Description>
           <Show when={props.change.onKeepRunning}>
             <Button variant="outline" size="sm" type="button" onClick={keep}>
@@ -224,8 +238,8 @@ export function ConversationHeader(props: ConversationHeaderProps) {
         </Show>
         <Show when={props.agent && props.pendingModel}>
           {(change) => (
-            <Show when={change().waitsForThreads} fallback={<PendingModelBadge change={change()} />}>
-              <ThreadsHoldModel change={change()} />
+            <Show when={change().waitsFor} fallback={<PendingModelBadge change={change()} />}>
+              {(work) => <WorkHoldsModel change={change()} work={work()} />}
             </Show>
           )}
         </Show>

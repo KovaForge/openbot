@@ -58,6 +58,7 @@ export interface ServerModeOptions {
   centralAuth: Pick<
     CentralAuthManager,
     | "getState"
+    | "hasUnreadableKeyringSession"
     | "requestEmailCode"
     | "cancelCompanySignIn"
     | "verifyEmailCode"
@@ -265,11 +266,14 @@ export class ServerMode {
   #status(): ServerModeAnswer {
     const account = this.#options.centralAuth.getState();
     const host = this.#options.host.getStatus();
+    const recovery = this.#options.centralAuth.hasUnreadableKeyringSession();
     return {
       status: 200,
       lines: {
         version: this.#options.version,
         account: account.status,
+        account_reason: recovery ? "keyring_changed" : null,
+        account_recovery: recovery ? sourceText("status.host.sessionRecovery") : null,
         email: account.status === "signed_in" ? account.user.email : null,
         account_issue: account.status === "error" ? account.issue.code : null,
         account_message: account.status === "error" ? account.issue.message : null,
