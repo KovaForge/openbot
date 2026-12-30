@@ -658,6 +658,7 @@ export const messages = {
     many: "Esta pergunta aceita até {count} opções. Remova algumas e envie a resposta novamente.",
     other: "Esta pergunta aceita até {count} opções. Remova algumas e envie a resposta novamente.",
   },
+  "error.backend.uiBlockRequesterOnly": "Só quem fez o pedido pode responder.",
   "error.backend.approvalInactive": "Esta aprovação deixou de estar ativa.",
   "error.backend.feedbackNeedsPhone":
     "Só o app do OpenBot para celular pode enviar este relato, porque ele adiciona a versão e o registro de suporte do celular. Abra este chat no celular. Se você vir esta mensagem lá, atualize o app do celular.",

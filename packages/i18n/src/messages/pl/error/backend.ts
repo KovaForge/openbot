@@ -638,6 +638,7 @@ export const messages = {
     many: "To pytanie przyjmuje maksymalnie {count} opcji. Usuń część z nich i wyślij odpowiedź ponownie.",
     other: "To pytanie przyjmuje maksymalnie {count} opcji. Usuń część z nich i wyślij odpowiedź ponownie.",
   },
+  "error.backend.uiBlockRequesterOnly": "Odpowiedzieć może tylko osoba, która o to poprosiła.",
   "error.backend.approvalInactive": "To zatwierdzenie nie jest już aktywne.",
   "error.backend.feedbackNeedsPhone":
     "To zgłoszenie może wysłać tylko aplikacja OpenBot na telefon, bo dodaje wersję i dziennik pomocy telefonu. Otwórz ten czat na telefonie. Jeśli zobaczysz tam ten komunikat, zaktualizuj aplikację na telefonie.",

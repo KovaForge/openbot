@@ -21,7 +21,7 @@ WINDOW=${OPENBOT_FORK_WINDOW:-}
 STALE_HOURS=${OPENBOT_FORK_STALE_HOURS:-12}
 CARD_GRACE_MINUTES=${OPENBOT_FORK_CARD_GRACE_MINUTES:-10}
 # Card button ids that OpenBot itself acts on. openbot-fork-switch-test.sh checks them against the source.
-HOST_ACTION_IDS="'send', 'send-always', 'archive'"
+HOST_ACTION_IDS="'send', 'send-always', 'archive', 'continue-privately'"
 HEALTH_START=${OPENBOT_FORK_HEALTH_START:-180}
 HEALTH_STABLE=${OPENBOT_FORK_HEALTH_STABLE:-120}
 ONLINE_WAIT=${OPENBOT_FORK_ONLINE_WAIT:-30}

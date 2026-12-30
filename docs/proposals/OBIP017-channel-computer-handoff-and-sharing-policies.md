@@ -18,7 +18,8 @@ Extends OpenBot's shared-computer (`user_computer`) system so requests made in c
 ### 17.1 Private direct-chat handoff for channel computer requests + 7-day persistence
 
 - Keeps the `IN_CHANNEL` ban on `user_computer` inside shared channels.
-- When a single person's channel request hits that refusal for an agent they can chat with, OpenBot continues the request automatically in a private side thread (`private_member_id`, migration `0096-private-agent-threads.ts`) visible only to that requester.
+- A `user_computer` call alone never moves a request. When a single person's channel request calls it for an agent they can chat with, OpenBot shows an approval card in the channel that only that person can answer. It names no computer, path, or command. A task shows one card at a time and does not ask again after a decline; an unanswered card moves nothing.
+- After the requester approves, OpenBot checks their chat access again and continues the original request in a private side thread (`private_member_id`, migration `0096-private-agent-threads.ts`) visible only to that requester.
 - Non-user deliveries, scripts, reminders, routines, messaging turns, multi-member work, and outside-board authors never trigger a handoff.
 - The channel shows only one short line with a link only the requester can open, plus a detail-free completion/failure note later; computer names, paths, output, and files never enter the channel.
 - Private threads, attachments, storage usage, waits, pins, approvals, runtime snapshots, Watch commands, and notifications are strictly scoped to the owner.
@@ -34,6 +35,8 @@ Extends OpenBot's shared-computer (`user_computer`) system so requests made in c
 - `src/backend/migrations/0096-private-agent-threads.ts`
 - `src/backend/agent/channel-computer-handoff.ts`
 - `src/backend/agent/channel-computer-handoff.test.ts`
+- `src/backend/agent/computer-handoff-card.ts`
+- `src/backend/agent/channel-computer-consent.test.ts`
 - `src/backend/agent-threads/private-thread-visibility.ts`
 - `src/backend/agent/computer-requester-origin.ts`
 - `src/backend/agent/computer-requester-origin.test.ts`

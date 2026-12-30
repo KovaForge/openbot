@@ -354,6 +354,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "أرشفة",
   "status.agent.archiveThreads.stillOpen": "ما زالت مفتوحة لأنها قيد الاستخدام مجددًا: {threads}",
+  "status.agent.computerHandoff.title": "{name}، هل تريد استخدام حاسوبك الخاص لهذا؟",
+  "status.agent.computerHandoff.preview":
+    "لا يمكن أن يجيب إلا صاحب الطلب. إذا تابعت، تُنفَّذ هذه الخطوة في سلسلة محادثة خاصة مع طلبك وتبقى تفاصيلها هناك. لا يظهر في هذه القناة سوى إشعار عند البدء وعند الانتهاء.",
+  "status.agent.computerHandoff.approve": "المتابعة بشكل خاص",
+  "status.agent.computerHandoff.stay": "البقاء في هذه القناة",
   "status.agent.gmailSend.title": "هل تريد إرسال هذه الرسالة؟",
   "status.agent.gmailSend.from": "من",
   "status.agent.gmailSend.to": "إلى",

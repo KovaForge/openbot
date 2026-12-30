@@ -655,6 +655,7 @@ export const messages = {
   },
   "error.backend.uiBlockAnswerInvalid": "Dit antwoord past niet bij het blok van de agent.",
   "error.backend.uiBlockActionNotAllowed": "Alleen de eigenaar van de server of een beheerder kan deze actie kiezen.",
+  "error.backend.uiBlockRequesterOnly": "Alleen degene die dit vroeg, kan antwoorden.",
   "error.backend.approvalInactive": "Deze goedkeuring is niet meer actief.",
   "error.backend.approvalOwnerOnly": "Alleen de eigenaar van de server kan deze actie goedkeuren.",
   "error.backend.feedbackNeedsPhone":

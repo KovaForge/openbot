@@ -670,9 +670,13 @@ whether it could go upstream as a pull request). Update its status when it merge
   `src/main/watch-relay-commands.ts`, `src/main/watch-widget-push.ts`,
   `src/main/live-activity-push.ts`, `src/main/push-notifications.ts`):
   The `IN_CHANNEL` ban on `user_computer` inside channels stays. When a channel task started by a
-  single person's message hits that refusal for an agent they may chat with, OpenBot continues the
-  request automatically in a private side thread (`private_member_id`, migration 96) owned by that
-  person. Non-user deliveries, scripts, reminders, routines, messaging-origin turns, multi-member
+  single person's message calls `user_computer` for an agent they may chat with, the call moves
+  nothing. OpenBot shows an approval card in the channel (`src/backend/agent/computer-handoff-card.ts`,
+  the `requester` field of `SurfacedUiBlock` in `src/backend/agent/attention-registry.ts`). Only that
+  person can answer it; other members, admins, teammates, and timers are refused. After they approve,
+  OpenBot checks their access again and continues their original request in a private side thread
+  (`private_member_id`, migration 96) that they own. If they decline, the work stays in the channel and
+  the task does not ask again; an unanswered card moves nothing. Non-user deliveries, scripts, reminders, routines, messaging-origin turns, multi-member
   work, and outside-board authors never trigger it. The channel shows only one short line with a
   link only that person can open and a detail-free done/failed note later; computer names, paths,
   output, and files stay out of the channel. If the person's computer is offline or sharing is off,
@@ -681,7 +685,8 @@ whether it could go upstream as a pull request). Update its status when it merge
   keys), storage usage entries, waits, shared-memory mutations, pins, approvals, media/credit
   holds, runtime snapshots (`work`, `backgroundWork`, `failedTurns`, `subagentTurns`, and uncached
   per-viewer broadcasts), Watch commands, notifications, and local IPC handlers are scoped to the
-  owner only. E2E test: `scripts/client-computer-e2e.ts`.
+  owner only. Tests: `src/backend/agent/channel-computer-consent.test.ts` and
+  `scripts/client-computer-e2e.ts`.
 - Read-only Computers page (`packages/contracts/src/ipc-computers.ts`,
   `packages/contracts/src/team-protocol/team-computers-v1.ts`,
   `packages/contracts/src/team-protocol/client-computer-v1.ts`,

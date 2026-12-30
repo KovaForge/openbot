@@ -654,6 +654,7 @@ export const messages = {
   "error.backend.promptTooManyChoices": {
     other: "この質問で選択できるのは {count} 個までです。選択を減らしてから、もう一度送信してください。",
   },
+  "error.backend.uiBlockRequesterOnly": "回答できるのは依頼した本人だけです。",
   "error.backend.approvalInactive": "この承認はもう有効ではありません。",
   "error.backend.feedbackNeedsPhone":
     "このレポートを送信できるのは OpenBot のスマートフォンアプリだけです。スマートフォンのバージョンとサポートログを追加するためです。スマートフォンでこのチャットを開いてください。そこでもこのメッセージが表示される場合は、スマートフォンアプリを更新してください。",

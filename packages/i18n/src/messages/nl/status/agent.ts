@@ -358,6 +358,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "Archiveren",
   "status.agent.archiveThreads.stillOpen": "Nog open, omdat ze weer in gebruik zijn: {threads}",
+  "status.agent.computerHandoff.title": "{name}, je eigen computer hiervoor gebruiken?",
+  "status.agent.computerHandoff.preview":
+    "Alleen degene die het vroeg, kan antwoorden. Als je doorgaat, gebeurt deze stap met je verzoek in een privéthread en blijven de details daar. In dit kanaal komt alleen een melding bij het begin en het einde.",
+  "status.agent.computerHandoff.approve": "Privé doorgaan",
+  "status.agent.computerHandoff.stay": "In dit kanaal blijven",
   "status.agent.gmailSend.title": "Deze e-mail versturen?",
   "status.agent.gmailSend.from": "Van",
   "status.agent.gmailSend.to": "Aan",

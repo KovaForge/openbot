@@ -316,6 +316,11 @@ export const messages = {
   "status.agent.archiveThreads.title": { other: "归档 {count} 个已完成的话题？" },
   "status.agent.archiveThreads.archive": "归档",
   "status.agent.archiveThreads.stillOpen": "仍然打开，因为又在使用中：{threads}",
+  "status.agent.computerHandoff.title": "{name}，要为此使用你自己的电脑吗？",
+  "status.agent.computerHandoff.preview":
+    "只有提出请求的人可以回答。如果继续，这一步会连同你的请求在私密话题中进行，详细信息只保留在那里。此频道只会在开始和结束时收到提示。",
+  "status.agent.computerHandoff.approve": "私下继续",
+  "status.agent.computerHandoff.stay": "留在此频道",
   "status.agent.gmailSend.title": "发送此邮件？",
   "status.agent.gmailSend.from": "发件人",
   "status.agent.gmailSend.to": "收件人",

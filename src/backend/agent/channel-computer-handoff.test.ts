@@ -13,6 +13,7 @@ import {
   createChannelComputerHandoffFileStore,
   expiredChannelNote,
   expiredComputerNote,
+  HANDOFF_FAILED_NOTE,
   offlineComputerNote,
 } from "./channel-computer-handoff";
 import type { ClientComputer } from "./client-computer-tools";
@@ -327,7 +328,7 @@ describe("ChannelComputerHandoff persistence", () => {
 
     expect(second.started.map((item) => item.text)).toEqual(["Allowed request"]);
     const revokedNote = second.channelNotes.find((note) => note.operationId === "computer-handoff-done:ct-revoked");
-    expect(revokedNote?.text).toBe("Could not finish in your direct chat.");
+    expect(revokedNote?.text).toBe(HANDOFF_FAILED_NOTE);
     second.handoff.dispose();
   });
 

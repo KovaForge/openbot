@@ -314,6 +314,11 @@ export const messages = {
   "status.agent.archiveThreads.title": { other: "完了したスレッド {count} 件をアーカイブしますか?" },
   "status.agent.archiveThreads.archive": "アーカイブ",
   "status.agent.archiveThreads.stillOpen": "再び使用中のため、開いたままです: {threads}",
+  "status.agent.computerHandoff.title": "{name}さん、ご自身のコンピューターを使いますか？",
+  "status.agent.computerHandoff.preview":
+    "回答できるのは依頼した本人だけです。続けると、この作業は依頼内容とともに非公開スレッドで行われ、詳細はそこに残ります。このチャンネルには開始時と終了時のお知らせだけが表示されます。",
+  "status.agent.computerHandoff.approve": "非公開で続ける",
+  "status.agent.computerHandoff.stay": "このチャンネルに残る",
   "status.agent.gmailSend.title": "このメールを送信しますか？",
   "status.agent.gmailSend.from": "差出人",
   "status.agent.gmailSend.to": "宛先",

@@ -317,6 +317,11 @@ export const messages = {
   "status.agent.archiveThreads.title": { other: "歸檔 {count} 個已完成的討論串？" },
   "status.agent.archiveThreads.archive": "歸檔",
   "status.agent.archiveThreads.stillOpen": "仍然開啟，因為又在使用中：{threads}",
+  "status.agent.computerHandoff.title": "{name}，要為此使用你自己的電腦嗎？",
+  "status.agent.computerHandoff.preview":
+    "只有提出請求的人可以回答。如果繼續，這一步會連同你的請求在私密討論串中進行，詳細資訊只保留在那裡。此頻道只會在開始和結束時收到提示。",
+  "status.agent.computerHandoff.approve": "私下繼續",
+  "status.agent.computerHandoff.stay": "留在此頻道",
   "status.agent.gmailSend.title": "傳送此郵件？",
   "status.agent.gmailSend.from": "發件人",
   "status.agent.gmailSend.to": "收件人",

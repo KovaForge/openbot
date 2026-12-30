@@ -4591,18 +4591,18 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         showWaitLine: (agentId, threadId, turnId, callId, text) =>
           this.#turn.showWaitLine(agentId, threadId, turnId, callId, text),
         endWaitLine: (turnId, callId) => this.#turn.endWaitLine(turnId, callId),
-        handoffChannelComputer: (channelId, agentId, turnId, requesters, channelHandoffPeople) =>
+        offerChannelComputerHandoff: (channelId, agentId, turnId, requesters, channelHandoffPeople) =>
           this.channels.computerHandoffRequest(channelId, agentId, turnId).pipe(
             Effect.flatMap((request) =>
               Effect.try(() =>
-                this.#channelComputerHandoff.tryHandoff(
+                this.#channelComputerHandoff.offer(
                   agentId,
                   resolveChannelHandoffRequesters(requesters, channelHandoffPeople, request),
                   request,
                 ),
               ),
             ),
-            Effect.catch(() => Effect.succeed("ineligible" as const)),
+            Effect.catch(() => Effect.succeed({ status: "ineligible" as const })),
           ),
         toolSucceeded: (turnId, tool, args) => this.#turn.toolSucceeded(turnId, tool, args),
         routineDeliveryBehindTurn: (agentId, turnId) => this.#turn.routineDeliveryBehindTurn(agentId, turnId),

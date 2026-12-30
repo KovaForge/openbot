@@ -349,6 +349,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "Archiwizuj",
   "status.agent.archiveThreads.stillOpen": "Nadal otwarte, bo są znowu używane: {threads}",
+  "status.agent.computerHandoff.title": "{name}, użyć do tego Twojego komputera?",
+  "status.agent.computerHandoff.preview":
+    "Odpowiedzieć może tylko osoba, która o to poprosiła. Jeśli kontynuujesz, ten krok odbędzie się w prywatnym wątku z Twoją prośbą, a szczegóły tam pozostaną. Na tym kanale pojawi się tylko informacja o rozpoczęciu i zakończeniu.",
+  "status.agent.computerHandoff.approve": "Kontynuuj prywatnie",
+  "status.agent.computerHandoff.stay": "Zostań na tym kanale",
   "status.agent.gmailSend.title": "Wysłać ten e-mail?",
   "status.agent.gmailSend.from": "Od",
   "status.agent.gmailSend.to": "Do",

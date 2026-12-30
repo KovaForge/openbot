@@ -67,6 +67,7 @@ const THREADS = [
     branch_through_message_id: null,
     routine_id: null,
     workflow_id: null,
+    private_member_id: null,
   },
   {
     thread_id: "openbot-thread-open",
@@ -86,6 +87,7 @@ const THREADS = [
     branch_through_message_id: null,
     routine_id: null,
     workflow_id: null,
+    private_member_id: null,
   },
 ];
 
@@ -190,6 +192,7 @@ describe("agent thread migration", () => {
       { type: "table", name: "agent_thread_models" },
       { type: "index", name: "agent_threads_agent" },
       { type: "index", name: "agent_threads_open" },
+      { type: "index", name: "agent_threads_private" },
       { type: "index", name: "agent_threads_routine" },
       { type: "index", name: "agent_threads_workflow" },
       { type: "table", name: "projection_agent_threads" },

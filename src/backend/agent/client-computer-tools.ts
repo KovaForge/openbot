@@ -104,7 +104,7 @@ const NOT_PERSON_TURN =
 const NOT_CONTINUED =
   "This turn was woken by a teammate reply, wait, routine, or background job, and this agent is not allowed to keep using the person's computer after a wake. Sharing is not the cause. The person can allow this agent under Keep working on my request on the Computers page, or send their request again in a direct message. Do not try another way to reach their computer.";
 
-const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because all members read it. Ask the person to send this request to you in your direct chat, where you can use the computer that they share. Do not try another way to reach their computer.`;
+const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because all members read it. OpenBot can ask one requester in the channel to continue on their own computer in private, but not for this request: it has no single person who can approve it. Continue in this channel without their computer, and say which part needs it: the owner of that computer can start only that part in your direct chat. Do not try another way to reach their computer.`;
 
 const SENT_HERE = `The person sent this message from OpenBot on the computer that runs you, so you already run on that computer: use your own shell, files and browser for it, with no sharing. No other computer of theirs is shared with this server now. When they mean another computer, tell them: ${SHARING_STEPS} Do not try another way to reach that computer.`;
 

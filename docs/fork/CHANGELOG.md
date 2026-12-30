@@ -250,7 +250,7 @@ When the private GitHub configuration backup has failed or been blocked for more
 
 ### Channel requests that need your computer continue in your direct chat
 
-When you ask an agent in a channel to do something on your own computer, the channel ban stays in place so nothing private is shared there. OpenBot now carries the request straight into a private thread in your direct chat with that agent without making you copy anything. The channel shows one short line with a link only you can open, and later at most whether it finished. If your computer is offline or sharing is off, the private thread tells you once which switch to turn on and continues by itself when your computer connects for a limited time. Other members cannot read the private thread, its files, its prompts, or its status.
+When you ask an agent in a channel to do something on your own computer, the channel ban stays in place so nothing private is shared there. OpenBot first asks you on a card in the channel, and nothing moves until you approve it. Only you can answer the card. If you choose to stay, the agent continues in the channel without your computer. If you approve, OpenBot carries your request into a private thread in your direct chat with that agent without making you copy anything. The channel shows one short line with a link only you can open, and later at most whether it finished. If your computer is offline or sharing is off, the private thread tells you once which switch to turn on and continues by itself when your computer connects for a limited time. Other members cannot read the private thread, its files, its prompts, or its status.
 
 - **Status**: Live.
 - **Upstream PR**: Yes (self-contained privacy and handoff feature).

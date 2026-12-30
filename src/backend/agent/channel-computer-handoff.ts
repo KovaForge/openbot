@@ -20,6 +20,7 @@ const STORED_VERSION = 1;
 const MAX_WAITING_HANDOFFS = 500;
 const MAX_STARTED_HANDOFFS = 500;
 const MAX_COMPLETED_HANDOFFS = 1_000;
+const MAX_DECLINED_HANDOFFS = 1_000;
 const MAX_ID_LENGTH = 128;
 const MAX_KEY_LENGTH = MAX_ID_LENGTH * 2 + 1;
 const MAX_TEXT_LENGTH = 200_000;
@@ -35,6 +36,18 @@ export interface ChannelComputerHandoffRequest {
 }
 
 export type ChannelComputerHandoffOutcome = "moved" | "already-moved" | "ineligible";
+
+export type ChannelComputerHandoffOffer =
+  | { status: "ineligible" }
+  | { status: "already-moved" }
+  | { status: "declined" }
+  | {
+      status: "ask";
+      key: string;
+      requester: ConversationMessageSender;
+      approve: () => ChannelComputerHandoffOutcome;
+      decline: () => void;
+    };
 
 export interface PersistedChannelComputerHandoffEntry {
   channelId: string;
@@ -55,6 +68,7 @@ export interface PersistedChannelComputerHandoffs {
   version: 1;
   entries: PersistedChannelComputerHandoffEntry[];
   completedKeys: string[];
+  declinedKeys?: string[];
 }
 
 export interface ChannelComputerHandoffStore {
@@ -159,6 +173,14 @@ function decodePersistedEntry(value: unknown): PersistedChannelComputerHandoffEn
   };
 }
 
+function decodeKeys(value: unknown, taken: ReadonlySet<string>): string[] {
+  if (!Array.isArray(value)) return [];
+  const keys = value.filter(
+    (item): item is string => isString(item) && item.length > 0 && item.length <= MAX_KEY_LENGTH && !taken.has(item),
+  );
+  return [...new Set(keys)];
+}
+
 function decodePersistedFile(file: DynamicRecord): PersistedChannelComputerHandoffs {
   if (file.version !== STORED_VERSION || !Array.isArray(file.entries)) {
     throw new Error("Invalid channel computer handoff file.");
@@ -184,20 +206,12 @@ function decodePersistedFile(file: DynamicRecord): PersistedChannelComputerHando
     seenThreads.add(decoded.threadId);
     entries.push(decoded);
   }
-  const completedKeys: string[] = [];
-  const seenCompleted = new Set<string>();
-  if (Array.isArray(file.completedKeys)) {
-    for (const item of file.completedKeys) {
-      if (!isString(item) || item.length === 0 || item.length > MAX_KEY_LENGTH) continue;
-      if (seenKeys.has(item) || seenCompleted.has(item)) continue;
-      seenCompleted.add(item);
-      completedKeys.push(item);
-    }
-  }
+  const completedKeys = decodeKeys(file.completedKeys, seenKeys);
   return {
     version: STORED_VERSION,
     entries,
     completedKeys: completedKeys.slice(-MAX_COMPLETED_HANDOFFS),
+    declinedKeys: decodeKeys(file.declinedKeys, seenKeys).slice(-MAX_DECLINED_HANDOFFS),
   };
 }
 
@@ -249,14 +263,20 @@ export function eligibleComputerHandoffRequester(
 }
 
 function channelMovedNote(serverId: string | null, agentId: string, taskId: string): string {
-  if (!serverId) return "Continuing in your direct chat.";
+  const note = "Approved. The step on your own computer continues in a private thread";
+  if (!serverId) return `${note}. This channel gets a note when it ends.`;
   try {
     const link = createOpenBotChatUrl({ serverId, agentId, threadId: taskId });
-    return `Continuing in your direct chat: [Open direct chat](${link})`;
+    return `${note}: [Open private thread](${link}). This channel gets a note when it ends.`;
   } catch {
-    return "Continuing in your direct chat.";
+    return `${note}. This channel gets a note when it ends.`;
   }
 }
+
+export const HANDOFF_DONE_NOTE =
+  "The private step on your computer is finished. The details are in the private thread.";
+export const HANDOFF_FAILED_NOTE =
+  "The private step on your computer could not be finished. The details are in the private thread.";
 
 export function offlineComputerNote(): string {
   return `Your computer is not shared or is offline, so I cannot run this yet. To connect it, ${SHARING_STEPS} I will continue this automatically once it connects within the next 7 days.`;
@@ -285,6 +305,7 @@ export class ChannelComputerHandoff {
   readonly #byPrivateThread = new Map<string, HandoffEntry>();
   readonly #waiting = new Map<string, WaitingHandoff>();
   readonly #completedKeys = new Set<string>();
+  readonly #declinedKeys = new Set<string>();
   readonly #activeByMember = new Map<string, string>();
   readonly #pendingOnlineMembers = new Set<string>();
   #nextOrder = 1;
@@ -352,6 +373,7 @@ export class ChannelComputerHandoff {
           if (!this.#byChannelTask.has(key)) this.#completedKeys.add(key);
         }
         this.#pruneCompleted();
+        for (const key of loaded.declinedKeys ?? []) this.#declinedKeys.add(key);
       }
       this.#restored = true;
       this.#expireWaiting();
@@ -392,6 +414,34 @@ export class ChannelComputerHandoff {
     this.#waiting.clear();
     this.#activeByMember.clear();
     this.#pendingOnlineMembers.clear();
+  }
+
+  offer(
+    agentId: string,
+    requesters: ComputerRequesters,
+    request: ChannelComputerHandoffRequest | null,
+  ): ChannelComputerHandoffOffer {
+    if (!eligibleComputerHandoffRequester(requesters, request, agentId, this.#ports.personAgentLevel))
+      return { status: "ineligible" };
+    const key = entryKey(request.channelId, request.channelTaskId);
+    if (this.#byChannelTask.has(key) || this.#completedKeys.has(key)) return { status: "already-moved" };
+    if (this.#declinedKeys.has(key)) return { status: "declined" };
+    return {
+      status: "ask",
+      key,
+      requester: { id: request.memberId, name: request.senderMember.name },
+      approve: () => this.tryHandoff(agentId, requesters, request),
+      decline: () => this.#decline(key),
+    };
+  }
+
+  #decline(key: string): void {
+    this.#declinedKeys.add(key);
+    for (const oldest of this.#declinedKeys) {
+      if (this.#declinedKeys.size <= MAX_DECLINED_HANDOFFS) break;
+      this.#declinedKeys.delete(oldest);
+    }
+    this.#markDirty();
   }
 
   tryHandoff(
@@ -481,7 +531,7 @@ export class ChannelComputerHandoff {
     this.#completedKeys.add(key);
     this.#pruneCompleted();
     this.#markDirty();
-    const text = status === "completed" ? "Done in your direct chat." : "Could not finish in your direct chat.";
+    const text = status === "completed" ? HANDOFF_DONE_NOTE : HANDOFF_FAILED_NOTE;
     this.#ports.fork(
       this.#ports
         .postChannelNote({
@@ -558,6 +608,7 @@ export class ChannelComputerHandoff {
       version: STORED_VERSION,
       entries,
       completedKeys: [...this.#completedKeys].slice(-MAX_COMPLETED_HANDOFFS),
+      ...(this.#declinedKeys.size > 0 ? { declinedKeys: [...this.#declinedKeys] } : {}),
     };
   }
 

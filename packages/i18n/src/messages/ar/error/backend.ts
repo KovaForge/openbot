@@ -603,6 +603,7 @@ export const messages = {
   },
   "error.backend.uiBlockAnswerInvalid": "هذه الإجابة لا تناسب كتلة الوكيل.",
   "error.backend.uiBlockActionNotAllowed": "يمكن لمالك الخادم أو المسؤول فقط اختيار هذا الإجراء.",
+  "error.backend.uiBlockRequesterOnly": "لا يمكن أن يجيب إلا صاحب الطلب.",
   "error.backend.approvalInactive": "هذه الموافقة لم تعد نشطة.",
   "error.backend.approvalOwnerOnly": "يمكن لمالك الخادم فقط الموافقة على هذا الإجراء.",
   "error.backend.feedbackNeedsPhone":

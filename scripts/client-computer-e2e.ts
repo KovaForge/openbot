@@ -27,6 +27,8 @@ import {
   createChannelComputerHandoffFileStore,
   expiredChannelNote,
   expiredComputerNote,
+  HANDOFF_DONE_NOTE,
+  HANDOFF_FAILED_NOTE,
   resolveChannelHandoffRequesters,
 } from "../src/backend/agent/channel-computer-handoff";
 import { runUserComputerTool, userComputerTurnNote } from "../src/backend/agent/client-computer-tools";
@@ -294,7 +296,7 @@ async function main() {
     );
     const directList = await tool({ action: "list_machines" });
     check(
-      "a channel turn reaches no computer and sends the agent to the direct chat, not to the sharing switch",
+      "a channel turn reaches no computer and names the direct chat, not the sharing switch",
       channelCalls.every(
         (call) =>
           !call.success &&
@@ -806,7 +808,7 @@ async function main() {
       firstNote.includes(`openbot://chat/${SERVER_ID}/${AGENT.id}?thread=private-task-1`) &&
       !firstNote.includes(machine.name) &&
       !firstNote.includes(home) &&
-      doneNote === "Done in your direct chat.";
+      doneNote === HANDOFF_DONE_NOTE;
     check(
       "normal channel handoff moves verbatim request once to a private thread with a scoped link and posts only done without details",
       normalOk,
@@ -976,7 +978,7 @@ async function main() {
       "an offline handoff does not start on reconnect if the member lost chat access",
       startedTurns.length === turnsBeforeRevokedConnect &&
         handoff.waitingCount() === 0 &&
-        channelNotes.at(-1)?.text === "Could not finish in your direct chat.",
+        channelNotes.at(-1)?.text === HANDOFF_FAILED_NOTE,
       { turnsBeforeRevokedConnect, turnsAfter: startedTurns.length, lastNote: channelNotes.at(-1) },
     );
 

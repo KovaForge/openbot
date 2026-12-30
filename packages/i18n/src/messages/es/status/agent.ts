@@ -327,6 +327,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "Archivar",
   "status.agent.archiveThreads.stillOpen": "Siguen abiertos porque están en uso de nuevo: {threads}",
+  "status.agent.computerHandoff.title": "{name}, ¿usar tu propio ordenador para esto?",
+  "status.agent.computerHandoff.preview":
+    "Solo puede responder quien hizo la petición. Si continúas, ese paso se hace en un hilo privado con tu petición y los detalles se quedan allí. En este canal solo aparece un aviso al empezar y otro al terminar.",
+  "status.agent.computerHandoff.approve": "Continuar en privado",
+  "status.agent.computerHandoff.stay": "Seguir en este canal",
   "status.agent.gmailSend.title": "¿Enviar este correo?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "Para",

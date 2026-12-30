@@ -653,6 +653,7 @@ export const messages = {
     many: "Questa domanda accetta al massimo {count} opzioni. Rimuovine alcune, poi invia di nuovo la risposta.",
     other: "Questa domanda accetta al massimo {count} opzioni. Rimuovine alcune, poi invia di nuovo la risposta.",
   },
+  "error.backend.uiBlockRequesterOnly": "Può rispondere solo chi ha fatto la richiesta.",
   "error.backend.approvalInactive": "L’approvazione non è più attiva.",
   "error.backend.feedbackNeedsPhone":
     "Solo l'app OpenBot del telefono può inviare questa segnalazione, perché aggiunge la versione e il log di assistenza del telefono. Apri questa chat sul telefono. Se vedi questo messaggio lì, aggiorna l'app del telefono.",
