@@ -328,6 +328,11 @@ export const messages = {
   "status.agent.archiveThreads.title": { other: "เก็บถาวรเธรดที่เสร็จแล้ว {count} เธรดไหม" },
   "status.agent.archiveThreads.archive": "เก็บถาวร",
   "status.agent.archiveThreads.stillOpen": "ยังเปิดอยู่เพราะกำลังถูกใช้งานอีกครั้ง: {threads}",
+  "status.agent.computerHandoff.title": "{name} จะใช้คอมพิวเตอร์ของคุณเองสำหรับงานนี้หรือไม่",
+  "status.agent.computerHandoff.preview":
+    "เฉพาะผู้ที่ขอเท่านั้นที่ตอบได้ หากดำเนินการต่อ ขั้นตอนนี้จะทำในเธรดส่วนตัวพร้อมคำขอของคุณ และรายละเอียดจะอยู่ที่นั่น ช่องนี้จะได้รับเพียงข้อความแจ้งเมื่อเริ่มและเมื่อสิ้นสุด",
+  "status.agent.computerHandoff.approve": "ดำเนินการต่อแบบส่วนตัว",
+  "status.agent.computerHandoff.stay": "อยู่ในช่องนี้",
   "status.agent.gmailSend.title": "ส่งอีเมลนี้หรือไม่",
   "status.agent.gmailSend.from": "จาก",
   "status.agent.gmailSend.to": "ถึง",

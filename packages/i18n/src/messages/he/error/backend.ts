@@ -596,6 +596,7 @@ export const messages = {
   },
   "error.backend.uiBlockAnswerInvalid": "התשובה הזו אינה מתאימה לבלוק של הסוכן.",
   "error.backend.uiBlockActionNotAllowed": "רק בעל השרת או מנהל יכולים לבחור בפעולה הזו.",
+  "error.backend.uiBlockRequesterOnly": "רק מי שביקש זאת יכול לענות.",
   "error.backend.approvalInactive": "האישור הזה אינו פעיל עוד.",
   "error.backend.approvalOwnerOnly": "רק בעל השרת יכול לאשר את הפעולה הזו.",
   "error.backend.feedbackNeedsPhone":

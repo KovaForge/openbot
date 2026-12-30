@@ -337,6 +337,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "Архивировать",
   "status.agent.archiveThreads.stillOpen": "Ещё открыты, потому что снова используются: {threads}",
+  "status.agent.computerHandoff.title": "{name}, использовать для этого ваш компьютер?",
+  "status.agent.computerHandoff.preview":
+    "Ответить может только автор запроса. Если вы продолжите, этот шаг пройдёт в личной ветке с вашим запросом, и подробности останутся там. В этом канале появятся только заметки о начале и завершении.",
+  "status.agent.computerHandoff.approve": "Продолжить лично",
+  "status.agent.computerHandoff.stay": "Остаться в этом канале",
   "status.agent.gmailSend.title": "Отправить это письмо?",
   "status.agent.gmailSend.from": "От",
   "status.agent.gmailSend.to": "Кому",

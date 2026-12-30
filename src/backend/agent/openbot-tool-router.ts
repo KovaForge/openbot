@@ -274,6 +274,7 @@ import {
   handleChannelAgentTool,
   listChannelsToolSchema,
 } from "./channel-agent-tools";
+import type { ChannelComputerHandoffOffer } from "./channel-computer-handoff";
 import type { ChatVisualPreviewHost } from "./chat-visual-preview";
 import {
   answersOthersRefusal,
@@ -292,6 +293,16 @@ import {
   USER_COMPUTER_TOOL,
 } from "./client-computer-tools";
 import { handleSetCommitCoAuthorTool, type SetCommitCoAuthor } from "./commit-co-author-tool";
+import {
+  COMPUTER_HANDOFF_ACTION_ID,
+  COMPUTER_HANDOFF_ALREADY_MOVED,
+  COMPUTER_HANDOFF_APPROVED,
+  COMPUTER_HANDOFF_DECLINED,
+  COMPUTER_HANDOFF_EXPIRED,
+  COMPUTER_HANDOFF_WAITING,
+  computerHandoffCardSpec,
+  MAX_COMPUTER_HANDOFF_ASKS,
+} from "./computer-handoff-card";
 import { type ResolvedComputerOrigin, resolveComputerRequesterOrigin } from "./computer-requester-origin";
 import type { ConversationRuntime } from "./conversation-runtime";
 import {
@@ -834,13 +845,13 @@ export interface OpenBotToolRouterHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   showWaitLine(agentId: string, threadId: string, turnId: string, callId: string, text: string): void;
   endWaitLine(turnId: string, callId: string): void;
-  handoffChannelComputer?(
+  offerChannelComputerHandoff?(
     channelId: string,
     agentId: string,
     turnId: string,
     requesters: ComputerRequesters,
     channelHandoffPeople?: readonly string[] | null,
-  ): Effect.Effect<"moved" | "already-moved" | "ineligible">;
+  ): Effect.Effect<ChannelComputerHandoffOffer>;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
   redactModelText(text: string): string;
@@ -1108,6 +1119,7 @@ export class OpenBotToolRouter {
   >();
   readonly #pendingMessageSends = new Map<string, Deferred.Deferred<QueuedMessageReceipt, ToolOperationFailed>>();
   readonly #feedbackChecks = new Map<number, number>();
+  readonly #computerHandoffAsks = new Map<string, { requestId: AppServerRequest["id"]; declined: boolean }>();
   readonly #routineRunTurns = new Map<string, RoutineRunTurn>();
   readonly #failureAskedTurns = new Set<string>();
   readonly #taskSignInCards = new Set<string>();
@@ -1716,15 +1728,24 @@ export class OpenBotToolRouter {
               const work = this.#computerWork(agentId, toolRequest.params.turnId);
               const requesters = this.#computerRequesters(work);
               const channelId = this.#channels.store.channelForThread(threadId);
-              let handoffOutcome: "moved" | "already-moved" | "ineligible" = "ineligible";
-              if (channelId && this.#hooks.handoffChannelComputer) {
-                handoffOutcome = yield* this.#hooks.handoffChannelComputer(
+              if (channelId && this.#hooks.offerChannelComputerHandoff) {
+                const offer = yield* this.#hooks.offerChannelComputerHandoff(
                   channelId,
                   agentId,
                   toolRequest.params.turnId,
                   requesters,
                   this.#channelHandoffPeople(work),
                 );
+                if (signal?.aborted) return;
+                if (offer.status !== "ineligible") {
+                  const answer =
+                    offer.status === "ask"
+                      ? this.#askComputerHandoff(client, toolRequest, offer)
+                      : openBotToolFailure(COMPUTER_HANDOFF_ALREADY_MOVED);
+                  if (answer && client.running)
+                    client.respond(toolRequest.id, this.#observeTool(toolRequest.params, answer));
+                  return;
+                }
               }
               const origin = channelId
                 ? null
@@ -1740,45 +1761,29 @@ export class OpenBotToolRouter {
                         ? "unknown"
                         : null;
               const wakeVia = origin?.kind === "person" ? origin.wakeKind : "direct";
-              const result =
-                handoffOutcome !== "ineligible"
-                  ? {
-                      success: false,
-                      contentItems: [
-                        {
-                          type: "inputText" as const,
-                          text:
-                            handoffOutcome === "moved"
-                              ? "This request has been moved to the person's private direct chat. Reply briefly that you are continuing there. Do not repeat computer instructions or ask them to copy anything."
-                              : "This request is already continuing in the person's private direct chat. Do not repeat computer instructions or ask them to copy anything.",
-                        },
-                      ],
-                    }
-                  : yield* runUserComputerTool(
-                      this.#clientComputer,
-                      toolRequesters,
-                      { id: agentId, name: agent.name },
-                      toolRequest.params.arguments,
-                      channelId ? "channel" : "chat",
-                      this.#allSentHere(work),
-                      (computerName) =>
-                        this.#hooks.showWaitLine(
-                          agentId,
-                          threadId,
-                          toolRequest.params.turnId,
-                          toolRequest.params.callId,
-                          sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
-                        ),
-                      this.#longestToolWaitMs(client, toolRequest.params.threadId),
-                      wakeVia,
-                    ).pipe(
-                      Effect.raceFirst(requestAborted(signal)),
-                      Effect.ensuring(
-                        Effect.sync(() =>
-                          this.#hooks.endWaitLine(toolRequest.params.turnId, toolRequest.params.callId),
-                        ),
-                      ),
-                    );
+              const result = yield* runUserComputerTool(
+                this.#clientComputer,
+                toolRequesters,
+                { id: agentId, name: agent.name },
+                toolRequest.params.arguments,
+                channelId ? "channel" : "chat",
+                this.#allSentHere(work),
+                (computerName) =>
+                  this.#hooks.showWaitLine(
+                    agentId,
+                    threadId,
+                    toolRequest.params.turnId,
+                    toolRequest.params.callId,
+                    sourceText("status.agent.sharedComputerWaiting", { computer: computerName }),
+                  ),
+                this.#longestToolWaitMs(client, toolRequest.params.threadId),
+                wakeVia,
+              ).pipe(
+                Effect.raceFirst(requestAborted(signal)),
+                Effect.ensuring(
+                  Effect.sync(() => this.#hooks.endWaitLine(toolRequest.params.turnId, toolRequest.params.callId)),
+                ),
+              );
               if (!signal?.aborted && client.running)
                 client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
               return;
@@ -2263,6 +2268,48 @@ export class OpenBotToolRouter {
     );
     return null;
   });
+
+  #askComputerHandoff(
+    client: AgentClient,
+    request: AppServerRequest,
+    offer: Extract<ChannelComputerHandoffOffer, { status: "ask" }>,
+  ): DynamicToolResult | null {
+    const { key, requester, approve } = offer;
+    const asked = this.#computerHandoffAsks.get(key);
+    if (asked?.declined) return openBotToolFailure(COMPUTER_HANDOFF_DECLINED);
+    if (asked && this.#attention.promptOpen(asked.requestId)) return openBotToolFailure(COMPUTER_HANDOFF_WAITING);
+    const spec = computerHandoffCardSpec(requester.name);
+    if (!spec) return openBotToolFailure("OpenBot could not show the approval card. Nothing moved. Continue here.");
+    this.#computerHandoffAsks.delete(key);
+    this.#computerHandoffAsks.set(key, { requestId: request.id, declined: false });
+    for (const oldest of this.#computerHandoffAsks.keys()) {
+      if (this.#computerHandoffAsks.size <= MAX_COMPUTER_HANDOFF_ASKS) break;
+      this.#computerHandoffAsks.delete(oldest);
+    }
+    this.#attention.surfaceUiBlock(client, request, {
+      blockId: randomUUID(),
+      spec,
+      note: COMPUTER_HANDOFF_DECLINED,
+      requester: {
+        memberId: requester.id,
+        declined: () => {
+          this.#computerHandoffAsks.set(key, { requestId: request.id, declined: true });
+        },
+        expiredNote: COMPUTER_HANDOFF_EXPIRED,
+      },
+      confirmed: {
+        actionId: COMPUTER_HANDOFF_ACTION_ID,
+        members: true,
+        run: () =>
+          Effect.suspend(() =>
+            approve() === "ineligible"
+              ? Effect.fail({ cause: new Error(sourceText("error.backend.uiBlockRequesterOnly")) })
+              : Effect.succeed({ status: "approved", note: COMPUTER_HANDOFF_APPROVED }),
+          ),
+      },
+    });
+    return null;
+  }
 
   #archiveThreads(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams) {
     const agentId = this.#conversation.agentForThread(params.threadId);

@@ -543,6 +543,8 @@ export interface SurfacedUiBlock {
   apiKey?: { name: string; vault?: boolean };
   vault?: { kind: UiVaultRequestKind };
   archiveThreads?: UiArchiveThread[];
+  /** Only this member can answer the card, also when an admin, a teammate or a timer tries. */
+  requester?: { memberId: string; declined: () => void; expiredNote: string };
   confirmed?: {
     sendsEmail?: true;
     actionId: string;
@@ -1818,6 +1820,10 @@ export class AttentionRegistry {
     return { attentionComplete, pendingPrompts, pendingApprovals, pendingBrowserTakeovers };
   }
 
+  promptOpen(requestId: RequestId): boolean {
+    return this.#prompts.has(requestId);
+  }
+
   teammateQuestion(requestId: RequestId): TeammateQuestion | null {
     const pending = this.#prompts.get(requestId);
     if (!pending || !teammateMayAnswer(pending)) return null;
@@ -1830,6 +1836,11 @@ export class AttentionRegistry {
     input: RespondToPromptInput,
     person?: PromptResponder,
   ) {
+    yield* attentionStep(() => {
+      const requester = this.#prompts.get(input.requestId)?.uiBlock?.requester;
+      if (requester && !answersAsMember(requester.memberId, person))
+        throw new ForbiddenAttentionAnswer(sourceText("error.backend.uiBlockRequesterOnly"));
+    });
     const responder = this.#memberConfirmResponder(input.requestId, person);
     const saved = yield* this.#saveApiKeyAnswer(input, responder);
     const savedItem = yield* this.#saveVaultAnswer(input, responder);
@@ -1921,6 +1932,7 @@ export class AttentionRegistry {
       const heldStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
       if (heldStepId) this.#stepAnswersOnTheWay.add(heldStepId);
       this.#prompts.delete(input.requestId);
+      if (!done) pending.uiBlock?.requester?.declined();
       clearTimeout(pending.autoAnswer?.timer);
       clearTimeout(pending.detach?.timer);
       clearTimeout(pending.expiry);
@@ -3920,6 +3932,12 @@ export class AttentionRegistry {
     };
     if (block.vault || plainBlock(block, auto, questions) || (block.apiKey && providerStopsCall(request)))
       this.#scheduleDetach(request, pending);
+    if (block.requester && providerStopsCall(request))
+      this.#expireAtCallLimit(
+        request,
+        pending,
+        uiBlockPromptResult({ status: "expired", blockId: block.blockId, note: block.requester.expiredNote }),
+      );
     if (block.health) this.#limitHealthCard(request, pending, block.blockId, block.health);
     this.#publishPrompt(pending);
   }
@@ -3935,20 +3953,17 @@ export class AttentionRegistry {
       this.#scheduleDetach(call, pending);
       return;
     }
-    if (!providerStopsCall(call)) return;
+    if (providerStopsCall(call)) this.#expireAtCallLimit(call, pending, healthExpiredResult(blockId, health));
+  }
+
+  #expireAtCallLimit(request: AppServerRequest, pending: PendingPrompt, result: DynamicToolResult): void {
     const expire = () => {
-      if (this.#prompts.get(request.id) !== pending) return;
+      if (this.#prompts.get(request.id) !== pending || pending.saving) return;
       this.#routines.markRunningForTurn(pending.turnId);
-      this.#closePrompt(
-        request.id,
-        pending,
-        healthExpiredResult(blockId, health),
-        { status: "expired" },
-        { status: "expired" },
-      );
+      this.#closePrompt(request.id, pending, result, { status: "expired" }, { status: "expired" });
       this.#emitRuntimeSnapshot();
     };
-    pending.expiry = setTimeout(expire, providerLimitMs(call));
+    pending.expiry = setTimeout(expire, providerLimitMs(request));
   }
 
   #lateHealthAnswer(pending: PendingPrompt, health: UiBlockHealthRequest, response: UiBlockResponse | null): string {
@@ -5414,6 +5429,10 @@ function updateUiBlockState(block: ConversationUiBlock, state: UiBlockState, sav
   }
   block.state = accepted.state;
   if (accepted.vault) block.vault = accepted.vault;
+}
+
+function answersAsMember(memberId: string, responder: PromptResponder | undefined): boolean {
+  return responder?.sender?.id === memberId && !responder.automatic && !responder.teammate;
 }
 
 function uiBlockAnswer(

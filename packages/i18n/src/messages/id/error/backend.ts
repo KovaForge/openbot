@@ -661,6 +661,7 @@ export const messages = {
   },
   "error.backend.uiBlockAnswerInvalid": "Jawaban ini tidak sesuai dengan blok agen.",
   "error.backend.uiBlockActionNotAllowed": "Hanya pemilik server atau admin yang dapat memilih tindakan ini.",
+  "error.backend.uiBlockRequesterOnly": "Hanya orang yang meminta ini yang dapat menjawab.",
   "error.backend.approvalInactive": "Permintaan persetujuan ini sudah tidak aktif.",
   "error.backend.approvalOwnerOnly": "Hanya pemilik server yang dapat menyetujui tindakan ini.",
   "error.backend.feedbackNeedsPhone":

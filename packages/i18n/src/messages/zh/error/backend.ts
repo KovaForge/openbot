@@ -554,6 +554,7 @@ export const messages = {
   "error.backend.promptTooManyChoices": { other: "该问题最多接受 {count} 个选项。请取消部分选项，然后重新发送回答。" },
   "error.backend.uiBlockAnswerInvalid": "该回答不适用于助手的这个区块。",
   "error.backend.uiBlockActionNotAllowed": "只有服务器所有者或管理员可以选择此操作。",
+  "error.backend.uiBlockRequesterOnly": "只有提出请求的人可以回答。",
   "error.backend.approvalInactive": "该批准已不再有效。",
   "error.backend.approvalOwnerOnly": "只有服务器所有者可以批准此操作。",
   "error.backend.feedbackNeedsPhone":

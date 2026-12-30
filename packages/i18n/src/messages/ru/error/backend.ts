@@ -639,6 +639,7 @@ export const messages = {
   },
   "error.backend.uiBlockAnswerInvalid": "Этот ответ не подходит для блока агента.",
   "error.backend.uiBlockActionNotAllowed": "Выбрать это действие может только владелец или администратор сервера.",
+  "error.backend.uiBlockRequesterOnly": "Ответить может только автор запроса.",
   "error.backend.approvalInactive": "Это разрешение больше не активно.",
   "error.backend.feedbackNeedsPhone":
     "Этот отчёт может отправить только приложение OpenBot на телефоне: оно добавляет версию и журнал поддержки телефона. Откройте этот чат на телефоне. Если вы видите это сообщение там, обновите приложение на телефоне.",

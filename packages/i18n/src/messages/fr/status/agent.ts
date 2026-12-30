@@ -336,6 +336,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "Archiver",
   "status.agent.archiveThreads.stillOpen": "Toujours ouverts, car ils sont de nouveau utilisés : {threads}",
+  "status.agent.computerHandoff.title": "{name}, utiliser votre propre ordinateur pour cela ?",
+  "status.agent.computerHandoff.preview":
+    "Seule la personne à l’origine de la demande peut répondre. Si vous continuez, cette étape se déroule dans un fil privé avec votre demande, et les détails y restent. Ce canal reçoit seulement une note au début et à la fin.",
+  "status.agent.computerHandoff.approve": "Continuer en privé",
+  "status.agent.computerHandoff.stay": "Rester dans ce canal",
   "status.agent.gmailSend.title": "Envoyer cet e-mail ?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "À",

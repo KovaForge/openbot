@@ -653,6 +653,7 @@ export const messages = defineMessages("error.backend", {
   },
   "error.backend.uiBlockAnswerInvalid": "This answer does not fit the agent's block.",
   "error.backend.uiBlockActionNotAllowed": "Only the server owner or an admin can choose this action.",
+  "error.backend.uiBlockRequesterOnly": "Only the person who asked for this can answer.",
   "error.backend.approvalInactive": "This approval is no longer active.",
   "error.backend.approvalOwnerOnly": "Only the server owner can approve this action.",
   "error.backend.feedbackNeedsPhone":

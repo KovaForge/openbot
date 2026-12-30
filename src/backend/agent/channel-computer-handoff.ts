@@ -36,6 +36,17 @@ export interface ChannelComputerHandoffRequest {
 
 export type ChannelComputerHandoffOutcome = "moved" | "already-moved" | "ineligible";
 
+/** A tool call only gets an offer. `approve` moves the work, and runs only after the requester answers the card. */
+export type ChannelComputerHandoffOffer =
+  | { status: "ineligible" }
+  | { status: "already-moved" }
+  | {
+      status: "ask";
+      key: string;
+      requester: ConversationMessageSender;
+      approve: () => ChannelComputerHandoffOutcome;
+    };
+
 export interface PersistedChannelComputerHandoffEntry {
   channelId: string;
   channelTaskId: string;
@@ -249,14 +260,20 @@ export function eligibleComputerHandoffRequester(
 }
 
 function channelMovedNote(serverId: string | null, agentId: string, taskId: string): string {
-  if (!serverId) return "Continuing in your direct chat.";
+  const note = "Approved. The step on your own computer continues in a private thread";
+  if (!serverId) return `${note}. This channel gets a note when it ends.`;
   try {
     const link = createOpenBotChatUrl({ serverId, agentId, threadId: taskId });
-    return `Continuing in your direct chat: [Open direct chat](${link})`;
+    return `${note}: [Open private thread](${link}). This channel gets a note when it ends.`;
   } catch {
-    return "Continuing in your direct chat.";
+    return `${note}. This channel gets a note when it ends.`;
   }
 }
+
+export const HANDOFF_DONE_NOTE =
+  "The private step on your computer is finished. The details are in the private thread.";
+export const HANDOFF_FAILED_NOTE =
+  "The private step on your computer could not be finished. The details are in the private thread.";
 
 export function offlineComputerNote(): string {
   return `Your computer is not shared or is offline, so I cannot run this yet. To connect it, ${SHARING_STEPS} I will continue this automatically once it connects within the next 7 days.`;
@@ -394,6 +411,23 @@ export class ChannelComputerHandoff {
     this.#pendingOnlineMembers.clear();
   }
 
+  offer(
+    agentId: string,
+    requesters: ComputerRequesters,
+    request: ChannelComputerHandoffRequest | null,
+  ): ChannelComputerHandoffOffer {
+    if (!eligibleComputerHandoffRequester(requesters, request, agentId, this.#ports.personAgentLevel))
+      return { status: "ineligible" };
+    const key = entryKey(request.channelId, request.channelTaskId);
+    if (this.#byChannelTask.has(key) || this.#completedKeys.has(key)) return { status: "already-moved" };
+    return {
+      status: "ask",
+      key,
+      requester: { id: request.memberId, name: request.senderMember.name },
+      approve: () => this.tryHandoff(agentId, requesters, request),
+    };
+  }
+
   tryHandoff(
     agentId: string,
     requesters: ComputerRequesters,
@@ -481,7 +515,7 @@ export class ChannelComputerHandoff {
     this.#completedKeys.add(key);
     this.#pruneCompleted();
     this.#markDirty();
-    const text = status === "completed" ? "Done in your direct chat." : "Could not finish in your direct chat.";
+    const text = status === "completed" ? HANDOFF_DONE_NOTE : HANDOFF_FAILED_NOTE;
     this.#ports.fork(
       this.#ports
         .postChannelNote({

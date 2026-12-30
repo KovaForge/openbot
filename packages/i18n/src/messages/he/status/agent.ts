@@ -333,6 +333,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "העברה לארכיון",
   "status.agent.archiveThreads.stillOpen": "עדיין פתוחים, כי הם שוב בשימוש: {threads}",
+  "status.agent.computerHandoff.title": "{name}, להשתמש במחשב שלך לשם כך?",
+  "status.agent.computerHandoff.preview":
+    "רק מי שביקש יכול לענות. אם תמשיכו, השלב הזה יתבצע בשרשור פרטי עם הבקשה שלכם והפרטים יישארו שם. בערוץ הזה תופיע רק הודעה בהתחלה ובסיום.",
+  "status.agent.computerHandoff.approve": "המשך בפרטי",
+  "status.agent.computerHandoff.stay": "להישאר בערוץ הזה",
   "status.agent.gmailSend.title": "לשלוח את האימייל הזה?",
   "status.agent.gmailSend.from": "מאת",
   "status.agent.gmailSend.to": "אל",

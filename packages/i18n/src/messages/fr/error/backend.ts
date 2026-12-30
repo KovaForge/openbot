@@ -661,6 +661,7 @@ export const messages = {
     many: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
     other: "Cette question accepte {count} choix au maximum. Retirez-en, puis renvoyez votre réponse.",
   },
+  "error.backend.uiBlockRequesterOnly": "Seule la personne à l’origine de la demande peut répondre.",
   "error.backend.approvalInactive": "Cette approbation n’est plus active.",
   "error.backend.feedbackNeedsPhone":
     "Seule l'app OpenBot du téléphone peut envoyer ce rapport, car elle ajoute la version et le journal d'assistance du téléphone. Ouvre cette discussion sur le téléphone. Si tu y vois ce message, mets à jour l'app du téléphone.",

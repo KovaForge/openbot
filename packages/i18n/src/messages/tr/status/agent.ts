@@ -316,6 +316,11 @@ export const messages = {
   },
   "status.agent.archiveThreads.archive": "Arşivle",
   "status.agent.archiveThreads.stillOpen": "Yeniden kullanıldıkları için hâlâ açık: {threads}",
+  "status.agent.computerHandoff.title": "{name}, bunun için kendi bilgisayarın kullanılsın mı?",
+  "status.agent.computerHandoff.preview":
+    "Yalnızca isteği gönderen kişi yanıtlayabilir. Devam edersen bu adım, isteğinle birlikte özel bir ileti dizisinde yürütülür ve ayrıntılar orada kalır. Bu kanala yalnızca başlangıçta ve bitişte bir not gelir.",
+  "status.agent.computerHandoff.approve": "Özel olarak devam et",
+  "status.agent.computerHandoff.stay": "Bu kanalda kal",
   "status.agent.gmailSend.title": "Bu e-posta gönderilsin mi?",
   "status.agent.gmailSend.from": "Kimden",
   "status.agent.gmailSend.to": "Kime",

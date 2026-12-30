@@ -452,6 +452,11 @@ export const messages = {
   "status.agent.archiveThreads.title": { other: "Arsipkan {count} utas yang selesai?" },
   "status.agent.archiveThreads.archive": "Arsipkan",
   "status.agent.archiveThreads.stillOpen": "Masih terbuka karena sedang dipakai lagi: {threads}",
+  "status.agent.computerHandoff.title": "{name}, gunakan komputermu sendiri untuk ini?",
+  "status.agent.computerHandoff.preview":
+    "Hanya orang yang meminta yang dapat menjawab. Jika kamu melanjutkan, langkah ini berjalan di utas pribadi bersama permintaanmu dan detailnya tetap di sana. Kanal ini hanya mendapat catatan saat mulai dan selesai.",
+  "status.agent.computerHandoff.approve": "Lanjutkan secara pribadi",
+  "status.agent.computerHandoff.stay": "Tetap di kanal ini",
   "status.agent.gmailSend.title": "Kirim email ini?",
   "status.agent.gmailSend.from": "Dari",
   "status.agent.gmailSend.to": "Ke",

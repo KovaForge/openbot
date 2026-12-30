@@ -675,6 +675,7 @@ export const messages = {
     one: "Diese Frage lässt nur {count} Option zu. Entferne die anderen und sende deine Antwort erneut.",
     other: "Diese Frage lässt höchstens {count} Optionen zu. Entferne einige und sende deine Antwort erneut.",
   },
+  "error.backend.uiBlockRequesterOnly": "Nur die Person, die darum gebeten hat, kann antworten.",
   "error.backend.approvalInactive": "Diese Genehmigung ist nicht mehr aktiv.",
   "error.backend.feedbackNeedsPhone":
     "Nur die OpenBot-Telefon-App kann diesen Bericht senden, weil sie Version und Supportprotokoll des Telefons hinzufügt. Öffne diesen Chat auf dem Telefon. Wenn du diese Meldung dort siehst, aktualisiere die Telefon-App.",
