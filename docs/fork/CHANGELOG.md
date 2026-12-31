@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | In review | No |
 | [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
@@ -92,6 +93,17 @@ An experiment to see if a chat window stays smoother when a small Blood module p
 It is off unless OpenBot starts with `--blood-chat`, and it is only in a build made with
 `tools/blood-chat/build.sh`. The stock window, the default page policy and the normal package do not change.
 It has no settings value, so `openbot-cli setting` has nothing to add. See `tools/blood-chat/README.md`.
+
+## Side task answers say who they are for
+
+An answer of a side task is copied into the agent's main chat. It was written for the agent, but it looked
+like an answer to you. It now has a small line above it, such as `Side task "Check the build" → Lead`, and
+the title opens the task. Inside the task, the answer to an agent's message has the same line. The task is
+also told that you read its answer, so it names who acts. Older copies get the line too. The phone app does
+not show the line.
+
+- Status: Live
+- Upstream PR: Open as [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561). The copy comes from upstream, so this is an upstream bug.
 
 ## 30 December 2026
 

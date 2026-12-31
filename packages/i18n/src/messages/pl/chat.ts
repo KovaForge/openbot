@@ -768,6 +768,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Pokazano bez skryptów i treści zdalnych, bo treści zdalne są wyłączone na tym serwerze.",
   "chat.remoteContent.runPage": "Uruchom stronę",
+  "chat.taskReport.source": "Zadanie poboczne „{title}”",
+  "chat.taskReport.sourceUnknown": "Zadanie poboczne",
   "chat.teammateReply.status": "Status",
   "chat.teammateReply.result": "Wynik",
   "chat.teammateReply.evidence": "Dowód",

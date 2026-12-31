@@ -149,6 +149,8 @@
     "./features/conversation/HostFolderPicker": "./src/features/conversation/HostFolderPicker.tsx",
     "./features/conversation/AgentInstructionsView": "./src/features/conversation/AgentInstructionsView.tsx",
     "./features/conversation/AgentMemoriesView": "./src/features/conversation/AgentMemoriesView.tsx",
+    "./features/conversation/AnswerRoute": "./src/features/conversation/AnswerRoute.tsx",
+    "./features/conversation/task-report-labels": "./src/features/conversation/task-report-labels.ts",
     "./features/conversation/AgentSteps": "./src/features/conversation/AgentSteps.tsx",
     "./features/conversation/AgentTasks": "./src/features/conversation/AgentTasks.tsx",
     "./features/conversation/BrowserSecretCard": "./src/features/conversation/BrowserSecretCard.tsx",

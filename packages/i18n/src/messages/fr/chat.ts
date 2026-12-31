@@ -663,6 +663,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Affichée sans scripts ni contenu distant, car le contenu distant est désactivé sur ce serveur.",
   "chat.remoteContent.runPage": "Lancer la page",
+  "chat.taskReport.source": "Tâche annexe « {title} »",
+  "chat.taskReport.sourceUnknown": "Tâche annexe",
   "chat.teammateReply.status": "Statut",
   "chat.teammateReply.result": "Résultat",
   "chat.teammateReply.evidence": "Preuve",

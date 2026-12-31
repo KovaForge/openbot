@@ -664,6 +664,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Ditampilkan tanpa skrip dan konten jarak jauh karena konten jarak jauh dinonaktifkan di server ini.",
   "chat.remoteContent.runPage": "Jalankan halaman",
+  "chat.taskReport.source": 'Tugas sampingan "{title}"',
+  "chat.taskReport.sourceUnknown": "Tugas sampingan",
   "chat.teammateReply.status": "Status",
   "chat.teammateReply.result": "Hasil",
   "chat.teammateReply.evidence": "Bukti",

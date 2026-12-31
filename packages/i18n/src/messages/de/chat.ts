@@ -677,6 +677,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Ohne Skripte und externe Inhalte angezeigt, weil externe Inhalte auf diesem Server aus sind.",
   "chat.remoteContent.runPage": "Seite starten",
+  "chat.taskReport.source": "Nebenaufgabe „{title}“",
+  "chat.taskReport.sourceUnknown": "Nebenaufgabe",
   "chat.teammateReply.status": "Status",
   "chat.teammateReply.result": "Ergebnis",
   "chat.teammateReply.evidence": "Nachweis",
