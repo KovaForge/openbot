@@ -544,7 +544,14 @@ export class ChannelComputerHandoff {
 
   #waitInChannel(agentId: string, request: ChannelComputerHandoffRequest, grant: boolean): void {
     const key = entryKey(request.channelId, request.channelTaskId);
-    if (this.#channelWaits.has(key)) return;
+    const waiting = this.#channelWaits.get(key);
+    if (waiting) {
+      if (grant && !waiting.grant) {
+        this.#channelWaits.set(key, { ...waiting, grant });
+        this.#markDirty();
+      }
+      return;
+    }
     const now = this.#now();
     this.#channelWaits.set(key, {
       channelId: request.channelId,

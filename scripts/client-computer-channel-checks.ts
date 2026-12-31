@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ChannelTask } from "@openbot/contracts/ipc";
+import type { ChannelMessage, ChannelTask } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import {
   CHANNEL_COMPUTER_GONE_NOTE,
@@ -283,6 +283,104 @@ export async function checkChannelComputerInPlace(
     connect();
     await untilDefined(() => (live.channelWaitCount() === 0 ? true : undefined), "the lost wait ends");
     check("a wait that cannot continue ends with a note", notes.includes(CHANNEL_COMPUTER_GONE_NOTE), { notes });
+
+    policy.setPolicy(MEMBER.id, COMPUTER_ID, false, []);
+    policy.setPolicy(MEMBER.id, "machine-replaced", false, [AGENT.id]);
+    hub.sessionEnded(SESSION);
+    const early = ask("task-7");
+    connect();
+    const card = ask("task-7");
+    hub.sessionEnded(SESSION);
+    const clicked = card.status === "ask" ? card.workHere() : card.status;
+    connect();
+    await untilDefined(
+      () => (policy.canContinueWithAgent(MEMBER.id, COMPUTER_ID, AGENT.id) ? true : undefined),
+      "the click is kept for the new computer",
+    );
+    check(
+      "a click made just after the new computer disconnects still allows it",
+      early.status === "waiting" && card.status === "ask" && clicked === "waiting",
+      { early: early.status, card: card.status, clicked },
+    );
+    policy.setPolicy(MEMBER.id, "machine-replaced", false, []);
+
+    let sequence = 1_000;
+    const running = async (author: ChannelMessage["author"], delegated: boolean) => {
+      const messageId = randomUUID();
+      const rootId = randomUUID();
+      const turnId = randomUUID();
+      const top: ChannelTask = { ...parent, id: rootId, rootTaskId: rootId, requestMessageId: messageId };
+      top.sourceMessageIds = [messageId];
+      const work: ChannelTask = delegated
+        ? { ...top, id: randomUUID(), parentTaskId: rootId, instruction: "Delegated: start the game" }
+        : { ...top };
+      work.state = "running";
+      sequence += 1;
+      service.store.update(service.store.get(channelId), {
+        messages: [
+          {
+            id: messageId,
+            channelId,
+            sequence,
+            author,
+            taskId: rootId,
+            superseded: false,
+            message: {
+              id: messageId,
+              author: "user",
+              text: "Start the game on my laptop",
+              createdAt: new Date().toISOString(),
+              status: "completed",
+            },
+          },
+        ],
+        tasks: delegated ? [top, work] : [work],
+        assignments: [
+          {
+            id: randomUUID(),
+            channelId,
+            taskId: work.id,
+            agentId: AGENT.id,
+            taskRevision: work.revision,
+            requestMessageId: messageId,
+            resources: [],
+            deliveryId: randomUUID(),
+            turnId,
+            state: "running",
+            throughSequence: 0,
+            summaryVersion: 0,
+            awaitedTaskIds: [],
+            pendingRevision: null,
+            pendingOutcome: null,
+          },
+        ],
+      });
+      const found = await runCauseEffect(service.computerHandoffRequest(channelId, AGENT.id, turnId));
+      const [assignment] = service.store
+        .assignmentsInStates(channelId, ["running"])
+        .filter((item) => item.turnId === turnId);
+      if (assignment)
+        service.store.update(service.store.get(channelId), {
+          assignments: [{ ...assignment, state: "completed" }],
+        });
+      return found;
+    };
+
+    const own = await running({ kind: "member", ...MEMBER }, true);
+    check("a delegated task from the person's own request is theirs", own?.memberId === MEMBER.id, { own });
+    for (const delegated of [false, true]) {
+      const byAgent = await running({ kind: "agent", id: "agent-lead", name: "Lead" }, delegated);
+      const byRoutine = await running({ kind: "member", id: "routine:r1", name: "Nightly" }, delegated);
+      const byOther = await running({ kind: "member", ...OTHER }, delegated);
+      const reached = await Effect.runPromise(
+        runUserComputerTool(hub, [OTHER.id], AGENT, { action: "run", command: "echo hi" }, "allowed-channel"),
+      );
+      check(
+        `${delegated ? "a delegated" : "a direct"} task from an agent, a routine or another person never reaches the computer`,
+        byAgent === null && byRoutine === null && byOther?.memberId === OTHER.id && !reached.success,
+        { byAgent, byRoutine, byOther, reached },
+      );
+    }
   } finally {
     handoff.dispose();
     if (restarted) await Effect.runPromise(restarted.flush());
