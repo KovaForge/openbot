@@ -88,6 +88,10 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   fork change (Declan; Nadia too when it touches security), then merge the branch into `main`. The next
   run runs all checks on `main`, then deploys and pushes. When the resolver cannot finish, the run fails
   and the merge waits in the merge worktree for a person; the shared checkout does not change.
+- After each upstream merge, keep the fork's stylesheets reachable from the app. `src/renderer/src/styles.css`
+  only feeds the previews: the browser and desktop apps load `styles/workspace.css`. Put a new fork
+  stylesheet there, or import it in its page. `src/renderer/src/stylesheet-reach.test.ts` fails when a
+  stylesheet of `styles.css` reaches neither app; a preview that looks right does not prove it.
 - If the script fails, find the cause with `journalctl --user -u openbot-fork-update`. Correct it, then
   run the script again. Resolve merge conflicts so that the fork behaviour stays.
 - Test the update script with `scripts/hosting/openbot-fork-update-test.sh` (fake repositories, resolver

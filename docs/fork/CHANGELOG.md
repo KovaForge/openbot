@@ -12,7 +12,7 @@ How to read it:
   OpenBot user and self-contained. *Maybe*: useful, but upstream would want more first (named in the entry).
   *No*: only makes sense for this fork or this machine.
 
-Based on upstream v0.96.9.
+Based on upstream v0.98.1.
 
 ## Summary
 
@@ -21,6 +21,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
+| [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
 | [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
@@ -86,6 +87,16 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+
+## Fork pages and the sidebar activity pill have their styling again
+
+After an upstream merge, the sidebar activity pill was bare text over the channel list, and the Approvals,
+Board, Devices and Team pages had lost their layout. Upstream moved the app's stylesheet imports to
+`styles/workspace.css`, while the fork's own were still only in `styles.css`, which now feeds just the
+previews. They are imported in `workspace.css` again, and a test stops this from happening unseen.
+
+- Status: Merged
+- Upstream PR: No. These stylesheets are the fork's own.
 
 ## Prototype chat window with a Blood/Wasm transcript
 

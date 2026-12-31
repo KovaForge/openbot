@@ -4,6 +4,7 @@
 @import "@openbot/ui/features/agents/avatar-editor.css";
 @import "./app-shell.css";
 @import "@openbot/ui/features/sidebar/sidebar-working-badge.css";
+@import "@openbot/ui/features/sidebar/sidebar-activity-status.css";
 @import "@openbot/ui/features/sidebar/sidebar-felt-badges.css";
 @import "@openbot/ui/features/sidebar/sidebar-filter.css";
 @import "@openbot/ui/features/sidebar/sidebar-tabs.css";
@@ -37,6 +38,9 @@
 @import "@openbot/ui/features/usage/usage-machine-meter.css";
 @import "@openbot/ui/features/usage/usage-savings.css";
 @import "../features/usage/usage.css";
+@import "@openbot/ui/features/team/team.css";
+@import "@openbot/ui/features/computers/computers.css";
+@import "@openbot/ui/features/approvals/approvals.css";
 @import "@openbot/ui/components/search-picker.css";
 @import "@openbot/ui/features/tasks/tasks.css";
 @import "@openbot/ui/features/follow-ups/follow-ups.css";
@@ -49,6 +53,7 @@
 @import "@openbot/ui/features/window/page-rail.css";
 @import "../features/window/window.css";
 @import "../features/files/library.css";
+@import "../features/board/board-page.css";
 @import "@openbot/ui/features/settings/opencode-key-dialog.css";
 @import "../features/settings/settings-mobile-route-choice.css";
 @import "@openbot/ui/features/settings/integration-layout.css";
