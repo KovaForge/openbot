@@ -2323,6 +2323,33 @@ function bloodMission(): Scenario {
       await mission.locator('.ag[data-section="direct"]').first().focus();
       await mission.keyboard.press("Enter");
       check("keyboardOpensEndpoint", (await heading()) !== "");
+      const task = await context.evaluate<{ id: string }>(
+        `window.openbot.agent.startTask(${json({ agentId: "research", text: "Side check." })})`,
+      );
+      await mission.locator('.ag[data-section="direct"]').nth(1).click();
+      const threads = mission.locator('[data-head] select[aria-label="Thread"]');
+      await poll("the side thread in the list", 30 * SECOND, 250, async () =>
+        (await threads.locator("option").evaluateAll((all) => all.map((one) => one.getAttribute("value")))).includes(
+          task.id,
+        ),
+      );
+      await threads.selectOption(task.id);
+      await poll("the side thread", 30 * SECOND, 250, async () =>
+        (await mission.locator("[data-chat-search-message]").allInnerTexts()).join().includes("Side check."),
+      );
+      check("sideThreadHidesModel", !(await mission.locator('[data-head] select[aria-label="Model"]').isVisible()));
+      await shot("17-side-thread");
+      await mission.locator('.ch:not([data-section="direct"])').first().click();
+      const stopButton = mission.locator("[data-stop]");
+      await mission.locator("textarea").fill("See https://openbot.run/docs and report.");
+      await mission.keyboard.press("Enter");
+      await stopButton.waitFor({ timeout: 30 * SECOND });
+      await shot("18-channel-stop");
+      await stopButton.click();
+      await poll("the channel turn to stop", 15 * SECOND, 250, async () => !(await stopButton.isVisible()));
+      check("channelStop", true);
+      await mission.locator('[data-chat-search-message] a[href*="openbot.run"]').last().click();
+      await context.wait(2 * SECOND);
       await mission.setViewportSize({ width: 600, height: 800 });
       await context.wait(SECOND);
       await shot("8-narrow");
