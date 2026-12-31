@@ -281,7 +281,7 @@ async function runOnce(
       OPENBOT_AUTH_API_URL: authApiUrl,
     },
     logPath: join(BENCH_ROOT, "logs", `${label}-${scenario.id}-${index + 1}.log`),
-    chromiumSwitches: softwareGpu ? ["--disable-gpu"] : [],
+    chromiumSwitches: [...(softwareGpu ? ["--disable-gpu"] : []), ...(scenario.switches ?? [])],
   });
   let browser: Browser | null = null;
   let page: Page | null = null;

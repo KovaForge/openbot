@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./openbot-mcp": "./src/openbot-mcp.ts",
+    "./blood-chat": "./src/blood-chat.ts",
     "./team-protocol/message-attachments-v1": "./src/team-protocol/message-attachments-v1.ts",
     "./team-protocol/openbot-mcp-v1": "./src/team-protocol/openbot-mcp-v1.ts",
     "./live-activity-relay": "./src/live-activity-relay.ts",

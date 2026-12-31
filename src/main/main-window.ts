@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { BLOOD_OUTCOMES_CHANNEL } from "@openbot/contracts/blood-chat";
 import {
   type AgentSummary,
   type AppVariant,
@@ -49,6 +50,15 @@ import {
   isToggleDevToolsShortcut,
 } from "../backend/browser-shortcuts";
 import { allowPinchZoom, resetPinchZoom } from "../backend/pinch-zoom";
+import {
+  BLOOD_CHAT_PATH,
+  BLOOD_CHAT_PRELOAD,
+  BLOOD_MISSION_PATH,
+  BLOOD_MISSION_PRELOAD,
+  readBloodChatSwitch,
+  readBloodMissionSwitch,
+} from "./blood-chat";
+import { createOutcomeReader, outcomeLedgerRoot } from "./blood-outcomes";
 import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
@@ -196,6 +206,8 @@ export interface MainWindowController {
   openChatWindow: (target: ChatWindowTarget) => void;
   channelWindowTarget: (window: BrowserWindow) => ChannelWindowTarget | null;
   channelWindowTargets: () => ChannelWindowTarget[];
+  missionWindowServer: (window: BrowserWindow) => string | null;
+  presentMissionWindow: () => void;
   openChannelWindow: (target: ChannelWindowTarget) => void;
   gameWindowTargets: () => ChatWindowTarget[];
   isGameWindow: (contents: WebContents) => boolean;
@@ -506,6 +518,8 @@ export function createMainWindowController({
   }
 
   const chatWindows = new Map<string, AgentWindow>();
+  let bloodChatOpened = false;
+  let mission: { window: BrowserWindow; serverId: string } | null = null;
   const gameWindows = new Map<string, AgentWindow>();
 
   function chatWindowTargets(): ChatWindowTarget[] {
@@ -542,6 +556,7 @@ export function createMainWindowController({
     for (const { target } of chatWindows.values()) serverIds.add(target.serverId);
     for (const { target } of channelWindows.values()) serverIds.add(target.serverId);
     for (const { target } of gameWindows.values()) serverIds.add(target.serverId);
+    if (mission) serverIds.add(mission.serverId);
     getServices()?.remoteServers?.setChatWindowServers(serverIds);
   }
 
@@ -565,6 +580,7 @@ export function createMainWindowController({
       ...gameWindowList(),
       ...serverWindowList("email"),
       ...serverWindowList("dashboard"),
+      ...(mission && !mission.window.isDestroyed() ? [mission.window] : []),
     ];
   }
 
@@ -594,6 +610,7 @@ export function createMainWindowController({
     minWidth: number;
     minHeight: number;
     onClosed: () => void;
+    preload?: string;
   }): BrowserWindow {
     const window = new BrowserWindow({
       width: options.width,
@@ -607,7 +624,7 @@ export function createMainWindowController({
         ? { titleBarStyle: "hidden" as const, trafficLightPosition: WINDOW_BUTTON_INSET }
         : {}),
       webPreferences: {
-        preload: join(__dirname, "../preload/index.cjs"),
+        preload: join(__dirname, "../preload", options.preload ?? "index.cjs"),
         contextIsolation: true,
         devTools: true,
         sandbox: true,
@@ -626,7 +643,8 @@ export function createMainWindowController({
     });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, targetUrl) => {
-      if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+      const narrow = options.preload === BLOOD_CHAT_PRELOAD || options.preload === BLOOD_MISSION_PRELOAD;
+      if (narrow || !isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
     window.webContents.on("did-navigate", () => {
       const interfaceSize = getServices()?.interfaceSize;
@@ -639,8 +657,14 @@ export function createMainWindowController({
     return window;
   }
 
-  function loadSecondaryWindow(window: BrowserWindow, query: Record<string, string>, failure: string): void {
+  function loadSecondaryWindow(
+    window: BrowserWindow,
+    query: Record<string, string>,
+    failure: string,
+    page?: string,
+  ): void {
     const url = appRendererUrl(process.env.ELECTRON_RENDERER_URL);
+    if (page) url.pathname = page;
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
     window.loadURL(url.toString()).catch((error: unknown) => {
       reportError(failure, error);
@@ -652,7 +676,9 @@ export function createMainWindowController({
     const key = chatWindowKey(target);
     if (focusExistingWindow(chatWindows.get(key)?.window)) return;
     const query = { window: "chat", server: target.serverId, agent: target.agentId };
+    const blood = readBloodChatSwitch() !== null;
     const window = createSecondaryWindow({
+      ...(blood ? { preload: BLOOD_CHAT_PRELOAD } : {}),
       width: 560,
       height: 760,
       minWidth: 380,
@@ -664,7 +690,7 @@ export function createMainWindowController({
     });
     chatWindows.set(key, { target: { serverId: target.serverId, agentId: target.agentId }, window });
     announceChatWindows();
-    loadSecondaryWindow(window, query, "Could not load the chat window");
+    loadSecondaryWindow(window, query, "Could not load the chat window", blood ? BLOOD_CHAT_PATH : undefined);
   }
 
   function openChannelWindow(target: ChannelWindowTarget): void {
@@ -769,7 +795,9 @@ export function createMainWindowController({
     try {
       for (let attempt = 1; ; attempt += 1) {
         try {
-          return await loadRendererOnce(window);
+          await loadRendererOnce(window);
+          openBloodChatOnce();
+          return;
         } catch (error) {
           if (attempt >= FIRST_LOAD_ATTEMPTS || window.isDestroyed() || !isFailedLoad(error)) {
             if (!isFailedLoad(error) || !firstLoadRendererExits.length || !firstLoadRendererExits.every(Boolean))
@@ -791,6 +819,53 @@ export function createMainWindowController({
     }
   }
 
+  function openMissionWindow(serverId: string, agentId: string): void {
+    if (focusExistingWindow(mission?.window)) return;
+    const window = createSecondaryWindow({
+      preload: BLOOD_MISSION_PRELOAD,
+      width: 1440,
+      height: 900,
+      minWidth: 420,
+      minHeight: 560,
+      onClosed: () => {
+        if (mission?.window !== window) return;
+        mission = null;
+        followWindowServers();
+      },
+    });
+    mission = { window, serverId };
+    followWindowServers();
+    const readOutcomes = createOutcomeReader(outcomeLedgerRoot());
+    window.webContents.ipc.handle(BLOOD_OUTCOMES_CHANNEL, () => readOutcomes());
+    loadSecondaryWindow(
+      window,
+      { server: serverId, agent: agentId },
+      "Could not load the Blood mission window",
+      BLOOD_MISSION_PATH,
+    );
+  }
+
+  function presentMissionWindow(): void {
+    const services = getServices();
+    const missionSwitch = readBloodMissionSwitch();
+    if (!missionSwitch || !services) return;
+    openMissionWindow(services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID, missionSwitch.agentId ?? "");
+  }
+
+  function openBloodChatOnce(): void {
+    const missionSwitch = readBloodMissionSwitch();
+    const agentId = missionSwitch ? (missionSwitch.agentId ?? "") : readBloodChatSwitch()?.agentId;
+    const services = getServices();
+    if (bloodChatOpened || agentId === undefined || agentId === null || !services) return;
+    if (!missionSwitch && !agentId) return;
+    bloodChatOpened = true;
+    if (missionSwitch) {
+      openMissionWindow(services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID, agentId);
+      return;
+    }
+    openChatWindow({ serverId: services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID, agentId });
+  }
+
   function loadRendererEarly(window: BrowserWindow, entryHold: RendererEntryHold): EarlyRendererLoad {
     earlyEntryHold = entryHold;
     const loaded = loadRenderer(window);
@@ -803,6 +878,7 @@ export function createMainWindowController({
           applyMainWindowMinimumSize(window);
         }
         entryHold.release();
+        openBloodChatOnce();
       },
     };
   }
@@ -861,6 +937,8 @@ export function createMainWindowController({
     channelWindowTarget: (window: BrowserWindow) =>
       [...channelWindows.values()].find((channel) => channel.window === window)?.target ?? null,
     channelWindowTargets,
+    missionWindowServer: (window: BrowserWindow) => (mission?.window === window ? mission.serverId : null),
+    presentMissionWindow,
     openChannelWindow,
     closeWindowsOfMissingServers,
     gameWindowTargets,

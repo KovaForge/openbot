@@ -1,0 +1,494 @@
+
+priv fn estimated_height() -> u64 { 96 }
+
+priv fn overscan() -> u64 { 800 }
+
+@derive(std.Json)
+struct Incoming {
+    id: str
+    author: str
+    status: str
+    text: str
+}
+
+@derive(std.Json)
+struct Batch {
+    messages: Vec<Incoming>
+}
+
+@derive(std.Json)
+struct Measured {
+    id: str
+    height: u64
+}
+
+@derive(std.Json)
+struct Heights {
+    rows: Vec<Measured>
+}
+
+@derive(std.Json)
+struct RowPatch {
+    id: str
+    author: str
+    status: str
+    keep: u64
+    html: Vec<str>
+}
+
+@derive(std.Json)
+struct Patch {
+    top: u64
+    bottom: u64
+    rows: Vec<RowPatch>
+}
+
+struct Block {
+    source: str
+    html: str
+    rendered: bool
+}
+
+struct Message {
+    id: str
+    author: str
+    status: str
+    text: str
+    blocks: Vec<Block>
+    height: u64
+    mounted: bool
+    valid: u64
+}
+
+struct Chat {
+    messages: Vec<Message>
+    anchor: str
+    anchor_offset: i32
+    scroll_top: u64
+    view_height: u64
+    stick: bool
+    out: str
+}
+
+struct Fence {
+    marker: u8
+    length: u64
+    indent: u64
+    info: str
+}
+
+priv fn read_fence(line: str) -> Option<Fence> {
+    let t = line.trim()
+    if !t.starts_with("```") && !t.starts_with("~~~") {
+        return .None
+    }
+    let marker = t.byte(0)
+    let length: u64 = 0
+    while length < t.len() && t.byte(length) == marker {
+        length += 1
+    }
+    let info = t[length..t.len()].trim()
+    if t.starts_with("```") && info.replace("`", "").len() != info.len() {
+        return .None
+    }
+    let indent: u64 = 0
+    while indent < line.len() && line[indent..line.len()].starts_with(" ") {
+        indent += 1
+    }
+    if indent >= 4 {
+        return .None
+    }
+    .Some(Fence { marker: marker, length: length, indent: indent, info: info.clone() })
+}
+
+priv fn closes(open: Fence, line: str) -> bool {
+    if read_fence(line) is .Some(next) {
+        return next.marker == open.marker && next.length >= open.length && next.info.is_empty()
+    }
+    false
+}
+
+priv fn item_text(line: str) -> Option<str> {
+    let t = line.trim()
+    if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") {
+        return .Some(t[2..t.len()].clone())
+    }
+    let digits: u64 = 0
+    while digits < t.len() && t.byte(digits) >= 48 && t.byte(digits) <= 57 {
+        digits += 1
+    }
+    if digits > 0 && (t[digits..t.len()].starts_with(". ") || t[digits..t.len()].starts_with(") ")) {
+        return .Some(t[(digits + 2)..t.len()].clone())
+    }
+    .None
+}
+
+priv fn split_blocks(text: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let current = ""
+    let fenced = false
+    let own_block = false
+    let blank = false
+    let list = false
+    let open = Fence { marker: 0, length: 0, indent: 0, info: "" }
+    for line in text.lines() {
+        if fenced {
+            current.push(line)
+            current.push("\n")
+            if closes(open, line) {
+                fenced = false
+                if own_block {
+                    out.push(current.clone())
+                    current = ""
+                }
+            }
+        } else if line.trim().is_empty() {
+            blank = !current.is_empty()
+        } else {
+            let item = item_text(line)
+            if blank {
+                blank = false
+                if list && (item is .Some(_) || line.starts_with(" ")) {
+                    current.push("\n")
+                } else {
+                    out.push(current.clone())
+                    current = ""
+                }
+            }
+            if current.is_empty() {
+                list = item is .Some(_)
+            }
+            let opener = if item is .Some(rest) { read_fence(rest) } else { read_fence(line) }
+            if opener is .Some(next) {
+                if next.indent == 0 && item is .None && !list && !current.is_empty() {
+                    out.push(current.clone())
+                    current = ""
+                }
+                fenced = true
+                own_block = current.is_empty()
+                open = Fence { marker: next.marker, length: next.length, indent: next.indent, info: next.info.clone() }
+            }
+            current.push(line)
+            current.push("\n")
+        }
+    }
+    if !current.is_empty() {
+        out.push(current)
+    }
+    out
+}
+
+priv fn tone_class(tone: syntax.Tone) -> str {
+    match tone {
+        .Keyword => "keyword"
+        .StringLit => "string"
+        .Comment => "comment"
+        .Number => "number"
+        .Type => "type"
+        .Function => "function"
+        .Property => "property"
+        .Constant => "constant"
+        _ => ""
+    }
+}
+
+priv fn push_escaped(mut out: str, text: str) {
+    out.push(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;"))
+}
+
+priv fn render_code(source: str, open: Fence) -> str {
+    let lines = source.lines()
+    let cut: u64 = 0
+    while cut < open.info.len() && open.info.byte(cut) != 32 {
+        cut += 1
+    }
+    let language = open.info[0..cut]
+    let lexer = syntax.start(if language.is_empty() { "generic" } else { language.clone() })
+    let out = "<pre"
+    if !language.is_empty() {
+        out.push(" data-lang=\"")
+        push_escaped(mut out, language)
+        out.push("\"")
+    }
+    out.push("><code>")
+    let spans = Vec.new<syntax.Span>()
+    for i in 1..lines.len() {
+        if i + 1 == lines.len() && closes(open, lines[i]) {
+            break
+        }
+        let skip: u64 = 0
+        while skip < open.indent && skip < lines[i].len() && lines[i][skip..lines[i].len()].starts_with(" ") {
+            skip += 1
+        }
+        let line = lines[i][skip..lines[i].len()]
+        spans.clear()
+        syntax.lex_line(mut lexer, line, mut spans)
+        for span in spans {
+            let class = tone_class(span.tone)
+            if class.is_empty() {
+                push_escaped(mut out, line[span.start..span.end])
+            } else {
+                out.push("<span data-tone=\"$class\">")
+                push_escaped(mut out, line[span.start..span.end])
+                out.push("</span>")
+            }
+        }
+        out.push("\n")
+    }
+    out.push("</code></pre>")
+    out
+}
+
+priv fn render_block(source: str) -> str {
+    let lines = source.lines()
+    if read_fence(lines[0]) is .Some(open) {
+        return render_code(source, open)
+    }
+    md.to_html_with(source, md.Options.gfm())
+}
+
+priv fn set_text(mut message: Message, text: str) {
+    let sources = split_blocks(text)
+    let old = std.mem.take(mut message.blocks)
+    let blocks = Vec.new<Block>()
+    let same = true
+    for i in 0..sources.len() {
+        let source = sources[i].clone()
+        if same && i < old.len() && old[i].source == source {
+            blocks.push(Block { source: source, html: old[i].html.clone(), rendered: old[i].rendered })
+        } else {
+            if same {
+                message.valid = std.num.min(message.valid, i)
+                same = false
+            }
+            blocks.push(Block { source: source, html: "", rendered: false })
+        }
+    }
+    message.valid = std.num.min(message.valid, blocks.len())
+    message.blocks = blocks
+    message.text = text.clone()
+}
+
+priv fn find(chat: Chat, id: str) -> u64 fails { NotFound } {
+    for i in 0..chat.messages.len() {
+        let at = chat.messages.len() - 1 - i
+        if chat.messages[at].id == id {
+            return at
+        }
+    }
+    fail NotFound {}
+}
+
+priv fn replace_messages(mut chat: Chat, batch: Batch) {
+    let old = std.mem.take(mut chat.messages)
+    let index = Map.new<str, u64>()
+    for i in 0..old.len() {
+        index.insert(old[i].id.clone(), i)
+    }
+    let next = Vec.new<Message>()
+    for incoming in batch.messages {
+        let message = Message {
+            id: incoming.id.clone()
+            author: incoming.author.clone()
+            status: incoming.status.clone()
+            text: ""
+            blocks: []
+            height: estimated_height()
+            mounted: false
+            valid: 0
+        }
+        if index.lookup(incoming.id.clone()) is .Some(at) {
+            message.height = old[at].height
+            message.mounted = old[at].mounted
+            message.valid = old[at].valid
+            message.text = old[at].text.clone()
+            for block in old[at].blocks {
+                message.blocks.push(Block { source: block.source.clone(), html: block.html.clone(), rendered: block.rendered })
+            }
+        }
+        if message.text != incoming.text || message.blocks.len() == 0 {
+            set_text(mut message, incoming.text.clone())
+        }
+        next.push(message)
+    }
+    chat.messages = next
+}
+
+priv fn mount(mut message: Message) -> RowPatch {
+    let keep = if message.mounted { message.valid } else { 0 }
+    let html = Vec.new<str>()
+    for j in keep..message.blocks.len() {
+        if !message.blocks[j].rendered {
+            message.blocks[j].html = render_block(message.blocks[j].source.clone())
+            message.blocks[j].rendered = true
+        }
+        html.push(message.blocks[j].html.clone())
+    }
+    message.mounted = true
+    message.valid = message.blocks.len()
+    RowPatch {
+        id: message.id.clone()
+        author: message.author.clone()
+        status: message.status.clone()
+        keep: keep
+        html: html
+    }
+}
+
+priv fn below_of(value: u64, amount: u64) -> u64 {
+    if value > amount { value - amount } else { 0 }
+}
+
+priv fn anchored_top(chat: Chat) -> u64 {
+    if chat.anchor.is_empty() {
+        return chat.scroll_top
+    }
+    let y: u64 = 0
+    for message in chat.messages {
+        if message.id == chat.anchor {
+            return if chat.anchor_offset < 0 {
+                y + (0 - chat.anchor_offset).to_u64()
+            } else {
+                below_of(y, chat.anchor_offset.to_u64())
+            }
+        }
+        y += message.height
+    }
+    chat.scroll_top
+}
+
+priv fn patch(mut chat: Chat) -> Patch {
+    let total: u64 = 0
+    for message in chat.messages {
+        total += message.height
+    }
+    let view_top = if chat.stick {
+        below_of(total, chat.view_height)
+    } else {
+        anchored_top(chat)
+    }
+    let from = below_of(view_top, overscan())
+    let to = view_top + chat.view_height + overscan()
+    let above: u64 = 0
+    let below: u64 = 0
+    let y: u64 = 0
+    let rows = Vec.new<RowPatch>()
+    for i in 0..chat.messages.len() {
+        let height = chat.messages[i].height
+        let end = y + height
+        if end < from {
+            above += height
+            chat.messages[i].mounted = false
+        } else if y > to {
+            below += height
+            chat.messages[i].mounted = false
+        } else {
+            rows.push(mount(mut chat.messages[i]))
+        }
+        y = end
+    }
+    Patch { top: above, bottom: below, rows: rows }
+}
+
+@export("blood_chat_abi_version")
+pub fn abi_version() -> u32 { 2 }
+
+@export("blood_chat_open")
+pub fn open() -> u64 {
+    let chat = Chat { messages: [], anchor: "", anchor_offset: 0, scroll_top: 0, view_height: 600, stick: true, out: "" }
+    match std.hot.try_box_new(chat) {
+        .Ok(handle) => handle
+        .Err(_) => 0
+    }
+}
+
+@export("blood_chat_set_messages")
+pub fn set_messages(handle: u64, json: [u8]) -> i32 {
+    let done = std.hot.try_with_box_mut<Chat, i32>(handle, { mut chat =>
+        try {
+            let batch = std.json.decode<Batch>(std.text.from_utf8_slice(json)?)?
+            replace_messages(mut chat, batch)
+            0
+        } catch {
+            std.Malformed { .. } => 1
+            std.json.Bad { .. } => 2
+        }
+    })
+    done ?? 3
+}
+
+@export("blood_chat_append_delta")
+pub fn append_delta(handle: u64, id: [u8], delta: [u8]) -> i32 {
+    let done = std.hot.try_with_box_mut<Chat, i32>(handle, { mut chat =>
+        try {
+            let at = find(chat, std.text.from_utf8_slice(id)?.clone())?
+            let text = chat.messages[at].text.clone()
+            text.push(std.text.from_utf8_slice(delta)?)
+            set_text(mut chat.messages[at], text)
+            0
+        } catch {
+            std.Malformed { .. } => 1
+            NotFound { .. } => 4
+        }
+    })
+    done ?? 3
+}
+
+@export("blood_chat_set_view")
+pub fn set_view(handle: u64, anchor: [u8], offset: i32, scroll_top: u32, height: u32, stick: u32) {
+    let _ = std.hot.try_with_box_mut<Chat, ()>(handle, { mut chat =>
+        chat.anchor = try {
+            std.text.from_utf8_slice(anchor)?.clone()
+        } catch {
+            std.Malformed { .. } => ""
+        }
+        chat.anchor_offset = offset
+        chat.scroll_top = scroll_top.to_u64()
+        chat.view_height = height.to_u64()
+        chat.stick = stick != 0
+    })
+}
+
+@export("blood_chat_set_heights")
+pub fn set_heights(handle: u64, json: [u8]) -> i32 {
+    let done = std.hot.try_with_box_mut<Chat, i32>(handle, { mut chat =>
+        try {
+            let heights = std.json.decode<Heights>(std.text.from_utf8_slice(json)?)?
+            for row in heights.rows {
+                let at = find(chat, row.id.clone())?
+                chat.messages[at].height = row.height
+            }
+            0
+        } catch {
+            std.Malformed { .. } => 1
+            std.json.Bad { .. } => 2
+            NotFound { .. } => 4
+        }
+    })
+    done ?? 3
+}
+
+@export("blood_chat_poll")
+pub fn poll(handle: u64) -> u32 {
+    let done = std.hot.try_with_box_mut<Chat, u32>(handle, { mut chat =>
+        let next = patch(mut chat)
+        chat.out = std.json.encode(next)
+        chat.out.len().to_u32()
+    })
+    done ?? 0
+}
+
+@export("blood_chat_read")
+pub fn read(handle: u64, mut out: [u8]) -> i32 {
+    let done = std.hot.try_with_box_mut<Chat, i32>(handle, { mut chat =>
+        if out.len() != chat.out.len() {
+            return 1
+        }
+        for i in 0..out.len() {
+            out[i] = chat.out.byte(i)
+        }
+        0
+    })
+    done ?? 3
+}
+

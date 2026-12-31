@@ -58,3 +58,5 @@ keys
 /TASKS.md
 
 .openbot/
+
+src/renderer/src/blood-chat/generated/

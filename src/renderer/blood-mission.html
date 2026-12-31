@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OpenBot Blood</title>
+  </head>
+  <body data-layout="mission" data-tab="chat">
+    <header class="top">
+      <div class="brand">
+        <button type="button" class="drop" data-drop aria-pressed="true" aria-label="Blood Mode" title="Blood Mode">
+          <svg viewBox="0 0 20 25" aria-hidden="true"><path class="out" d="M10 1.4C13 6 18.2 10.8 18.2 16.2a8.2 8.2 0 0 1-16.4 0C1.8 10.8 7 6 10 1.4z" /></svg>
+        </button>
+        <span>Mission Control</span>
+      </div>
+      <p class="connection" role="status" data-connection>Connecting</p>
+      <button type="button" class="need-pill" data-pill hidden></button>
+      <button type="button" class="motion" data-search title="Search (Ctrl+K)">Search</button>
+      <nav class="seg layouts" aria-label="Layout">
+        <button type="button" data-lay="overview" aria-pressed="false">Overview</button>
+        <button type="button" data-lay="mission" aria-pressed="true">Mission</button>
+        <button type="button" data-lay="focus" aria-pressed="false">Focus</button>
+      </nav>
+      <button type="button" class="motion" data-motion aria-pressed="false">Motion off</button>
+    </header>
+    <main>
+      <nav class="map" data-map aria-label="Agents and channels">
+        <div class="map-scroll">
+          <div class="map-page" data-map-page>
+            <svg class="vessels" data-vessels aria-hidden="true"></svg>
+            <div class="heart" data-heart aria-hidden="true"><canvas data-atria></canvas><canvas data-ventricles></canvas></div>
+            <div class="vitals" data-vitals></div>
+            <div class="rows" data-map-rows></div>
+            <div class="cells" data-cells aria-hidden="true"></div>
+          </div>
+        </div>
+        <section class="map-foot" data-usage aria-label="Quota left"></section>
+      </nav>
+      <section class="chat" aria-label="Conversation">
+        <header class="chead" data-head></header>
+        <div class="conversation-scroll log">
+          <div class="col">
+            <div class="spacer" data-spacer="top"></div>
+            <div data-rows></div>
+            <div data-pending></div>
+            <div class="spacer" data-spacer="bottom"></div>
+          </div>
+        </div>
+        <footer class="foot">
+          <p class="notice" data-notice hidden></p>
+          <button type="button" class="latest" data-latest hidden>Latest</button>
+          <div class="files" data-files hidden></div>
+          <form class="comp">
+            <button type="button" class="tool" data-attach aria-label="Attach files" title="Attach files"></button>
+            <button type="button" class="tool" data-mic aria-label="Dictate" title="Dictate" aria-pressed="false"></button>
+            <textarea rows="1" aria-label="Message"></textarea>
+            <div class="tools">
+              <button type="button" class="stop" data-stop hidden></button>
+              <button type="submit" class="send">Send</button>
+            </div>
+          </form>
+        </footer>
+      </section>
+      <aside class="side" aria-label="Needs you and outcomes">
+        <button type="button" class="close" data-close>Close</button>
+        <section data-needs></section>
+        <section data-outcomes></section>
+      </aside>
+    </main>
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" data-tab-to="map" aria-pressed="false">Pulse</button>
+      <button type="button" data-tab-to="need" aria-pressed="false">Needs you</button>
+      <button type="button" data-tab-to="chat" aria-pressed="true">Chat</button>
+      <button type="button" data-tab-to="out" aria-pressed="false">Outcomes</button>
+    </nav>
+    <dialog aria-label="Search">
+      <input type="search" autocomplete="off" />
+      <div data-hits></div>
+    </dialog>
+    <script type="module" src="./src/blood-mission/main.ts"></script>
+  </body>
+</html>

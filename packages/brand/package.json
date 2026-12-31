@@ -15,6 +15,7 @@
     "./email-designs": "./src/email-designs.ts",
     "./chat-backdrop-scenes": "./src/chat-backdrop-scenes.ts",
     "./logo.css": "./src/logo.css",
+    "./blood-mission.css": "./src/blood-mission.css",
     "./tokens.css": "./src/tokens.css",
     "./tokens-light.css": "./src/tokens-light.css",
     "./tokens-native.css": "./src/tokens-native.css",
