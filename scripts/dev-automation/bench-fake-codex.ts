@@ -249,6 +249,12 @@ const answer = (message) => {
         asked.set(id, { threadId: params.threadId, turnId });
         return write({ id, method: "item/tool/requestUserInput", params: { threadId: params.threadId, turnId, itemId: id, questions: [{ id: "device", header: "Which phone should I use?", question: "The spare phone is online. Which one?", isOther: false, isSecret: false, options: [{ label: "Use the spare", description: "It is ready now" }, { label: "Reconnect the original", description: "It is at the dock" }] }] } });
       }
+      // A prompt that carries [[approve]] stops for one command approval.
+      if (JSON.stringify(params.input || "").includes("[[approve]]")) {
+        const id = "approve-" + (++asks);
+        asked.set(id, { threadId: params.threadId, turnId });
+        return write({ id, method: "item/commandExecution/requestApproval", params: { threadId: params.threadId, turnId, itemId: id, command: "rm -rf build", cwd: "/tmp", reason: "Remove the old build output." } });
+      }
       return stream(params.threadId, turnId);
     }
     case "turn/interrupt": {
@@ -274,6 +280,7 @@ process.stdin.on("data", (chunk) => {
     else if (asked.has(message.id)) {
       const { threadId, turnId } = asked.get(message.id);
       asked.delete(message.id);
+      if (message.result && message.result.decision) log({ approval: message.result.decision });
       stream(threadId, turnId);
     }
   }

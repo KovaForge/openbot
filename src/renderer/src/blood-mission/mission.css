@@ -928,7 +928,9 @@ main > * {
 }
 .side .seg button {
   flex: 1;
+  padding-inline: 4px;
   text-align: center;
+  white-space: nowrap;
 }
 .oc {
   border-bottom: 1px solid var(--bm-line);
