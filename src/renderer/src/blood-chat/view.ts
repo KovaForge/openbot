@@ -69,10 +69,13 @@ export function createView(scroller: HTMLElement, rows: HTMLElement, top: HTMLEl
       }
       top.style.height = `${patch.top}px`;
       bottom.style.height = `${patch.bottom}px`;
-      if (stick) scroller.scrollTop = scroller.scrollHeight;
-      else if (anchor?.row.isConnected) {
+      if (stick) {
+        if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 1) {
+          scroller.scrollTop = scroller.scrollHeight;
+        }
+      } else if (anchor?.row.isConnected) {
         const offset = anchor.row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-        scroller.scrollTop += offset - anchor.offset;
+        if (Math.abs(offset - anchor.offset) >= 1) scroller.scrollTop += offset - anchor.offset;
       }
     },
   };

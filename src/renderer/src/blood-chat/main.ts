@@ -48,6 +48,7 @@ async function start(): Promise<void> {
   });
 
   let stick = true;
+  let lastTop = 0;
   let frame = 0;
   let replaceAll = false;
   let loadingOlder = false;
@@ -167,7 +168,10 @@ async function start(): Promise<void> {
   }
 
   scroller.addEventListener("scroll", () => {
-    stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= STICK_PX;
+    const fromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    const movedUp = scroller.scrollTop < lastTop;
+    lastTop = scroller.scrollTop;
+    stick = fromBottom <= 1 || (!movedUp && fromBottom <= STICK_PX);
     if (scroller.scrollTop < LOAD_OLDER_PX) void loadOlder();
     schedule();
   });
