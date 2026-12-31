@@ -11,6 +11,8 @@ import type {
   AgentRuntimeSnapshot,
   ChannelPage,
   ChannelSummary,
+  ChannelTask,
+  ChannelTaskWait,
   ClientAgentSummary,
 } from "@openbot/contracts/ipc";
 import { DEFAULT_PROVIDER_ACCOUNT_ID, isAgentProvider } from "@openbot/contracts/ipc";
@@ -27,7 +29,7 @@ export type MissionChannel = Pick<
   | "failedWork"
   | "stoppedWork"
   | "lastMessage"
->;
+> & { parentChannelId?: string };
 
 export type MissionAgent = Pick<
   ClientAgentSummary,
@@ -48,6 +50,12 @@ interface MissionInput {
   attention: Iterable<MissionAttention>;
   usage: Iterable<AccountUsageLimit>;
   directTurns: ReadonlyMap<string, { status: BloodWorkStatus; streaming: boolean }>;
+  /** Assignment keys with the time their running turn was seen to start. */
+  starts?: ReadonlyMap<string, number>;
+}
+
+export function assignmentKey(channelId: string | null, agentId: string): string {
+  return JSON.stringify([channelId, agentId]);
 }
 
 const PRIORITY = { idle: 0, done: 1, blocked: 2, working: 3, waiting: 4 };
@@ -58,6 +66,37 @@ function noWork(): BloodWorkState {
 
 function activity(work: BloodWorkState, status: BloodWorkStatus): void {
   if (PRIORITY[status] > PRIORITY[work.status]) work.status = status;
+}
+
+function block(work: BloodWorkState, reason: string): void {
+  work.reason ??= reason;
+  activity(work, "blocked");
+}
+
+function waitReason(wait: ChannelTaskWait): string {
+  switch (wait.reason) {
+    case "agent-busy":
+      return `Busy in ${wait.channelName}`;
+    case "channel-full":
+      return "The channel is at its limit of working agents";
+    case "resource":
+      return wait.resource === "browser" ? "Waiting for the browser" : "Waiting for a folder";
+    case "service-silent":
+      return `${wait.service} is not answering`;
+    case "queue-held":
+      return "The queue is held";
+    case "agent-working":
+      return "Waiting for the agent to finish other work";
+  }
+}
+
+function taskReason(task: ChannelTask, wait: ChannelTaskWait | undefined): string {
+  if (wait) return waitReason(wait);
+  const error = task.error?.split("\n", 1)[0]?.trim().slice(0, 140);
+  if (error) return error;
+  if (task.state === "paused") return "Paused";
+  if (task.state === "failed") return "The run failed";
+  return "Waiting on other work";
 }
 
 function attention(work: BloodWorkState, kind: MissionAttention["kind"]): void {
@@ -94,6 +133,9 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
   const { runtime } = input;
   const agents = new Map(input.agents.map((agent) => [agent.id, noWork()]));
   const standalone = (id: string) => agents.get(id) ?? noWork();
+  const direct = new Map(input.agents.map((agent) => [agent.id, noWork()]));
+  const directThreads = new Map(input.agents.map((agent) => [agent.id, agent.threadId]));
+  const own = (id: string) => direct.get(id) ?? noWork();
   const byChannel = new Map<string, Map<string, BloodWorkState>>();
   const threadChannels = new Map<string, string>();
 
@@ -112,13 +154,23 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
     return next;
   }
 
-  for (const turn of runtime?.activeTurns ?? []) activity(standalone(turn.agentId), "working");
+  for (const turn of runtime?.activeTurns ?? []) {
+    activity(standalone(turn.agentId), "working");
+    if (directThreads.get(turn.agentId) === turn.threadId) activity(own(turn.agentId), "working");
+  }
   for (const work of runtime?.work ?? []) {
-    activity(standalone(work.agentId), work.status === "failed" ? "blocked" : "working");
+    if (work.status === "failed") block(standalone(work.agentId), "The run failed");
+    else activity(standalone(work.agentId), "working");
   }
   for (const { agentId } of runtime?.workingAgents ?? []) activity(standalone(agentId), "working");
-  for (const { agentId } of runtime?.failedTurns ?? []) activity(standalone(agentId), "blocked");
-  for (const { agentId } of runtime?.usageLimits ?? []) activity(standalone(agentId), "blocked");
+  for (const { agentId } of runtime?.failedTurns ?? []) {
+    block(standalone(agentId), "The last turn failed");
+    block(own(agentId), "The last turn failed");
+  }
+  for (const { agentId } of runtime?.usageLimits ?? []) {
+    block(standalone(agentId), "Usage limit reached");
+    block(own(agentId), "Usage limit reached");
+  }
   for (const { agentId, channelId, threadId } of runtime?.channelTurns ?? []) {
     threadChannels.set(threadId, channelId);
     activity(inChannel(channelId, agentId), "working");
@@ -128,6 +180,7 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
     attention(standalone(request.agentId), request.kind);
     const channelId = threadChannels.get(request.threadId);
     if (channelId) attention(inChannel(channelId, request.agentId), request.kind);
+    else attention(own(request.agentId), request.kind);
   }
 
   const channels = input.channels.map((channel): BloodChannelState => {
@@ -136,14 +189,14 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
     const handoffs: BloodChannelState["handoffs"] = [];
     for (const id of channel.workingAgentIds ?? []) activity(inChannel(channel.id, id), "working");
     for (const item of [...(channel.failedWork ?? []), ...(channel.stoppedWork ?? [])]) {
-      activity(inChannel(channel.id, item.agentId), "blocked");
+      block(inChannel(channel.id, item.agentId), "Stopped before it finished");
     }
     if (page) {
       const taskById = new Map(page.tasks.map((task) => [task.id, task]));
       const requestAuthors = new Map(
         page.messages.flatMap((message) => (message.author.kind === "agent" ? [[message.id, message.author.id]] : [])),
       );
-      const held = new Set(page.waits?.map((wait) => wait.taskId));
+      const held = new Map(page.waits?.map((wait) => [wait.taskId, wait]));
       for (const task of page.tasks) {
         if (!task.ownerAgentId) continue;
         const requestedBy = requestAuthors.get(task.requestMessageId);
@@ -165,7 +218,7 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
           task.state === "paused" ||
           task.state === "failed"
         ) {
-          activity(inChannel(channel.id, task.ownerAgentId), "blocked");
+          block(inChannel(channel.id, task.ownerAgentId), taskReason(task, held.get(task.id)));
         } else if (task.state === "completed") {
           activity(inChannel(channel.id, task.ownerAgentId), "done");
         }
@@ -203,21 +256,65 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
   });
 
   for (const [id, turn] of input.directTurns) {
-    const work = standalone(id);
-    activity(work, turn.status);
-    work.streaming ||= turn.streaming;
+    for (const work of [standalone(id), own(id)]) {
+      if (turn.status === "blocked") block(work, "The turn stopped before it finished");
+      else activity(work, turn.status);
+      work.streaming ||= turn.streaming;
+    }
   }
   const usage = [...input.usage];
+  const finish = (work: BloodWorkState, key: string) => {
+    if (work.status !== "blocked") delete work.reason;
+    const startedAt = input.starts?.get(key);
+    if (work.status === "working" && startedAt !== undefined) work.startedAt = startedAt;
+  };
+  for (const [id, work] of direct) finish(work, assignmentKey(null, id));
+  for (const work of agents.values()) if (work.status !== "blocked") delete work.reason;
+  const folded = foldThreads(channels, input.channels);
+  for (const channel of folded) {
+    for (const row of channel.agents) finish(row, assignmentKey(channel.id, row.id));
+    if (channel.status !== "blocked") delete channel.reason;
+  }
   return {
     agents: input.agents.map((agent) => ({
       id: agent.id,
       name: agent.name,
       model: agent.model,
+      provider: agent.provider,
       ...standalone(agent.id),
+      direct: own(agent.id),
       quota: quota(agent, usage),
     })),
-    channels,
+    channels: folded,
     activityComplete: runtime !== null,
     attentionComplete: runtime?.attentionComplete === true,
   };
+}
+
+/** A side thread's work belongs to its parent channel's artery. */
+function foldThreads(channels: BloodChannelState[], sources: readonly MissionChannel[]): BloodChannelState[] {
+  const parents = new Map(sources.map((channel) => [channel.id, channel.parentChannelId]));
+  const byId = new Map(channels.map((channel) => [channel.id, channel]));
+  for (const channel of channels) {
+    const parent = byId.get(parents.get(channel.id) ?? "");
+    if (!parent) continue;
+    activity(parent, channel.status);
+    parent.approvals += channel.approvals;
+    parent.questions += channel.questions;
+    parent.streaming ||= channel.streaming;
+    parent.handoffs.push(...channel.handoffs);
+    for (const row of channel.agents) {
+      const existing = parent.agents.find((item) => item.id === row.id);
+      if (!existing) {
+        parent.agents.push({ ...row });
+        continue;
+      }
+      existing.approvals += row.approvals;
+      existing.questions += row.questions;
+      existing.streaming ||= row.streaming;
+      if (row.reason) existing.reason ??= row.reason;
+      activity(existing, row.status);
+    }
+  }
+  return channels.filter((channel) => !byId.has(parents.get(channel.id) ?? ""));
 }

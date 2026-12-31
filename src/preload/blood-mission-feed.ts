@@ -8,6 +8,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { AGENTS_SYNC_COLLECTION, CHANNELS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
 import {
+  assignmentKey,
   type MissionAgent,
   type MissionAttention,
   type MissionChannel,
@@ -55,6 +56,11 @@ export function subscribeMissionState(
   const attention = new Map<string, MissionAttention>();
   const resolvedDuringRead = new Set<string>();
   const directTurns = new Map<string, DirectTurn>();
+  // A turn that was running when the window opened has no known start, so only a later
+  // change into "working" gets one.
+  const starts = new Map<string, number>();
+  let seen = new Set<string>();
+  let settled = false;
 
   function publish(): void {
     if (pendingPublish || stopped) return;
@@ -62,7 +68,7 @@ export function subscribeMissionState(
     queueMicrotask(() => {
       pendingPublish = false;
       if (stopped) return;
-      const state = projectMissionState({
+      const state = stamp({
         agents,
         channels,
         runtime,
@@ -70,12 +76,35 @@ export function subscribeMissionState(
         usage: usage.values(),
         attention: attention.values(),
         directTurns,
+        starts,
       });
       const serialized = JSON.stringify(state);
       if (serialized === lastState) return;
       lastState = serialized;
       listener(state);
     });
+  }
+
+  function stamp(input: Parameters<typeof projectMissionState>[0]): BloodMissionState {
+    const state = projectMissionState(input);
+    const working = new Set<string>();
+    for (const agent of state.agents) {
+      if (agent.direct.status === "working") working.add(assignmentKey(null, agent.id));
+    }
+    for (const channel of state.channels) {
+      for (const row of channel.agents) {
+        if (row.status === "working") working.add(assignmentKey(channel.id, row.id));
+      }
+    }
+    let added = false;
+    for (const key of working) {
+      if (!settled || seen.has(key)) continue;
+      starts.set(key, Date.now());
+      added = true;
+    }
+    for (const key of starts.keys()) if (!working.has(key)) starts.delete(key);
+    seen = working;
+    return added ? projectMissionState(input) : state;
   }
 
   function putAttention(
@@ -151,18 +180,27 @@ export function subscribeMissionState(
         publish();
         for (const channel of next) {
           if (stopped) break;
-          const live = (channel.openTasks ?? channel.activeTasks) > 0 || channel.lastMessage?.status === "streaming";
-          if (!changed.has(channel.id) && (!live || pages.has(channel.id))) continue;
+          // Each channel is read once, so a blocked task in a quiet channel shows from the start.
+          if (!changed.has(channel.id) && pages.has(channel.id)) continue;
           const page = await bridge.readChannel(channel.id).catch(() => null);
           if (stopped || dirtyPages.has(channel.id)) continue;
           if (page?.channel.id === channel.id) pages.set(channel.id, page);
           else pages.delete(channel.id);
           publish();
         }
+        settleSoon();
       }
     } finally {
       channelsRunning = false;
     }
+  }
+
+  function settleSoon(): void {
+    if (settled || readingRuntime) return;
+    // After the queued publication, so the first complete state is the baseline.
+    queueMicrotask(() => {
+      settled = true;
+    });
   }
 
   function setDirectTurn(agentId: string, turn: DirectTurn): void {
@@ -270,6 +308,7 @@ export function subscribeMissionState(
     .finally(() => {
       readingRuntime = false;
       resolvedDuringRead.clear();
+      if (!channelsRunning) settleSoon();
     });
   const initialUsageVersion = usageVersion;
   void bridge

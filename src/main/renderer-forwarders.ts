@@ -119,6 +119,7 @@ export interface RendererForwarderDependencies {
   getSecondaryWindows: () => BrowserWindow[];
   chatWindowTarget: (window: BrowserWindow) => ChatWindowTarget | null;
   channelWindowTarget?: (window: BrowserWindow) => ChannelWindowTarget | null;
+  missionWindowServer?: (window: BrowserWindow) => string | null;
   getAgentService: () => Pick<AgentService, "listAgents" | "listHiddenAgents"> | null;
   getHostService: () => HostService | null;
   getHostAnalytics: () => HostAnalytics | null;
@@ -187,6 +188,7 @@ export function createRendererForwarders({
   getSecondaryWindows,
   chatWindowTarget,
   channelWindowTarget = () => null,
+  missionWindowServer = () => null,
   getAgentService,
   getHostService,
   getHostAnalytics,
@@ -221,6 +223,18 @@ export function createRendererForwarders({
     listKey: string | null,
     scoped: { serverId: string; event: AgentEvent; bufferedLive?: boolean },
   ): void {
+    const missionServer = missionWindowServer(target);
+    if (missionServer !== null) {
+      // The mission window shows every conversation of one server.
+      if (missionServer === serverId) {
+        if (listKey) {
+          sendNewestAfterLoad(target, listKey, () => sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped));
+        } else {
+          sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped);
+        }
+      }
+      return;
+    }
     const chat = agentId !== null || selectedServerEvent ? chatWindowTarget(target) : null;
     const channel = selectedServerEvent && chat === null ? channelWindowTarget(target) : null;
     const showsConversation =

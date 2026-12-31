@@ -14,7 +14,7 @@ import { isMissingFileError } from "../backend/file-errors";
 import type { MailboxStore } from "../backend/mailbox-store";
 import { applicationContentType } from "./application-content-type";
 import type { AttachmentPreviews } from "./attachment-previews";
-import { readBloodChatSwitch } from "./blood-chat";
+import { readBloodChatSwitch, readBloodMissionSwitch } from "./blood-chat";
 import {
   attachmentCorsHeaders,
   attachmentDocumentHeaders,
@@ -84,7 +84,7 @@ function applyContentSecurityPolicy(target: Session): void {
     readSelfHostedSignalOrigin(process.env.OPENBOT_AUTH_API_URL, process.env.OPENBOT_REMOTE_SIGNAL_URL),
   );
 
-  const bloodChat = readBloodChatSwitch() !== null;
+  const bloodChat = readBloodChatSwitch() !== null || readBloodMissionSwitch() !== null;
 
   target.webRequest.onHeadersReceived((details, callback) => {
     if (details.resourceType !== "mainFrame" || !isTrustedRendererUrl(details.url)) {

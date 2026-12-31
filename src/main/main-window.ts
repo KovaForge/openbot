@@ -49,7 +49,14 @@ import {
   isToggleDevToolsShortcut,
 } from "../backend/browser-shortcuts";
 import { allowPinchZoom, resetPinchZoom } from "../backend/pinch-zoom";
-import { BLOOD_CHAT_PATH, BLOOD_CHAT_PRELOAD, readBloodChatSwitch } from "./blood-chat";
+import {
+  BLOOD_CHAT_PATH,
+  BLOOD_CHAT_PRELOAD,
+  BLOOD_MISSION_PATH,
+  BLOOD_MISSION_PRELOAD,
+  readBloodChatSwitch,
+  readBloodMissionSwitch,
+} from "./blood-chat";
 import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
@@ -197,6 +204,9 @@ export interface MainWindowController {
   openChatWindow: (target: ChatWindowTarget) => void;
   channelWindowTarget: (window: BrowserWindow) => ChannelWindowTarget | null;
   channelWindowTargets: () => ChannelWindowTarget[];
+  /** The server a Blood mission window shows. It reads every conversation on that server. */
+  missionWindowServer: (window: BrowserWindow) => string | null;
+  presentMissionWindow: () => void;
   openChannelWindow: (target: ChannelWindowTarget) => void;
   gameWindowTargets: () => ChatWindowTarget[];
   isGameWindow: (contents: WebContents) => boolean;
@@ -508,6 +518,7 @@ export function createMainWindowController({
 
   const chatWindows = new Map<string, AgentWindow>();
   let bloodChatOpened = false;
+  let mission: { window: BrowserWindow; serverId: string } | null = null;
   const gameWindows = new Map<string, AgentWindow>();
 
   function chatWindowTargets(): ChatWindowTarget[] {
@@ -567,6 +578,7 @@ export function createMainWindowController({
       ...gameWindowList(),
       ...serverWindowList("email"),
       ...serverWindowList("dashboard"),
+      ...(mission && !mission.window.isDestroyed() ? [mission.window] : []),
     ];
   }
 
@@ -629,7 +641,8 @@ export function createMainWindowController({
     });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, targetUrl) => {
-      if (options.preload === BLOOD_CHAT_PRELOAD || !isTrustedRendererUrl(targetUrl)) event.preventDefault();
+      const narrow = options.preload === BLOOD_CHAT_PRELOAD || options.preload === BLOOD_MISSION_PRELOAD;
+      if (narrow || !isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
     window.webContents.on("did-navigate", () => {
       const interfaceSize = getServices()?.interfaceSize;
@@ -804,11 +817,46 @@ export function createMainWindowController({
     }
   }
 
-  function openBloodChatOnce(): void {
-    const agentId = readBloodChatSwitch()?.agentId;
+  function openMissionWindow(serverId: string, agentId: string): void {
+    if (focusExistingWindow(mission?.window)) return;
+    const window = createSecondaryWindow({
+      preload: BLOOD_MISSION_PRELOAD,
+      width: 1440,
+      height: 900,
+      minWidth: 420,
+      minHeight: 560,
+      onClosed: () => {
+        if (mission?.window === window) mission = null;
+      },
+    });
+    mission = { window, serverId };
+    loadSecondaryWindow(
+      window,
+      { server: serverId, agent: agentId },
+      "Could not load the Blood mission window",
+      BLOOD_MISSION_PATH,
+    );
+  }
+
+  /** A second launch of the Blood app brings its window back after the user closed it. */
+  function presentMissionWindow(): void {
     const services = getServices();
-    if (bloodChatOpened || !agentId || !services) return;
+    const missionSwitch = readBloodMissionSwitch();
+    if (!missionSwitch || !services) return;
+    openMissionWindow(services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID, missionSwitch.agentId ?? "");
+  }
+
+  function openBloodChatOnce(): void {
+    const missionSwitch = readBloodMissionSwitch();
+    const agentId = missionSwitch ? (missionSwitch.agentId ?? "") : readBloodChatSwitch()?.agentId;
+    const services = getServices();
+    if (bloodChatOpened || agentId === undefined || agentId === null || !services) return;
+    if (!missionSwitch && !agentId) return;
     bloodChatOpened = true;
+    if (missionSwitch) {
+      openMissionWindow(services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID, agentId);
+      return;
+    }
     openChatWindow({ serverId: services.remoteServers?.activeServerId ?? LOCAL_SERVER_ID, agentId });
   }
 
@@ -883,6 +931,8 @@ export function createMainWindowController({
     channelWindowTarget: (window: BrowserWindow) =>
       [...channelWindows.values()].find((channel) => channel.window === window)?.target ?? null,
     channelWindowTargets,
+    missionWindowServer: (window: BrowserWindow) => (mission?.window === window ? mission.serverId : null),
+    presentMissionWindow,
     openChannelWindow,
     closeWindowsOfMissingServers,
     gameWindowTargets,

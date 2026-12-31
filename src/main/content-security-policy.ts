@@ -1,5 +1,5 @@
 import { isMobileConnectDevelopmentHost } from "@openbot/contracts/mobile-connect";
-import { BLOOD_CHAT_PATH } from "./blood-chat";
+import { BLOOD_CHAT_PATH, BLOOD_MISSION_PATH } from "./blood-chat";
 
 const GEMINI_LIVE_ORIGIN = "wss://generativelanguage.googleapis.com";
 
@@ -44,7 +44,9 @@ export function buildBloodChatPolicy(): string {
 }
 
 export function selectContentSecurityPolicy(url: string, defaultPolicy: string, bloodChat: boolean): string {
-  return bloodChat && new URL(url).pathname === BLOOD_CHAT_PATH ? buildBloodChatPolicy() : defaultPolicy;
+  if (!bloodChat) return defaultPolicy;
+  const { pathname } = new URL(url);
+  return pathname === BLOOD_CHAT_PATH || pathname === BLOOD_MISSION_PATH ? buildBloodChatPolicy() : defaultPolicy;
 }
 
 export function readSelfHostedSignalOrigin(

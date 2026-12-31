@@ -1,6 +1,7 @@
 import "./blood-chat.css";
 import type { BloodChatApi } from "@openbot/contracts/blood-chat";
 import type { AgentEvent } from "@openbot/contracts/ipc";
+import { composerDraftKey } from "../features/conversation/conversation-keys";
 import { createComposer } from "./composer";
 import wasmUrl from "./generated/blood_chat.wasm?url";
 import { createTranscript, rowSource } from "./transcript";
@@ -38,7 +39,11 @@ async function start(): Promise<void> {
     element("[data-spacer=bottom]"),
   );
   const composer = createComposer({
-    api,
+    draftKey: `openbot:blood-draft:${composerDraftKey(api)}`,
+    send: async (text, clientMessageId) => {
+      const receipt = await api.send(text, clientMessageId);
+      return [receipt.messageId, ...receipt.deliveries.map((delivery) => delivery.id)];
+    },
     form: element("form"),
     textarea: element("textarea"),
     pending: element("[data-pending]"),

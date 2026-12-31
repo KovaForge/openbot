@@ -136,7 +136,10 @@ export default defineConfig({
           teamWebrtc: resolve("src/renderer/team-webrtc.html"),
           serverSetup: resolve("src/renderer/server-setup.html"),
           ...(existsSync(resolve("src/renderer/src/blood-chat/generated/blood_chat.wasm"))
-            ? { bloodChat: resolve("src/renderer/blood-chat.html") }
+            ? {
+                bloodChat: resolve("src/renderer/blood-chat.html"),
+                bloodMission: resolve("src/renderer/blood-mission.html"),
+              }
             : {}),
         },
         ...(benchBuild ? { output: benchRendererOutput } : {}),

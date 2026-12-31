@@ -1,6 +1,12 @@
 import type { Anchor, Patch, RowPatch } from "./wasm";
 
-export function createView(scroller: HTMLElement, rows: HTMLElement, top: HTMLElement, bottom: HTMLElement) {
+export function createView(
+  scroller: HTMLElement,
+  rows: HTMLElement,
+  top: HTMLElement,
+  bottom: HTMLElement,
+  decorate?: (article: HTMLElement, id: string) => void,
+) {
   const mounted = new Map<string, HTMLElement>();
 
   function update(article: HTMLElement, patch: RowPatch): void {
@@ -64,6 +70,7 @@ export function createView(scroller: HTMLElement, rows: HTMLElement, top: HTMLEl
           resized(article);
         }
         update(article, row);
+        decorate?.(article, row.id);
         if (article === next) next = article.nextElementSibling;
         else rows.insertBefore(article, next);
       }

@@ -2016,11 +2016,152 @@ function bloodChatParity(): Scenario {
   };
 }
 
+const MISSION_SHOTS = process.env.OPENBOT_BLOOD_SHOTS ?? "/tmp";
+
+async function missionPage(context: ScenarioContext): Promise<Page> {
+  const find = (): Page | undefined =>
+    context.browser
+      .contexts()
+      .flatMap((browserContext) => browserContext.pages())
+      .find((page) => page.url().includes("/blood-mission.html"));
+  await poll("the mission window to open", 30 * SECOND, 500, async () => find() !== undefined);
+  const page = find();
+  if (!page) throw new Error("No mission window opened.");
+  await page.locator(".ag").first().waitFor();
+  return page;
+}
+
+function bloodMission(): Scenario {
+  let logPath = "";
+  return {
+    id: "s23-blood-mission",
+    description: "Blood mission window: map from the real snapshot, channel and direct switching, a live turn, reload",
+    seed: scaled("agents:1,messages:60,channels:1,channelMessages:80"),
+    switches: ["--blood-mission"],
+    prepare: async (scenarioDirectory) => {
+      const codex = await writeFakeCodex(join(scenarioDirectory, "fake-codex"), {
+        deltaMs: 100,
+        deltas: 200,
+        corpus: "markdown",
+      });
+      logPath = codex.logPath;
+      return codex.environment;
+    },
+    act: async (context) => {
+      const agentId = "research";
+      await useProvider(context, [agentId], "codex", PREFERRED_MODELS.codex);
+      const mission = await missionPage(context);
+      const errors: string[] = [];
+      mission.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+      });
+      mission.on("pageerror", (error) => errors.push(error.message));
+      await mission.setViewportSize({ width: 1440, height: 900 });
+      const failures: string[] = [];
+      const check = (name: string, ok: boolean) => {
+        context.logger.info(`${ok ? "PASS" : "FAIL"} ${name}`);
+        if (!ok) failures.push(name);
+      };
+      const shot = (name: string) => mission.screenshot({ path: join(MISSION_SHOTS, `${name}.png`) });
+      const heading = () => mission.locator(".chead h1").innerText();
+      const messages = mission.locator("[data-chat-search-message]");
+      const direct = mission.locator(`.ag[data-section="direct"][data-agent="${agentId}"]`);
+
+      check("narrowBridge", await mission.evaluate<boolean>(`!("openbot" in window) && "bloodMission" in window`));
+      check("bloodByDefault", await mission.evaluate<boolean>(`!document.documentElement.hasAttribute("data-plain")`));
+      check("motionOffByDefault", await mission.evaluate<boolean>(`document.getAnimations().length === 0`));
+      await poll("the channels on the map", 20 * SECOND, 500, async () => (await mission.locator(".org").count()) >= 3);
+      await messages.first().waitFor();
+      await shot("1-mission");
+
+      const channels = mission.locator('.ch:not([data-section="direct"])');
+      const names = await channels.locator("span").allInnerTexts();
+      for (const index of [0, 1]) {
+        await channels.nth(index).click();
+        await poll(`channel ${index}`, 10 * SECOND, 250, async () => (await heading()).length > 0);
+        await messages.first().waitFor();
+        context.logger.info(`channel heading: ${await heading()}; rows ${await messages.count()}`);
+        const shownName = await heading();
+        check(`channel${index}Shown`, names.includes(shownName));
+        await shot(`2-channel-${index}`);
+      }
+      await direct.click();
+      await poll("the direct chat", 10 * SECOND, 250, async () => (await messages.count()) > 0);
+      check("directShown", (await heading()) !== "");
+
+      await mission.locator("textarea").fill("Summarise the launch plan.");
+      await mission.keyboard.press("Enter");
+      await poll(
+        "Working on the endpoint",
+        30 * SECOND,
+        200,
+        async () => (await direct.getAttribute("data-s")) === "working",
+      );
+      const timed = await direct.locator("[data-clock]").innerText();
+      check("elapsedForSeenTurn", timed.length > 0);
+      await shot("3-working");
+
+      await mission.reload();
+      await mission.locator(".ag").first().waitFor();
+      await poll(
+        "Working after reload",
+        15 * SECOND,
+        200,
+        async () => (await direct.getAttribute("data-s")) === "working",
+      );
+      check("noInventedElapsed", (await direct.locator("[data-clock]").innerText()) === "");
+      check("draftClearedAfterSend", (await mission.locator("textarea").inputValue()) === "");
+
+      await poll("the fake turn to end", 2 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 1);
+      await poll(
+        "Done on the endpoint",
+        30 * SECOND,
+        500,
+        async () => (await direct.getAttribute("data-s")) !== "working",
+      );
+      context.logger.info(`endpoint after the turn: ${await direct.getAttribute("data-s")}`);
+      await shot("4-done");
+
+      await mission.locator("[data-drop]").click();
+      await mission.locator("[data-motion]").click();
+      check("motionBeats", await mission.evaluate<boolean>(`document.getAnimations().length === 2`));
+      await mission.locator("[data-motion]").click();
+      check("motionStops", await mission.evaluate<boolean>(`document.getAnimations().length === 0`));
+      await mission.reload();
+      await mission.locator(".ag").first().waitFor();
+      check(
+        "plainSurvivesReload",
+        await mission.evaluate<boolean>(`document.documentElement.hasAttribute("data-plain")`),
+      );
+      await mission.locator("[data-drop]").click();
+
+      await mission.locator('[data-lay="focus"]').click();
+      await context.wait(SECOND);
+      await shot("5-focus");
+      await mission.locator('[data-lay="overview"]').click();
+      await context.wait(SECOND);
+      await shot("6-overview");
+      await mission.locator('[data-lay="mission"]').click();
+      await mission.emulateMedia({ colorScheme: "light" });
+      await context.wait(SECOND);
+      await shot("7-light");
+      await mission.setViewportSize({ width: 600, height: 800 });
+      await context.wait(SECOND);
+      await shot("8-narrow");
+      check("noPageErrors", errors.length === 0);
+      if (errors.length) context.logger.warn(errors.slice(0, 5).join("\n"));
+      if (failures.length) throw new Error(`Blood mission checks failed: ${failures.join(", ")}`);
+      context.record({ "blood.mission.checksFailed": failures.length });
+    },
+  };
+}
+
 export const SCENARIOS: Scenario[] = [
   bloodChatParity(),
   bloodChat("stock"),
   bloodChat("blood"),
   bloodChat("pulse"),
+  bloodMission(),
   {
     id: "s0-smoke",
     description: "Harness check: showcase seed, idle 20 s",

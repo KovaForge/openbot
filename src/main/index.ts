@@ -676,6 +676,7 @@ const {
   getSecondaryWindows: () => windows.getSecondaryWindows(),
   chatWindowTarget: (window) => windows.chatWindowTarget(window),
   channelWindowTarget: (window) => windows.channelWindowTarget(window),
+  missionWindowServer: (window) => windows.missionWindowServer(window),
   getAgentService: () => services?.service ?? null,
   getHostService: () => services?.host ?? null,
   getHostAnalytics: () => services?.analytics ?? null,
@@ -2002,6 +2003,7 @@ if (!hasSingleInstanceLock) {
     });
     if (response === "present" && window && deepLink) showMainWindow(window);
     else if (response === "present" && window) void bringBackMainWindow(window);
+    if (response === "present") windows.presentMissionWindow();
     else if (response === "reopen") reopenMainWindow();
     else if (response === "relaunch" && !relaunchRequested) {
       relaunchRequested = true;

@@ -1,8 +1,7 @@
-import type { BloodChatApi } from "@openbot/contracts/blood-chat";
-import { composerDraftKey } from "../features/conversation/conversation-keys";
-
 interface ComposerOptions {
-  api: BloodChatApi;
+  draftKey: string;
+  /** Resolves with the ids under which the sent message can appear in the transcript. */
+  send: (text: string, clientMessageId: string) => Promise<string[]>;
   form: HTMLFormElement;
   textarea: HTMLTextAreaElement;
   pending: HTMLElement;
@@ -10,17 +9,16 @@ interface ComposerOptions {
   onSend: () => void;
 }
 
-export function createComposer({ api, form, textarea, pending, isShown, onSend }: ComposerOptions) {
-  const draftKey = `openbot:blood-draft:${composerDraftKey(api)}`;
+export function createComposer({ draftKey, send, form, textarea, pending, isShown, onSend }: ComposerOptions) {
   const sent = new Map<HTMLElement, string[]>();
   textarea.value = localStorage.getItem(draftKey) ?? "";
 
   async function deliver(row: HTMLElement, text: string, clientMessageId: string): Promise<void> {
     row.replaceChildren(text);
     try {
-      const receipt = await api.send(text, clientMessageId);
+      const ids = await send(text, clientMessageId);
       if (localStorage.getItem(draftKey) === text) localStorage.removeItem(draftKey);
-      sent.set(row, [receipt.messageId, ...receipt.deliveries.map((delivery) => delivery.id)]);
+      sent.set(row, ids);
       settle();
     } catch {
       const retry = document.createElement("button");
@@ -52,15 +50,30 @@ export function createComposer({ api, form, textarea, pending, isShown, onSend }
     void deliver(row, text, crypto.randomUUID());
   }
 
-  textarea.addEventListener("input", () => localStorage.setItem(draftKey, textarea.value));
-  textarea.addEventListener("keydown", (event) => {
+  const listening = new AbortController();
+  const { signal } = listening;
+  const save = () => localStorage.setItem(draftKey, textarea.value);
+  const keydown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     submit();
-  });
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    submit();
-  });
-  return { settle };
+  };
+  textarea.addEventListener("input", save, { signal });
+  textarea.addEventListener("keydown", keydown, { signal });
+  form.addEventListener(
+    "submit",
+    (event) => {
+      event.preventDefault();
+      submit();
+    },
+    { signal },
+  );
+  return {
+    settle,
+    dispose(): void {
+      listening.abort();
+      pending.replaceChildren();
+      sent.clear();
+    },
+  };
 }
