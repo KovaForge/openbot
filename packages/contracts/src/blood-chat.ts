@@ -1,10 +1,18 @@
 import type {
   AgentEvent,
   AgentPromptQuestion,
+  AgentReasoningEffort,
+  AgentTask,
+  AttachmentDataInput,
   ChannelPage,
+  ChannelSideThread,
+  ClientAgentModelOption,
   ConversationPage,
   ConversationPageAnchor,
   ConversationReadState,
+  ConversationSearchPage,
+  ConversationSnapshot,
+  DraftAttachment,
   QueuedMessageReceipt,
 } from "./ipc";
 
@@ -29,6 +37,8 @@ export interface BloodWorkState {
   reason?: string;
   /** When the running turn began. Absent when the window did not see it start. */
   startedAt?: number;
+  /** The running direct turn, which Stop interrupts. */
+  turnId?: string;
 }
 
 export interface BloodAgentState extends BloodWorkState {
@@ -36,6 +46,7 @@ export interface BloodAgentState extends BloodWorkState {
   name: string;
   model: string;
   provider: string;
+  effort: string;
   /** The direct conversation alone, without work the agent does in channels. */
   direct: BloodWorkState;
   quota: { remainingPercent: number; windowMinutes: number | null; resetsAt: number | null }[];
@@ -56,6 +67,12 @@ export interface BloodMissionState {
 }
 
 /** The mission window's bridge. One server, every conversation on it, and nothing else. */
+export interface BloodSendExtra {
+  attachmentDraftIds?: string[];
+  /** A side thread of the direct conversation. */
+  taskId?: string;
+}
+
 export interface BloodMissionApi {
   /** The agent the window was opened on. Empty when none was named. */
   agentId: string;
@@ -65,10 +82,29 @@ export interface BloodMissionApi {
   onConnection: (listener: (connected: boolean) => void) => void;
   onEvent: (listener: (event: AgentEvent) => void) => void;
   readDirect: (agentId: string, anchor: ConversationPageAnchor, limit: number) => Promise<ConversationPage>;
-  sendDirect: (agentId: string, text: string, clientMessageId: string) => Promise<QueuedMessageReceipt>;
+  sendDirect: (
+    agentId: string,
+    text: string,
+    clientMessageId: string,
+    extra?: BloodSendExtra,
+  ) => Promise<QueuedMessageReceipt>;
   markDirectRead: (agentId: string, messageId: string) => Promise<ConversationReadState>;
   readChannel: (channelId: string, beforeSequence?: number) => Promise<ChannelPage>;
-  sendChannel: (channelId: string, text: string, operationId: string) => Promise<void>;
+  sendChannel: (channelId: string, text: string, operationId: string, attachmentDraftIds?: string[]) => Promise<void>;
+  interrupt: (agentId: string, turnId: string) => Promise<void>;
+  stopChannelTask: (channelId: string, taskId: string, operationId: string) => Promise<void>;
+  chooseAttachments: () => Promise<DraftAttachment[]>;
+  importAttachments: (files: AttachmentDataInput[]) => Promise<DraftAttachment[]>;
+  discardAttachment: (id: string) => Promise<void>;
+  openAttachment: (id: string, name: string) => Promise<void>;
+  transcribe: (audio: Uint8Array) => Promise<string>;
+  listModels: () => Promise<ClientAgentModelOption[]>;
+  setModel: (agentId: string, model: ClientAgentModelOption, effort: AgentReasoningEffort) => Promise<void>;
+  listTasks: (agentId: string) => Promise<AgentTask[]>;
+  readTask: (agentId: string, taskId: string) => Promise<ConversationSnapshot>;
+  listSideThreads: () => Promise<ChannelSideThread[]>;
+  search: (query: string, agentId?: string) => Promise<ConversationSearchPage>;
+  openUrl: (url: string) => Promise<void>;
   markChannelRead: (channelId: string, throughSequence: number, operationId: string) => Promise<void>;
   onDecisions: (listener: (decisions: BloodDecision[]) => void) => void;
   respondApproval: (requestId: string | number, decision: "accept" | "decline") => Promise<void>;

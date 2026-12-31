@@ -62,13 +62,22 @@ with each metric's 95% paired-difference half-width below half of its effective 
 `EventLatency` cross-check (`OPENBOT_BLOOD_TRACE=1`) within 8 ms. Set `OPENBOT_BLOOD_GAPS_ONLY=1`
 to run the scroll probe without its hit test (blank frames are not measured in that mode).
 
+## Mission Control window
+
+`electron . --blood-mission` opens the mission window: the map, the conversation, decisions and
+outcomes. The conversation has paging, streaming, Stop, attachments, dictation, model and effort,
+thread switching, approvals, search (Ctrl+F for the conversation, Ctrl+K for the workspace), links,
+code Copy and table sorting with Markdown and CSV copy.
+
+`bun run dev:bench --scenario=s23-blood-mission --runs=1` checks it against a test server.
+
 ## Missing against the stock window
 
-Code block language name and Copy button, attachments, voice, search, threads, model picker, stop
-button, theming, translated text, links (inert), approvals and questions (a plain notice). A blank
-line splits a message, so loose lists break apart and reference links stay plain text. A code fence
-opened on a list marker line with a blank line inside, or indented four spaces after a blank line,
-swallows following text as code.
+In both Blood windows: translated text, the app theme, and the rich rows (generated images and
+video, interactive blocks, payments and skill suggestions), which show a notice. In the chat window
+also: attachments, voice, search, threads, model picker, stop button, links, approvals and
+questions. Reference links whose definition is in another paragraph stay plain text, and syntax
+colours are not applied to a code fence inside a list.
 
 ## Toolchain note
 

@@ -1096,3 +1096,132 @@ main > * {
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+.chead {
+  gap: 8px;
+}
+.chead .ti {
+  margin-inline-end: auto;
+}
+.chead select {
+  min-width: 0;
+  max-width: 180px;
+  font: inherit;
+  font-size: var(--bm-size-detail);
+  color: var(--bm-muted);
+  background: var(--bm-panel);
+  border: 0;
+  border-radius: var(--bm-radius);
+  padding: 4px 6px;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tool {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--bm-radius-round);
+  color: var(--bm-muted);
+}
+.tool[aria-pressed="true"] {
+  background: var(--bm-blood);
+  color: var(--bm-on-blood);
+}
+.stop {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--bm-blood);
+  border-radius: var(--bm-radius);
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--bm-radius);
+  background: var(--bm-panel);
+  font-size: var(--bm-size-detail);
+}
+.col article > .files {
+  order: 1;
+  margin: 6px 0 0;
+}
+.col article[data-found] {
+  outline: 2px solid var(--bm-ring);
+}
+.blockbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  color: var(--bm-muted);
+  font-size: var(--bm-size-detail);
+}
+.blockbar > span {
+  margin-inline-end: auto;
+}
+.copy:hover {
+  color: var(--bm-text);
+}
+.sort {
+  font-weight: inherit;
+}
+th[aria-sort="ascending"] .sort::after {
+  content: " \2191";
+}
+th[aria-sort="descending"] .sort::after {
+  content: " \2193";
+}
+dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: 70vh;
+  margin-top: 12vh;
+  padding: 10px;
+  color: var(--bm-text);
+  background: var(--bm-bg);
+  border: 1px solid var(--bm-line);
+  border-radius: var(--bm-radius);
+}
+dialog input {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--bm-panel);
+  border: 0;
+  border-radius: var(--bm-radius);
+  padding: 8px 10px;
+}
+[data-hits] > * {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--bm-radius);
+}
+[data-hits] button:is(:hover, :focus-visible) {
+  background: var(--bm-raise);
+}
+[data-hits] strong {
+  margin-inline-end: 8px;
+}
+[data-hits] span {
+  color: var(--bm-muted);
+}
+@media (max-width: 859px) {
+  .chead select {
+    max-width: 84px;
+  }
+}

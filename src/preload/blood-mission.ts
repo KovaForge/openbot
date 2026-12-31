@@ -4,14 +4,30 @@ import {
   type BloodMissionApi,
   type BloodMissionState,
 } from "@openbot/contracts/blood-chat";
-import { decodeChannel, decodeChannelPage, IPC_ENDPOINTS, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import {
+  decodeChannel,
+  decodeChannelPage,
+  decodeChannelSideThreads,
+  IPC_ENDPOINTS,
+  LOCAL_SERVER_ID,
+} from "@openbot/contracts/ipc";
+import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { contextBridge, ipcRenderer } from "electron";
+import { decodeAgentModels } from "./agent-decoding";
 import { decodeScopedAgentEvent } from "./agent-event-decoding";
 import { missionPageEvent } from "./blood-chat-events";
 import { decisionBridge, missionBridge } from "./blood-mission-bridge";
 import { subscribeDecisions } from "./blood-mission-decisions";
 import { subscribeMissionState } from "./blood-mission-feed";
-import { decodeConversationPageFromMain, decodeReadState, decodeReceipt } from "./conversation-decoding";
+import {
+  decodeAgentTasks,
+  decodeAttachments,
+  decodeConversationPageFromMain,
+  decodeConversationSearchPageFromMain,
+  decodeReadState,
+  decodeReceipt,
+  decodeTaskConversation,
+} from "./conversation-decoding";
 import { decodeServers } from "./team-decoding";
 
 // Blood Mode is on unless the user switched it off. Marking the root before the page parses
@@ -62,6 +78,50 @@ const api: BloodMissionApi = {
   respondPrompt: (requestId, answers) => invoke(agent.respondToPrompt.channel, { requestId, answers }, ignore),
   resolveInbox: (id, status) => invoke(agent.resolveApprovalInboxItem.channel, { id, status }, ignore),
   readOutcomes: () => ipcRenderer.invoke(BLOOD_OUTCOMES_CHANNEL),
+  interrupt: (agentId, turnId) => invoke(agent.interrupt.channel, { agentId, turnId }, ignore),
+  stopChannelTask: (channelId, taskId, operationId) =>
+    invoke(
+      agent.channelCommand.channel,
+      { type: "stop", operationId, channelId, taskId, recipientAgentId: null },
+      ignore,
+    ),
+  chooseAttachments: () =>
+    invoke(IPC_ENDPOINTS.agentAttachments.chooseAttachments.channel, { filter: "all" }, decodeAttachments),
+  importAttachments: (files) =>
+    ipcRenderer
+      .invoke(IPC_ENDPOINTS.agentAttachments.importAttachmentData.channel, { serverId, payload: files })
+      .then(decodeAttachments),
+  discardAttachment: (id) =>
+    ipcRenderer
+      .invoke(IPC_ENDPOINTS.agentAttachments.discardDraftAttachment.channel, { serverId, payload: id })
+      .then(ignore),
+  openAttachment: (attachmentId, name) =>
+    invoke(IPC_ENDPOINTS.agentAttachments.openAttachment.channel, { attachmentId, action: "open", name }, ignore),
+  transcribe: (audio) =>
+    ipcRenderer
+      .invoke(IPC_ENDPOINTS.voice.transcribe.channel, { audio })
+      .then((value: unknown) => (isDynamicRecord(value) && isString(value.text) ? value.text : "")),
+  listModels: () => ipcRenderer.invoke(agent.listModels.channel, { serverId, payload: null }).then(decodeAgentModels),
+  setModel: (agentId, model, effort) =>
+    invoke(
+      agent.updateAgent.channel,
+      { agentId, provider: model.provider, model: model.id, reasoningEffort: effort },
+      ignore,
+    ),
+  listTasks: (agentId) =>
+    ipcRenderer
+      .invoke(agent.listTasks.channel, { serverId, payload: agentId })
+      .then((value: unknown) => decodeAgentTasks(value).tasks),
+  readTask: (agentId, taskId) => invoke(agent.readTask.channel, { agentId, taskId }, decodeTaskConversation),
+  listSideThreads: () =>
+    ipcRenderer.invoke(agent.listChannelThreads.channel, { serverId, payload: null }).then(decodeChannelSideThreads),
+  search: (text, agentId) =>
+    invoke(
+      agent.searchConversationMessages.channel,
+      { query: text, limit: 30, ...(agentId ? { agentId } : {}) },
+      decodeConversationSearchPageFromMain,
+    ),
+  openUrl: (url) => ipcRenderer.invoke(IPC_ENDPOINTS.app.openUrl.channel, url).then(ignore),
   serverId,
   onState: (listener) => {
     stateListener = listener;
@@ -98,13 +158,13 @@ const api: BloodMissionApi = {
   },
   readDirect: (agentId, anchor, limit) =>
     invoke(agent.readConversationPage.channel, { agentId, anchor, limit }, decodeConversationPageFromMain),
-  sendDirect: (agentId, text, clientMessageId) =>
-    invoke(agent.sendMessage.channel, { agentId, text, clientMessageId }, decodeReceipt),
+  sendDirect: (agentId, text, clientMessageId, extra) =>
+    invoke(agent.sendMessage.channel, { agentId, text, clientMessageId, ...extra }, decodeReceipt),
   markDirectRead: (agentId, throughMessageId) =>
     invoke(agent.markConversationRead.channel, { agentId, throughMessageId }, decodeReadState),
   readChannel: (channelId, beforeSequence) =>
     invoke(agent.readChannel.channel, { channelId, beforeSequence }, decodeChannelPage),
-  sendChannel: (channelId, text, operationId) =>
+  sendChannel: (channelId, text, operationId, attachmentDraftIds = []) =>
     invoke(
       agent.channelCommand.channel,
       {
@@ -114,7 +174,7 @@ const api: BloodMissionApi = {
         text,
         recipientAgentId: null,
         replyToMessageId: null,
-        attachmentDraftIds: [],
+        attachmentDraftIds,
       },
       decodeChannel,
     ).then(() => undefined),

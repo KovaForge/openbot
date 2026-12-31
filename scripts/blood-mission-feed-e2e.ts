@@ -11,8 +11,22 @@ import { type MissionBridge, subscribeMissionState } from "../src/preload/blood-
 
 const now = "2026-01-01T00:00:00Z";
 const agents: Awaited<ReturnType<MissionBridge["readAgents"]>> = [
-  { id: "a", name: "Example A", provider: "codex", model: "gpt-example", threadId: "direct-a" },
-  { id: "b", name: "Example B", provider: "codex", model: "gpt-example", threadId: "direct-b" },
+  {
+    id: "a",
+    name: "Example A",
+    provider: "codex",
+    reasoningEffort: "medium",
+    model: "gpt-example",
+    threadId: "direct-a",
+  },
+  {
+    id: "b",
+    name: "Example B",
+    provider: "codex",
+    reasoningEffort: "medium",
+    model: "gpt-example",
+    threadId: "direct-b",
+  },
 ];
 const channels = [
   {

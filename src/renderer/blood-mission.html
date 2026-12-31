@@ -15,6 +15,7 @@
       </div>
       <p class="connection" role="status" data-connection>Connecting</p>
       <button type="button" class="need-pill" data-pill hidden></button>
+      <button type="button" class="motion" data-search title="Search (Ctrl+K)">Search</button>
       <nav class="seg layouts" aria-label="Layout">
         <button type="button" data-lay="overview" aria-pressed="false">Overview</button>
         <button type="button" data-lay="mission" aria-pressed="true">Mission</button>
@@ -47,9 +48,15 @@
         <footer class="foot">
           <p class="notice" data-notice hidden></p>
           <button type="button" class="latest" data-latest hidden>Latest</button>
+          <div class="files" data-files hidden></div>
           <form class="comp">
+            <button type="button" class="tool" data-attach aria-label="Attach files" title="Attach files"></button>
+            <button type="button" class="tool" data-mic aria-label="Dictate" title="Dictate" aria-pressed="false"></button>
             <textarea rows="1" aria-label="Message"></textarea>
-            <div class="tools"><button type="submit" class="send">Send</button></div>
+            <div class="tools">
+              <button type="button" class="stop" data-stop hidden></button>
+              <button type="submit" class="send">Send</button>
+            </div>
           </form>
         </footer>
       </section>
@@ -65,6 +72,10 @@
       <button type="button" data-tab-to="chat" aria-pressed="true">Chat</button>
       <button type="button" data-tab-to="out" aria-pressed="false">Outcomes</button>
     </nav>
+    <dialog aria-label="Search">
+      <input type="search" autocomplete="off" />
+      <div data-hits></div>
+    </dialog>
     <script type="module" src="./src/blood-mission/main.ts"></script>
   </body>
 </html>

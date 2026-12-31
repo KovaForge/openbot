@@ -87,7 +87,7 @@ assert.ok((await blocks("- item\n  ```\n  code\n  ```"))[0]?.includes("<li>"));
 
 for (const label of ["código", "漢字", "🦀", "ts 漢字"]) {
   const [html] = await blocks(`\`\`\`${label}\nx\n\`\`\``);
-  assert.ok(html?.startsWith("<pre><code>") && html.includes("x"), label);
+  assert.ok(html && /^<pre( data-lang="[^"<>]*")?><code>/.test(html) && html.includes("x"), label);
 }
 
 assert.equal(allowedEvent({ type: "conversation-invalidated", agentId: "a", revision: 9 }, "a"), true);

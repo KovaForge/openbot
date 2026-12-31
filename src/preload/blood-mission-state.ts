@@ -33,7 +33,7 @@ export type MissionChannel = Pick<
 
 export type MissionAgent = Pick<
   ClientAgentSummary,
-  "id" | "name" | "threadId" | "provider" | "model" | "providerAccountId"
+  "id" | "name" | "threadId" | "provider" | "model" | "providerAccountId" | "reasoningEffort"
 >;
 
 export interface MissionAttention {
@@ -49,7 +49,7 @@ interface MissionInput {
   runtime: AgentRuntimeSnapshot | null;
   attention: Iterable<MissionAttention>;
   usage: Iterable<AccountUsageLimit>;
-  directTurns: ReadonlyMap<string, { status: BloodWorkStatus; streaming: boolean }>;
+  directTurns: ReadonlyMap<string, { turnId: string; status: BloodWorkStatus; streaming: boolean }>;
   /** Assignment keys with the time their running turn was seen to start. */
   starts?: ReadonlyMap<string, number>;
 }
@@ -156,7 +156,10 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
 
   for (const turn of runtime?.activeTurns ?? []) {
     activity(standalone(turn.agentId), "working");
-    if (directThreads.get(turn.agentId) === turn.threadId) activity(own(turn.agentId), "working");
+    if (directThreads.get(turn.agentId) === turn.threadId) {
+      activity(own(turn.agentId), "working");
+      own(turn.agentId).turnId = turn.turnId;
+    }
   }
   for (const work of runtime?.work ?? []) {
     if (work.status === "failed") block(standalone(work.agentId), "The run failed");
@@ -256,6 +259,8 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
   });
 
   for (const [id, turn] of input.directTurns) {
+    if (turn.status === "working") own(id).turnId = turn.turnId;
+    else if (own(id).turnId === turn.turnId) delete own(id).turnId;
     for (const work of [standalone(id), own(id)]) {
       if (turn.status === "blocked") block(work, "The turn stopped before it finished");
       else activity(work, turn.status);
@@ -281,6 +286,7 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
       name: agent.name,
       model: agent.model,
       provider: agent.provider,
+      effort: agent.reasoningEffort,
       ...standalone(agent.id),
       direct: own(agent.id),
       quota: quota(agent, usage),

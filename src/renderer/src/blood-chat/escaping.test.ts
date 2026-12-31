@@ -25,4 +25,18 @@ describe.skipIf(!existsSync(wasmPath))("Blood chat module HTML", () => {
     expect(html).not.toMatch(/href="(?:data|file|javascript)/iu);
     expect(html).not.toContain('"onclick="');
   });
+
+  it("keeps lists whole and does not let a fence swallow the text after it", async () => {
+    const module = await loadTranscriptModule(readFileSync(wasmPath));
+    const render = (text: string) => {
+      module.setMessages([]);
+      module.setMessages([{ id: "1", author: "assistant", status: "completed", text }]);
+      return module.poll().rows[0]?.html ?? [];
+    };
+
+    expect(render("1. one\n\n2. two\n\n3. three")).toHaveLength(1);
+    expect(render("- ```\n  a\n\n  b\n  ```\n\nafter").at(-1)).toContain("<p>after</p>");
+    expect(render("text\n\n    ```\n\nafter").at(-1)).toContain("<p>after</p>");
+    expect(render("- item\n\nafter")).toHaveLength(2);
+  });
 });

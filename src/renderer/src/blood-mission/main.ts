@@ -4,22 +4,28 @@ import type { BloodDecision, BloodMissionApi, BloodMissionState, BloodOutcomes }
 import type { AgentEvent } from "@openbot/contracts/ipc";
 import { createComposer } from "../blood-chat/composer";
 import wasmUrl from "../blood-chat/generated/blood_chat.wasm?url";
-import { rowSource } from "../blood-chat/transcript";
 import { createView } from "../blood-chat/view";
 import { loadTranscriptModule } from "../blood-chat/wasm";
+import { createAttachmentTray, createDictation } from "./attachments";
 import { el, required } from "./dom";
+import { createFinder, type Hit } from "./finder";
+import { createHead } from "./head";
 import { icon } from "./icons";
 import { createMap } from "./map";
-import { elapsed, mapSections, STATUS_WORD, type Target } from "./model";
-import { type Change, channelSession, directSession, type Session } from "./sessions";
+import { mapSections, type Target } from "./model";
+import { addBlockTools, addFiles } from "./rich";
+import { missionRow } from "./rows";
+import { type Change, channelSession, directSession, type Session, taskSession } from "./sessions";
 import { createSide } from "./side";
 
 const OUTCOMES_EVERY_MS = 30_000;
 const STICK_PX = 80;
 const LOAD_OLDER_PX = 400;
+const ROW_ESTIMATE_PX = 96;
 const BLOOD_KEY = "openbot:blood-mission:blood";
 const MOTION_KEY = "openbot:blood-mission:motion";
 const TARGET_KEY = "openbot:blood-mission:target";
+const SEARCH_HITS = 30;
 const PROVIDER_NAMES: Record<string, string> = { claude: "Claude", codex: "OpenAI", antigravity: "Gemini" };
 const TIME = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
@@ -36,7 +42,8 @@ interface Open {
 }
 
 function targetKey(target: Target): string {
-  return target.kind === "agent" ? `agent:${target.agentId}` : `channel:${target.channelId}`;
+  if (target.kind === "channel") return `channel:${target.channelId}`;
+  return target.taskId ? `agent:${target.agentId}:${target.taskId}` : `agent:${target.agentId}`;
 }
 
 function savedTarget(agentId: string): Target | null {
@@ -50,11 +57,11 @@ function savedTarget(agentId: string): Target | null {
 async function start(): Promise<void> {
   const api = window.bloodMission;
   const scroller = required<HTMLElement>(".conversation-scroll");
-  const head = required<HTMLElement>("[data-head]");
   const connection = required<HTMLElement>("[data-connection]");
   const notice = required<HTMLElement>("[data-notice]");
   const latest = required<HTMLButtonElement>("[data-latest]");
   const textarea = required<HTMLTextAreaElement>("textarea");
+  const stopButton = required<HTMLButtonElement>("[data-stop]");
   const module = await loadTranscriptModule(await (await fetch(wasmUrl)).arrayBuffer());
 
   let state: BloodMissionState | null = null;
@@ -64,9 +71,20 @@ async function start(): Promise<void> {
   let lastTop = 0;
   let frame = 0;
   let replaceAll = false;
+  let jump = "";
+  const measured = new Map<string, number>();
   const deltas = new Map<string, string>();
   const heights = new Map<string, number>();
 
+  const draftKey = (target: Target) => `openbot:blood-draft:${api.serverId}:${targetKey(target)}`;
+  const tray = createAttachmentTray(api, () => (open ? targetKey(open.target) : ""), say);
+  const head = createHead(api, {
+    agent: agentName,
+    channel: channelName,
+    show: (target) => show(target),
+    changed: () => syncStop(),
+    say,
+  });
   const view = createView(
     scroller,
     required("[data-rows]"),
@@ -100,12 +118,17 @@ async function start(): Promise<void> {
     for (const { target } of entries) {
       if (!(target instanceof HTMLElement)) continue;
       const id = target.dataset.chatSearchMessage;
-      if (id && target.isConnected) heights.set(id, Math.round(target.offsetHeight));
+      if (!id || !target.isConnected) continue;
+      heights.set(id, Math.round(target.offsetHeight));
+      measured.set(id, Math.round(target.offsetHeight));
     }
     schedule();
   });
 
   function decorate(article: HTMLElement, id: string): void {
+    addBlockTools(article);
+    const message = open?.session.messages().find((item) => item.id === id);
+    if (message) addFiles(api, article, message);
     const byline = open?.session.byline(id);
     if (!byline) return;
     article.dataset.own = String(byline.own);
@@ -132,7 +155,7 @@ async function start(): Promise<void> {
     if (replaceAll) {
       replaceAll = false;
       deltas.clear();
-      module.setMessages(messages.map(rowSource));
+      module.setMessages(messages.map(missionRow));
       open.composer.settle();
     }
     for (const [id, delta] of deltas) module.appendDelta(id, delta);
@@ -151,6 +174,15 @@ async function start(): Promise<void> {
       (row) => observer.observe(row),
       (row) => observer.unobserve(row),
     );
+    if (jump) {
+      const found = scroller.querySelector(`[data-chat-search-message="${CSS.escape(jump)}"]`);
+      if (found) {
+        jump = "";
+        found.scrollIntoView({ block: "center" });
+        found.setAttribute("data-found", "");
+        setTimeout(() => found.removeAttribute("data-found"), 2000);
+      }
+    }
     latest.hidden = stick;
     if (stick && document.hasFocus()) open.session.markRead();
   }
@@ -165,6 +197,93 @@ async function start(): Promise<void> {
   function say(text: string): void {
     notice.textContent = text;
     notice.hidden = text === "";
+  }
+
+  /** Scrolls to one message, loading the part of the conversation that holds it first. */
+  async function reveal(id: string): Promise<void> {
+    const session = open?.session;
+    if (!session || !(await session.reveal(id))) {
+      say("That message could not be found.");
+      return;
+    }
+    if (open?.session !== session) return;
+    stick = false;
+    jump = id;
+    // The rows are windowed, so the estimate brings the message into range and the render centres it.
+    let top = 0;
+    for (const message of session.messages()) {
+      if (message.id === id) break;
+      top += measured.get(message.id) ?? ROW_ESTIMATE_PX;
+    }
+    scroller.scrollTop = top;
+    lastTop = scroller.scrollTop;
+    schedule();
+  }
+
+  async function search(scope: "here" | "everywhere", query: string): Promise<Hit[]> {
+    const wanted = query.toLowerCase();
+    const session = open?.session;
+    const excerpt = (text: string) => {
+      const at = Math.max(0, text.toLowerCase().indexOf(wanted) - 30);
+      return text.slice(at, at + 110).replaceAll("\n", " ");
+    };
+    if (scope === "here") {
+      if (!wanted || !session) return [];
+      return session
+        .messages()
+        .filter((message) => message.text.toLowerCase().includes(wanted))
+        .reverse()
+        .slice(0, SEARCH_HITS)
+        .map((message) => ({
+          title: session.byline(message.id)?.name ?? "Message",
+          detail: excerpt(message.text),
+          choose: () => void reveal(message.id),
+        }));
+    }
+    const places: Hit[] = [
+      ...(state?.agents ?? []).map((agent) => ({
+        title: agent.name,
+        detail: "Direct chat",
+        choose: () => show({ kind: "agent", agentId: agent.id }),
+      })),
+      ...(state?.channels ?? []).map((channel) => ({
+        title: channel.name,
+        detail: "Channel",
+        choose: () => show({ kind: "channel", channelId: channel.id, agentId: null }),
+      })),
+    ].filter((place) => place.title.toLowerCase().includes(wanted));
+    if (!wanted) return places.slice(0, SEARCH_HITS);
+    const page = await api.search(query);
+    return [
+      ...places,
+      ...page.results.map(({ agentId, message, taskId }) => ({
+        title: agentName(agentId),
+        detail: excerpt(message.text),
+        choose: () => {
+          show({ kind: "agent", agentId, taskId });
+          const chosen = open?.session;
+          void chosen?.refresh().then(() => (open?.session === chosen ? reveal(message.id) : undefined));
+        },
+      })),
+    ].slice(0, SEARCH_HITS);
+  }
+
+  function workingTurn(): (() => Promise<unknown>) | null {
+    if (!open) return null;
+    const { target, session } = open;
+    if (target.kind === "agent") {
+      const turnId = target.taskId
+        ? head.task(target.taskId)?.activeTurnId
+        : state?.agents.find((agent) => agent.id === target.agentId)?.direct.turnId;
+      return turnId ? () => api.interrupt(target.agentId, turnId) : null;
+    }
+    const tasks = session.runningTasks().filter((task) => !target.agentId || task.ownerAgentId === target.agentId);
+    if (!tasks.length) return null;
+    return () => Promise.all(tasks.map((task) => api.stopChannelTask(target.channelId, task.id, crypto.randomUUID())));
+  }
+
+  function syncStop(): void {
+    stopButton.hidden = workingTurn() === null;
   }
 
   function channelName(channelId: string): string {
@@ -205,26 +324,27 @@ async function start(): Promise<void> {
       return;
     }
     open?.composer.dispose();
+    const name = () => agentName(target.agentId ?? "");
+    const changed = () => shown(session, "replace");
     const session: Session =
-      target.kind === "agent"
-        ? directSession(
-            api,
-            target.agentId,
-            () => agentName(target.agentId),
-            () => shown(session, "replace"),
-          )
-        : channelSession(api, target.channelId, () => shown(session, "replace"));
+      target.kind === "channel"
+        ? channelSession(api, target.channelId, changed)
+        : target.taskId
+          ? taskSession(api, target.agentId, target.taskId, name, changed)
+          : directSession(api, target.agentId, name, changed);
     const key = targetKey(target);
     textarea.value = "";
     const composer = createComposer({
-      draftKey: `openbot:blood-draft:${api.serverId}:${key}`,
-      send: (text, clientMessageId) => session.send(text, clientMessageId),
+      draftKey: draftKey(target),
+      send: (text, clientMessageId, files) => session.send(text, clientMessageId, files),
+      takeAttachments: () => tray.take(),
       form: required("form"),
       textarea,
       pending: required("[data-pending]"),
       isShown: (messageId) => session.messages().some((message) => message.id === messageId),
       onSend: () => {
         stick = true;
+        void session.latest().catch(() => undefined);
         schedule();
       },
     });
@@ -234,6 +354,9 @@ async function start(): Promise<void> {
     lastTop = 0;
     deltas.clear();
     heights.clear();
+    measured.clear();
+    jump = "";
+    tray.render();
     replaceAll = true;
     say("");
     renderHead();
@@ -243,7 +366,9 @@ async function start(): Promise<void> {
   }
 
   function shown(session: Session, change: Change): void {
-    if (open?.session === session) apply(change);
+    if (open?.session !== session) return;
+    apply(change);
+    syncStop();
   }
 
   function read(): void {
@@ -254,26 +379,8 @@ async function start(): Promise<void> {
   }
 
   function renderHead(): void {
-    if (!open) return;
-    const { target } = open;
-    const agentId = target.agentId;
-    const agent = state?.agents.find((item) => item.id === agentId);
-    const channel = target.kind === "channel" ? state?.channels.find((item) => item.id === target.channelId) : null;
-    const work =
-      target.kind === "agent" ? agent?.direct : (channel?.agents.find((item) => item.id === agentId) ?? channel);
-    const title =
-      target.kind === "agent" ? agentName(target.agentId) : [agentId && agentName(agentId), channel?.name ?? "Channel"];
-    const status = work
-      ? `${STATUS_WORD[work.status]}${work.startedAt ? ` ${elapsed(work.startedAt)}` : ""}${work.reason ? `: ${work.reason}` : ""}`
-      : "";
-    head.replaceChildren(
-      el(
-        "div",
-        { class: "ti" },
-        el("h1", {}, Array.isArray(title) ? title.filter(Boolean).join(" in ") : title),
-        el("p", { class: "sub" }, [status, agent?.model].filter(Boolean).join(" · ")),
-      ),
-    );
+    if (open) head.render(open.target, state);
+    syncStop();
   }
 
   function renderMap(): void {
@@ -371,6 +478,7 @@ async function start(): Promise<void> {
   function onEvent(event: AgentEvent): void {
     if (!open) return;
     apply(open.session.onEvent(event));
+    head.onEvent(event);
   }
 
   scroller.addEventListener("scroll", () => {
@@ -382,11 +490,29 @@ async function start(): Promise<void> {
     schedule();
   });
   scroller.addEventListener("click", (event) => {
-    if (event.target instanceof Element && event.target.closest("a")) event.preventDefault();
+    const link = event.target instanceof Element ? event.target.closest("a") : null;
+    if (!link) return;
+    event.preventDefault();
+    const url = link.getAttribute("href") ?? "";
+    if (/^https?:\/\//i.test(url)) void api.openUrl(url).catch(() => say("The link could not be opened."));
   });
   latest.addEventListener("click", () => {
     stick = true;
+    void open?.session.latest().catch(() => undefined);
     schedule();
+  });
+  createDictation(api, () => (open ? draftKey(open.target) : ""), say);
+  createFinder(search);
+  stopButton.append(icon("x"), "Stop");
+  stopButton.addEventListener("click", () => {
+    const stop = workingTurn();
+    if (!stop) return;
+    stopButton.disabled = true;
+    stop()
+      .catch(() => say("Stop did not reach the agent. Try again."))
+      .finally(() => {
+        stopButton.disabled = false;
+      });
   });
   window.addEventListener("focus", schedule);
   new ResizeObserver(() => schedule()).observe(scroller);
@@ -438,7 +564,7 @@ async function start(): Promise<void> {
     side.refreshNames();
   });
   window.setInterval(() => {
-    if (!document.hidden && head.textContent?.includes("Working ")) renderHead();
+    if (!document.hidden && head.ticking()) renderHead();
   }, 1000);
 }
 

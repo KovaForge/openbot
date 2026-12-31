@@ -95,6 +95,10 @@ priv fn read_fence(line: str) -> Option<Fence> {
     while indent < line.len() && line[indent..line.len()].starts_with(" ") {
         indent += 1
     }
+    // Four spaces make an indented code block, so the backticks are only text.
+    if indent >= 4 {
+        return .None
+    }
     .Some(Fence { marker: marker, length: length, indent: indent, info: info.clone() })
 }
 
@@ -105,11 +109,29 @@ priv fn closes(open: Fence, line: str) -> bool {
     false
 }
 
+// The text after a list marker, or nothing when the line does not start a list item.
+priv fn item_text(line: str) -> Option<str> {
+    let t = line.trim()
+    if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") {
+        return .Some(t[2..t.len()].clone())
+    }
+    let digits: u64 = 0
+    while digits < t.len() && t.byte(digits) >= 48 && t.byte(digits) <= 57 {
+        digits += 1
+    }
+    if digits > 0 && (t[digits..t.len()].starts_with(". ") || t[digits..t.len()].starts_with(") ")) {
+        return .Some(t[(digits + 2)..t.len()].clone())
+    }
+    .None
+}
+
 priv fn split_blocks(text: str) -> Vec<str> {
     let out = Vec.new<str>()
     let current = ""
     let fenced = false
     let own_block = false
+    let blank = false
+    let list = false
     let open = Fence { marker: 0, length: 0, indent: 0, info: "" }
     for line in text.lines() {
         if fenced {
@@ -123,13 +145,25 @@ priv fn split_blocks(text: str) -> Vec<str> {
                 }
             }
         } else if line.trim().is_empty() {
-            if !current.is_empty() {
-                out.push(current.clone())
-                current = ""
-            }
+            blank = !current.is_empty()
         } else {
-            if read_fence(line) is .Some(next) {
-                if next.indent == 0 && !current.is_empty() {
+            let item = item_text(line)
+            // A blank line ends a block, except inside a list: its next item or indented text goes on.
+            if blank {
+                blank = false
+                if list && (item is .Some(_) || line.starts_with(" ")) {
+                    current.push("\n")
+                } else {
+                    out.push(current.clone())
+                    current = ""
+                }
+            }
+            if current.is_empty() {
+                list = item is .Some(_)
+            }
+            let opener = if item is .Some(rest) { read_fence(rest) } else { read_fence(line) }
+            if opener is .Some(next) {
+                if next.indent == 0 && item is .None && !list && !current.is_empty() {
                     out.push(current.clone())
                     current = ""
                 }
@@ -173,7 +207,13 @@ priv fn render_code(source: str, open: Fence) -> str {
     }
     let language = open.info[0..cut]
     let lexer = syntax.start(if language.is_empty() { "generic" } else { language.clone() })
-    let out = "<pre><code>"
+    let out = "<pre"
+    if !language.is_empty() {
+        out.push(" data-lang=\"")
+        push_escaped(mut out, language)
+        out.push("\"")
+    }
+    out.push("><code>")
     let spans = Vec.new<syntax.Span>()
     for i in 1..lines.len() {
         if i + 1 == lines.len() && closes(open, lines[i]) {

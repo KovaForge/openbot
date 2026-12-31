@@ -2190,6 +2190,62 @@ function bloodMission(): Scenario {
       check("deliveredEvidence", (await mission.locator(".oc .more").innerText()).includes("Checkout passed"));
       await mission.locator("[data-outcomes] .seg button", { hasText: "Open" }).click();
 
+      // Parity: the model picker, Stop on a live turn, block tools, a dropped file and both searches.
+      await direct.click();
+      const model = mission.locator('.chead select[aria-label="Model"]');
+      check("modelPicker", (await model.isVisible()) && (await model.locator("option").count()) > 1);
+      const stop = mission.locator("[data-stop]");
+      await mission.locator("textarea").fill("Write the long report.");
+      await mission.keyboard.press("Enter");
+      await stop.waitFor({ timeout: 30 * SECOND });
+      await mission
+        .locator(".blockbar")
+        .first()
+        .waitFor({ timeout: 30 * SECOND });
+      await stop.click();
+      await stop.waitFor({ state: "hidden", timeout: 30 * SECOND });
+      check("stopInterrupts", (await endedTurns(logPath)) >= 3);
+      const copy = mission.locator(".blockbar button", { hasText: /^Copy$/ }).last();
+      if ((await copy.count()) > 0) {
+        await copy.click();
+        await poll("the copy", 5 * SECOND, 100, async () =>
+          mission.evaluate<boolean>(`[...document.querySelectorAll(".copy")].some((b) => b.textContent === "Copied")`),
+        );
+        check("codeCopies", true);
+      } else check("codeCopies", false);
+      check("tableCopy", (await mission.locator(".blockbar button", { hasText: "Copy CSV" }).count()) > 0);
+      await shot("11-blocks");
+
+      await mission.evaluate(
+        `(() => { const data = new DataTransfer(); data.items.add(new File(["tide"], "tide.txt", { type: "text/plain" })); document.querySelector(".chat").dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })); })()`,
+      );
+      await mission.locator("[data-files] .file").waitFor({ timeout: 20 * SECOND });
+      await mission.locator("textarea").fill("Read the file.");
+      await mission.keyboard.press("Enter");
+      await mission.locator("[data-rows] .files", { hasText: "tide.txt" }).waitFor({ timeout: 30 * SECOND });
+      check("attachmentSent", (await mission.locator("[data-files] .file").count()) === 0);
+      await poll("the attachment turn to end", 2 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 4);
+
+      await mission.keyboard.press("Control+k");
+      await mission.locator("dialog input").fill("launch plan");
+      await mission
+        .locator("[data-hits] button")
+        .first()
+        .waitFor({ timeout: 20 * SECOND });
+      check("workspaceSearch", (await mission.locator("[data-hits] button").first().innerText()).includes("launch"));
+      await shot("12-search");
+      await mission.keyboard.press("Escape");
+      await mission.keyboard.press("Control+f");
+      await mission.locator("dialog input").fill("Summarise the launch");
+      await mission
+        .locator("[data-hits] button")
+        .first()
+        .waitFor({ timeout: 20 * SECOND });
+      await mission.keyboard.press("Enter");
+      await mission.locator("article[data-found]").waitFor({ timeout: 10 * SECOND });
+      check("findJumps", (await mission.locator("article[data-found]").innerText()).includes("Summarise the launch"));
+      await mission.locator("[data-latest]").click();
+
       await mission.locator("[data-drop]").click();
       await mission.locator("[data-motion]").click();
       check("motionBeats", await mission.evaluate<boolean>(`document.getAnimations().length === 2`));

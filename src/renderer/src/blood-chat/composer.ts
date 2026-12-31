@@ -1,7 +1,9 @@
 interface ComposerOptions {
   draftKey: string;
   /** Resolves with the ids under which the sent message can appear in the transcript. */
-  send: (text: string, clientMessageId: string) => Promise<string[]>;
+  send: (text: string, clientMessageId: string, attachmentDraftIds: string[]) => Promise<string[]>;
+  /** Hands over the files waiting to be sent and clears them from the composer. */
+  takeAttachments?: (() => string[]) | undefined;
   form: HTMLFormElement;
   textarea: HTMLTextAreaElement;
   pending: HTMLElement;
@@ -9,14 +11,15 @@ interface ComposerOptions {
   onSend: () => void;
 }
 
-export function createComposer({ draftKey, send, form, textarea, pending, isShown, onSend }: ComposerOptions) {
+export function createComposer(options: ComposerOptions) {
+  const { draftKey, send, form, textarea, pending, isShown, onSend } = options;
   const sent = new Map<HTMLElement, string[]>();
   textarea.value = localStorage.getItem(draftKey) ?? "";
 
-  async function deliver(row: HTMLElement, text: string, clientMessageId: string): Promise<void> {
-    row.replaceChildren(text);
+  async function deliver(row: HTMLElement, text: string, clientMessageId: string, files: string[]): Promise<void> {
+    row.replaceChildren(text || "Attachment");
     try {
-      const ids = await send(text, clientMessageId);
+      const ids = await send(text, clientMessageId, files);
       if (localStorage.getItem(draftKey) === text) localStorage.removeItem(draftKey);
       sent.set(row, ids);
       settle();
@@ -24,7 +27,7 @@ export function createComposer({ draftKey, send, form, textarea, pending, isShow
       const retry = document.createElement("button");
       retry.type = "button";
       retry.textContent = "Not sent. Retry";
-      retry.addEventListener("click", () => void deliver(row, text, clientMessageId));
+      retry.addEventListener("click", () => void deliver(row, text, clientMessageId, files));
       row.append(" ", retry);
     }
   }
@@ -39,7 +42,8 @@ export function createComposer({ draftKey, send, form, textarea, pending, isShow
 
   function submit(): void {
     const text = textarea.value.trim();
-    if (!text) return;
+    const files = options.takeAttachments?.() ?? [];
+    if (!text && !files.length) return;
     localStorage.setItem(draftKey, text);
     textarea.value = "";
     const row = document.createElement("article");
@@ -47,7 +51,7 @@ export function createComposer({ draftKey, send, form, textarea, pending, isShow
     row.dataset.author = "user";
     pending.append(row);
     onSend();
-    void deliver(row, text, crypto.randomUUID());
+    void deliver(row, text, crypto.randomUUID(), files);
   }
 
   const listening = new AbortController();
