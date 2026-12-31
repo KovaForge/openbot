@@ -57,6 +57,7 @@ export interface ChatMessageRowProps {
   actions?: JSX.Element;
   menu?: (() => JSX.Element) | undefined;
   children?: JSX.Element;
+  route?: JSX.Element;
   steps?: JSX.Element;
   failedSteps?: JSX.Element;
   actionsBeside?: boolean | undefined;
@@ -362,6 +363,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
             </Show>
           </MessageHeader>
         </Show>
+        {props.route}
         <div class="message-shell">
           {props.steps}
           <Show when={person()} fallback={bubble(messageBody())}>

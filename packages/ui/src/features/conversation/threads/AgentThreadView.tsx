@@ -38,6 +38,7 @@ import {
   createAgentStepsControl,
   MessageAgentSteps,
 } from "@openbot/ui/features/conversation/AgentSteps";
+import { AnswerRoute } from "@openbot/ui/features/conversation/AnswerRoute";
 import {
   AttachmentCards,
   type AttachmentDownloads,
@@ -110,6 +111,7 @@ import {
 } from "@openbot/ui/features/conversation/SelectionActions";
 import { SubagentGroup } from "@openbot/ui/features/conversation/Subagents";
 import type { SendShortcut } from "@openbot/ui/features/conversation/send-shortcut";
+import { threadAnswerRecipients } from "@openbot/ui/features/conversation/task-report-labels";
 import {
   localizeTeammateAnswer,
   localizeTeammateReply,
@@ -807,6 +809,16 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const shownTeammateAnswer = (message: AgentMessage | undefined) =>
     message && localizeTeammateAnswer(message, teammateTurns(), t);
   const messagesById = createMemo(() => new Map(props.messages.map((message) => [message.id, message])));
+  const answerRecipients = createMemo(() =>
+    props.task && !props.channel ? threadAnswerRecipients(props.messages, props.agent.id) : new Map<string, string>(),
+  );
+  const answerRoute = (messageId: string) => {
+    const recipientId = answerRecipients().get(messageId);
+    if (!recipientId) return undefined;
+    const recipient =
+      recipientId === props.agent.id ? props.agent : namedAgents().find((candidate) => candidate.id === recipientId);
+    return <AnswerRoute title={props.task?.title} recipient={recipient?.name ?? t("chat.message.agentFallback")} />;
+  };
   const placedPage = (messageId: string) => {
     const page = untrack(messagesById).get(messageId);
     return page && props.messageCard?.(page, quoteSelection);
@@ -1526,6 +1538,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                             message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                             author={author(message())}
                             showAuthor={showsAuthor(message()) ? true : undefined}
+                            route={answerRoute(message().id)}
                             showFull={props.showFullMessage?.(message())}
                             agents={props.agents}
                             skills={props.skills}

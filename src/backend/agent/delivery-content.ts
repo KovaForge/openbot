@@ -469,6 +469,8 @@ function taggedReference(
 
 const TEAMMATE_HEADER = "Message from OpenBot teammate";
 const NO_ANSWER_LINE = "No reply needed (info only).";
+const TASK_ANSWER_READERS_LINE =
+  'The user also sees your final answer in your chat. Say who does each action, for example "the main chat merges the pull request", and do not write a bare "you". Put anything that the user must decide or do on a separate line that starts with the user\'s name, or with "For the user:".';
 const TEAMMATE_QUESTION_LINE =
   "The sender works on your request and cannot continue before this question has an answer.";
 const ROUTINE_NO_TOOL_LINE = `Only when this run does not have that tool, answer only ${ROUTINE_NO_UPDATE_MARKER} instead.`;
@@ -1057,6 +1059,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
       context.informationalTaskUpdate
         ? "This is information only. No action or reply is needed. You can end this turn silently."
         : "Do the work here, and do not end your turn while background work of yours still runs. End with a compact result that has the data your chat needs, without your steps: OpenBot sends your final answer to your chat. Do not send it with openbot.send_message.",
+      TASK_ANSWER_READERS_LINE,
       COLLABORATOR_SEPARATOR,
       displayText,
     ].join("\n");

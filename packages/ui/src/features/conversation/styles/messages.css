@@ -185,6 +185,43 @@
   padding-inline: 0;
 }
 
+.message-answer-route {
+  display: flex;
+  grid-column: 2;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  min-width: 0;
+  padding-inline: var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  overflow-wrap: anywhere;
+}
+
+.message-answer-route-source {
+  height: auto;
+  min-width: 0;
+  margin-inline: calc(var(--openbot-space-1-5) * -1);
+  padding: 0 var(--openbot-space-1-5);
+  border-radius: var(--openbot-radius-md);
+  color: inherit;
+  font: inherit;
+  white-space: normal;
+  text-align: start;
+  text-decoration: underline;
+}
+
+.message-answer-route-source:hover:not(:disabled):not([data-disabled]),
+.message-answer-route-source:focus-visible {
+  background: var(--openbot-hover);
+  color: inherit;
+}
+
+.message-answer-route-arrow:dir(rtl) {
+  transform: scaleX(-1);
+}
+
 .message-pinned,
 .message-still-working {
   display: inline-flex;

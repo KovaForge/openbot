@@ -651,6 +651,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Bu sunucuda uzak içerik kapalı olduğu için betikler ve uzak içerik olmadan gösteriliyor.",
   "chat.remoteContent.runPage": "Sayfayı çalıştır",
+  "chat.taskReport.source": "Yan görev “{title}”",
+  "chat.taskReport.sourceUnknown": "Yan görev",
   "chat.teammateReply.status": "Durum",
   "chat.teammateReply.result": "Sonuç",
   "chat.teammateReply.evidence": "Kanıt",

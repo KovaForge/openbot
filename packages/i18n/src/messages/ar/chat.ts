@@ -820,6 +820,8 @@ export const messages = {
   "chat.remoteContent.loadDiagram": "تحميل المخطط",
   "chat.remoteContent.pageStatic": "معروضة بدون نصوص برمجية ومحتوى بعيد لأن المحتوى البعيد متوقف على هذا الخادم.",
   "chat.remoteContent.runPage": "تشغيل الصفحة",
+  "chat.taskReport.source": "المهمة الجانبية «{title}»",
+  "chat.taskReport.sourceUnknown": "مهمة جانبية",
   "chat.teammateReply.status": "الحالة",
   "chat.teammateReply.result": "النتيجة",
   "chat.teammateReply.evidence": "الدليل",

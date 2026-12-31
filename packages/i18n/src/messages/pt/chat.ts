@@ -657,6 +657,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Exibida sem scripts e conteúdo remoto porque o conteúdo remoto está desativado neste servidor.",
   "chat.remoteContent.runPage": "Executar página",
+  "chat.taskReport.source": "Tarefa paralela “{title}”",
+  "chat.taskReport.sourceUnknown": "Tarefa paralela",
   "chat.teammateReply.status": "Situação",
   "chat.teammateReply.result": "Resultado",
   "chat.teammateReply.evidence": "Evidência",

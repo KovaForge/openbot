@@ -654,6 +654,8 @@ export const messages = {
   "chat.remoteContent.loadDiagram": "載入圖表",
   "chat.remoteContent.pageStatic": "此伺服器關閉了遠端內容，因此在不執行指令碼和遠端內容的情況下顯示。",
   "chat.remoteContent.runPage": "執行頁面",
+  "chat.taskReport.source": "支線任務「{title}」",
+  "chat.taskReport.sourceUnknown": "支線任務",
   "chat.teammateReply.status": "狀態",
   "chat.teammateReply.result": "結果",
   "chat.teammateReply.evidence": "依據",

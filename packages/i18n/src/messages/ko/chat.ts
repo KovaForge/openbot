@@ -626,6 +626,8 @@ export const messages = {
   "chat.remoteContent.loadDiagram": "다이어그램 불러오기",
   "chat.remoteContent.pageStatic": "이 서버에서 원격 콘텐츠가 꺼져 있어 스크립트와 원격 콘텐츠 없이 표시합니다.",
   "chat.remoteContent.runPage": "페이지 실행",
+  "chat.taskReport.source": '사이드 작업 "{title}"',
+  "chat.taskReport.sourceUnknown": "사이드 작업",
   "chat.teammateReply.status": "상태",
   "chat.teammateReply.result": "결과",
   "chat.teammateReply.evidence": "근거",

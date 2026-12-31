@@ -608,6 +608,8 @@ export const messages = {
   "chat.remoteContent.loadDiagram": "โหลดไดอะแกรม",
   "chat.remoteContent.pageStatic": "แสดงโดยไม่มีสคริปต์และเนื้อหาระยะไกล เนื่องจากปิดเนื้อหาระยะไกลบนเซิร์ฟเวอร์นี้",
   "chat.remoteContent.runPage": "เรียกใช้หน้า",
+  "chat.taskReport.source": "งานเสริม “{title}”",
+  "chat.taskReport.sourceUnknown": "งานเสริม",
   "chat.teammateReply.status": "สถานะ",
   "chat.teammateReply.result": "ผลลัพธ์",
   "chat.teammateReply.evidence": "หลักฐาน",

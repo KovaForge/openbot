@@ -622,6 +622,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "このサーバーではリモートコンテンツがオフのため、スクリプトとリモートコンテンツなしで表示しています。",
   "chat.remoteContent.runPage": "ページを実行",
+  "chat.taskReport.source": "サイドタスク「{title}」",
+  "chat.taskReport.sourceUnknown": "サイドタスク",
   "chat.teammateReply.status": "状態",
   "chat.teammateReply.result": "結果",
   "chat.teammateReply.evidence": "根拠",

@@ -26,6 +26,7 @@ import {
   createAgentStepsControl,
   MessageAgentSteps,
 } from "@openbot/ui/features/conversation/AgentSteps";
+import { AnswerRoute } from "@openbot/ui/features/conversation/AnswerRoute";
 import { AttachmentCards } from "@openbot/ui/features/conversation/AttachmentCards";
 import { agentActivityExitDelay, agentActivityExitDuration } from "@openbot/ui/features/conversation/activity-timing";
 import { UsageLimitAskCard } from "@openbot/ui/features/conversation/BackupModels";
@@ -71,6 +72,7 @@ import { ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
 import { PendingSendStatus } from "@openbot/ui/features/conversation/PendingSendStatus";
 import { SubagentGroup } from "@openbot/ui/features/conversation/Subagents";
 import { TaskList } from "@openbot/ui/features/conversation/TaskList";
+import { shownReportTaskId } from "@openbot/ui/features/conversation/task-report-labels";
 import {
   localizeAgentAnswer,
   localizeTeammateAnswer,
@@ -773,6 +775,15 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     { equals: sameIds },
   );
   const threadTitle = (taskId: string) => props.threads?.tasks.find((task) => task.id === taskId)?.title;
+  const reportRoute = (messageId: string | undefined) => {
+    const agent = channel ? undefined : props.agent;
+    const taskId = agent && messageId ? shownReportTaskId(messageId) : null;
+    if (!agent || !taskId) return undefined;
+    const openTask = () => props.threads?.tasks.find((task) => task.id === taskId && task.state !== "closed");
+    const title = () => openTask()?.title;
+    const onOpen = () => (openTask() ? () => props.onSelectAgent(agent.id, taskId) : undefined);
+    return <AnswerRoute title={title()} recipient={agent.name} onOpen={onOpen()} />;
+  };
   const openRoutineThread = (routineId: string) => {
     const routine =
       props.routines?.find((candidate) => candidate.id === routineId) ??
@@ -2026,6 +2037,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                                 : undefined
                             }
                             showTime={!continuesRun()}
+                            route={reportRoute(message()?.id)}
                             actionRow={!turnStep()}
                             actionTime={rowActionTime()}
                             pinned={pinAction(message() ?? initialMessage)?.pinned}

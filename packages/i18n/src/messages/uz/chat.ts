@@ -687,6 +687,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Ushbu serverda masofaviy kontent oʻchirilgani sababli skriptlar va masofaviy kontentsiz koʻrsatilmoqda.",
   "chat.remoteContent.runPage": "Sahifani ishga tushirish",
+  "chat.taskReport.source": "Yordamchi vazifa “{title}”",
+  "chat.taskReport.sourceUnknown": "Yordamchi vazifa",
   "chat.teammateReply.status": "Holat",
   "chat.teammateReply.result": "Natija",
   "chat.teammateReply.evidence": "Dalillar",

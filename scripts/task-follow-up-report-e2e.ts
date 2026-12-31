@@ -5,6 +5,9 @@ import { join, resolve } from "node:path";
 import type { AgentTurnOrigin } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { Effect } from "effect";
+import type { AgentMessage } from "../packages/ui/src/data";
+import { shownReportTaskId, threadAnswerRecipients } from "../packages/ui/src/features/conversation/task-report-labels";
+import { deliveryPromptInput } from "../src/backend/agent/delivery-content";
 import { HistoryTools } from "../src/backend/agent/history-tools";
 import type { ShownTaskReport } from "../src/backend/agent-tasks/agent-tasks";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -137,6 +140,18 @@ try {
     assert.ok(task, "The task is stored.");
     const brief = mailbox.queuedTaskMessages(agent.id, taskId)[0];
     assert.ok(brief, "The brief waits for the task.");
+    const context = mailbox.getDelivery(brief.deliveryId);
+    assert.ok(context, "The brief is stored.");
+    const prompt = deliveryPromptInput(context, {
+      agentNames: new Map([[agent.id, agent.name]]),
+      snapshot: { agentId: agent.id, threadId: null, activeTurnId: null, revision: 0, messages: [] },
+      routineRun: null,
+      routineTimezone: "UTC",
+    })
+      .flatMap((item) => (item.type === "text" ? [item.text] : []))
+      .join("\n");
+    assert.match(prompt, /The user also sees your final answer in your chat\./, "The task knows who reads its answer.");
+    assert.match(prompt, /do not write a bare "you"/, "The task names who acts.");
     await runTurn(brief.deliveryId, "task-turn-1");
     return { taskId, threadId: task.threadId, briefId: brief.deliveryId };
   });
@@ -204,6 +219,52 @@ try {
     const stillRunning = tasks.taskReport(started.taskId, "")?.stillRunning.map((entry) => entry.taskId);
     assert.deepEqual(stillRunning, [], "The last report does not list the finished task.");
     return { ...result, stillRunning };
+  });
+
+  await step("A copied answer names its task, and only answers to agent turns name a reader", async () => {
+    const copied = shown.map((entry) => shownReportTaskId(entry.messageId));
+    assert.deepEqual(copied, [started.taskId, started.taskId], "Each copy names its task.");
+    assert.equal(shownReportTaskId("answer-task-turn-1"), null, "A normal answer has no task.");
+    const row = (id: string, turnId: string, author: AgentMessage["author"]): AgentMessage => ({
+      id,
+      turnId,
+      author,
+      body: id,
+      time: "",
+      kind: "text",
+    });
+    const request = (id: string, turnId: string): AgentMessage => ({
+      ...row(id, turnId, "agent"),
+      exchange: {
+        direction: "incoming",
+        messageId: id,
+        senderAgentId: agent.id,
+        recipientAgentIds: [agent.id],
+        replyToMessageId: null,
+        deliveries: [],
+      },
+    });
+    const recipients = threadAnswerRecipients(
+      [
+        request("brief", "turn-a"),
+        row("progress", "turn-a", "agent"),
+        row("answer", "turn-a", "agent"),
+        row("continued", "turn-b", "agent"),
+        row("person", "turn-c", "you"),
+        row("answer-to-person", "turn-c", "agent"),
+        row("continued-for-person", "turn-d", "agent"),
+        request("follow-up", "turn-e"),
+        row("steer", "turn-e", "you"),
+        row("mixed-answer", "turn-e", "agent"),
+      ],
+      agent.id,
+    );
+    assert.deepEqual(
+      [...recipients.keys()],
+      ["answer", "continued"],
+      "A turn that a person wrote in has no reader label.",
+    );
+    return { copied, labelled: [...recipients.keys()] };
   });
 
   const notedTexts = () =>

@@ -653,6 +653,8 @@ export const messages = {
   "chat.remoteContent.loadDiagram": "加载图表",
   "chat.remoteContent.pageStatic": "此服务器关闭了远程内容，因此在不运行脚本和远程内容的情况下显示。",
   "chat.remoteContent.runPage": "运行页面",
+  "chat.taskReport.source": "支线任务“{title}”",
+  "chat.taskReport.sourceUnknown": "支线任务",
   "chat.teammateReply.status": "状态",
   "chat.teammateReply.result": "结果",
   "chat.teammateReply.evidence": "依据",

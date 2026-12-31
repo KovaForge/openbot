@@ -656,6 +656,8 @@ export const messages = {
   "chat.remoteContent.loadDiagram": "טען תרשים",
   "chat.remoteContent.pageStatic": "מוצג בלי סקריפטים ובלי תוכן מרוחק כי תוכן מרוחק כבוי בשרת הזה.",
   "chat.remoteContent.runPage": "הפעל דף",
+  "chat.taskReport.source": 'משימת צד "{title}"',
+  "chat.taskReport.sourceUnknown": "משימת צד",
   "chat.teammateReply.status": "סטטוס",
   "chat.teammateReply.result": "תוצאה",
   "chat.teammateReply.evidence": "ראיה",
