@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Merged | Direct PR |
 | [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
@@ -84,6 +85,17 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+
+## Side task answers say who they are for
+
+An answer of a side task is copied into the agent's main chat. It was written for the agent, but it looked
+like an answer to you. It now has a small line above it, such as `Side task "Check the build" → Lead`, and
+the title opens the task. Inside the task, the answer to an agent's message has the same line. The task is
+also told that you read its answer, so it names who acts. Older copies get the line too. The phone app does
+not show the line.
+
+- Status: Merged
+- Upstream PR: Yes. The copy comes from upstream, so this is an upstream bug.
 
 ## 30 December 2026
 

@@ -763,6 +763,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Показано без скриптов и внешнего контента, потому что внешний контент на этом сервере выключен.",
   "chat.remoteContent.runPage": "Запустить",
+  "chat.taskReport.source": "Побочная задача «{title}»",
+  "chat.taskReport.sourceUnknown": "Побочная задача",
   "chat.teammateReply.status": "Статус",
   "chat.teammateReply.result": "Результат",
   "chat.teammateReply.evidence": "Подтверждение",

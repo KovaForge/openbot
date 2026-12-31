@@ -660,6 +660,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Getoond zonder scripts en externe inhoud, omdat externe inhoud uit staat op deze server.",
   "chat.remoteContent.runPage": "Pagina starten",
+  "chat.taskReport.source": "Neventaak “{title}”",
+  "chat.taskReport.sourceUnknown": "Neventaak",
   "chat.teammateReply.status": "Status",
   "chat.teammateReply.result": "Resultaat",
   "chat.teammateReply.evidence": "Bewijs",

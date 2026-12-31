@@ -700,6 +700,8 @@ export const messages = {
   "chat.remoteContent.pageStatic":
     "Mostrata senza script e contenuti remoti, perché i contenuti remoti sono disattivati su questo server.",
   "chat.remoteContent.runPage": "Avvia pagina",
+  "chat.taskReport.source": "Attività secondaria «{title}»",
+  "chat.taskReport.sourceUnknown": "Attività secondaria",
   "chat.teammateReply.status": "Stato",
   "chat.teammateReply.result": "Risultato",
   "chat.teammateReply.evidence": "Prova",
