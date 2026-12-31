@@ -2803,6 +2803,14 @@ export async function createApplicationServices({
         clientComputerPolicy.canContinueWithAgent(ownerMemberId, computerId, agentId) &&
         (!teamStore.configured ||
           agentAccessRank(host.channelPersonAgentLevel(ownerMemberId, agentId)) >= agentAccessRank("chat")),
+      hasContinueAgent: (ownerMemberId, agentId) =>
+        clientComputerPolicy.hasContinueAgent(ownerMemberId, agentId) &&
+        (!teamStore.configured ||
+          agentAccessRank(host.channelPersonAgentLevel(ownerMemberId, agentId)) >= agentAccessRank("chat")),
+      addContinueAgent: (ownerMemberId, computerId, agentId) => {
+        if (clientComputerPolicy.addContinueAgent(ownerMemberId, computerId, agentId))
+          Effect.runFork(clientComputerPolicy.persist());
+      },
       recordUsage: (entry) => {
         clientComputerPolicy.recordUsage(entry);
         Effect.runFork(clientComputerPolicy.persist());
@@ -2859,7 +2867,8 @@ export async function createApplicationServices({
           clientComputer.revokeAccess(ownerMemberId, computerId, (pending) => {
             if (change.shareRevoked && pending.requesterMemberId !== ownerMemberId) return true;
             return (
-              pending.via !== "direct" && pending.via !== "owner" && change.removedAgentIds.includes(pending.agentId)
+              (pending.channel || (pending.via !== "direct" && pending.via !== "owner")) &&
+              change.removedAgentIds.includes(pending.agentId)
             );
           });
         } else {

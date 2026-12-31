@@ -339,9 +339,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "Ещё открыты, потому что снова используются: {threads}",
   "status.agent.computerHandoff.title": "{name}, использовать для этого ваш компьютер?",
   "status.agent.computerHandoff.preview":
-    "Ответить может только автор запроса. Если вы продолжите, этот шаг пройдёт в личной ветке с вашим запросом, и подробности останутся там. В этом канале появятся только заметки о начале и завершении.",
+    "Ответить может только тот, кто отправил запрос. Если работать здесь, все участники этого канала увидят, что делает и сообщает агент, а OpenBot включит «Продолжать работу над моим запросом» для этого агента на вашем компьютере, чтобы не спрашивать снова. Это можно отключить на странице «Компьютеры». Если продолжить приватно, шаг выполнится в приватной ветке.",
+  "status.agent.computerHandoff.workHere": "Работать здесь, в этом канале",
   "status.agent.computerHandoff.approve": "Продолжить лично",
-  "status.agent.computerHandoff.stay": "Остаться в этом канале",
+  "status.agent.computerHandoff.stay": "Не использовать мой компьютер",
   "status.agent.gmailSend.title": "Отправить это письмо?",
   "status.agent.gmailSend.from": "От",
   "status.agent.gmailSend.to": "Кому",

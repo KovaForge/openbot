@@ -454,9 +454,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "Masih terbuka karena sedang dipakai lagi: {threads}",
   "status.agent.computerHandoff.title": "{name}, gunakan komputermu sendiri untuk ini?",
   "status.agent.computerHandoff.preview":
-    "Hanya orang yang meminta yang dapat menjawab. Jika kamu melanjutkan, langkah ini berjalan di utas pribadi bersama permintaanmu dan detailnya tetap di sana. Kanal ini hanya mendapat catatan saat mulai dan selesai.",
+    'Hanya orang yang meminta yang dapat menjawab. Jika Anda bekerja di sini, semua orang di kanal ini dapat melihat apa yang dilakukan dan dilaporkan agen, dan OpenBot mengaktifkan "Terus kerjakan permintaan saya" untuk agen ini di komputer Anda agar tidak bertanya lagi. Anda dapat mematikannya di halaman Komputer. Jika Anda melanjutkan secara pribadi, langkah tersebut berjalan di utas pribadi.',
+  "status.agent.computerHandoff.workHere": "Kerjakan di sini, di kanal ini",
   "status.agent.computerHandoff.approve": "Lanjutkan secara pribadi",
-  "status.agent.computerHandoff.stay": "Tetap di kanal ini",
+  "status.agent.computerHandoff.stay": "Jangan gunakan komputer saya",
   "status.agent.gmailSend.title": "Kirim email ini?",
   "status.agent.gmailSend.from": "Dari",
   "status.agent.gmailSend.to": "Ke",

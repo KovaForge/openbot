@@ -1414,6 +1414,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         join(dirname(options.store.database.path), CHANNEL_COMPUTER_HANDOFF_FILE),
       ),
       postChannelNote: (note) => this.channels.postAgentNote(note),
+      resumeChannelRequest: (input) => this.channels.resumeComputerRequest(input),
       fork: (work) => {
         Effect.runFork(work.pipe(Effect.forkIn(this.#scope, { startImmediately: true })));
       },

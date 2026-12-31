@@ -17,7 +17,7 @@ Extends OpenBot's shared-computer (`user_computer`) system so requests made in c
 
 ### 17.1 Private direct-chat handoff for channel computer requests + 7-day persistence
 
-- Keeps the `IN_CHANNEL` ban on `user_computer` inside shared channels.
+- Since 2026-12-31 the requester's own computer runs in the channel task when that requester allows it (Keep working on my request). `IN_CHANNEL` still refuses other members, mixed requesters, and agent work. An offline computer resumes the work in the same channel. The private thread below is the second choice on the card.
 - A `user_computer` call alone never moves a request. When a single person's channel request calls it for an agent they can chat with, OpenBot shows an approval card in the channel that only that person can answer. It names no computer, path, or command. A task shows one card at a time and does not ask again after a decline; an unanswered card moves nothing.
 - After the requester approves, OpenBot checks their chat access again and continues the original request in a private side thread (`private_member_id`, migration `0096-private-agent-threads.ts`) visible only to that requester.
 - Non-user deliveries, scripts, reminders, routines, messaging turns, multi-member work, and outside-board authors never trigger a handoff.

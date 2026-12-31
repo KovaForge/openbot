@@ -34,6 +34,7 @@ export interface ClientComputerUsageInput {
   agentName: string;
   action: string;
   via: TeamComputerUseVia;
+  channel?: boolean;
   at?: string;
 }
 
@@ -70,6 +71,7 @@ function decodeUsage(value: unknown): TeamComputerUsageEntry | null {
     agentName: value.agentName,
     action: value.action,
     via: value.via,
+    ...(value.channel === true ? { channel: true } : {}),
   };
 }
 
@@ -158,6 +160,20 @@ export class ClientComputerPolicyStore {
     return this.#records.get(recordKey(ownerMemberId, computerId))?.continueAgentIds.includes(agentId) === true;
   }
 
+  hasContinueAgent(ownerMemberId: string, agentId: string): boolean {
+    for (const record of this.#records.values()) {
+      if (record.ownerMemberId === ownerMemberId && record.continueAgentIds.includes(agentId)) return true;
+    }
+    return false;
+  }
+
+  addContinueAgent(ownerMemberId: string, computerId: string, agentId: string): boolean {
+    const current = this.continueAgentIds(ownerMemberId, computerId);
+    if (current.includes(agentId)) return false;
+    this.setPolicy(ownerMemberId, computerId, this.shareWithOwner(ownerMemberId, computerId), [agentId, ...current]);
+    return true;
+  }
+
   recentUsage(
     ownerMemberId: string,
     computerId: string,
@@ -224,6 +240,7 @@ export class ClientComputerPolicyStore {
       agentName: input.agentName.slice(0, TEAM_COMPUTERS_LIMITS.memberName),
       action: input.action.slice(0, TEAM_COMPUTERS_LIMITS.action),
       via: input.via,
+      ...(input.channel === true ? { channel: true } : {}),
     };
     const next: ClientComputerPolicyRecord = previous
       ? { ...previous, usage: [entry, ...previous.usage].slice(0, CLIENT_COMPUTER_USAGE_STORED_LIMIT) }

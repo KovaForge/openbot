@@ -45,6 +45,7 @@ interface Pending {
   agentName: string;
   action: string;
   via: TeamComputerUseVia;
+  channel: boolean;
   sessionId: string;
   undelivered: ClientComputerCommandEvent | null;
   answer: (answer: ClientComputerAnswer) => void;
@@ -56,6 +57,8 @@ export interface ClientComputerAccessPolicy {
   isActiveMember(memberId: string): boolean;
   canUseSharedComputer(ownerMemberId: string, computerId: string, requesterMemberId: string): boolean;
   canContinueWithAgent?(ownerMemberId: string, computerId: string, agentId: string): boolean;
+  hasContinueAgent?(ownerMemberId: string, agentId: string): boolean;
+  addContinueAgent?(ownerMemberId: string, computerId: string, agentId: string): void;
   recordUsage(input: ClientComputerUsageInput): void;
 }
 
@@ -200,6 +203,7 @@ export class ClientComputerHub implements ClientComputer {
           agentName: pending.agentName,
           action: pending.action,
           via: pending.via,
+          channel: pending.channel,
         });
       }
   }
@@ -233,6 +237,18 @@ export class ClientComputerHub implements ClientComputer {
     const policy = this.#policy;
     if (!policy?.canContinueWithAgent || !policy.isActiveMember(ownerMemberId)) return false;
     return policy.canContinueWithAgent(ownerMemberId, computerId, agentId);
+  }
+
+  hasContinueAgent(ownerMemberId: string, agentId: string): boolean {
+    const policy = this.#policy;
+    if (!policy?.hasContinueAgent || !policy.isActiveMember(ownerMemberId)) return false;
+    return policy.hasContinueAgent(ownerMemberId, agentId);
+  }
+
+  addContinueAgent(ownerMemberId: string, computerId: string, agentId: string): void {
+    const policy = this.#policy;
+    if (!policy?.isActiveMember(ownerMemberId)) return;
+    policy.addContinueAgent?.(ownerMemberId, computerId, agentId);
   }
 
   accessibleComputers(requesterMemberId: string): AccessibleClientComputer[] {
@@ -329,11 +345,12 @@ export class ClientComputerHub implements ClientComputer {
     agent: { id: string; name: string },
     command: ClientComputerCommand,
     via: TeamComputerUseVia,
+    fromChannel = false,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
     return Effect.suspend(() => {
       const policy = this.#policy;
       const continued = via !== "direct" && via !== "owner";
-      if (continued) {
+      if (continued || fromChannel) {
         if (
           ownerMemberId !== requesterMemberId ||
           !policy?.canContinueWithAgent ||
@@ -377,6 +394,7 @@ export class ClientComputerHub implements ClientComputer {
           agentName: agent.name,
           action: command.kind,
           via: recordedVia,
+          channel: fromChannel,
           sessionId,
           undelivered: null,
           answer: (answer) => resume(Effect.succeed(answer)),
@@ -392,6 +410,7 @@ export class ClientComputerHub implements ClientComputer {
             agentName: agent.name,
             action: command.kind,
             via: recordedVia,
+            channel: fromChannel,
           });
           return;
         }
@@ -422,7 +441,12 @@ export class ClientComputerHub implements ClientComputer {
   revokeAccess(
     ownerMemberId: string,
     computerId: string,
-    shouldCancel: (entry: { requesterMemberId: string; agentId: string; via: TeamComputerUseVia }) => boolean,
+    shouldCancel: (entry: {
+      requesterMemberId: string;
+      agentId: string;
+      via: TeamComputerUseVia;
+      channel: boolean;
+    }) => boolean,
   ): void {
     this.revokeMatching(
       (pending) =>
@@ -437,6 +461,7 @@ export class ClientComputerHub implements ClientComputer {
       requesterMemberId: string;
       agentId: string;
       via: TeamComputerUseVia;
+      channel: boolean;
     }) => boolean,
   ): void {
     for (const [id, pending] of [...this.#pending]) {

@@ -56,6 +56,7 @@ import { HttpError } from "../src/main/team-api/http-error";
 import type { TeamApiRequestContext } from "../src/main/team-api/request-context";
 import { routeAgentThreadReplies } from "../src/main/team-api/route-agent-threads";
 import { routeMediaApprovalChoice } from "../src/main/team-api/route-media-approval-choice";
+import { checkChannelComputerInPlace } from "./client-computer-channel-checks";
 import { openFixture } from "./routine-scheduler-fixture";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -1903,6 +1904,7 @@ async function main() {
       await rm(fixtureRoot, { recursive: true, force: true });
     }
 
+    await checkChannelComputerInPlace(check);
     handoff.dispose();
   } finally {
     client.dispose();

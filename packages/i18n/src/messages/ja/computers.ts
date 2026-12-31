@@ -49,7 +49,8 @@ export const messages = {
     "既定ではオフです。管理者や他のメンバーではなく、サーバーのオーナーだけが自分のダイレクトチャットでアクセスできます。",
   "computers.policy.continueTitle": "自分のリクエストの作業を続ける",
   "computers.policy.continueDescription":
-    "選択したエージェントが、あなたのリクエストに紐づくメンバーの返信・待機・ルーティン・バックグラウンドジョブの後もこのコンピューターを使い続けられるようにします。",
+    "選択したエージェントが、チャンネルでのあなたの依頼（報告は全メンバーに表示されます）や、依頼に関連するチームメイトの返信、待機、ルーティン、バックグラウンドジョブの後に、このコンピュータを使うことを許可します。",
+  "computers.activity.fromChannel": "チャンネルから",
   "computers.policy.continueEmpty": "利用できるエージェントがありません。",
   "computers.policy.allAgents": "すべてのエージェント",
   "computers.policy.selectedCount": "{selected} / {total}",

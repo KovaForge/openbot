@@ -47,7 +47,8 @@ export const messages = {
     "معطّل افتراضيًا. يحصل مالك الخادم وحده على الوصول في دردشاته المباشرة، وليس المشرفين أو الأعضاء الآخرين.",
   "computers.policy.continueTitle": "مواصلة العمل على طلبي",
   "computers.policy.continueDescription":
-    "اسمح للوكلاء المحددين بمواصلة استخدام هذا الحاسوب بعد رد زميل أو انتظار أو مهمة دورية أو مهمة في الخلفية مرتبطة بطلبك.",
+    "السماح للوكلاء المحددين باستخدام هذا الحاسوب لطلباتك في القنوات، حيث يرى جميع الأعضاء ما يبلغون عنه، وبعد رد زميل أو انتظار أو روتين أو مهمة في الخلفية مرتبطة بطلبك.",
+  "computers.activity.fromChannel": "من قناة",
   "computers.policy.continueEmpty": "لا يوجد وكلاء متاحون.",
   "computers.policy.allAgents": "كل الوكلاء",
   "computers.policy.selectedCount": "{selected} / {total}",

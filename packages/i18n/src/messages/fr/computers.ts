@@ -49,7 +49,8 @@ export const messages = {
     "Désactivé par défaut. Seul le propriétaire du serveur y a accès dans ses discussions directes, ni les administrateurs ni les autres membres.",
   "computers.policy.continueTitle": "Poursuivre ma demande",
   "computers.policy.continueDescription":
-    "Autoriser les agents sélectionnés à continuer d'utiliser cet ordinateur après une réponse d'un coéquipier, une attente, une routine ou une tâche en arrière-plan liée à votre demande.",
+    "Autoriser les agents sélectionnés à utiliser cet ordinateur pour vos demandes dans les canaux, où tous les membres voient leurs rapports, et après une réponse d’un coéquipier, une attente, une routine ou une tâche en arrière-plan liée à votre demande.",
+  "computers.activity.fromChannel": "depuis un canal",
   "computers.policy.continueEmpty": "Aucun agent disponible.",
   "computers.policy.allAgents": "Tous les agents",
   "computers.policy.selectedCount": "{selected} / {total}",

@@ -47,7 +47,8 @@ export const messages = {
     "默认关闭。只有服务器所有者可在自己的直接对话中访问，管理员和其他成员无法访问。",
   "computers.policy.continueTitle": "继续处理我的请求",
   "computers.policy.continueDescription":
-    "允许所选助手在收到队友回复、等待、自动化任务或与你请求关联的后台任务后继续使用这台电脑。",
+    "允许所选智能体将此电脑用于你在频道中的请求（所有成员都能看到其汇报），以及在与你的请求相关的队友回复、等待、例行任务或后台任务之后继续使用。",
+  "computers.activity.fromChannel": "来自频道",
   "computers.policy.continueEmpty": "没有可用的助手。",
   "computers.policy.allAgents": "所有助手",
   "computers.policy.selectedCount": "{selected} / {total}",

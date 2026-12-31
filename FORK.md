@@ -656,7 +656,20 @@ whether it could go upstream as a pull request). Update its status when it merge
   prompts/history resolve the current name by member ID on read without rewriting stored messages.
   Member management screens keep showing email addresses. Tests:
   `src/main/team-api/member-display-name.test.ts` and `src/main/automation-settings.test.ts`.
-- Continue channel requests that need the requester's own computer in a private direct chat thread
+- Run channel requests on the requester's own computer in the channel
+  (`src/backend/agent/channel-computer-handoff.ts`, `src/backend/agent/computer-handoff-card.ts`,
+  `src/backend/agent/openbot-tool-router.ts`, `resumeComputerRequest` in `src/backend/channel-service.ts`).
+  Mike asked for this on 2026-12-31: work started in a channel continues in that channel. The consent is
+  Keep working on my request (`continueAgentIds`). When one person made the request and allowed the agent
+  on a connected computer of their own, `user_computer` runs in the channel task with no card. Otherwise
+  one card asks that person: Work here in this channel (adds the agent to that setting), Continue
+  privately, or Do not use my computer. Another member, a request with several people, and agent work get
+  `IN_CHANNEL`. Permission is read on each call, the client's approval cards stay, and the usage log marks
+  these calls with `channel`. When the computer is offline, the request waits up to 7 days in
+  `openbot-channel-computer-handoffs-v1.json` (`channelWaits`) and then runs as a new task in the same
+  channel. Tests: `scripts/client-computer-e2e.ts` (`scripts/client-computer-channel-checks.ts`) and
+  `src/backend/agent/channel-computer-consent.test.ts`.
+- The Continue privately choice of that card moves the request to a private direct chat thread
   (`src/backend/migrations/0096-private-agent-threads.ts`,
   `src/backend/agent/channel-computer-handoff.ts`,
   `src/backend/agent-threads/private-thread-visibility.ts`,
@@ -669,7 +682,7 @@ whether it could go upstream as a pull request). Update its status when it merge
   `src/main/ipc/attachment-handlers.ts`, `src/main/ipc/storage-handlers.ts`,
   `src/main/watch-relay-commands.ts`, `src/main/watch-widget-push.ts`,
   `src/main/live-activity-push.ts`, `src/main/push-notifications.ts`):
-  The `IN_CHANNEL` ban on `user_computer` inside channels stays. When a channel task started by a
+  It applies only when the person chooses it. When a channel task started by a
   single person's message calls `user_computer` for an agent they may chat with, the call moves
   nothing. OpenBot shows an approval card in the channel (`src/backend/agent/computer-handoff-card.ts`,
   the `requester` field of `SurfacedUiBlock` in `src/backend/agent/attention-registry.ts`). Only that

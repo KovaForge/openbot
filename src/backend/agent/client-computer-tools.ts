@@ -55,6 +55,8 @@ export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
   accessibleComputers?(memberId: string): readonly AccessibleClientComputer[];
   canContinueWithAgent?(ownerMemberId: string, computerId: string, agentId: string): boolean;
+  hasContinueAgent?(ownerMemberId: string, agentId: string): boolean;
+  addContinueAgent?(ownerMemberId: string, computerId: string, agentId: string): void;
   lostComputers(memberId: string): readonly LostClientComputer[];
   onComputerOnline?(listener: (memberId: string) => void): () => void;
   hadComputerUse(memberId: string, computerId: string): boolean;
@@ -72,6 +74,7 @@ export interface ClientComputer {
     agent: { id: string; name: string },
     command: ClientComputerCommand,
     via: TeamComputerUseVia,
+    fromChannel?: boolean,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed>;
 }
 
@@ -104,7 +107,9 @@ const NOT_PERSON_TURN =
 const NOT_CONTINUED =
   "This turn was woken by a teammate reply, wait, routine, or background job, and this agent is not allowed to keep using the person's computer after a wake. Sharing is not the cause. The person can allow this agent under Keep working on my request on the Computers page, or send their request again in a direct message. Do not try another way to reach their computer.";
 
-const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because all members read it. OpenBot can ask one requester in the channel to continue on their own computer in private, but not for this request: it has no single person who can approve it. Continue in this channel without their computer, and say which part needs it: the owner of that computer can start only that part in your direct chat. Do not try another way to reach their computer.`;
+const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because all members read it. OpenBot can ask one requester in the channel to use their own computer, but not for this request: it has no single person who can approve it. Continue in this channel without their computer, and say which part needs it: the owner of that computer can start only that part in your direct chat. Do not try another way to reach their computer.`;
+
+const CHANNEL_NOT_ALLOWED_COMPUTER = `The requester has not allowed this agent on a computer that is connected now, so nothing ran. They can allow it under Keep working on my request on the Computers page. Say this in the channel and do not try another way to reach their computer.`;
 
 const SENT_HERE = `The person sent this message from OpenBot on the computer that runs you, so you already run on that computer: use your own shell, files and browser for it, with no sharing. No other computer of theirs is shared with this server now. When they mean another computer, tell them: ${SHARING_STEPS} Do not try another way to reach that computer.`;
 
@@ -443,7 +448,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   requesters: ComputerRequesters,
   agent: { id: string; name: string },
   args: unknown,
-  place: "chat" | "channel" = "chat",
+  place: "chat" | "channel" | "allowed-channel" = "chat",
   sentHere = false,
   waiting: (computerName: string) => void = () => undefined,
   longestWaitMs = Number.POSITIVE_INFINITY,
@@ -456,19 +461,22 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
   const [memberId] = requesters;
   const continued = wakeVia !== "direct";
+  const fromChannel = place === "allowed-channel";
   const allComputers =
     memberId === undefined
       ? []
       : computer.accessibleComputers
         ? computer.accessibleComputers(memberId)
         : computer.computers(memberId).map((info) => toAccessible(info, memberId));
-  const computers = continued
-    ? allComputers.filter(
-        (entry) =>
-          entry.isOwn && computer.canContinueWithAgent?.(entry.ownerMemberId, entry.computer.id, agent.id) === true,
-      )
-    : allComputers;
+  const computers =
+    continued || fromChannel
+      ? allComputers.filter(
+          (entry) =>
+            entry.isOwn && computer.canContinueWithAgent?.(entry.ownerMemberId, entry.computer.id, agent.id) === true,
+        )
+      : allComputers;
   const namesComputer = isRecord(args) && optionalText(args.machine) !== null;
+  if (fromChannel && computers.length === 0) return failure(CHANNEL_NOT_ALLOWED_COMPUTER);
   if (continued && computers.length === 0) {
     const ownOnline = memberId === undefined ? 0 : computer.computers(memberId).length;
     if (ownOnline > 0) return failure(NOT_CONTINUED);
@@ -496,7 +504,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
     : Effect.never;
   const via: TeamComputerUseVia = continued ? wakeVia : target.isOwn ? "direct" : "owner";
   const invoke = computer.callAs
-    ? computer.callAs(memberId, target.ownerMemberId, target.computer.id, agent, command, via)
+    ? computer.callAs(memberId, target.ownerMemberId, target.computer.id, agent, command, via, fromChannel)
     : computer.call(target.ownerMemberId, target.computer.id, agent, command);
   return yield* invoke.pipe(
     Effect.raceFirst(waitLine),

@@ -47,7 +47,8 @@ export const messages = {
     "기본값은 꺼짐이에요. 관리자나 다른 멤버가 아니라 서버 소유자만 자신의 1:1 채팅에서 접근할 수 있어요.",
   "computers.policy.continueTitle": "내 요청 계속 작업하기",
   "computers.policy.continueDescription":
-    "선택한 에이전트가 내 요청과 연결된 팀원 답장, 대기, 루틴 또는 백그라운드 작업 이후에도 이 컴퓨터를 계속 사용할 수 있게 허용해요.",
+    "선택한 에이전트가 채널에서의 내 요청(모든 구성원이 보고 내용을 볼 수 있음)과 요청에 연결된 팀원 답장, 대기, 루틴, 백그라운드 작업 이후에 이 컴퓨터를 사용하도록 허용합니다.",
+  "computers.activity.fromChannel": "채널에서",
   "computers.policy.continueEmpty": "사용 가능한 에이전트가 없어요.",
   "computers.policy.allAgents": "모든 에이전트",
   "computers.policy.selectedCount": "{selected} / {total}",

@@ -301,6 +301,9 @@ import {
   COMPUTER_HANDOFF_EXPIRED,
   COMPUTER_HANDOFF_NOT_APPROVED,
   COMPUTER_HANDOFF_WAITING,
+  COMPUTER_WORK_HERE_ACTION_ID,
+  COMPUTER_WORK_HERE_APPROVED,
+  COMPUTER_WORK_HERE_WAITING,
   computerHandoffCardSpec,
   MAX_COMPUTER_HANDOFF_ASKS,
 } from "./computer-handoff-card";
@@ -1729,6 +1732,7 @@ export class OpenBotToolRouter {
               const work = this.#computerWork(agentId, toolRequest.params.turnId);
               const requesters = this.#computerRequesters(work);
               const channelId = this.#channels.store.channelForThread(threadId);
+              let channelMember: string | null = null;
               if (channelId && this.#hooks.offerChannelComputerHandoff) {
                 const offer = yield* this.#hooks.offerChannelComputerHandoff(
                   channelId,
@@ -1738,12 +1742,17 @@ export class OpenBotToolRouter {
                   this.#channelHandoffPeople(work),
                 );
                 if (signal?.aborted) return;
-                if (offer.status !== "ineligible") {
+                if (offer.status === "here") channelMember = offer.memberId;
+                else if (offer.status !== "ineligible") {
                   const answer =
                     offer.status === "ask"
                       ? this.#askComputerHandoff(client, toolRequest, offer)
                       : openBotToolFailure(
-                          offer.status === "declined" ? COMPUTER_HANDOFF_DECLINED : COMPUTER_HANDOFF_ALREADY_MOVED,
+                          offer.status === "waiting"
+                            ? COMPUTER_WORK_HERE_WAITING
+                            : offer.status === "declined"
+                              ? COMPUTER_HANDOFF_DECLINED
+                              : COMPUTER_HANDOFF_ALREADY_MOVED,
                         );
                   if (answer && client.running)
                     client.respond(toolRequest.id, this.#observeTool(toolRequest.params, answer));
@@ -1755,7 +1764,9 @@ export class OpenBotToolRouter {
                 : this.#computerOrigin(agentId, toolRequest.params.turnId, threadId, work);
               const toolRequesters =
                 origin === null
-                  ? requesters
+                  ? channelMember === null
+                    ? requesters
+                    : [channelMember]
                   : origin.kind === "person"
                     ? [origin.memberId]
                     : origin.kind === "script"
@@ -1769,7 +1780,7 @@ export class OpenBotToolRouter {
                 toolRequesters,
                 { id: agentId, name: agent.name },
                 toolRequest.params.arguments,
-                channelId ? "channel" : "chat",
+                channelId ? (channelMember === null ? "channel" : "allowed-channel") : "chat",
                 this.#allSentHere(work),
                 (computerName) =>
                   this.#hooks.showWaitLine(
@@ -2277,7 +2288,7 @@ export class OpenBotToolRouter {
     request: AppServerRequest,
     offer: Extract<ChannelComputerHandoffOffer, { status: "ask" }>,
   ): DynamicToolResult | null {
-    const { key, requester, approve, decline } = offer;
+    const { key, requester, workHere, approve, decline } = offer;
     const asked = this.#computerHandoffAsks.get(key);
     if (asked !== undefined && this.#attention.promptOpen(asked)) return openBotToolFailure(COMPUTER_HANDOFF_WAITING);
     const spec = computerHandoffCardSpec(requester.name);
@@ -2298,14 +2309,27 @@ export class OpenBotToolRouter {
         expiredNote: COMPUTER_HANDOFF_EXPIRED,
       },
       confirmed: {
-        actionId: COMPUTER_HANDOFF_ACTION_ID,
+        actionId: COMPUTER_WORK_HERE_ACTION_ID,
         members: true,
         run: () =>
-          Effect.suspend(() =>
-            approve() === "ineligible"
+          Effect.suspend(() => {
+            const outcome = workHere();
+            return outcome === "ineligible"
               ? Effect.fail({ cause: new Error(sourceText("error.backend.uiBlockRequesterOnly")) })
-              : Effect.succeed({ status: "approved", note: COMPUTER_HANDOFF_APPROVED }),
-          ),
+              : Effect.succeed({
+                  status: "approved",
+                  note: outcome === "ready" ? COMPUTER_WORK_HERE_APPROVED : COMPUTER_WORK_HERE_WAITING,
+                });
+          }),
+        alternative: {
+          actionId: COMPUTER_HANDOFF_ACTION_ID,
+          run: () =>
+            Effect.suspend(() =>
+              approve() === "ineligible"
+                ? Effect.fail({ cause: new Error(sourceText("error.backend.uiBlockRequesterOnly")) })
+                : Effect.succeed({ status: "approved", note: COMPUTER_HANDOFF_APPROVED }),
+            ),
+        },
       },
     });
     return null;

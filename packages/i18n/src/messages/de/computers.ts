@@ -48,7 +48,8 @@ export const messages = {
     "Standardmäßig aus. Nur der Server-Eigentümer erhält Zugriff in seinen eigenen direkten Chats, keine Admins oder anderen Mitglieder.",
   "computers.policy.continueTitle": "An meiner Anfrage weiterarbeiten",
   "computers.policy.continueDescription":
-    "Erlaube ausgewählten Agenten, diesen Computer nach einer Teamantwort, einer Wartezeit, einer Routine oder einem Hintergrundjob zu deiner Anfrage weiter zu nutzen.",
+    "Ausgewählten Agenten erlauben, diesen Computer für deine Anfragen in Kanälen zu verwenden, wo alle Mitglieder ihre Berichte sehen, sowie nach einer Antwort eines Teammitglieds, einem Warten, einer Routine oder einem Hintergrundauftrag zu deiner Anfrage.",
+  "computers.activity.fromChannel": "aus einem Kanal",
   "computers.policy.continueEmpty": "Keine Agenten verfügbar.",
   "computers.policy.allAgents": "Alle Agenten",
   "computers.policy.selectedCount": "{selected} / {total}",

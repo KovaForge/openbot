@@ -48,7 +48,8 @@ export const messages = {
     "Standaard uit. Alleen de servereigenaar krijgt toegang in eigen directe chats, niet beheerders of andere leden.",
   "computers.policy.continueTitle": "Doorwerken aan mijn verzoek",
   "computers.policy.continueDescription":
-    "Sta geselecteerde agenten toe deze computer te blijven gebruiken na een reactie van een teamlid, wachttijd, routine of achtergrondtaak bij jouw verzoek.",
+    "Sta geselecteerde agents toe deze computer te gebruiken voor je verzoeken in kanalen, waar alle leden zien wat ze melden, en na een antwoord van een teamgenoot, een wachtmoment, routine of achtergrondtaak die bij je verzoek hoort.",
+  "computers.activity.fromChannel": "vanuit een kanaal",
   "computers.policy.continueEmpty": "Geen agenten beschikbaar.",
   "computers.policy.allAgents": "Alle agenten",
   "computers.policy.selectedCount": "{selected} / {total}",

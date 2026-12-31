@@ -1,0 +1,223 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Effect } from "effect";
+import {
+  ChannelComputerHandoff,
+  type ChannelComputerHandoffRequest,
+  createChannelComputerHandoffFileStore,
+  resolveChannelHandoffRequesters,
+} from "../src/backend/agent/channel-computer-handoff";
+import { runUserComputerTool } from "../src/backend/agent/client-computer-tools";
+import { runCauseEffect } from "../src/backend/effect-boundary";
+import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { ClientComputerHub } from "../src/main/client-computer-hub";
+import { ClientComputerPolicyStore } from "../src/main/client-computer-policy-store";
+import { agentSummary, createChannelService, untilDefined } from "./channel-service-e2e-support";
+
+const MEMBER = { id: "member-lee", name: "Lee" };
+const OTHER = { id: "member-eve", name: "Eve" };
+const AGENT = { id: "agent-lion", name: "Lion" };
+const COMPUTER_ID = "machine-lee";
+const SESSION = "session-lee";
+
+export async function checkChannelComputerInPlace(
+  check: (name: string, passed: boolean, evidence: unknown) => void,
+): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), "openbot-channel-computer-"));
+  const database = new OpenBotDatabase(root);
+  await Effect.runPromise(database.initialize());
+  const policy = new ClientComputerPolicyStore(join(root, "policy.json"));
+  const hub = new ClientComputerHub(
+    { presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 5_000 },
+    () => null,
+    undefined,
+    {
+      serverOwnerMemberId: () => null,
+      memberName: (id) => id,
+      isActiveMember: () => true,
+      canUseSharedComputer: () => false,
+      canContinueWithAgent: (owner, computer, agent) => policy.canContinueWithAgent(owner, computer, agent),
+      hasContinueAgent: (owner, agent) => policy.hasContinueAgent(owner, agent),
+      addContinueAgent: (owner, computer, agent) => {
+        policy.addContinueAgent(owner, computer, agent);
+      },
+      recordUsage: (entry) => policy.recordUsage(entry),
+    },
+  );
+  hub.subscribe((memberId, sessionId, event) => {
+    if (!("command" in event)) return true;
+    queueMicrotask(() =>
+      hub.resolve(memberId, sessionId, { id: event.id, ok: true, result: { text: "laptop-output", image: null } }),
+    );
+    return true;
+  });
+  const connect = () =>
+    hub.setPresence(MEMBER.id, SESSION, {
+      sharing: true,
+      computer: {
+        id: COMPUTER_ID,
+        name: "lee-laptop",
+        platform: "linux",
+        home: "/home/lee",
+        shell: "/bin/bash",
+        access: "full",
+      },
+    });
+
+  const { service } = createChannelService(database, root, {
+    agents: () => [agentSummary({ id: AGENT.id, name: AGENT.name })],
+    personAgentLevel: () => "chat",
+  });
+  const channelId = randomUUID();
+  await runCauseEffect(
+    service.command(
+      {
+        type: "save",
+        operationId: randomUUID(),
+        channelId,
+        draft: {
+          name: "Games",
+          title: "Games",
+          instructions: "",
+          members: [{ agentId: AGENT.id }],
+          leadAgentId: AGENT.id,
+        },
+      },
+      MEMBER,
+    ),
+  );
+  const resumed: string[] = [];
+  const handoffOptions = {
+    clientComputer: hub,
+    serverId: () => "server",
+    personAgentLevel: () => "chat" as const,
+    createPrivateThread: () => {
+      throw new Error("Channel work moved to a private thread.");
+    },
+    startPrivateTurn: () => Effect.die(new Error("Channel work moved to a private thread.")),
+    postOfflineNote: () => {},
+    postChannelNote: () => Effect.void,
+    resumeChannelRequest: (input: Parameters<typeof service.resumeComputerRequest>[0]) =>
+      service.resumeComputerRequest(input).pipe(Effect.tap((outcome) => Effect.sync(() => resumed.push(outcome)))),
+    fork: (work: Effect.Effect<void>) => {
+      Effect.runFork(work);
+    },
+    store: createChannelComputerHandoffFileStore(join(root, "handoffs.json")),
+  };
+  const handoff = new ChannelComputerHandoff(handoffOptions);
+  let restarted: ChannelComputerHandoff | null = null;
+  await runCauseEffect(handoff.restore());
+
+  const request = (channelTaskId: string): ChannelComputerHandoffRequest => ({
+    channelId,
+    channelTaskId,
+    memberId: MEMBER.id,
+    senderMember: MEMBER,
+    text: "Start the game on my laptop",
+  });
+  const offer = (channelTaskId: string, requesters: string[], people: string[] | null = []) =>
+    handoff.offer(
+      AGENT.id,
+      resolveChannelHandoffRequesters(requesters, people, request(channelTaskId)),
+      request(channelTaskId),
+    );
+  const run = () =>
+    Effect.runPromise(
+      runUserComputerTool(hub, [MEMBER.id], AGENT, { action: "run", command: "echo hi" }, "allowed-channel"),
+    );
+
+  try {
+    connect();
+    const first = offer("task-1", []);
+    if (first.status === "ask") first.workHere();
+    const second = offer("task-1", []);
+    const ran = await run();
+    const followUp = offer("task-2", []);
+    const ranAgain = await run();
+    const usage = policy.recentUsage(MEMBER.id, COMPUTER_ID);
+    check(
+      "a channel requester who allows the agent once runs in the channel, and later messages do too, with the log marked",
+      first.status === "ask" &&
+        second.status === "here" &&
+        ran.success &&
+        followUp.status === "here" &&
+        ranAgain.success &&
+        usage.length === 2 &&
+        usage.every((entry) => entry.channel === true && entry.requesterMemberId === MEMBER.id),
+      { first: first.status, second: second.status, ran, followUp: followUp.status, usage },
+    );
+
+    const otherMember = offer("task-3", [OTHER.id]);
+    const steeredByOther = offer("task-3", [], [OTHER.id]);
+    const mixed = offer("task-3", [], [MEMBER.id, OTHER.id]);
+    const agentWork = handoff.offer(AGENT.id, null, request("task-3"));
+    check(
+      "another member, mixed requesters and agent work never reach the requester's computer",
+      [otherMember, steeredByOther, mixed, agentWork].every((answer) => answer.status === "ineligible"),
+      { otherMember, steeredByOther, mixed, agentWork },
+    );
+
+    policy.setPolicy(MEMBER.id, COMPUTER_ID, false, []);
+    const revoked = offer("task-4", []);
+    const revokedRun = await run();
+    check("removing the permission takes effect on the next call", revoked.status === "ask" && !revokedRun.success, {
+      revoked: revoked.status,
+      revokedRun,
+    });
+
+    policy.setPolicy(MEMBER.id, COMPUTER_ID, false, [AGENT.id]);
+    await runCauseEffect(
+      service.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: "@Lion start the game on my laptop",
+          recipientAgentId: AGENT.id,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        MEMBER,
+      ),
+    );
+    const [sent] = service.store.tasks(channelId);
+    if (!sent) throw new Error("The channel has no task.");
+    hub.sessionEnded(SESSION);
+    const offline = offer(sent.id, []);
+    await runCauseEffect(handoff.flush());
+    handoff.dispose();
+    service.store.update(service.store.get(channelId), {
+      tasks: [{ ...sent, state: "completed", revision: sent.revision + 1 }],
+    });
+    const after = new ChannelComputerHandoff(handoffOptions);
+    restarted = after;
+    await runCauseEffect(after.restore());
+    connect();
+    const next = await untilDefined(
+      () => service.store.tasks(channelId).find((task) => task.id !== sent.id),
+      "the waiting request resumes in the channel",
+    );
+    await untilDefined(() => (after.channelWaitCount() === 0 ? true : undefined), "the wait ends");
+    check(
+      "an offline computer keeps the request across a restart and resumes it in the same channel",
+      offline.status === "waiting" &&
+        resumed.join() === "resumed" &&
+        next.channelId === channelId &&
+        next.ownerAgentId === AGENT.id &&
+        next.requestMessageId === sent.requestMessageId &&
+        next.parentTaskId === null &&
+        next.instruction.includes(sent.instruction),
+      { offline: offline.status, resumed, next },
+    );
+  } finally {
+    handoff.dispose();
+    if (restarted) await Effect.runPromise(restarted.flush());
+    restarted?.dispose();
+    hub.dispose();
+    await Effect.runPromise(service.stop());
+    database.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}

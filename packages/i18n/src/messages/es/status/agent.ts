@@ -329,9 +329,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "Siguen abiertos porque están en uso de nuevo: {threads}",
   "status.agent.computerHandoff.title": "{name}, ¿usar tu propio ordenador para esto?",
   "status.agent.computerHandoff.preview":
-    "Solo puede responder quien hizo la petición. Si continúas, ese paso se hace en un hilo privado con tu petición y los detalles se quedan allí. En este canal solo aparece un aviso al empezar y otro al terminar.",
+    "Solo puede responder la persona que lo pidió. Si trabajas aquí, todos en este canal ven lo que el agente hace e informa, y OpenBot activa «Seguir trabajando en mi solicitud» para este agente en tu equipo, para no volver a preguntar. Puedes desactivarlo en la página Equipos. Si continúas en privado, el paso se ejecuta en un hilo privado.",
+  "status.agent.computerHandoff.workHere": "Trabajar aquí en este canal",
   "status.agent.computerHandoff.approve": "Continuar en privado",
-  "status.agent.computerHandoff.stay": "Seguir en este canal",
+  "status.agent.computerHandoff.stay": "No usar mi equipo",
   "status.agent.gmailSend.title": "¿Enviar este correo?",
   "status.agent.gmailSend.from": "De",
   "status.agent.gmailSend.to": "Para",

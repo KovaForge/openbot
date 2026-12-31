@@ -360,9 +360,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "Nog open, omdat ze weer in gebruik zijn: {threads}",
   "status.agent.computerHandoff.title": "{name}, je eigen computer hiervoor gebruiken?",
   "status.agent.computerHandoff.preview":
-    "Alleen degene die het vroeg, kan antwoorden. Als je doorgaat, gebeurt deze stap met je verzoek in een privéthread en blijven de details daar. In dit kanaal komt alleen een melding bij het begin en het einde.",
+    "Alleen degene die het vroeg kan antwoorden. Als je hier werkt, ziet iedereen in dit kanaal wat de agent doet en meldt, en zet OpenBot ‘Blijf aan mijn verzoek werken’ aan voor deze agent op je computer, zodat het niet opnieuw wordt gevraagd. Je kunt dit uitzetten op de pagina Computers. Als je privé verdergaat, wordt de stap in een privéthread uitgevoerd.",
+  "status.agent.computerHandoff.workHere": "Hier in dit kanaal werken",
   "status.agent.computerHandoff.approve": "Privé doorgaan",
-  "status.agent.computerHandoff.stay": "In dit kanaal blijven",
+  "status.agent.computerHandoff.stay": "Mijn computer niet gebruiken",
   "status.agent.gmailSend.title": "Deze e-mail versturen?",
   "status.agent.gmailSend.from": "Van",
   "status.agent.gmailSend.to": "Aan",

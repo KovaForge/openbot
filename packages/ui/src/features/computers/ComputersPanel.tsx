@@ -275,7 +275,8 @@ function ComputerOwnerControls(props: {
                         <li class="computers-activity-item">
                           <span class="computers-activity-who">
                             {entry.requesterName || entry.requesterMemberId} · {entry.agentName || entry.agentId} ·{" "}
-                            {entry.action} ({t(viaLabelKey(entry.via))})
+                            {entry.action} ({t(viaLabelKey(entry.via))}
+                            {entry.channel ? `, ${t("computers.activity.fromChannel")}` : ""})
                           </span>
                           <time class="computers-activity-time" datetime={entry.at}>
                             {formatActivityTime(entry.at)}

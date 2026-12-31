@@ -10,8 +10,10 @@ import {
   type ChannelComputerHandoffRequest,
   type ChannelComputerHandoffStore,
   type PersistedChannelComputerHandoffs,
+  resolveChannelHandoffRequesters,
 } from "./channel-computer-handoff";
-import { COMPUTER_HANDOFF_ACTION_ID } from "./computer-handoff-card";
+import type { ClientComputer } from "./client-computer-tools";
+import { COMPUTER_HANDOFF_ACTION_ID, COMPUTER_WORK_HERE_ACTION_ID } from "./computer-handoff-card";
 import { OpenBotToolRouter, type OpenBotToolRouterOptions } from "./openbot-tool-router";
 
 const AGENT_ID = "a1";
@@ -56,26 +58,39 @@ function createFixture(store?: ChannelComputerHandoffStore) {
   const privateTurns: { text: string; senderId: string }[] = [];
   const channelNotes: string[] = [];
   const results = new Map<AppServerRequest["id"], DynamicToolResult>();
-  const task = { id: "task-1", access: true, request: true };
+  const task = { id: "task-1", access: true, request: true, people: [REQUESTER.id] };
+  const allowed = new Set<string>();
+  const ran: string[] = [];
 
-  const handoff = new ChannelComputerHandoff({
-    clientComputer: {
-      computers: () => [
-        {
-          id: "machine-1",
-          name: "gaming-laptop",
-          platform: "linux",
-          home: "/home/mia",
-          shell: "/bin/bash",
-          access: "ask",
-          computerUse: true,
-        },
-      ],
-      lostComputers: () => [],
-      hadComputerUse: () => false,
-      waitForComputerUse: () => Effect.void,
-      call: () => Effect.die(new Error("A channel turn reached the computer.")),
+  const clientComputer: ClientComputer = {
+    computers: () => [
+      {
+        id: "machine-1",
+        name: "gaming-laptop",
+        platform: "linux",
+        home: "/home/mia",
+        shell: "/bin/bash",
+        access: "ask",
+        computerUse: true,
+      },
+    ],
+    lostComputers: () => [],
+    hadComputerUse: () => false,
+    waitForComputerUse: () => Effect.void,
+    canContinueWithAgent: () => allowed.has(AGENT_ID),
+    hasContinueAgent: () => allowed.has(AGENT_ID),
+    addContinueAgent: (_memberId, _computerId, agentId) => {
+      allowed.add(agentId);
     },
+    call: () => Effect.die(new Error("A channel turn reached the computer without consent.")),
+    callAs: (requester, owner, _computerId, _agent, _command, _via, fromChannel) =>
+      Effect.sync(() => {
+        ran.push(`${requester}:${owner}:${String(fromChannel)}`);
+        return { text: "started", image: null };
+      }),
+  };
+  const handoff = new ChannelComputerHandoff({
+    clientComputer,
     serverId: () => "server-1",
     personAgentLevel: (memberId) => (memberId === REQUESTER.id && task.access ? "chat" : "none"),
     createPrivateThread: (agentId, memberId) => {
@@ -151,6 +166,7 @@ function createFixture(store?: ChannelComputerHandoffStore) {
     browser: {},
     browserUploads: {},
     attachments: {},
+    clientComputer,
     channels: { hooks: {}, store: { channelForThread: (id: string) => (id === CHANNEL_THREAD ? "ch-1" : null) } },
     messaging: { store: { linkForThread: () => null } },
     hostedSites: {},
@@ -163,7 +179,7 @@ function createFixture(store?: ChannelComputerHandoffStore) {
     tables: null,
     sidebarLayout: null,
     libraryFolders: null,
-    channelPeople: () => new Set([REQUESTER.id]),
+    channelPeople: () => new Set(task.people),
     sentHere: () => false,
     hooks: {
       listAgents: () => [agent],
@@ -181,7 +197,11 @@ function createFixture(store?: ChannelComputerHandoffStore) {
         agentId: string,
         _turnId: string,
         requesters: Parameters<ChannelComputerHandoff["offer"]>[1],
-      ) => Effect.sync(() => handoff.offer(agentId, requesters, request())),
+        people?: readonly string[] | null,
+      ) =>
+        Effect.sync(() =>
+          handoff.offer(agentId, resolveChannelHandoffRequesters(requesters, people, request()), request()),
+        ),
     },
   };
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: The fixture supplies the dependencies that user_computer reaches.
@@ -242,6 +262,8 @@ function createFixture(store?: ChannelComputerHandoffStore) {
     privateThreads,
     privateTurns,
     channelNotes,
+    allowed,
+    ran,
     callComputer,
     cards,
     answer,
@@ -289,6 +311,33 @@ describe("user_computer in a channel", () => {
     for (const secret of ["gaming-laptop", "/home/mia", COMMAND]) expect(f.channelText()).not.toContain(secret);
   });
 
+  it("runs in the channel after the requester chooses to work there, and does not ask again", async () => {
+    const f = createFixture();
+    const call = await f.callComputer();
+    expect(f.cards()[0]?.spec).toMatchObject({ actions: [{ id: COMPUTER_WORK_HERE_ACTION_ID }, {}, {}] });
+    await f.answer(call, COMPUTER_WORK_HERE_ACTION_ID, AS_REQUESTER);
+    expect([...f.allowed]).toEqual([AGENT_ID]);
+
+    const first = await f.callComputer();
+    f.task.id = "task-2";
+    const second = await f.callComputer();
+    expect(f.results.get(first)?.success).toBe(true);
+    expect(f.results.get(second)?.success).toBe(true);
+    expect(f.ran).toEqual(["member-1:member-1:true", "member-1:member-1:true"]);
+    expect(f.cards()).toHaveLength(1);
+    f.expectNothingMoved();
+  });
+
+  it("refuses an allowed computer when another person joined the request", async () => {
+    const f = createFixture();
+    f.allowed.add(AGENT_ID);
+    f.task.people = [REQUESTER.id, "member-2"];
+    const call = await f.callComputer();
+    expect(f.results.get(call)?.success).toBe(false);
+    expect(f.ran).toEqual([]);
+    expect(f.cards()).toEqual([]);
+  });
+
   it.each<[string, PromptResponder | undefined]>([
     ["another member", { sender: { id: "member-2", name: "Eve" }, privileged: false }],
     ["an admin", { sender: { id: "admin-1", name: "Ada" }, privileged: true }],
@@ -299,7 +348,7 @@ describe("user_computer in a channel", () => {
   ])("refuses %s, and leaves the card open for the requester", async (_name, responder) => {
     const f = createFixture();
     const call = await f.callComputer();
-    for (const action of [COMPUTER_HANDOFF_ACTION_ID, "stay", null])
+    for (const action of [COMPUTER_WORK_HERE_ACTION_ID, COMPUTER_HANDOFF_ACTION_ID, "stay", null])
       await expect(f.answer(call, action, responder)).rejects.toThrow();
     f.expectNothingMoved();
     expect(f.results.has(call)).toBe(false);
@@ -315,7 +364,7 @@ describe("user_computer in a channel", () => {
       await f.answer(call, action, AS_REQUESTER);
       expect(f.resultText(call)).toContain("Nothing moved");
       const repeat = await f.callComputer();
-      expect(f.resultText(repeat)).toContain("chose to stay");
+      expect(f.resultText(repeat)).toContain("chose not to use");
       f.expectNothingMoved();
       expect(f.cards()).toHaveLength(1);
 
@@ -342,7 +391,7 @@ describe("user_computer in a channel", () => {
     const after = createFixture(store);
     await Effect.runPromise(after.handoff.restore());
     const repeat = await after.callComputer();
-    expect(after.resultText(repeat)).toContain("chose to stay");
+    expect(after.resultText(repeat)).toContain("chose not to use");
     expect(after.cards()).toEqual([]);
     after.expectNothingMoved();
   });
@@ -352,7 +401,7 @@ describe("user_computer in a channel", () => {
     const call = await f.callComputer();
     f.attention.releaseForUserMessage(AGENT_ID, CHANNEL_THREAD, "turn-1");
     expect(f.resultText(call)).toContain("Nothing moved");
-    expect(f.resultText(call)).not.toContain("chose to stay");
+    expect(f.resultText(call)).not.toContain("chose not to use");
     f.expectNothingMoved();
     await f.callComputer();
     expect(f.cards()).toHaveLength(2);

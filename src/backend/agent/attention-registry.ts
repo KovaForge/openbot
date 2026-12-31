@@ -2133,7 +2133,8 @@ export class AttentionRegistry {
             ? alternative.run
             : null;
       if (!run) return null;
-      if ((responder && !responder.privileged) || (chosenAlternative && person && !person.privileged))
+      const adminOnly = chosenAlternative && !pending.uiBlock.requester;
+      if ((responder && !responder.privileged) || (adminOnly && person && !person.privileged))
         throw new ForbiddenAttentionAnswer(sourceText("error.backend.uiBlockActionNotAllowed"));
       pending.saving = true;
       pending.sendTried = true;
@@ -5396,8 +5397,8 @@ function welcomeAnswerText(questions: AgentPromptQuestion[], resolution: AgentPr
   return response?.status === "answered" && response.answers ? response.answers.join(", ").trim() : "";
 }
 
-function adminActionIds({ spec, confirmed }: SurfacedUiBlock): string[] {
-  if (spec.type !== "confirm") return [];
+function adminActionIds({ spec, confirmed, requester }: SurfacedUiBlock): string[] {
+  if (spec.type !== "confirm" || requester) return [];
   const ids = spec.actions.map((action) => action.id);
   const alternative = confirmed?.alternative?.actionId;
   if (confirmed?.members) return ids.filter((id) => id === alternative);

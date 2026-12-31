@@ -220,6 +220,8 @@ export class ChannelLeadCannotRoute extends Schema.TaggedError<ChannelLeadCannot
 }
 
 const TASK_EXPECTED_RESULT = "Complete the requested work and report the result.";
+const COMPUTER_CONNECTED_INSTRUCTION =
+  "The requester's own computer is connected now. Continue the part of this request that needed it, and report here.";
 const CHROME_MESSAGE_LIMIT = 200;
 const ROUTING_RECENT_MESSAGES = 5;
 const ROUTING_TEXT_CHARACTERS = 600;
@@ -4944,6 +4946,53 @@ export class ChannelService {
       senderMember,
       text,
     };
+  });
+
+  readonly resumeComputerRequest = Effect.fn("ChannelService.resumeComputerRequest")(function* (
+    this: ChannelService,
+    input: { operationId: string; channelId: string; channelTaskId: string; agentId: string; memberId: string },
+  ) {
+    const result: { outcome: "resumed" | "busy" | "gone" } = { outcome: "gone" };
+    const { channelId, agentId, memberId } = input;
+    const operationId = `note:${agentId}:${input.operationId}`;
+    yield* this.#serialize(
+      channelId,
+      channelSync(() => {
+        if (this.store.database.commandResult(`channels:${operationId}`) !== undefined) {
+          result.outcome = "resumed";
+          return;
+        }
+        if (!this.store.exists(channelId)) return;
+        const channel = this.store.get(channelId);
+        if (channel.archived || !this.eligibleMembers(channel).includes(agentId)) return;
+        const task = this.store.tasks(channelId).find((item) => item.id === input.channelTaskId);
+        if (!task || task.parentTaskId !== null || task.ownerAgentId !== agentId || stopped(task)) return;
+        if (!terminal(task)) {
+          result.outcome = "busy";
+          return;
+        }
+        const ownRequest = [task.requestMessageId, ...task.sourceMessageIds].every((messageId) => {
+          const entry = this.store.message(channelId, messageId);
+          return entry?.author.kind === "member" && requestPerson(entry)?.id === memberId;
+        });
+        if (!ownRequest) return;
+        const next: ChannelTask = {
+          ...this.newTask(
+            channelId,
+            task.requestMessageId,
+            `${COMPUTER_CONNECTED_INSTRUCTION}\n\n${task.instruction}`,
+            agentId,
+          ),
+          sourceMessageIds: [...task.sourceMessageIds],
+          resources: [...task.resources],
+        };
+        this.store.update(channel, { tasks: [next] }, operationId);
+        this.publish(channelId);
+        result.outcome = "resumed";
+      }),
+    );
+    if (result.outcome === "resumed") yield* this.wake(channelId);
+    return result.outcome;
   });
 
   readonly requestedByLocalPerson = Effect.fn("ChannelService.requestedByLocalPerson")(function* (

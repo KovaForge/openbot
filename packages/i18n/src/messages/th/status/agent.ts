@@ -330,9 +330,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "ยังเปิดอยู่เพราะกำลังถูกใช้งานอีกครั้ง: {threads}",
   "status.agent.computerHandoff.title": "{name} จะใช้คอมพิวเตอร์ของคุณเองสำหรับงานนี้หรือไม่",
   "status.agent.computerHandoff.preview":
-    "เฉพาะผู้ที่ขอเท่านั้นที่ตอบได้ หากดำเนินการต่อ ขั้นตอนนี้จะทำในเธรดส่วนตัวพร้อมคำขอของคุณ และรายละเอียดจะอยู่ที่นั่น ช่องนี้จะได้รับเพียงข้อความแจ้งเมื่อเริ่มและเมื่อสิ้นสุด",
+    'เฉพาะผู้ที่ขอเท่านั้นที่ตอบได้ หากทำงานที่นี่ ทุกคนในช่องนี้จะเห็นสิ่งที่เอเจนต์ทำและรายงาน และ OpenBot จะเปิด "ทำคำขอของฉันต่อ" ให้เอเจนต์นี้บนคอมพิวเตอร์ของคุณ เพื่อไม่ต้องถามอีก คุณปิดได้ที่หน้าคอมพิวเตอร์ หากดำเนินการต่อแบบส่วนตัว ขั้นตอนนี้จะทำในเธรดส่วนตัว',
+  "status.agent.computerHandoff.workHere": "ทำงานที่นี่ในช่องนี้",
   "status.agent.computerHandoff.approve": "ดำเนินการต่อแบบส่วนตัว",
-  "status.agent.computerHandoff.stay": "อยู่ในช่องนี้",
+  "status.agent.computerHandoff.stay": "ไม่ใช้คอมพิวเตอร์ของฉัน",
   "status.agent.gmailSend.title": "ส่งอีเมลนี้หรือไม่",
   "status.agent.gmailSend.from": "จาก",
   "status.agent.gmailSend.to": "ถึง",

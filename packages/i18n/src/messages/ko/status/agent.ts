@@ -315,9 +315,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "다시 사용 중이어서 아직 열려 있음: {threads}",
   "status.agent.computerHandoff.title": "{name}님, 이 작업에 본인 컴퓨터를 사용할까요?",
   "status.agent.computerHandoff.preview":
-    "요청한 사람만 답할 수 있어요. 계속하면 이 단계는 요청 내용과 함께 비공개 스레드에서 진행되고 세부 정보는 그곳에만 남아요. 이 채널에는 시작과 종료 알림만 표시돼요.",
+    "요청한 사람만 답할 수 있습니다. 여기에서 작업하면 이 채널의 모든 사람이 에이전트가 하는 일과 보고하는 내용을 볼 수 있으며, 다시 묻지 않도록 OpenBot이 내 컴퓨터에서 이 에이전트의 '내 요청 계속 작업'을 켭니다. 컴퓨터 페이지에서 끌 수 있습니다. 비공개로 계속하면 이 단계는 비공개 스레드에서 실행됩니다.",
+  "status.agent.computerHandoff.workHere": "이 채널에서 작업하기",
   "status.agent.computerHandoff.approve": "비공개로 계속",
-  "status.agent.computerHandoff.stay": "이 채널에 남기",
+  "status.agent.computerHandoff.stay": "내 컴퓨터 사용 안 함",
   "status.agent.gmailSend.title": "이 이메일을 보낼까요?",
   "status.agent.gmailSend.from": "보낸 사람",
   "status.agent.gmailSend.to": "받는 사람",

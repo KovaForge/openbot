@@ -59,6 +59,7 @@ export interface TeamComputerUsageEntry {
   agentName: string;
   action: string;
   via: TeamComputerUseVia;
+  channel?: boolean;
 }
 
 export interface SetComputerSharingPolicyInput {
@@ -126,15 +127,18 @@ export interface TeamComputersView {
   canEditPolicy?: boolean;
 }
 
-const computerUsageEntryDecoder: AdminDecoder = fields({
-  at: string(TEAM_COMPUTERS_LIMITS.timestamp),
-  requesterMemberId: identifier,
-  requesterName: string(TEAM_COMPUTERS_LIMITS.memberName),
-  agentId: identifier,
-  agentName: string(TEAM_COMPUTERS_LIMITS.memberName),
-  action: string(TEAM_COMPUTERS_LIMITS.action),
-  via: oneOf(...TEAM_COMPUTER_USE_VIAS),
-});
+const computerUsageEntryDecoder: AdminDecoder = fields(
+  {
+    at: string(TEAM_COMPUTERS_LIMITS.timestamp),
+    requesterMemberId: identifier,
+    requesterName: string(TEAM_COMPUTERS_LIMITS.memberName),
+    agentId: identifier,
+    agentName: string(TEAM_COMPUTERS_LIMITS.memberName),
+    action: string(TEAM_COMPUTERS_LIMITS.action),
+    via: oneOf(...TEAM_COMPUTER_USE_VIAS),
+  },
+  { channel: boolean },
+);
 
 const computerAgentOptionDecoder: AdminDecoder = fields({
   id: identifier,
@@ -247,6 +251,7 @@ function decodeUsageEntry(value: unknown): TeamComputerUsageEntry {
     agentName: readText(value.agentName, TEAM_COMPUTERS_LIMITS.memberName),
     action: readText(value.action, TEAM_COMPUTERS_LIMITS.action, 1),
     via: value.via,
+    ...(value.channel === true ? { channel: true } : {}),
   };
 }
 

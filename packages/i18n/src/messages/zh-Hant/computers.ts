@@ -48,7 +48,8 @@ export const messages = {
     "預設關閉。只有伺服器所有者可在自己的直接對話中訪問，管理員和其他成員無法訪問。",
   "computers.policy.continueTitle": "繼續處理我的請求",
   "computers.policy.continueDescription":
-    "允許所選助手在收到隊友回覆、等待、自動化任務或與你請求關聯的背景任務後繼續使用這台電腦。",
+    "允許所選智慧體將此電腦用於你在頻道中的請求（所有成員都能看到其彙報），以及在與你的請求相關的隊友回覆、等待、例行任務或背景任務之後繼續使用。",
+  "computers.activity.fromChannel": "來自頻道",
   "computers.policy.continueEmpty": "沒有可用的助手。",
   "computers.policy.allAgents": "所有助手",
   "computers.policy.selectedCount": "{selected} / {total}",
