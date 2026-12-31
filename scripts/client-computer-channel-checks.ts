@@ -370,6 +370,7 @@ export async function checkChannelComputerInPlace(
     check("a delegated task from the person's own request is theirs", own?.memberId === MEMBER.id, { own });
     for (const delegated of [false, true]) {
       const byAgent = await running({ kind: "agent", id: "agent-lead", name: "Lead" }, delegated);
+      const byTeammate = await running({ kind: "member", id: "agent:agent-lead", name: "Lead" }, delegated);
       const byRoutine = await running({ kind: "member", id: "routine:r1", name: "Nightly" }, delegated);
       const byOther = await running({ kind: "member", ...OTHER }, delegated);
       const reached = await Effect.runPromise(
@@ -377,8 +378,12 @@ export async function checkChannelComputerInPlace(
       );
       check(
         `${delegated ? "a delegated" : "a direct"} task from an agent, a routine or another person never reaches the computer`,
-        byAgent === null && byRoutine === null && byOther?.memberId === OTHER.id && !reached.success,
-        { byAgent, byRoutine, byOther, reached },
+        byAgent === null &&
+          byTeammate === null &&
+          byRoutine === null &&
+          byOther?.memberId === OTHER.id &&
+          !reached.success,
+        { byAgent, byTeammate, byRoutine, byOther, reached },
       );
     }
   } finally {
