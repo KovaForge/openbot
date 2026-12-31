@@ -1561,6 +1561,50 @@ const KEY_PROBE = `(() => {
   }, true);
 })()`;
 const gapsOnly = process.env.OPENBOT_BLOOD_GAPS_ONLY === "1";
+const traceEventLatency = process.env.OPENBOT_BLOOD_TRACE === "1";
+const EVENT_LATENCY_CATEGORIES = ["benchmark", "latencyInfo", "input"];
+const KEY_EVENT_TYPES = new Set(["KEY_PRESSED", "RAW_KEY_DOWN", "CHAR"]);
+
+function traceEventList(trace: unknown): unknown[] {
+  return isDynamicRecord(trace) && Array.isArray(trace.traceEvents) ? trace.traceEvents : [];
+}
+
+function extractKeyEventLatencies(rawTrace: Buffer): number[] {
+  const events = traceEventList(JSON.parse(rawTrace.toString("utf8")));
+  const starts = new Map<string, { ts: number; eventType: string | null }>();
+  const complete: number[] = [];
+  const paired: number[] = [];
+  for (const item of events) {
+    if (!isDynamicRecord(item) || item.name !== "EventLatency") continue;
+    const args = isDynamicRecord(item.args) ? item.args : null;
+    const detail = args && isDynamicRecord(args.event_latency) ? args.event_latency : null;
+    const eventType = detail && isString(detail.event_type) ? detail.event_type : null;
+    const phase = isString(item.ph) ? item.ph : "";
+    const ts = isNumber(item.ts) ? item.ts : null;
+    if (phase === "X" && isNumber(item.dur) && eventType !== null && KEY_EVENT_TYPES.has(eventType)) {
+      complete.push(item.dur / 1000);
+      continue;
+    }
+    const id = isString(item.id)
+      ? item.id
+      : isDynamicRecord(item.id2) && isString(item.id2.local)
+        ? item.id2.local
+        : isNumber(item.id)
+          ? String(item.id)
+          : null;
+    if (id === null || ts === null) continue;
+    if (phase === "b") {
+      starts.set(id, { ts, eventType });
+    } else if (phase === "e") {
+      const start = starts.get(id);
+      if (!start) continue;
+      starts.delete(id);
+      const kind = eventType ?? start.eventType;
+      if (kind !== null && KEY_EVENT_TYPES.has(kind)) paired.push((ts - start.ts) / 1000);
+    }
+  }
+  return complete.length >= paired.length ? complete : paired;
+}
 const FRAME_INTERVAL = `new Promise((resolve) => {
   const gaps = [];
   let last;
@@ -1573,10 +1617,10 @@ const FRAME_INTERVAL = `new Promise((resolve) => {
   requestAnimationFrame(frame);
 })`;
 const SCROLL_PROBE = `(() => {
-  const probe = { rows: new Set(), stall: 0, longest: 0, blank: 0, frames: 0, started: performance.now(), stopped: false };
+  const scroller = document.querySelector('main[aria-label="Conversation"] .conversation-scroll');
+  const probe = { rows: new Set(), stall: 0, longest: 0, blank: 0, frames: 0, distance: 0, lastTop: scroller?.scrollTop ?? 0, started: performance.now(), stopped: false };
   window.__scrollProbe = probe;
   let last = probe.started;
-  const scroller = document.querySelector('main[aria-label="Conversation"] .conversation-scroll');
   const frame = (now) => {
     if (probe.stopped) return;
     const gap = now - last;
@@ -1584,6 +1628,11 @@ const SCROLL_PROBE = `(() => {
     probe.frames += 1;
     probe.longest = Math.max(probe.longest, gap);
     if (gap > 50) probe.stall += gap - 16.7;
+    if (scroller) {
+      const top = scroller.scrollTop;
+      probe.distance += Math.abs(top - probe.lastTop);
+      probe.lastTop = top;
+    }
     if (${gapsOnly}) {
       requestAnimationFrame(frame);
       return;
@@ -1601,7 +1650,7 @@ const SCROLL_READING = `(() => {
   const probe = window.__scrollProbe;
   probe.stopped = true;
   const seconds = (performance.now() - probe.started) / 1000;
-  return { stallPer10s: (probe.stall / seconds) * 10, longest: probe.longest, blank: probe.blank, frames: probe.frames, rows: probe.rows.size };
+  return { stallPer10s: (probe.stall / seconds) * 10, longest: probe.longest, blank: probe.blank, frames: probe.frames, rows: probe.rows.size, distance: Math.round(probe.distance) };
 })()`;
 
 function keyGaps(count: number): number[] {
@@ -1697,11 +1746,21 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
       let sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
       await context.wait(SECOND);
       let keyAt = 0;
+      if (traceEventLatency) await context.browser.startTracing(chat, { categories: EVENT_LATENCY_CATEGORIES });
       const typing = await onSchedule(
         context,
         keyGaps(BLOOD_KEYS).map((gap) => (keyAt += gap)),
         (index) => chat.keyboard.press(TYPING_TEXT[index % TYPING_TEXT.length] ?? "a"),
       );
+      let eventLatencies: number[] = [];
+      if (traceEventLatency) {
+        await context.wait(200);
+        const rawTrace = await context.browser.stopTracing();
+        eventLatencies = extractKeyEventLatencies(rawTrace);
+        context.logger.info(
+          `EventLatency cross-check: ${eventLatencies.length} samples, p50=${percentile(eventLatencies, 0.5)} ms, p95=${percentile(eventLatencies, 0.95)} ms`,
+        );
+      }
       const keys = await chat.evaluate<number[]>("window.__keyProbe.samples");
       await poll("the first fake stream to end", 3 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 1);
       await poll("the first turn to settle", 2 * MINUTE, SECOND, () => turnsEnded(context, sent));
@@ -1729,6 +1788,7 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
         blank: number;
         frames: number;
         rows: number;
+        distance: number;
       }>(SCROLL_READING);
       await chat.mouse.wheel(0, 1_000_000);
       await poll("the second fake stream to end", 3 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 2);
@@ -1762,20 +1822,32 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
       await context.wait(IDLE_CPU_MS);
       const idle = await context.inspector?.evaluate(PROCESS_CPU);
       const idleCpu = (key: "chat" | "gpu") => Math.round(Number(isDynamicRecord(idle) ? idle[key] : 0) * 10) / 10;
+      const keyVisibleP95 = percentile(keys, 0.95);
+      const eventLatencyP95 = eventLatencies.length > 0 ? percentile(eventLatencies, 0.95) : null;
       context.record({
         "vitals.runningAnimations": animations,
         "chat.idleCpuPercent": idleCpu("chat"),
         "gpu.idleCpuPercent": idleCpu("gpu"),
         "chat.rendererMb": Math.round(Number(memoryKb ?? 0) / 1024),
         "open.usableMs": usableMs,
-        "key.visibleP95Ms": percentile(keys, 0.95),
+        "key.visibleP95Ms": keyVisibleP95,
         "key.visibleP50Ms": percentile(keys, 0.5),
         "key.samples": keys.length,
+        ...(eventLatencyP95 !== null
+          ? {
+              "key.eventLatencySamples": eventLatencies.length,
+              "key.eventLatencyP50Ms": percentile(eventLatencies, 0.5),
+              "key.eventLatencyP95Ms": eventLatencyP95,
+              "key.eventLatencyDiffMs": Math.round(Math.abs(eventLatencyP95 - keyVisibleP95) * 10) / 10,
+            }
+          : {}),
         "scroll.stallMsPer10s": Math.round(scroll.stallPer10s * 10) / 10,
         "scroll.longestGapMs": Math.round(scroll.longest),
         "scroll.blankFrames": scroll.blank,
         "scroll.frames": scroll.frames,
         "scroll.rowsSeen": scroll.rows,
+        "scroll.distancePx": scroll.distance,
+        "scroll.gapsOnly": gapsOnly ? 1 : 0,
         "scroll.wheelTicks": ticks.length,
         "scroll.deliveredMs": scrolling.deliveredMs,
         "scroll.sendLateMs": scrolling.lateMs,
