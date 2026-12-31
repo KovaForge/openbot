@@ -49,7 +49,8 @@ export const messages = {
     "Disattivo per impostazione predefinita. Solo il proprietario del server ottiene accesso nelle sue chat dirette, non gli amministratori né altri membri.",
   "computers.policy.continueTitle": "Continua a lavorare alla mia richiesta",
   "computers.policy.continueDescription":
-    "Consenti agli agenti selezionati di continuare a usare questo computer dopo una risposta di un collega, un'attesa, una routine o un processo in background legato alla tua richiesta.",
+    "Consenti agli agenti selezionati di usare questo computer per le tue richieste nei canali, dove tutti i membri vedono ciò che riferiscono, e dopo la risposta di un collega, un’attesa, una routine o un processo in background legati alla tua richiesta.",
+  "computers.activity.fromChannel": "da un canale",
   "computers.policy.continueEmpty": "Nessun agente disponibile.",
   "computers.policy.allAgents": "Tutti gli agenti",
   "computers.policy.selectedCount": "{selected} / {total}",

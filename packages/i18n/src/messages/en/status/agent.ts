@@ -447,9 +447,10 @@ export const messages = defineMessages("status.agent", {
   "status.agent.archiveThreads.stillOpen": "Still open, because they are in use again: {threads}",
   "status.agent.computerHandoff.title": "{name}, use your own computer for this?",
   "status.agent.computerHandoff.preview":
-    "Only the person who asked can answer. If you continue, that step runs in a private thread with your request, and its details stay there. This channel gets only a note when it starts and when it ends.",
+    "Only the person who asked can answer. If you work here, everyone in this channel can see what the agent does and reports, and OpenBot turns on Keep working on my request for this agent on your connected computers, so it does not ask again. You can turn it off on the Computers page. If you continue privately, the step runs in a private thread.",
+  "status.agent.computerHandoff.workHere": "Work here in this channel",
   "status.agent.computerHandoff.approve": "Continue privately",
-  "status.agent.computerHandoff.stay": "Stay in this channel",
+  "status.agent.computerHandoff.stay": "Do not use my computer",
   "status.agent.gmailSend.title": "Send this email?",
   "status.agent.gmailSend.from": "From",
   "status.agent.gmailSend.to": "To",

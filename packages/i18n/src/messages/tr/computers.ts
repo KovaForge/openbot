@@ -47,7 +47,8 @@ export const messages = {
     "Varsayılan olarak kapalıdır. Yalnızca sunucu sahibi kendi doğrudan sohbetlerinde erişebilir; yöneticiler veya diğer üyeler erişemez.",
   "computers.policy.continueTitle": "İsteğim üzerinde çalışmaya devam et",
   "computers.policy.continueDescription":
-    "Seçili ajanların, isteğine bağlı bir ekip yanıtı, bekleme, rutin veya arka plan işinden sonra bu bilgisayarı kullanmaya devam etmesine izin ver.",
+    "Seçilen aracıların bu bilgisayarı, tüm üyelerin bildirdiklerini gördüğü kanallardaki istekleriniz için ve isteğinize bağlı bir ekip arkadaşı yanıtı, bekleme, rutin veya arka plan işinden sonra kullanmasına izin verin.",
+  "computers.activity.fromChannel": "kanaldan",
   "computers.policy.continueEmpty": "Kullanılabilir ajan yok.",
   "computers.policy.allAgents": "Tüm ajanlar",
   "computers.policy.selectedCount": "{selected} / {total}",

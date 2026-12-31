@@ -48,7 +48,8 @@ export const messages = {
     "Domyślnie wyłączone. Dostęp w swoich czatach bezpośrednich dostaje tylko właściciel serwera, bez administratorów ani innych członków.",
   "computers.policy.continueTitle": "Kontynuuj moją prośbę",
   "computers.policy.continueDescription":
-    "Pozwól wybranym agentom dalej korzystać z tego komputera po odpowiedzi kolegi z zespołu, oczekiwaniu, rutynie lub zadaniu w tle powiązanym z Twoją prośbą.",
+    "Pozwól wybranym agentom używać tego komputera do Twoich próśb na kanałach, gdzie wszyscy członkowie widzą ich raporty, oraz po odpowiedzi współpracownika, oczekiwaniu, rutynie lub zadaniu w tle związanym z Twoją prośbą.",
+  "computers.activity.fromChannel": "z kanału",
   "computers.policy.continueEmpty": "Brak dostępnych agentów.",
   "computers.policy.allAgents": "Wszyscy agenci",
   "computers.policy.selectedCount": "{selected} / {total}",

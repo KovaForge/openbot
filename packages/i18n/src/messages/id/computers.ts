@@ -48,7 +48,8 @@ export const messages = {
     "Nonaktif secara default. Hanya pemilik server yang mendapat akses di obrolan langsungnya sendiri, bukan admin atau anggota lain.",
   "computers.policy.continueTitle": "Terus kerjakan permintaan saya",
   "computers.policy.continueDescription":
-    "Izinkan agen terpilih terus menggunakan komputer ini setelah balasan rekan, menunggu, rutinitas, atau tugas latar belakang yang terkait dengan permintaan Anda.",
+    "Izinkan agen terpilih menggunakan komputer ini untuk permintaan Anda di kanal, tempat semua anggota dapat melihat laporannya, serta setelah balasan rekan tim, penantian, rutinitas, atau tugas latar belakang yang terkait dengan permintaan Anda.",
+  "computers.activity.fromChannel": "dari kanal",
   "computers.policy.continueEmpty": "Tidak ada agen tersedia.",
   "computers.policy.allAgents": "Semua agen",
   "computers.policy.selectedCount": "{selected} / {total}",

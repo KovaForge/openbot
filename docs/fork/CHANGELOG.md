@@ -37,7 +37,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Computers page in the sidebar](#computers-page-in-the-sidebar) | [OBIP024](../proposals/OBIP024-unified-devices-tailscale-view.md) | Live | No (Tailscale-coupled) |
 | [No full email address as a message sender name](#no-full-email-address-as-a-message-sender-name) | [OBIP015](../proposals/OBIP015-member-display-names-and-email-privacy.md) | Live | Issue first |
 | [Notify the server owner when the settings backup stops working](#notify-the-server-owner-when-the-settings-backup-stops-working) | [OBIP025](../proposals/OBIP025-private-github-config-backup.md) | Live | No |
-| [Channel requests that need your computer continue in your direct chat](#channel-requests-that-need-your-computer-continue-in-your-direct-chat) | [OBIP017](../proposals/OBIP017-channel-computer-handoff-and-sharing-policies.md) | Live | Issue first |
+| [Channel requests that need your computer stay in the channel](#channel-requests-that-need-your-computer-stay-in-the-channel) | [OBIP017](../proposals/OBIP017-channel-computer-handoff-and-sharing-policies.md) | Live | Issue first |
 | [Hide empty sidebar categories from members](#hide-empty-sidebar-categories-from-members) | [OBIP009](../proposals/OBIP009-member-sidebar-privacy.md) | Live | Direct PR |
 | [Typed text no longer uses up a question by surprise](#typed-text-no-longer-uses-up-a-question-by-surprise) | [OBIP019](../proposals/OBIP019-waiting-cards-persistence-and-visibility.md) | Live | Issue first |
 | [A channel task that stops after its opening line no longer shows as done](#a-channel-task-that-stops-after-its-opening-line-no-longer-shows-as-done) | [OBIP012](../proposals/OBIP012-channel-routing-and-session-recovery.md) | Live | No (English heuristics) |
@@ -248,9 +248,9 @@ When the private GitHub configuration backup has failed or been blocked for more
 - **Status**: Live.
 - **Upstream PR**: No (the backup is a fork feature).
 
-### Channel requests that need your computer continue in your direct chat
+### Channel requests that need your computer stay in the channel
 
-When you ask an agent in a channel to do something on your own computer, the channel ban stays in place so nothing private is shared there. OpenBot first asks you on a card in the channel, and nothing moves until you approve it. Only you can answer the card. If you choose to stay, the agent continues in the channel without your computer. If you approve, OpenBot carries your request into a private thread in your direct chat with that agent without making you copy anything. The channel shows one short line with a link only you can open, and later at most whether it finished. If your computer is offline or sharing is off, the private thread tells you once which switch to turn on and continues by itself when your computer connects for a limited time. Other members cannot read the private thread, its files, its prompts, or its status.
+When you ask an agent in a channel to do something on your own computer, the work now runs, reports, and finishes in that channel. If you allowed the agent under Keep working on my request, there is no card. Otherwise one card asks you once: work here in the channel (everyone in it sees what the agent reports), continue in a private thread, or do not use your computer. If your computer is offline, OpenBot continues in the same channel when it connects, within 7 days. Other members, requests with several people, and agent messages cannot reach your computer.
 
 - **Status**: Live.
 - **Upstream PR**: Yes (self-contained privacy and handoff feature).

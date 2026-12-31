@@ -46,7 +46,8 @@ export const messages = defineMessages("computers", {
     "Off by default. Only the server owner gains access in their own direct chats, not admins or other members.",
   "computers.policy.continueTitle": "Keep working on my request",
   "computers.policy.continueDescription":
-    "Allow selected agents to keep using this computer after a teammate reply, wait, routine, or background job tied to your request.",
+    "Allow selected agents to use this computer for your requests in channels, where all members can see what they report, and after a teammate reply, wait, routine, or background job tied to your request.",
+  "computers.activity.fromChannel": "from a channel",
   "computers.policy.continueEmpty": "No agents available.",
   "computers.policy.allAgents": "All agents",
   "computers.policy.selectedCount": "{selected} / {total}",

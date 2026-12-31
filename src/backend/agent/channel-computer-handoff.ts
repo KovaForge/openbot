@@ -21,6 +21,7 @@ const MAX_WAITING_HANDOFFS = 500;
 const MAX_STARTED_HANDOFFS = 500;
 const MAX_COMPLETED_HANDOFFS = 1_000;
 const MAX_DECLINED_HANDOFFS = 1_000;
+const MAX_CHANNEL_WAITS = 500;
 const MAX_ID_LENGTH = 128;
 const MAX_KEY_LENGTH = MAX_ID_LENGTH * 2 + 1;
 const MAX_TEXT_LENGTH = 200_000;
@@ -37,17 +38,34 @@ export interface ChannelComputerHandoffRequest {
 
 export type ChannelComputerHandoffOutcome = "moved" | "already-moved" | "ineligible";
 
+export type ChannelComputerWorkHereOutcome = "ready" | "waiting" | "ineligible";
+
 export type ChannelComputerHandoffOffer =
   | { status: "ineligible" }
   | { status: "already-moved" }
   | { status: "declined" }
+  | { status: "here"; memberId: string }
+  | { status: "waiting" }
   | {
       status: "ask";
       key: string;
       requester: ConversationMessageSender;
+      workHere: () => ChannelComputerWorkHereOutcome;
       approve: () => ChannelComputerHandoffOutcome;
       decline: () => void;
     };
+
+export interface ChannelComputerWait {
+  channelId: string;
+  channelTaskId: string;
+  agentId: string;
+  memberId: string;
+  createdAt: number;
+  expiresAt: number;
+  grant: boolean;
+}
+
+export type ChannelComputerResumeOutcome = "resumed" | "busy" | "gone";
 
 export interface PersistedChannelComputerHandoffEntry {
   channelId: string;
@@ -69,6 +87,7 @@ export interface PersistedChannelComputerHandoffs {
   entries: PersistedChannelComputerHandoffEntry[];
   completedKeys: string[];
   declinedKeys?: string[];
+  channelWaits?: ChannelComputerWait[];
 }
 
 export interface ChannelComputerHandoffStore {
@@ -96,6 +115,13 @@ export interface ChannelComputerHandoffPorts {
     agentId: string;
     text: string;
   }): Effect.Effect<unknown, unknown>;
+  resumeChannelRequest?(input: {
+    operationId: string;
+    channelId: string;
+    channelTaskId: string;
+    agentId: string;
+    memberId: string;
+  }): Effect.Effect<ChannelComputerResumeOutcome, unknown>;
   fork(work: Effect.Effect<void>): void;
   store?: ChannelComputerHandoffStore | undefined;
   now?: () => number;
@@ -181,6 +207,29 @@ function decodeKeys(value: unknown, taken: ReadonlySet<string>): string[] {
   return [...new Set(keys)];
 }
 
+function decodeChannelWait(value: unknown): ChannelComputerWait | null {
+  if (!isDynamicRecord(value)) return null;
+  const channelId = boundedId(value.channelId);
+  const channelTaskId = boundedId(value.channelTaskId);
+  const agentId = boundedId(value.agentId);
+  const memberId = boundedId(value.memberId);
+  const createdAt = positiveInt(value.createdAt);
+  const expiresAt = positiveInt(value.expiresAt);
+  if (!channelId || !channelTaskId || !agentId || !memberId || createdAt === null || expiresAt === null) return null;
+  if (expiresAt < createdAt || expiresAt > createdAt + COMPUTER_HANDOFF_WAIT_MS) return null;
+  return { channelId, channelTaskId, agentId, memberId, createdAt, expiresAt, grant: value.grant === true };
+}
+
+function decodeChannelWaits(value: unknown): ChannelComputerWait[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .flatMap((item) => {
+      const wait = decodeChannelWait(item);
+      return wait ? [wait] : [];
+    })
+    .slice(-MAX_CHANNEL_WAITS);
+}
+
 function decodePersistedFile(file: DynamicRecord): PersistedChannelComputerHandoffs {
   if (file.version !== STORED_VERSION || !Array.isArray(file.entries)) {
     throw new Error("Invalid channel computer handoff file.");
@@ -212,6 +261,7 @@ function decodePersistedFile(file: DynamicRecord): PersistedChannelComputerHando
     entries,
     completedKeys: completedKeys.slice(-MAX_COMPLETED_HANDOFFS),
     declinedKeys: decodeKeys(file.declinedKeys, seenKeys).slice(-MAX_DECLINED_HANDOFFS),
+    channelWaits: decodeChannelWaits(file.channelWaits),
   };
 }
 
@@ -240,10 +290,10 @@ export function resolveChannelHandoffRequesters(
   request: ChannelComputerHandoffRequest | null,
 ): ComputerRequesters {
   if (!request) return [];
+  if (channelHandoffPeople && channelHandoffPeople.some((id) => id !== request.memberId)) return null;
+  if (channelHandoffPeople === null && Array.isArray(requesters) && requesters.length > 0) return null;
   if (Array.isArray(requesters) && requesters.length === 0) {
     if (channelHandoffPeople === undefined || channelHandoffPeople === null) return [];
-    if (channelHandoffPeople.length === 1 && channelHandoffPeople[0] !== request.memberId) return null;
-    if (channelHandoffPeople.length > 1) return null;
     return [request.memberId];
   }
   return requesters;
@@ -278,6 +328,12 @@ export const HANDOFF_DONE_NOTE =
 export const HANDOFF_FAILED_NOTE =
   "The private step on your computer could not be finished. The details are in the private thread.";
 
+export const CHANNEL_COMPUTER_REVOKED_NOTE =
+  "The step that needed your computer did not run, because this agent is no longer allowed to do it.";
+
+export const CHANNEL_COMPUTER_GONE_NOTE =
+  "The step that needed your computer did not run, because its task can no longer continue. Send the request again in this channel.";
+
 export function offlineComputerNote(): string {
   return `Your computer is not shared or is offline, so I cannot run this yet. To connect it, ${SHARING_STEPS} I will continue this automatically once it connects within the next 7 days.`;
 }
@@ -306,6 +362,8 @@ export class ChannelComputerHandoff {
   readonly #waiting = new Map<string, WaitingHandoff>();
   readonly #completedKeys = new Set<string>();
   readonly #declinedKeys = new Set<string>();
+  readonly #channelWaits = new Map<string, ChannelComputerWait>();
+  readonly #resuming = new Set<string>();
   readonly #activeByMember = new Map<string, string>();
   readonly #pendingOnlineMembers = new Set<string>();
   #nextOrder = 1;
@@ -323,7 +381,10 @@ export class ChannelComputerHandoff {
     if (ports.clientComputer?.onComputerOnline) {
       this.#unsubscribeOnline = ports.clientComputer.onComputerOnline((memberId) => this.#computerOnline(memberId));
     }
-    this.#cleanupTimer = setInterval(() => this.#expireWaiting(), CLEANUP_INTERVAL_MS);
+    this.#cleanupTimer = setInterval(() => {
+      this.#expireWaiting();
+      this.#drainChannelWaits();
+    }, CLEANUP_INTERVAL_MS);
     this.#cleanupTimer.unref?.();
   }
 
@@ -374,6 +435,10 @@ export class ChannelComputerHandoff {
         }
         this.#pruneCompleted();
         for (const key of loaded.declinedKeys ?? []) this.#declinedKeys.add(key);
+        for (const wait of loaded.channelWaits ?? []) {
+          const key = entryKey(wait.channelId, wait.channelTaskId);
+          if (!this.#channelWaits.has(key)) this.#channelWaits.set(key, { ...wait });
+        }
       }
       this.#restored = true;
       this.#expireWaiting();
@@ -385,6 +450,7 @@ export class ChannelComputerHandoff {
         }
       }
       for (const memberId of onlineMembers) this.#drainMember(memberId);
+      this.#drainChannelWaits();
       if (this.#dirty) yield* this.flush();
     });
   }
@@ -412,6 +478,7 @@ export class ChannelComputerHandoff {
     if (this.#cleanupTimer) clearInterval(this.#cleanupTimer);
     this.#cleanupTimer = null;
     this.#waiting.clear();
+    this.#channelWaits.clear();
     this.#activeByMember.clear();
     this.#pendingOnlineMembers.clear();
   }
@@ -424,18 +491,150 @@ export class ChannelComputerHandoff {
     if (!eligibleComputerHandoffRequester(requesters, request, agentId, this.#ports.personAgentLevel))
       return { status: "ineligible" };
     const key = entryKey(request.channelId, request.channelTaskId);
-    if (this.#byChannelTask.has(key) || this.#completedKeys.has(key)) return { status: "already-moved" };
+    if (this.#byChannelTask.has(key)) return { status: "already-moved" };
+    if (this.#channelWaits.get(key)?.grant) return { status: "waiting" };
+    const computer = this.#ports.clientComputer;
+    if (computer?.hasContinueAgent?.(request.memberId, agentId) === true) {
+      if (this.#hasAllowedComputer(request.memberId, agentId)) {
+        if (this.#channelWaits.delete(key)) this.#markDirty();
+        return { status: "here", memberId: request.memberId };
+      }
+      if (computer.computers(request.memberId).length === 0) {
+        this.#waitInChannel(agentId, request, false);
+        return { status: "waiting" };
+      }
+    }
+    if (this.#completedKeys.has(key)) return { status: "already-moved" };
     if (this.#declinedKeys.has(key)) return { status: "declined" };
     return {
       status: "ask",
       key,
       requester: { id: request.memberId, name: request.senderMember.name },
+      workHere: () => this.#workHere(agentId, requesters, request),
       approve: () => this.tryHandoff(agentId, requesters, request),
       decline: () => this.#decline(key),
     };
   }
 
+  #workHere(
+    agentId: string,
+    requesters: ComputerRequesters,
+    request: ChannelComputerHandoffRequest,
+  ): ChannelComputerWorkHereOutcome {
+    if (!eligibleComputerHandoffRequester(requesters, request, agentId, this.#ports.personAgentLevel))
+      return "ineligible";
+    const computer = this.#ports.clientComputer;
+    if (!computer?.addContinueAgent) return "ineligible";
+    const online = computer.computers(request.memberId);
+    for (const entry of online) computer.addContinueAgent(request.memberId, entry.id, agentId);
+    if (this.#hasAllowedComputer(request.memberId, agentId)) return "ready";
+    if (online.length > 0) return "ineligible";
+    this.#waitInChannel(agentId, request, true);
+    return "waiting";
+  }
+
+  #hasAllowedComputer(memberId: string, agentId: string): boolean {
+    const computer = this.#ports.clientComputer;
+    return (
+      computer
+        ?.computers(memberId)
+        .some((entry) => computer.canContinueWithAgent?.(memberId, entry.id, agentId) === true) === true
+    );
+  }
+
+  #waitInChannel(agentId: string, request: ChannelComputerHandoffRequest, grant: boolean): void {
+    const key = entryKey(request.channelId, request.channelTaskId);
+    if (this.#channelWaits.has(key)) return;
+    const now = this.#now();
+    this.#channelWaits.set(key, {
+      channelId: request.channelId,
+      channelTaskId: request.channelTaskId,
+      agentId,
+      memberId: request.memberId,
+      createdAt: now,
+      expiresAt: now + this.#waitMs,
+      grant,
+    });
+    for (const oldest of this.#channelWaits.keys()) {
+      if (this.#channelWaits.size <= MAX_CHANNEL_WAITS) break;
+      this.#channelWaits.delete(oldest);
+    }
+    this.#markDirty();
+  }
+
+  channelWaitCount(): number {
+    return this.#channelWaits.size;
+  }
+
+  #endChannelWait(key: string, wait: ChannelComputerWait, note: string | null): void {
+    this.#channelWaits.delete(key);
+    this.#markDirty();
+    if (note === null) return;
+    this.#ports.fork(
+      this.#ports
+        .postChannelNote({
+          operationId: `computer-wait-ended:${wait.channelTaskId}:${wait.createdAt}`,
+          channelId: wait.channelId,
+          agentId: wait.agentId,
+          text: note,
+        })
+        .pipe(Effect.catch(() => Effect.void)),
+    );
+  }
+
+  #drainChannelWaits(memberId?: string): void {
+    if (!this.#restored) return;
+    for (const [key, wait] of this.#channelWaits) {
+      if (memberId !== undefined && wait.memberId !== memberId) continue;
+      if (this.#resuming.has(key)) continue;
+      if (wait.expiresAt <= this.#now()) {
+        this.#endChannelWait(key, wait, expiredChannelNote());
+        continue;
+      }
+      const computer = this.#ports.clientComputer;
+      const resume = this.#ports.resumeChannelRequest;
+      const online = computer?.computers(wait.memberId) ?? [];
+      if (!computer || !resume || online.length === 0) continue;
+      if (agentAccessRank(this.#ports.personAgentLevel(wait.memberId, wait.agentId)) < agentAccessRank("chat")) {
+        this.#endChannelWait(key, wait, CHANNEL_COMPUTER_REVOKED_NOTE);
+        continue;
+      }
+      if (wait.grant) {
+        for (const entry of online) computer.addContinueAgent?.(wait.memberId, entry.id, wait.agentId);
+        wait.grant = false;
+        this.#markDirty();
+      }
+      if (computer.hasContinueAgent?.(wait.memberId, wait.agentId) !== true) {
+        this.#endChannelWait(key, wait, CHANNEL_COMPUTER_REVOKED_NOTE);
+        continue;
+      }
+      if (!this.#hasAllowedComputer(wait.memberId, wait.agentId)) continue;
+      this.#resuming.add(key);
+      this.#ports.fork(
+        resume({
+          operationId: `computer-resume:${wait.channelTaskId}:${wait.createdAt}`,
+          channelId: wait.channelId,
+          channelTaskId: wait.channelTaskId,
+          agentId: wait.agentId,
+          memberId: wait.memberId,
+        }).pipe(
+          Effect.tap((outcome) =>
+            Effect.sync(() => {
+              if (outcome !== "busy" && this.#channelWaits.get(key) === wait)
+                this.#endChannelWait(key, wait, outcome === "gone" ? CHANNEL_COMPUTER_GONE_NOTE : null);
+            }),
+          ),
+          Effect.catchCause((cause) =>
+            Effect.sync(() => logger.warn("A waiting channel computer request could not resume.", toLogValue(cause))),
+          ),
+          Effect.ensuring(Effect.sync(() => this.#resuming.delete(key))),
+        ),
+      );
+    }
+  }
+
   #decline(key: string): void {
+    this.#channelWaits.delete(key);
     this.#declinedKeys.add(key);
     for (const oldest of this.#declinedKeys) {
       if (this.#declinedKeys.size <= MAX_DECLINED_HANDOFFS) break;
@@ -453,6 +652,7 @@ export class ChannelComputerHandoff {
       return "ineligible";
     const key = entryKey(request.channelId, request.channelTaskId);
     if (this.#byChannelTask.has(key) || this.#completedKeys.has(key)) return "already-moved";
+    if (this.#channelWaits.delete(key)) this.#markDirty();
     const now = this.#now();
     const computer = this.#ports.clientComputer;
     const online = (computer?.computers(request.memberId).length ?? 0) > 0;
@@ -609,6 +809,9 @@ export class ChannelComputerHandoff {
       entries,
       completedKeys: [...this.#completedKeys].slice(-MAX_COMPLETED_HANDOFFS),
       ...(this.#declinedKeys.size > 0 ? { declinedKeys: [...this.#declinedKeys] } : {}),
+      ...(this.#channelWaits.size > 0
+        ? { channelWaits: [...this.#channelWaits.values()].map((wait) => ({ ...wait })) }
+        : {}),
     };
   }
 
@@ -671,6 +874,7 @@ export class ChannelComputerHandoff {
     }
     this.#expireWaiting();
     this.#drainMember(memberId);
+    this.#drainChannelWaits(memberId);
   }
 
   #drainMember(memberId: string): void {

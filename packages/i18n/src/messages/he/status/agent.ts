@@ -335,9 +335,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "עדיין פתוחים, כי הם שוב בשימוש: {threads}",
   "status.agent.computerHandoff.title": "{name}, להשתמש במחשב שלך לשם כך?",
   "status.agent.computerHandoff.preview":
-    "רק מי שביקש יכול לענות. אם תמשיכו, השלב הזה יתבצע בשרשור פרטי עם הבקשה שלכם והפרטים יישארו שם. בערוץ הזה תופיע רק הודעה בהתחלה ובסיום.",
+    'רק מי שביקש יכול לענות. אם עובדים כאן, כל חברי הערוץ רואים מה הסוכן עושה ומדווח, ו-OpenBot מפעיל את "המשך לעבוד על הבקשה שלי" עבור הסוכן הזה במחשבים המחוברים שלך, כדי שלא ישאל שוב. אפשר לכבות זאת בדף המחשבים. אם ממשיכים בפרטי, השלב רץ בשרשור פרטי.',
+  "status.agent.computerHandoff.workHere": "לעבוד כאן בערוץ הזה",
   "status.agent.computerHandoff.approve": "המשך בפרטי",
-  "status.agent.computerHandoff.stay": "להישאר בערוץ הזה",
+  "status.agent.computerHandoff.stay": "לא להשתמש במחשב שלי",
   "status.agent.gmailSend.title": "לשלוח את האימייל הזה?",
   "status.agent.gmailSend.from": "מאת",
   "status.agent.gmailSend.to": "אל",

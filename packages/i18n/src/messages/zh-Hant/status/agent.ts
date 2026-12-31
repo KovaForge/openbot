@@ -319,9 +319,10 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "仍然開啟，因為又在使用中：{threads}",
   "status.agent.computerHandoff.title": "{name}，要為此使用你自己的電腦嗎？",
   "status.agent.computerHandoff.preview":
-    "只有提出請求的人可以回答。如果繼續，這一步會連同你的請求在私密討論串中進行，詳細資訊只保留在那裡。此頻道只會在開始和結束時收到提示。",
+    "只有提出請求的人可以回答。如果在此處工作，本頻道的所有人都能看到智慧體的操作和彙報，OpenBot 還會在你已連線的電腦上為該智慧體開啟「繼續處理我的請求」，之後不再詢問。你可以在「電腦」頁面關閉它。如果私下繼續，該步驟將在私密會話中執行。",
+  "status.agent.computerHandoff.workHere": "在本頻道中工作",
   "status.agent.computerHandoff.approve": "私下繼續",
-  "status.agent.computerHandoff.stay": "留在此頻道",
+  "status.agent.computerHandoff.stay": "不使用我的電腦",
   "status.agent.gmailSend.title": "傳送此郵件？",
   "status.agent.gmailSend.from": "發件人",
   "status.agent.gmailSend.to": "收件人",

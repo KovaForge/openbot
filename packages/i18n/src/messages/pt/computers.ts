@@ -49,7 +49,8 @@ export const messages = {
     "Desativado por padrão. Apenas o dono do servidor recebe acesso nos próprios chats diretos, não administradores nem outros membros.",
   "computers.policy.continueTitle": "Continuar trabalhando no meu pedido",
   "computers.policy.continueDescription":
-    "Permita que os agentes selecionados continuem usando este computador após uma resposta de colega, espera, rotina ou tarefa em segundo plano ligada ao seu pedido.",
+    "Permitir que os agentes selecionados usem este computador para os seus pedidos em canais, onde todos os membros veem o que relatam, e após uma resposta de um colega, uma espera, uma rotina ou um trabalho em segundo plano ligados ao seu pedido.",
+  "computers.activity.fromChannel": "de um canal",
   "computers.policy.continueEmpty": "Nenhum agente disponível.",
   "computers.policy.allAgents": "Todos os agentes",
   "computers.policy.selectedCount": "{selected} / {total}",

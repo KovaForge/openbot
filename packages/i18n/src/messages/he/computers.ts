@@ -47,7 +47,8 @@ export const messages = {
     "כבוי כברירת מחדל. רק בעלי השרת מקבלים גישה בצ'אטים הישירים שלהם, לא מנהלים ולא חברים אחרים.",
   "computers.policy.continueTitle": "להמשיך לעבוד על הבקשה שלי",
   "computers.policy.continueDescription":
-    "לאפשר לסוכנים שנבחרו להמשיך להשתמש במחשב הזה אחרי תגובה של חבר צוות, המתנה, שגרה או עבודת רקע שקשורה לבקשה שלך.",
+    "לאפשר לסוכנים שנבחרו להשתמש במחשב הזה עבור הבקשות שלך בערוצים, שבהם כל החברים רואים מה הם מדווחים, וגם אחרי תשובה של עמית, המתנה, שגרה או משימת רקע שקשורות לבקשה שלך.",
+  "computers.activity.fromChannel": "מערוץ",
   "computers.policy.continueEmpty": "אין סוכנים זמינים.",
   "computers.policy.allAgents": "כל הסוכנים",
   "computers.policy.selectedCount": "{selected} / {total}",
