@@ -319,7 +319,7 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "仍然開啟，因為又在使用中：{threads}",
   "status.agent.computerHandoff.title": "{name}，要為此使用你自己的電腦嗎？",
   "status.agent.computerHandoff.preview":
-    "只有提出請求的人可以回答。如果在此處工作，本頻道的所有人都能看到智慧體的操作和彙報，OpenBot 還會在你的電腦上為該智慧體開啟「繼續處理我的請求」，之後不再詢問。你可以在「電腦」頁面關閉它。如果私下繼續，該步驟將在私密會話中執行。",
+    "只有提出請求的人可以回答。如果在此處工作，本頻道的所有人都能看到智慧體的操作和彙報，OpenBot 還會在你已連線的電腦上為該智慧體開啟「繼續處理我的請求」，之後不再詢問。你可以在「電腦」頁面關閉它。如果私下繼續，該步驟將在私密會話中執行。",
   "status.agent.computerHandoff.workHere": "在本頻道中工作",
   "status.agent.computerHandoff.approve": "私下繼續",
   "status.agent.computerHandoff.stay": "不使用我的電腦",

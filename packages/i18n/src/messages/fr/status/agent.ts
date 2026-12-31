@@ -338,7 +338,7 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "Toujours ouverts, car ils sont de nouveau utilisés : {threads}",
   "status.agent.computerHandoff.title": "{name}, utiliser votre propre ordinateur pour cela ?",
   "status.agent.computerHandoff.preview":
-    "Seule la personne qui a fait la demande peut répondre. Si vous travaillez ici, tous les membres de ce canal voient ce que l’agent fait et rapporte, et OpenBot active « Continuer à travailler sur ma demande » pour cet agent sur votre ordinateur afin de ne plus demander. Vous pouvez le désactiver sur la page Ordinateurs. Si vous continuez en privé, l’étape s’exécute dans un fil privé.",
+    "Seule la personne qui a fait la demande peut répondre. Si vous travaillez ici, tous les membres de ce canal voient ce que l’agent fait et rapporte, et OpenBot active « Continuer à travailler sur ma demande » pour cet agent sur vos ordinateurs connectés afin de ne plus demander. Vous pouvez le désactiver sur la page Ordinateurs. Si vous continuez en privé, l’étape s’exécute dans un fil privé.",
   "status.agent.computerHandoff.workHere": "Travailler ici dans ce canal",
   "status.agent.computerHandoff.approve": "Continuer en privé",
   "status.agent.computerHandoff.stay": "Ne pas utiliser mon ordinateur",

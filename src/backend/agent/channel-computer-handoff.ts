@@ -331,6 +331,9 @@ export const HANDOFF_FAILED_NOTE =
 export const CHANNEL_COMPUTER_REVOKED_NOTE =
   "The step that needed your computer did not run, because this agent is no longer allowed to do it.";
 
+export const CHANNEL_COMPUTER_GONE_NOTE =
+  "The step that needed your computer did not run, because its task can no longer continue. Send the request again in this channel.";
+
 export function offlineComputerNote(): string {
   return `Your computer is not shared or is offline, so I cannot run this yet. To connect it, ${SHARING_STEPS} I will continue this automatically once it connects within the next 7 days.`;
 }
@@ -489,14 +492,17 @@ export class ChannelComputerHandoff {
       return { status: "ineligible" };
     const key = entryKey(request.channelId, request.channelTaskId);
     if (this.#byChannelTask.has(key)) return { status: "already-moved" };
+    if (this.#channelWaits.get(key)?.grant) return { status: "waiting" };
     const computer = this.#ports.clientComputer;
     if (computer?.hasContinueAgent?.(request.memberId, agentId) === true) {
       if (this.#hasAllowedComputer(request.memberId, agentId)) {
         if (this.#channelWaits.delete(key)) this.#markDirty();
         return { status: "here", memberId: request.memberId };
       }
-      this.#waitInChannel(agentId, request, false);
-      return { status: "waiting" };
+      if (computer.computers(request.memberId).length === 0) {
+        this.#waitInChannel(agentId, request, false);
+        return { status: "waiting" };
+      }
     }
     if (this.#completedKeys.has(key)) return { status: "already-moved" };
     if (this.#declinedKeys.has(key)) return { status: "declined" };
@@ -614,7 +620,8 @@ export class ChannelComputerHandoff {
         }).pipe(
           Effect.tap((outcome) =>
             Effect.sync(() => {
-              if (outcome !== "busy" && this.#channelWaits.get(key) === wait) this.#endChannelWait(key, wait, null);
+              if (outcome !== "busy" && this.#channelWaits.get(key) === wait)
+                this.#endChannelWait(key, wait, outcome === "gone" ? CHANNEL_COMPUTER_GONE_NOTE : null);
             }),
           ),
           Effect.catchCause((cause) =>
@@ -627,6 +634,7 @@ export class ChannelComputerHandoff {
   }
 
   #decline(key: string): void {
+    this.#channelWaits.delete(key);
     this.#declinedKeys.add(key);
     for (const oldest of this.#declinedKeys) {
       if (this.#declinedKeys.size <= MAX_DECLINED_HANDOFFS) break;
@@ -644,6 +652,7 @@ export class ChannelComputerHandoff {
       return "ineligible";
     const key = entryKey(request.channelId, request.channelTaskId);
     if (this.#byChannelTask.has(key) || this.#completedKeys.has(key)) return "already-moved";
+    if (this.#channelWaits.delete(key)) this.#markDirty();
     const now = this.#now();
     const computer = this.#ports.clientComputer;
     const online = (computer?.computers(request.memberId).length ?? 0) > 0;

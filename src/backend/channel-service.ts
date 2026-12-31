@@ -4966,15 +4966,17 @@ export class ChannelService {
         const channel = this.store.get(channelId);
         if (channel.archived || !this.eligibleMembers(channel).includes(agentId)) return;
         const task = this.store.tasks(channelId).find((item) => item.id === input.channelTaskId);
-        if (!task || task.parentTaskId !== null || task.ownerAgentId !== agentId || stopped(task)) return;
+        if (!task || task.ownerAgentId !== agentId || stopped(task)) return;
         if (!terminal(task)) {
           result.outcome = "busy";
           return;
         }
-        const ownRequest = [task.requestMessageId, ...task.sourceMessageIds].every((messageId) => {
-          const entry = this.store.message(channelId, messageId);
-          return entry?.author.kind === "member" && requestPerson(entry)?.id === memberId;
-        });
+        const ownRequest = channelTaskLineage(task, this.store.tasks(channelId))
+          .flatMap((item) => [item.requestMessageId, ...item.sourceMessageIds])
+          .every((messageId) => {
+            const entry = this.store.message(channelId, messageId);
+            return entry?.author.kind === "member" && requestPerson(entry)?.id === memberId;
+          });
         if (!ownRequest) return;
         const next: ChannelTask = {
           ...this.newTask(

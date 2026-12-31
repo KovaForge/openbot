@@ -316,7 +316,7 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "再び使用中のため、開いたままです: {threads}",
   "status.agent.computerHandoff.title": "{name}さん、ご自身のコンピューターを使いますか？",
   "status.agent.computerHandoff.preview":
-    "回答できるのは依頼した本人だけです。ここで作業すると、このチャンネルの全員がエージェントの操作と報告を見ることができます。また、次回から確認しないように、このコンピュータのこのエージェントで「依頼の作業を続ける」がオンになります。コンピュータページでオフにできます。非公開で続ける場合、この手順はプライベートスレッドで実行されます。",
+    "回答できるのは依頼した本人だけです。ここで作業すると、このチャンネルの全員がエージェントの操作と報告を見ることができます。また、次回から確認しないように、接続中のコンピュータのこのエージェントで「依頼の作業を続ける」がオンになります。コンピュータページでオフにできます。非公開で続ける場合、この手順はプライベートスレッドで実行されます。",
   "status.agent.computerHandoff.workHere": "このチャンネルで作業する",
   "status.agent.computerHandoff.approve": "非公開で続ける",
   "status.agent.computerHandoff.stay": "自分のコンピュータを使わない",

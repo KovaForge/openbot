@@ -315,7 +315,7 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "다시 사용 중이어서 아직 열려 있음: {threads}",
   "status.agent.computerHandoff.title": "{name}님, 이 작업에 본인 컴퓨터를 사용할까요?",
   "status.agent.computerHandoff.preview":
-    "요청한 사람만 답할 수 있습니다. 여기에서 작업하면 이 채널의 모든 사람이 에이전트가 하는 일과 보고하는 내용을 볼 수 있으며, 다시 묻지 않도록 OpenBot이 내 컴퓨터에서 이 에이전트의 '내 요청 계속 작업'을 켭니다. 컴퓨터 페이지에서 끌 수 있습니다. 비공개로 계속하면 이 단계는 비공개 스레드에서 실행됩니다.",
+    "요청한 사람만 답할 수 있습니다. 여기에서 작업하면 이 채널의 모든 사람이 에이전트가 하는 일과 보고하는 내용을 볼 수 있으며, 다시 묻지 않도록 OpenBot이 연결된 내 컴퓨터에서 이 에이전트의 '내 요청 계속 작업'을 켭니다. 컴퓨터 페이지에서 끌 수 있습니다. 비공개로 계속하면 이 단계는 비공개 스레드에서 실행됩니다.",
   "status.agent.computerHandoff.workHere": "이 채널에서 작업하기",
   "status.agent.computerHandoff.approve": "비공개로 계속",
   "status.agent.computerHandoff.stay": "내 컴퓨터 사용 안 함",

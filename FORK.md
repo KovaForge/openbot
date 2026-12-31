@@ -663,8 +663,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   Keep working on my request (`continueAgentIds`). When one person made the request and allowed the agent
   on a connected computer of their own, `user_computer` runs in the channel task with no card. Otherwise
   one card asks that person: Work here in this channel (adds the agent to that setting), Continue
-  privately, or Do not use my computer. Another member, a request with several people, and agent work get
-  `IN_CHANNEL`. Permission is read on each call, the client's approval cards stay, and the usage log marks
+  privately, or Do not use my computer. Another member, a request with several people, and agent work that
+  does not come from that person's request get `IN_CHANNEL`. A subtask that another agent delegated from that
+  person's request can use the computer, with the wording of that agent. Permission is read on each call, the client's approval cards stay, and the usage log marks
   these calls with `channel`. When the computer is offline, the request waits up to 7 days in
   `openbot-channel-computer-handoffs-v1.json` (`channelWaits`) and then runs as a new task in the same
   channel. Tests: `scripts/client-computer-e2e.ts` (`scripts/client-computer-channel-checks.ts`) and

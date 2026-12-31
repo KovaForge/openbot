@@ -351,7 +351,7 @@ export const messages = {
   "status.agent.archiveThreads.stillOpen": "Nadal otwarte, bo są znowu używane: {threads}",
   "status.agent.computerHandoff.title": "{name}, użyć do tego Twojego komputera?",
   "status.agent.computerHandoff.preview":
-    "Odpowiedzieć może tylko osoba, która o to poprosiła. Jeśli pracujesz tutaj, wszyscy na tym kanale widzą, co agent robi i zgłasza, a OpenBot włącza „Kontynuuj pracę nad moją prośbą” dla tego agenta na Twoim komputerze, aby nie pytać ponownie. Możesz to wyłączyć na stronie Komputery. Jeśli kontynuujesz prywatnie, krok zostanie wykonany w prywatnym wątku.",
+    "Odpowiedzieć może tylko osoba, która o to poprosiła. Jeśli pracujesz tutaj, wszyscy na tym kanale widzą, co agent robi i zgłasza, a OpenBot włącza „Kontynuuj pracę nad moją prośbą” dla tego agenta na Twoich podłączonych komputerach, aby nie pytać ponownie. Możesz to wyłączyć na stronie Komputery. Jeśli kontynuujesz prywatnie, krok zostanie wykonany w prywatnym wątku.",
   "status.agent.computerHandoff.workHere": "Pracuj tutaj, na tym kanale",
   "status.agent.computerHandoff.approve": "Kontynuuj prywatnie",
   "status.agent.computerHandoff.stay": "Nie używaj mojego komputera",

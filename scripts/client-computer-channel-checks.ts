@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ChannelTask } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import {
+  CHANNEL_COMPUTER_GONE_NOTE,
   ChannelComputerHandoff,
   type ChannelComputerHandoffRequest,
   createChannelComputerHandoffFileStore,
@@ -89,6 +91,7 @@ export async function checkChannelComputerInPlace(
     ),
   );
   const resumed: string[] = [];
+  const notes: string[] = [];
   const handoffOptions = {
     clientComputer: hub,
     serverId: () => "server",
@@ -98,7 +101,7 @@ export async function checkChannelComputerInPlace(
     },
     startPrivateTurn: () => Effect.die(new Error("Channel work moved to a private thread.")),
     postOfflineNote: () => {},
-    postChannelNote: () => Effect.void,
+    postChannelNote: (note: { text: string }) => Effect.sync(() => notes.push(note.text)),
     resumeChannelRequest: (input: Parameters<typeof service.resumeComputerRequest>[0]) =>
       service.resumeComputerRequest(input).pipe(Effect.tap((outcome) => Effect.sync(() => resumed.push(outcome)))),
     fork: (work: Effect.Effect<void>) => {
@@ -211,6 +214,75 @@ export async function checkChannelComputerInPlace(
         next.instruction.includes(sent.instruction),
       { offline: offline.status, resumed, next },
     );
+
+    await runCauseEffect(after.flush());
+    after.dispose();
+    const live = new ChannelComputerHandoff(handoffOptions);
+    restarted = live;
+    await runCauseEffect(live.restore());
+    const ask = (channelTaskId: string) => live.offer(AGENT.id, [MEMBER.id], request(channelTaskId));
+
+    policy.setPolicy(MEMBER.id, COMPUTER_ID, false, []);
+    hub.sessionEnded(SESSION);
+    const declineCard = ask("task-5");
+    if (declineCard.status !== "ask") throw new Error("No card.");
+    const queued = declineCard.workHere();
+    const again = ask("task-5");
+    declineCard.decline();
+    const afterDecline = live.channelWaitCount();
+    connect();
+    check(
+      "a later refusal cancels the waiting grant, and a repeated call shows no second card meanwhile",
+      queued === "waiting" &&
+        again.status === "waiting" &&
+        afterDecline === 0 &&
+        !policy.canContinueWithAgent(MEMBER.id, COMPUTER_ID, AGENT.id),
+      { queued, again: again.status, afterDecline },
+    );
+
+    policy.setPolicy(MEMBER.id, "machine-replaced", false, [AGENT.id]);
+    const replaced = ask("task-6");
+    check(
+      "a tick on a computer that is gone does not keep a connected computer waiting",
+      replaced.status === "ask" && live.channelWaitCount() === 0,
+      { replaced: replaced.status },
+    );
+    policy.setPolicy(MEMBER.id, "machine-replaced", false, []);
+
+    policy.setPolicy(MEMBER.id, COMPUTER_ID, false, [AGENT.id]);
+    hub.sessionEnded(SESSION);
+    const channelTasks = () => service.store.tasks(channelId);
+    const parent: ChannelTask = { ...next, id: randomUUID(), state: "completed" };
+    const root: ChannelTask = { ...parent, rootTaskId: parent.id };
+    const child: ChannelTask = {
+      ...root,
+      id: randomUUID(),
+      parentTaskId: root.id,
+      instruction: "Delegated: start the game",
+    };
+    service.store.update(service.store.get(channelId), { tasks: [root, child] });
+    const known = new Set(channelTasks().map((task) => task.id));
+    const childOffer = ask(child.id);
+    connect();
+    const fromChild = await untilDefined(
+      () => channelTasks().find((task) => !known.has(task.id)),
+      "the waiting subtask resumes in the channel",
+    );
+    await untilDefined(() => (live.channelWaitCount() === 0 ? true : undefined), "the subtask wait ends");
+    check(
+      "an offline subtask resumes as a new top-level task",
+      childOffer.status === "waiting" &&
+        fromChild.parentTaskId === null &&
+        fromChild.rootTaskId === fromChild.id &&
+        fromChild.instruction.includes(child.instruction),
+      { childOffer: childOffer.status, fromChild },
+    );
+
+    hub.sessionEnded(SESSION);
+    ask("task-missing");
+    connect();
+    await untilDefined(() => (live.channelWaitCount() === 0 ? true : undefined), "the lost wait ends");
+    check("a wait that cannot continue ends with a note", notes.includes(CHANNEL_COMPUTER_GONE_NOTE), { notes });
   } finally {
     handoff.dispose();
     if (restarted) await Effect.runPromise(restarted.flush());
