@@ -27,8 +27,10 @@ bun scripts/dev-automation/blood-chat-compare.ts --pairs=12
 bun scripts/dev-automation/blood-chat-compare.ts --arms=pulse --pairs=12
 ```
 
-The comparison refuses to run at a 1-minute load of 3 or more. `--exploratory` overrides that and
-marks the result. The thresholds are in the script and were set before any counted run.
+Before each run, the comparison waits for a 1-minute load below 3, and it checks focus and the frame
+interval. `--exploratory` skips these checks and gives no win or loss reading. A verdict needs 12
+pairs. The thresholds are in the script and were set before any counted run. Set
+`OPENBOT_BLOOD_GAPS_ONLY=1` to run the scroll probe without its hit test.
 
 ## Missing against the stock window
 

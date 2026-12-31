@@ -1560,6 +1560,18 @@ const KEY_PROBE = `(() => {
     requestAnimationFrame(() => setTimeout(() => probe.samples.push(performance.now() - at)));
   }, true);
 })()`;
+const gapsOnly = process.env.OPENBOT_BLOOD_GAPS_ONLY === "1";
+const FRAME_INTERVAL = `new Promise((resolve) => {
+  const gaps = [];
+  let last;
+  const frame = (now) => {
+    if (last !== undefined) gaps.push(now - last);
+    last = now;
+    if (gaps.length < 60) requestAnimationFrame(frame);
+    else resolve(gaps.sort((a, b) => a - b)[30]);
+  };
+  requestAnimationFrame(frame);
+})`;
 const SCROLL_PROBE = `(() => {
   const probe = { rows: new Set(), stall: 0, longest: 0, blank: 0, frames: 0, started: performance.now(), stopped: false };
   window.__scrollProbe = probe;
@@ -1572,6 +1584,10 @@ const SCROLL_PROBE = `(() => {
     probe.frames += 1;
     probe.longest = Math.max(probe.longest, gap);
     if (gap > 50) probe.stall += gap - 16.7;
+    if (${gapsOnly}) {
+      requestAnimationFrame(frame);
+      return;
+    }
     const box = scroller.getBoundingClientRect();
     const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
     const row = hit?.closest("[data-chat-search-message]");
@@ -1594,6 +1610,20 @@ function keyGaps(count: number): number[] {
     state = (state * 48_271) % 2_147_483_647;
     return 70 + (state % 61);
   });
+}
+
+async function onSchedule(context: ScenarioContext, offsets: number[], send: (index: number) => Promise<void>) {
+  const startedAt = Date.now();
+  const sent: Promise<void>[] = [];
+  let lateMs = 0;
+  for (const [index, offset] of offsets.entries()) {
+    const wait = startedAt + offset - Date.now();
+    if (wait > 0) await context.wait(wait);
+    lateMs = Math.max(lateMs, Date.now() - startedAt - offset);
+    sent.push(send(index));
+  }
+  await Promise.all(sent);
+  return { lateMs, deliveredMs: Date.now() - startedAt };
 }
 
 function percentile(values: number[], fraction: number): number {
@@ -1660,15 +1690,18 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
         await composer.click();
       }
       await context.wait(3 * SECOND);
+      const focused = await chat.evaluate<boolean>("document.hasFocus()");
+      const frameMs = await chat.evaluate<number>(FRAME_INTERVAL);
 
       await chat.evaluate(KEY_PROBE);
       let sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
       await context.wait(SECOND);
-      const gaps = keyGaps(BLOOD_KEYS);
-      for (const [index, gap] of gaps.entries()) {
-        await chat.keyboard.press(TYPING_TEXT[index % TYPING_TEXT.length] ?? "a");
-        await context.wait(gap);
-      }
+      let keyAt = 0;
+      const typing = await onSchedule(
+        context,
+        keyGaps(BLOOD_KEYS).map((gap) => (keyAt += gap)),
+        (index) => chat.keyboard.press(TYPING_TEXT[index % TYPING_TEXT.length] ?? "a"),
+      );
       const keys = await chat.evaluate<number[]>("window.__keyProbe.samples");
       await poll("the first fake stream to end", 3 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 1);
       await poll("the first turn to settle", 2 * MINUTE, SECOND, () => turnsEnded(context, sent));
@@ -1685,14 +1718,10 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
       const box = await chat.locator(".conversation-scroll").first().boundingBox();
       if (!box) throw new Error("The chat window has no visible transcript.");
       await chat.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      const turnAt = Date.now() + BLOOD_SCROLL_MS / 2;
-      const until = Date.now() + BLOOD_SCROLL_MS;
-      let ticks = 0;
-      while (Date.now() < until) {
-        ticks += 1;
-        await chat.mouse.wheel(0, Date.now() < turnAt ? -400 : 400);
-        await context.wait(50);
-      }
+      const ticks = Array.from({ length: BLOOD_SCROLL_MS / 50 }, (_, index) => index * 50);
+      const scrolling = await onSchedule(context, ticks, (index) =>
+        chat.mouse.wheel(0, index < ticks.length / 2 ? -400 : 400),
+      );
       const animations = await chat.evaluate<number>(RUNNING_ANIMATIONS);
       const scroll = await chat.evaluate<{
         stallPer10s: number;
@@ -1747,7 +1776,13 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
         "scroll.blankFrames": scroll.blank,
         "scroll.frames": scroll.frames,
         "scroll.rowsSeen": scroll.rows,
-        "scroll.wheelTicks": ticks,
+        "scroll.wheelTicks": ticks.length,
+        "scroll.deliveredMs": scrolling.deliveredMs,
+        "scroll.sendLateMs": scrolling.lateMs,
+        "key.deliveredMs": typing.deliveredMs,
+        "key.sendLateMs": typing.lateMs,
+        "window.focused": focused ? 1 : 0,
+        "window.frameMs": Math.round(frameMs * 10) / 10,
         "parity.replyTextEqual": chatReply === mainReply ? 1 : 0,
         "parity.replyCharacters": chatReply.length,
         "host.load1.before": loadBefore,
