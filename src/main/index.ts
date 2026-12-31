@@ -699,9 +699,9 @@ const {
   ownNotificationRules: () => services?.notificationRules.savedRules(OWNER_NOTIFICATION_KEY) ?? null,
 });
 
-function workingAgents(): AgentSummary[] {
+function quitWarningAgents(): AgentSummary[] {
   if (!services) return [];
-  return [...services.service.workingAgents(), ...(services.localServers?.workingAgents() ?? [])];
+  return [...services.service.quitWarningAgents(), ...(services.localServers?.quitWarningAgents() ?? [])];
 }
 
 function quitGuard(): QuitGuard {
@@ -738,7 +738,7 @@ const windows = createMainWindowController({
   },
   reportError: (message, error) => logger.error(message, toLogValue(error)),
   quitFromShortcut: () => quitFor("shortcut"),
-  workingAgents,
+  workingAgents: quitWarningAgents,
   quitGuard,
   onHiddenWhileWorking: (hidden) => backgroundTray?.setHiddenWhileWorking(hidden),
 });
@@ -1076,6 +1076,7 @@ async function registerIpcHandlers(
     crm,
     email,
     routineResults,
+    analytics,
   }: ApplicationServices,
   ipcHandlersModule?: Promise<typeof import("./ipc/all-ipc-handlers")> | null,
 ): Promise<void> {
@@ -1269,6 +1270,7 @@ async function registerIpcHandlers(
         process.platform === "darwin" && systemPreferences.getMediaAccessStatus("screen") === "granted",
       openExternal: (url) => shell.openExternal(url),
       permissionHelp: computerUsePermissionHelp,
+      onPermissionReset: (report) => analytics.handlePermissionReset(report),
     }),
     ...macAutomationIpcHandlers({ platform: process.platform }),
     ...backgroundProcessIpcHandlers({
@@ -2341,6 +2343,8 @@ if (!hasSingleInstanceLock) {
         onRequest: (report) => built.analytics.handleGlideRequest(report),
       });
       if (stopGlideAnalytics) teardown.push(0, "glide analytics listener", stopGlideAnalytics);
+      const stopWisperAnalytics = built.wisper?.onSession((report) => built.analytics.handleWisperSession(report));
+      if (stopWisperAnalytics) teardown.push(0, "wisper analytics listener", stopWisperAnalytics);
       host.on("changed", onHostChanged);
       if (!runsAsServer) {
         service.on("liveVoice", forwardVoiceLiveEvent);
@@ -2534,7 +2538,7 @@ if (!hasSingleInstanceLock) {
           interfaceSize,
           language.translate,
           () => windowHolder.current,
-          workingAgents,
+          quitWarningAgents,
           quitGuard,
           quitFor,
           askScreenMenu,

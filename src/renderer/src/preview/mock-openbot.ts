@@ -1960,6 +1960,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     },
     wisper: {
       configure: async (config) => (config ? "on" : "off"),
+      fnKeyDown: async () => false,
       overlayReady: async () => undefined,
       onState: () => () => undefined,
       paste: async ({ text }) => (text.trim() ? { ok: true } : { ok: false, reason: "empty" }),
@@ -2174,6 +2175,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       reopenPermissionPane: async () => undefined,
       openPermissionPane: async (permission) => {
         grantedComputerUsePermissions.add(permission);
+        return computerUseState();
+      },
+      resetPermission: async (permission) => {
+        grantedComputerUsePermissions.delete(permission);
         return computerUseState();
       },
       setPermissionGuideVisible: async () => undefined,

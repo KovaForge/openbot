@@ -305,7 +305,7 @@ export class ClientComputerHub implements ClientComputer {
   lostComputers(memberId: string): LostClientComputer[] {
     return [...this.#lost.values()]
       .filter((lost) => lost.memberId === memberId)
-      .map(({ name, lostAt }) => ({ name, lostAt }))
+      .map(({ id, name, lostAt }) => ({ id, name, lostAt }))
       .reverse();
   }
 
@@ -537,7 +537,7 @@ export class ClientComputerHub implements ClientComputer {
     this.#onSeen?.({ memberId, computer, machineHash, hostName, tailscaleIps: [...tailscaleIps], online: false, at });
     const key = memberComputerKey(memberId, computer.id);
     this.#lost.delete(key);
-    this.#lost.set(key, { memberId, name: computer.name, lostAt: at });
+    this.#lost.set(key, { memberId, id: computer.id, name: computer.name, lostAt: at });
     for (const oldest of this.#lost.keys()) {
       if (this.#lost.size <= LOST_COMPUTER_LIMIT) break;
       this.#lost.delete(oldest);

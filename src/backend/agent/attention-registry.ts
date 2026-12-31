@@ -262,6 +262,7 @@ interface PendingPrompt {
   autoAnswer?: AutoAnswer;
   detach?: { target: LateAnswerTarget; timer?: ReturnType<typeof setTimeout> };
   expiry?: ReturnType<typeof setTimeout>;
+  waitingCalls?: Set<RequestId>;
   detached?: LateAnswerTarget;
   detachedAt?: number;
   heldForOwner?: true;
@@ -1217,6 +1218,7 @@ export interface AttentionRegistryOptions {
   ): Effect.Effect<void>;
   messagingThread?(threadId: string): boolean;
   messagingRequestTurn?(agentId: string, turnId: string): boolean;
+  channelRoutineTurn?(turnId: string): boolean;
   approvalChatThread?(agentId: string, threadId: string): string;
   emit(event: AgentEvent): void;
   emitError(code: string, error: unknown, agentId?: string): void;
@@ -1285,6 +1287,7 @@ export class AttentionRegistry {
   readonly #beforeFileChangeAccepted: NonNullable<AttentionRegistryOptions["beforeFileChangeAccepted"]>;
   readonly #messagingThread: (threadId: string) => boolean;
   readonly #messagingRequestTurn: (agentId: string, turnId: string) => boolean;
+  readonly #channelRoutineTurn: (turnId: string) => boolean;
   readonly #approvalChatThread: (agentId: string, threadId: string) => string;
   readonly #emit: (event: AgentEvent) => void;
   readonly #emitError: (code: string, error: unknown, agentId?: string) => void;
@@ -1319,6 +1322,7 @@ export class AttentionRegistry {
   readonly #approvals = new Map<RequestId, PendingApproval>();
   readonly #requestAllowances = new Set<string>();
   readonly #continuedAppSignIns = new Set<string>();
+  readonly #expiredAppSignIns = new Set<string>();
   readonly #fileChangeTargets = new WeakMap<AgentClient, FileChangeTargets>();
   readonly #userDeclinedThreads = new Set<string>();
   readonly #takeovers = new Map<RequestId, PendingBrowserTakeover>();
@@ -1348,6 +1352,7 @@ export class AttentionRegistry {
     this.#beforeFileChangeAccepted = options.beforeFileChangeAccepted ?? (() => Effect.void);
     this.#messagingThread = options.messagingThread ?? (() => false);
     this.#messagingRequestTurn = options.messagingRequestTurn ?? (() => false);
+    this.#channelRoutineTurn = options.channelRoutineTurn ?? (() => false);
     this.#approvalChatThread = options.approvalChatThread ?? ((_agentId, threadId) => threadId);
     this.#emit = options.emit;
     this.#emitError = options.emitError;
@@ -1928,7 +1933,7 @@ export class AttentionRegistry {
                         };
       const appSignIn = getString(result, "action") === "accept" ? this.#appSignIn(pending) : null;
       if (appSignIn) this.#continuedAppSignIns.add(appSignIn);
-      if (!pending.detached) pending.client.respond(pending.id, result);
+      if (!pending.detached) this.#answerCalls(pending, result);
       const heldStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
       if (heldStepId) this.#stepAnswersOnTheWay.add(heldStepId);
       this.#prompts.delete(input.requestId);
@@ -4213,6 +4218,34 @@ export class AttentionRegistry {
     return key && `${owner.turnId}\u0000${owner.agentId}\u0000${key}`;
   }
 
+  #answerCalls(pending: PendingPrompt, result: unknown): void {
+    for (const id of pending.waitingCalls ?? [pending.id]) pending.client.respond(id, result);
+  }
+
+  #openAppSignIn(client: PromptClient, appSignIn: string): PendingPrompt | undefined {
+    return [...this.#prompts.values()].find(
+      (pending) => pending.client === client && pending.waitingCalls && this.#appSignIn(pending) === appSignIn,
+    );
+  }
+
+  #leaveSharedCard(client: AgentClient, requestId: RequestId): RequestId | null {
+    for (const [cardId, pending] of this.#prompts) {
+      if (pending.client !== client || !pending.waitingCalls?.has(requestId)) continue;
+      if (pending.waitingCalls.size === 1) return cardId;
+      pending.waitingCalls.delete(requestId);
+      return null;
+    }
+    return requestId;
+  }
+
+  #runsUnattended(turnId: string): boolean {
+    return (
+      this.#routines.runsTurn(turnId) ||
+      Boolean(this.#routines.workflowStepOfTurn?.(turnId)) ||
+      this.#channelRoutineTurn(turnId)
+    );
+  }
+
   surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
     const owner = this.#requestOwner(request.params, client);
     const appSignIn = owner && this.#appSignIn(owner);
@@ -4239,6 +4272,15 @@ export class AttentionRegistry {
       if (reconnect) this.#emitError("mcp_safety_handoff", reconnect, agentId);
       return;
     }
+    if (appSignIn && this.#expiredAppSignIns.has(appSignIn)) {
+      client.respond(request.id, expiredPromptResult("mcp-elicitation"));
+      return;
+    }
+    const openSignIn = appSignIn && this.#openAppSignIn(client, appSignIn);
+    if (openSignIn) {
+      openSignIn.waitingCalls?.add(request.id);
+      return;
+    }
 
     const messageId = this.#persistQuestionPrompt(agentId, publicThreadId, turnId, request.id, questions);
     this.#expireDetachedInChat(agentId, publicThreadId, turnId, questions);
@@ -4252,8 +4294,10 @@ export class AttentionRegistry {
       turnId,
       messageId,
       questions,
+      ...(appSignIn ? { waitingCalls: new Set([request.id]) } : {}),
     };
-    if (!questions.some((question) => question.isSecret) && !codexAsksItself(params))
+    const waitsForUser = codexAsksItself(params) && !(appSignIn && this.#runsUnattended(turnId));
+    if (!questions.some((question) => question.isSecret) && !waitsForUser)
       pending.expiry = setTimeout(() => this.#expireUnanswered(request.id, pending), this.#userAnswerLimitMs);
     this.#publishPrompt(pending);
   }
@@ -4262,8 +4306,8 @@ export class AttentionRegistry {
     for (const allowance of this.#requestAllowances) {
       if (allowance.startsWith(`${turnId}\u0000`)) this.#requestAllowances.delete(allowance);
     }
-    for (const signIn of this.#continuedAppSignIns) {
-      if (signIn.startsWith(`${turnId}\u0000`)) this.#continuedAppSignIns.delete(signIn);
+    for (const signIns of [this.#continuedAppSignIns, this.#expiredAppSignIns]) {
+      for (const signIn of signIns) if (signIn.startsWith(`${turnId}\u0000`)) signIns.delete(signIn);
     }
     for (const [tabId, check] of this.#loginChecks) {
       if (check.turnId === turnId) this.#loginChecks.delete(tabId);
@@ -4632,8 +4676,10 @@ export class AttentionRegistry {
     ]);
   }
 
-  cancelRequest(client: AgentClient, requestId: RequestId, providerStoppedWaiting = false): void {
+  cancelRequest(client: AgentClient, callId: RequestId, providerStoppedWaiting = false): void {
     let changed = false;
+    const requestId = this.#leaveSharedCard(client, callId);
+    if (requestId === null) return;
     const prompt = this.#prompts.get(requestId);
     if (prompt?.client === client && !prompt.detached) {
       const staysOpen =
@@ -4772,6 +4818,8 @@ export class AttentionRegistry {
 
   #expireUnanswered(requestId: RequestId, pending: PendingPrompt): void {
     if (this.#prompts.get(requestId) !== pending || pending.saving || pending.detached) return;
+    const appSignIn = this.#appSignIn(pending);
+    if (appSignIn) this.#expiredAppSignIns.add(appSignIn);
     this.#routines.markRunningForTurn(pending.turnId);
     this.#expirePrompt(requestId, pending);
     this.#emitRuntimeSnapshot();
@@ -4807,7 +4855,7 @@ export class AttentionRegistry {
     this.#emitInputResolved("prompt", requestId, pending.agentId);
     if (pending.client.running && !pending.detached) {
       try {
-        pending.client.respond(pending.id, result);
+        this.#answerCalls(pending, result);
       } catch (error) {
         logger.warn("Unable to answer a closed prompt", { error: toLogValue(error) });
       }

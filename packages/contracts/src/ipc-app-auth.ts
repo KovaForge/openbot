@@ -548,6 +548,8 @@ export interface ComputerUseState {
 export interface ComputerUsePermissionApp {
   name: string;
   iconDataUrl: string | null;
+  macos27?: boolean;
+  canReset?: boolean;
 }
 
 export interface ComputerUseHighlightPlacement {

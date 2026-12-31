@@ -34,6 +34,7 @@ import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { useAgentActions } from "../agents/agent-actions";
 import { createAgentActivity } from "../agents/agent-activity";
 import {
+  createMissingThreadListLoading,
   createNewestThreadLoading,
   createSideThreadWaitLoading,
   sideThreadToOpen,
@@ -144,7 +145,8 @@ export function WorkspaceSidebar(props: {
   const muteSupported = () => activeServerSupportsCapability(AGENT_NOTIFICATION_LEVELS_CAPABILITY);
   const hideAllowed = () =>
     activeServerSupportsCapability(AGENT_HIDDEN_CAPABILITY) && serverRoleCanAdminister(activeServer());
-  const { pendingPrompts, approvals, answerPromptRequest, respondToApprovalRequest, wholeApproval } = useTurns();
+  const { workingAgentIds, pendingPrompts, approvals, answerPromptRequest, respondToApprovalRequest, wholeApproval } =
+    useTurns();
   const mediaApproval = useDesktopMediaApproval();
   const { agentUnreadReplies, markAgentChatRead, markAgentChatUnread, markAllAgentMessagesRead } = useConversation();
   const { directPeople, teamPresence } = usePresence();
@@ -271,6 +273,13 @@ export function WorkspaceSidebar(props: {
   const waits = createMemo(() => threadWaitsOf(pendingPrompts(), approvals()));
   createSideThreadWaitLoading({ tasks: () => agentTasks, agents: agentList, waits });
   createNewestThreadLoading({ tasks: () => agentTasks, agents: agentList });
+  createMissingThreadListLoading({
+    tasks: () => agentTasks,
+    agentIds: () => {
+      const working = new Set(workingAgentIds());
+      return agentList().flatMap((agent) => (working.has(agent.id) ? [agent.id] : []));
+    },
+  });
   const channelWaits = createMemo(() => sidebarChannelWaits({ channels: visibleChannels(), ...waits() }));
   const activeServerReachable = () => {
     const server = activeServer();

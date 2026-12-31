@@ -354,6 +354,34 @@ export function separateRequestTasks(tasks: readonly ChannelTask[], root: Channe
   );
 }
 
+export function refusedContext(
+  store: ChannelStore,
+  channelId: string,
+  agent: Pick<AgentSummary, "id" | "provider"> | undefined,
+  currentTaskId: string,
+): { taskIds: ReadonlySet<string>; hides: (message: ChannelMessage) => boolean } {
+  const requests = new Map<string, string[]>();
+  const turns = new Set<string>();
+  const any =
+    agent?.provider === "claude" &&
+    store
+      .assignmentsInStates(channelId, ["failed"])
+      .some((attempt) => attempt.refusedMessageIds && attempt.agentId === agent.id);
+  for (const attempt of any ? store.agentAssignments(channelId, agent.id) : []) {
+    const { taskId, state, turnId, refusedMessageIds } = attempt;
+    if (taskId === currentTaskId) continue;
+    if (state === "completed") requests.delete(taskId);
+    if (!refusedMessageIds) continue;
+    if (turnId) turns.add(turnId);
+    requests.set(taskId, [...(requests.get(taskId) ?? []), ...refusedMessageIds]);
+  }
+  const messages = new Set([...requests.values()].flat());
+  return {
+    taskIds: new Set(requests.keys()),
+    hides: ({ id, message }) => messages.has(id) || (message.turnId !== undefined && turns.has(message.turnId)),
+  };
+}
+
 function isAgentNote(message: ChannelMessage): boolean {
   return message.author.kind === "agent" && message.taskId === null && message.message.author === "assistant";
 }
@@ -588,7 +616,9 @@ export class ChannelHistory {
             ),
         hidden ? hidden.sequence - 1 : Number.POSITIVE_INFINITY,
       );
-      recent = recent.filter((message) => !sibling(message));
+      const refused = yield* channelSync(() => refusedContext(dependencies.store, channel.id, agent, task.id));
+      const refusedLeftOut = recent.some(refused.hides);
+      recent = recent.filter((message) => !sibling(message) && !refused.hides(message));
       const brief = ({ id, ownerAgentId, state, instruction }: ChannelTask) => ({
         id,
         ownerAgentId,
@@ -612,6 +642,7 @@ export class ChannelHistory {
         .filter(
           (item) =>
             (item.state === "paused" || item.state === "cancelled") &&
+            !refused.taskIds.has(item.id) &&
             recentRoots.has(item.rootTaskId) &&
             channelWorkOwners(item, tasks).has(agent.id),
         )
@@ -690,9 +721,10 @@ export class ChannelHistory {
         const update = seen !== null;
         const factsChanged = !update || delivered?.channelFacts !== channelFacts;
         const memoriesChanged = memoriesShown && (!update || delivered?.channelMemories !== channelMemories);
-        const wasIsolated = update && delivered?.channelFacts?.endsWith(',"isolated":true}') === true;
-        const hadBrowserRule = update && delivered?.channelFacts?.includes('"browser":{') === true;
-        const hadFolders = update && delivered?.channelFacts?.includes('"folders":[') === true;
+        const factsRemoved = update && delivered?.channelFacts === null;
+        const wasIsolated = factsRemoved || (update && delivered?.channelFacts?.endsWith(',"isolated":true}') === true);
+        const hadBrowserRule = factsRemoved || (update && delivered?.channelFacts?.includes('"browser":{') === true);
+        const hadFolders = factsRemoved || (update && delivered?.channelFacts?.includes('"folders":[') === true);
         const browserRule = channelBrowserRule(channel, agent.id);
         const unread =
           seen === null
@@ -732,7 +764,7 @@ export class ChannelHistory {
           openBotChannelAssignmentLead(update && (resumed || stoppedEarly) ? "resumed" : update ? "new" : "initial"),
           ...(resumed ? [RESUMED_ASSIGNMENT_NOTE] : stoppedEarly ? [STOPPED_EARLY_ASSIGNMENT_NOTE] : []),
           `Current assignment:\n${assignment}`,
-          ...(update ? [] : [rules.join("\n")]),
+          ...(update && !factsRemoved ? [] : [rules.join("\n")]),
           JSON.stringify({
             ...(factsChanged ? { channel: channelBlock } : {}),
             agentId: agent.id,
@@ -788,6 +820,11 @@ export class ChannelHistory {
           ...(scopedOlderCursor !== null
             ? [
                 `Older messages in scope were not checked; read via channel_history(beforeSequence: ${scopedOlderCursor}).`,
+              ]
+            : []),
+          ...(seen === null && refusedLeftOut
+            ? [
+                "Earlier requests to you that the safety check of your model provider refused are left out here. When a person refers to one of them, ask the person to send it again in different words.",
               ]
             : []),
           seen === null

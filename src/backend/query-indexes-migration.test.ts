@@ -232,7 +232,7 @@ describe("query indexes migration", () => {
     expect(db.prepare("SELECT version FROM schema_migrations WHERE version = 82").all()).toEqual([]);
     db.exec("DROP TRIGGER fail_marker");
     migrateOpenBotDatabase(db);
-    expect(rows(db)).toEqual(before);
+    expect(rows(db)).toEqual(keptRows(before));
     expect(indexes(db, NEW_INDEXES)).toEqual(NEW_INDEXES);
     expect(indexes(db, DROPPED_INDEXES)).toEqual([]);
     expectHealthy(db);
@@ -250,7 +250,7 @@ describe("query indexes migration", () => {
     expect(rows(db)).toEqual(before);
     db.exec("DROP TABLE channel_messages_unread");
     migrateOpenBotDatabase(db);
-    expect(rows(db)).toEqual(before);
+    expect(rows(db)).toEqual(keptRows(before));
     expect(indexes(db, NEW_INDEXES)).toEqual(NEW_INDEXES);
     expectHealthy(db);
   });
