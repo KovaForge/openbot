@@ -6,7 +6,7 @@ import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } fr
 import { readScriptArguments } from "../script-arguments";
 
 const USAGE =
-  "Usage: bun scripts/dev-automation/blood-chat-compare.ts [--pairs=12] [--arms=ab|aa|pulse|motion] [--exploratory] [--resume] [--noise=<aa-label>] [--max-retries=3] [--label=<name>]";
+  "Usage: bun scripts/dev-automation/blood-chat-compare.ts [--pairs=12] [--arms=ab|aa|pulse|motion|mission] [--exploratory] [--resume] [--noise=<aa-label>] [--max-retries=3] [--label=<name>]";
 const OPTIONS = {
   pairs: { type: "string" },
   arms: { type: "string" },
@@ -373,7 +373,10 @@ if (parsed) {
   const chats: [Arm, Arm] = same ? ["stock", "stock"] : ["stock", "blood"];
   // Mission Control with Motion off against Motion on.
   const mission: [Arm, Arm] = ["still", "motion"];
-  const arms = parsed.values.arms === "motion" ? mission : parsed.values.arms === "pulse" ? heartbeat : chats;
+  // Stock chat against Mission Control with its effects on, the comparison Mike asked for.
+  const effects: [Arm, Arm] = ["stock", "motion"];
+  const armPairs: Record<string, [Arm, Arm]> = { pulse: heartbeat, motion: mission, mission: effects };
+  const arms = armPairs[parsed.values.arms ?? ""] ?? chats;
   const noiseGate = readNoiseGate(parsed.values.noise);
   const out = resolve(BENCH_DIR, `${label}-summary`);
   const state: SessionState = (resume ? loadResumedState(`${out}.json`, arms, exploratory) : null) ?? {
