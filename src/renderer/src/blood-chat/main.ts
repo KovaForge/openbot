@@ -5,6 +5,7 @@ import { createComposer } from "./composer";
 import wasmUrl from "./generated/blood_chat.wasm?url";
 import { createTranscript, rowSource } from "./transcript";
 import { createView } from "./view";
+import { createVitals } from "./vitals";
 import { loadTranscriptModule } from "./wasm";
 
 const PAGE_SIZE = 50;
@@ -27,6 +28,7 @@ async function start(): Promise<void> {
   const api = window.bloodChat;
   const scroller = element<HTMLElement>(".conversation-scroll");
   const status = element<HTMLElement>("[data-status]");
+  createVitals(element("[data-vitals]"), element("[data-vitals-toggle]"));
   const module = await loadTranscriptModule(await (await fetch(wasmUrl)).arrayBuffer());
   const transcript = createTranscript(api.agentId);
   const view = createView(

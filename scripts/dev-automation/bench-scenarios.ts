@@ -1601,14 +1601,29 @@ function percentile(values: number[], fraction: number): number {
   return Math.round((sorted[Math.ceil(sorted.length * fraction) - 1] ?? 0) * 10) / 10;
 }
 
-function bloodChat(arm: "stock" | "blood"): Scenario {
+const RUNNING_ANIMATIONS = `document.getAnimations().filter((animation) => animation.playState === "running").length`;
+const HEARTBEAT_TOGGLE = "[data-vitals-toggle]";
+const IDLE_CPU_MS = 5 * SECOND;
+const PROCESS_CPU = `(() => {
+  const { app, BrowserWindow } = require("electron");
+  const chat = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("window=chat"));
+  const pid = chat?.webContents.getOSProcessId();
+  const metrics = app.getAppMetrics();
+  return {
+    chat: metrics.find((metric) => metric.pid === pid)?.cpu.percentCPUUsage ?? 0,
+    gpu: metrics.find((metric) => metric.type === "GPU")?.cpu.percentCPUUsage ?? 0,
+  };
+})()`;
+
+function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
+  const stock = arm === "stock";
   const agentId = scaleAgent(1);
   let logPath = "";
   return {
     id: `s21-blood-chat-${arm}`,
     description: `Chat window (${arm}) on 3,000 messages: open, ${BLOOD_KEYS} keys during a stream, scroll during a stream`,
     seed: scaled("agents:1,messages:3000"),
-    switches: arm === "blood" ? ["--blood-chat"] : [],
+    switches: stock ? [] : ["--blood-chat"],
     prepare: async (scenarioDirectory) => {
       const codex = await writeFakeCodex(join(scenarioDirectory, "fake-codex"), {
         deltaMs: STREAM_DELTA_MS,
@@ -1628,7 +1643,7 @@ function bloodChat(arm: "stock" | "blood"): Scenario {
       await context.evaluate(`window.openbot.openChatWindow(${json({ serverId: "local", agentId })}).then(() => null)`);
       const chat = await chatWindowPage(context, agentId);
       await chat.locator("[data-chat-search-message]").last().waitFor();
-      const composer = chat.locator(arm === "blood" ? "textarea" : COMPOSER_EDITOR).first();
+      const composer = chat.locator(stock ? COMPOSER_EDITOR : "textarea").first();
       await composer.click();
       await chat.keyboard.type("x");
       await chat.waitForFunction(
@@ -1636,10 +1651,14 @@ function bloodChat(arm: "stock" | "blood"): Scenario {
           const box = document.querySelector(selector);
           return (box instanceof HTMLTextAreaElement ? box.value : (box?.textContent ?? "")).includes("x");
         },
-        arm === "blood" ? "textarea" : COMPOSER_EDITOR,
+        stock ? COMPOSER_EDITOR : "textarea",
       );
       const usableMs = Date.now() - openedAt;
       await chat.keyboard.press("Backspace");
+      if (arm === "pulse") {
+        await chat.locator(HEARTBEAT_TOGGLE).click();
+        await composer.click();
+      }
       await context.wait(3 * SECOND);
 
       await chat.evaluate(KEY_PROBE);
@@ -1674,6 +1693,7 @@ function bloodChat(arm: "stock" | "blood"): Scenario {
         await chat.mouse.wheel(0, Date.now() < turnAt ? -400 : 400);
         await context.wait(50);
       }
+      const animations = await chat.evaluate<number>(RUNNING_ANIMATIONS);
       const scroll = await chat.evaluate<{
         stallPer10s: number;
         longest: number;
@@ -1709,7 +1729,14 @@ function bloodChat(arm: "stock" | "blood"): Scenario {
         const pid = chat?.webContents.getOSProcessId();
         return app.getAppMetrics().find((metric) => metric.pid === pid)?.memory.workingSetSize ?? 0;
       })()`);
+      await context.inspector?.evaluate(PROCESS_CPU);
+      await context.wait(IDLE_CPU_MS);
+      const idle = await context.inspector?.evaluate(PROCESS_CPU);
+      const idleCpu = (key: "chat" | "gpu") => Math.round(Number(isDynamicRecord(idle) ? idle[key] : 0) * 10) / 10;
       context.record({
+        "vitals.runningAnimations": animations,
+        "chat.idleCpuPercent": idleCpu("chat"),
+        "gpu.idleCpuPercent": idleCpu("gpu"),
         "chat.rendererMb": Math.round(Number(memoryKb ?? 0) / 1024),
         "open.usableMs": usableMs,
         "key.visibleP95Ms": percentile(keys, 0.95),
@@ -1846,6 +1873,32 @@ function bloodChatParity(): Scenario {
       );
       await chat.screenshot({ path: join(dirname(logPath), "blood-chat.png") });
       context.logger.info(`screenshot ${join(dirname(logPath), "blood-chat.png")}`);
+      const running = () => chat.evaluate<number>(RUNNING_ANIMATIONS);
+      const toggle = chat.locator(HEARTBEAT_TOGGLE);
+      check(
+        "heartbeatOffByDefault",
+        (await toggle.getAttribute("aria-pressed")) === "false" && (await running()) === 0,
+      );
+      await toggle.click();
+      await context.wait(SECOND);
+      check("heartbeatRunsWhenOn", (await running()) === 4);
+      await chat.screenshot({ path: join(dirname(logPath), "blood-chat-heartbeat.png") });
+      context.logger.info(`screenshot ${join(dirname(logPath), "blood-chat-heartbeat.png")}`);
+      await chat.emulateMedia({ reducedMotion: "reduce" });
+      check("heartbeatStillWithReducedMotion", (await running()) === 0);
+      await chat.screenshot({ path: join(dirname(logPath), "blood-chat-reduced.png") });
+      context.logger.info(`screenshot ${join(dirname(logPath), "blood-chat-reduced.png")}`);
+      await chat.emulateMedia({ reducedMotion: "no-preference" });
+      const report = async (state: "hidden" | "visible") => {
+        await chat.evaluate(
+          `(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "${state}" }); document.dispatchEvent(new Event("visibilitychange")); })()`,
+        );
+        await context.wait(SECOND);
+      };
+      await report("hidden");
+      check("heartbeatStopsWhenHidden", (await running()) === 0);
+      await report("visible");
+      check("heartbeatResumesWhenShown", (await running()) === 4);
       const address = chat.url();
       await chat.evaluate(`location.search = "?agent=other"`);
       await context.wait(SECOND);
@@ -1860,6 +1913,7 @@ export const SCENARIOS: Scenario[] = [
   bloodChatParity(),
   bloodChat("stock"),
   bloodChat("blood"),
+  bloodChat("pulse"),
   {
     id: "s0-smoke",
     description: "Harness check: showcase seed, idle 20 s",

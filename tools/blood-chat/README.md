@@ -11,6 +11,12 @@ electron . --blood-chat          # the chat window uses the prototype
 electron . --blood-chat=<agentId>  # also opens that chat
 ```
 
+## Heartbeat presentation
+
+The `Heartbeat` button shows a small heart with branching arteries above the transcript. It is off by
+default and the choice stays on this computer. It uses CSS `transform` and `opacity` only, so no
+script runs for each frame. It stays still with reduced motion, and stops when the window is hidden.
+
 ## Check
 
 ```sh
@@ -18,6 +24,7 @@ bun scripts/blood-chat-e2e.ts
 bun run dev:bench --scenario=s22-blood-parity --runs=1
 bun scripts/dev-automation/blood-chat-compare.ts --arms=aa --pairs=6
 bun scripts/dev-automation/blood-chat-compare.ts --pairs=12
+bun scripts/dev-automation/blood-chat-compare.ts --arms=pulse --pairs=12
 ```
 
 The comparison refuses to run at a 1-minute load of 3 or more. `--exploratory` overrides that and

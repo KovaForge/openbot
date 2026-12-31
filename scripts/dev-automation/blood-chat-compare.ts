@@ -6,7 +6,7 @@ import { type DynamicRecord, isDynamicRecord, isNumber } from "@openbot/contract
 import { readScriptArguments } from "../script-arguments";
 
 const USAGE =
-  "Usage: bun scripts/dev-automation/blood-chat-compare.ts [--pairs=12] [--arms=ab|aa] [--exploratory] [--label=<name>]";
+  "Usage: bun scripts/dev-automation/blood-chat-compare.ts [--pairs=12] [--arms=ab|aa|pulse] [--exploratory] [--label=<name>]";
 const OPTIONS = {
   pairs: { type: "string" },
   arms: { type: "string" },
@@ -26,11 +26,15 @@ const REPORTED = [
   "scroll.blankFrames",
   "scroll.rowsSeen",
   "scroll.wheelTicks",
+  "key.visibleP50Ms",
+  "vitals.runningAnimations",
+  "chat.idleCpuPercent",
+  "gpu.idleCpuPercent",
   "chat.rendererMb",
   "parity.replyTextEqual",
 ];
 
-type Arm = "stock" | "blood";
+type Arm = "stock" | "blood" | "pulse";
 type Values = Record<string, number>;
 
 function record(value: unknown): DynamicRecord {
@@ -84,7 +88,9 @@ if (parsed) {
   const same = parsed.values.arms === "aa";
   const exploratory = parsed.values.exploratory ?? false;
   const label = parsed.values.label ?? `blood-compare-${Date.now()}`;
-  const arms: [Arm, Arm] = same ? ["stock", "stock"] : ["stock", "blood"];
+  const heartbeat: [Arm, Arm] = ["blood", "pulse"];
+  const chats: [Arm, Arm] = same ? ["stock", "stock"] : ["stock", "blood"];
+  const arms = parsed.values.arms === "pulse" ? heartbeat : chats;
   const load = loadavg()[0] ?? 0;
   if (!exploratory && load >= QUIET_LOAD) {
     throw new Error(`Load is ${load.toFixed(1)}. Wait for under ${QUIET_LOAD}, or pass --exploratory.`);
