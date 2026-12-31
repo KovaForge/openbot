@@ -1561,7 +1561,7 @@ const KEY_PROBE = `(() => {
   }, true);
 })()`;
 const SCROLL_PROBE = `(() => {
-  const probe = { stall: 0, longest: 0, blank: 0, frames: 0, started: performance.now(), stopped: false };
+  const probe = { rows: new Set(), stall: 0, longest: 0, blank: 0, frames: 0, started: performance.now(), stopped: false };
   window.__scrollProbe = probe;
   let last = probe.started;
   const scroller = document.querySelector('main[aria-label="Conversation"] .conversation-scroll');
@@ -1574,7 +1574,9 @@ const SCROLL_PROBE = `(() => {
     if (gap > 50) probe.stall += gap - 16.7;
     const box = scroller.getBoundingClientRect();
     const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-    if (!hit?.closest("[data-chat-search-message]")) probe.blank += 1;
+    const row = hit?.closest("[data-chat-search-message]");
+    if (row) probe.rows.add(row.dataset.chatSearchMessage);
+    else probe.blank += 1;
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -1583,7 +1585,7 @@ const SCROLL_READING = `(() => {
   const probe = window.__scrollProbe;
   probe.stopped = true;
   const seconds = (performance.now() - probe.started) / 1000;
-  return { stallPer10s: (probe.stall / seconds) * 10, longest: probe.longest, blank: probe.blank, frames: probe.frames };
+  return { stallPer10s: (probe.stall / seconds) * 10, longest: probe.longest, blank: probe.blank, frames: probe.frames, rows: probe.rows.size };
 })()`;
 
 function keyGaps(count: number): number[] {
@@ -1656,25 +1658,42 @@ function bloodChat(arm: "stock" | "blood"): Scenario {
 
       sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
       await context.wait(SECOND);
+      await chat.evaluate(
+        `(() => { const node = document.querySelector(".conversation-scroll"); node.scrollTop = node.scrollHeight; })()`,
+      );
+      await context.wait(2 * SECOND);
       await chat.evaluate(SCROLL_PROBE);
       const box = await chat.locator(".conversation-scroll").first().boundingBox();
       if (!box) throw new Error("The chat window has no visible transcript.");
       await chat.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      const turnAt = Date.now() + BLOOD_SCROLL_MS / 2;
       const until = Date.now() + BLOOD_SCROLL_MS;
-      for (let step = 0; Date.now() < until; step += 1) {
-        await chat.mouse.wheel(0, Math.floor(step / 20) % 2 === 0 ? -400 : 400);
+      let ticks = 0;
+      while (Date.now() < until) {
+        ticks += 1;
+        await chat.mouse.wheel(0, Date.now() < turnAt ? -400 : 400);
         await context.wait(50);
       }
-      const scroll = await chat.evaluate<{ stallPer10s: number; longest: number; blank: number; frames: number }>(
-        SCROLL_READING,
-      );
+      const scroll = await chat.evaluate<{
+        stallPer10s: number;
+        longest: number;
+        blank: number;
+        frames: number;
+        rows: number;
+      }>(SCROLL_READING);
       await chat.mouse.wheel(0, 1_000_000);
       await poll("the second fake stream to end", 3 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 2);
       await poll("the second turn to settle", 2 * MINUTE, SECOND, () => turnsEnded(context, sent));
       await context.wait(3 * SECOND);
       await chat.mouse.wheel(0, 1_000_000);
       await context.wait(2 * SECOND);
-      const words = async (read: Promise<string>) => (await read).replace(/\s+/gu, " ").trim();
+      const words = async (read: Promise<string>) =>
+        (await read)
+          .replace(/\s+/gu, " ")
+          .replace(/Copy as Markdown|Copy as CSV|↕/gu, "")
+          .replace(/[A-Za-z]+ Copy /gu, "")
+          .replace(/\s+/gu, " ")
+          .trim();
       const chatReply = await words(chat.evaluate<string>(LAST_AGENT_REPLY));
       const mainReply = await words(context.evaluate<string>(LAST_AGENT_REPLY));
       if (chatReply !== mainReply) {
@@ -1700,6 +1719,8 @@ function bloodChat(arm: "stock" | "blood"): Scenario {
         "scroll.longestGapMs": Math.round(scroll.longest),
         "scroll.blankFrames": scroll.blank,
         "scroll.frames": scroll.frames,
+        "scroll.rowsSeen": scroll.rows,
+        "scroll.wheelTicks": ticks,
         "parity.replyTextEqual": chatReply === mainReply ? 1 : 0,
         "parity.replyCharacters": chatReply.length,
         "host.load1.before": loadBefore,
@@ -1791,8 +1812,11 @@ function bloodChatParity(): Scenario {
       const area = await scroller.boundingBox();
       if (!area) throw new Error("The chat window has no visible transcript.");
       await chat.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+      const fromBottom = () => scroller.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
       await chat.mouse.wheel(0, -1_500);
       await context.wait(SECOND);
+      checks["parity.debug.wheelPx"] = await fromBottom();
+      check("wheelScrollsUpWhileStreaming", (await fromBottom()) > 1_000);
       const holds = async (during: () => Promise<void>) => {
         const before = await chat.evaluate<{ id: string; offset: number } | null>(ANCHOR);
         await during();

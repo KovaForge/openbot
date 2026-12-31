@@ -21,7 +21,14 @@ const METRICS = [
   { key: "scroll.stallMsPer10s", winMs: 100, winShare: 0.5, lossMs: 50, headroom: 50 },
   { key: "open.usableMs", winMs: 150, winShare: 0.2, lossMs: 100, headroom: 300 },
 ] as const;
-const REPORTED = ["scroll.longestGapMs", "scroll.blankFrames", "chat.rendererMb", "parity.replyTextEqual"];
+const REPORTED = [
+  "scroll.longestGapMs",
+  "scroll.blankFrames",
+  "scroll.rowsSeen",
+  "scroll.wheelTicks",
+  "chat.rendererMb",
+  "parity.replyTextEqual",
+];
 
 type Arm = "stock" | "blood";
 type Values = Record<string, number>;
