@@ -17,10 +17,33 @@ The `Heartbeat` button shows a small heart with branching arteries above the tra
 default and the choice stays on this computer. It uses CSS `transform` and `opacity` only, so no
 script runs for each frame. It stays still with reduced motion, and stops when the window is hidden.
 
+## Mission control state feed
+
+`window.bloodChat.onMissionState(listener)` sends an initial state and then sends changed states.
+Call its returned function to stop the feed. No layout subscribes yet. The feed uses the desktop
+bridge for the server that owns the Blood window and reads the active channel pages and changed
+channels. It returns state, approval and question counts, visible channel task handoffs, and quota
+windows when the provider reports them. It sends no transcript text, question text, approval
+commands, or workspace paths.
+
+- `waiting` means the bridge reported a pending human input, approval, or browser takeover.
+  A channel dependency or queue hold is `blocked`.
+- Direct streaming is available for the open chat. Channel streaming comes from visible reply
+  messages. Other direct chats and private side threads have no live reply stream here.
+- Channel handoffs require a task and its request author or parent assignment in the visible
+  page. The bridge does not supply an independent handoff log or partial replies that have not
+  yet reached channel history. Direct completion is available after a turn ends during the
+  subscription.
+- Quota windows reflect readings the desktop bridge received for the matching provider and
+  account. An empty set means no usable reading. Some quotas cover a shared provider pool.
+- `activityComplete` records receipt of a runtime snapshot. `attentionComplete` reports whether
+  the host included all pending attention items in that snapshot.
+
 ## Check
 
 ```sh
 bun scripts/blood-chat-e2e.ts
+bun scripts/blood-mission-feed-e2e.ts
 bun run dev:bench --scenario=s22-blood-parity --runs=1
 bun scripts/dev-automation/blood-chat-compare.ts --arms=aa --pairs=6 --label=noise-aa
 bun scripts/dev-automation/blood-chat-compare.ts --pairs=12 --noise=noise-aa --label=ab-12
