@@ -20,7 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Merged | Direct PR |
+| [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
@@ -94,8 +94,8 @@ the title opens the task. Inside the task, the answer to an agent's message has 
 also told that you read its answer, so it names who acts. Older copies get the line too. The phone app does
 not show the line.
 
-- Status: Merged
-- Upstream PR: Yes. The copy comes from upstream, so this is an upstream bug.
+- Status: Live
+- Upstream PR: Open as [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561). The copy comes from upstream, so this is an upstream bug.
 
 ## 30 December 2026
 
