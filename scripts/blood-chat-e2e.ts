@@ -85,6 +85,11 @@ assert.ok((await blocks("```a``` starts this line"))[0]?.includes("starts this l
 assert.equal((await blocks("Before\n```ts\nconst a = 1;\n```")).length, 2);
 assert.ok((await blocks("- item\n  ```\n  code\n  ```"))[0]?.includes("<li>"));
 
+for (const label of ["código", "漢字", "🦀", "ts 漢字"]) {
+  const [html] = await blocks(`\`\`\`${label}\nx\n\`\`\``);
+  assert.ok(html?.startsWith("<pre><code>") && html.includes("x"), label);
+}
+
 assert.equal(allowedEvent({ type: "conversation-invalidated", agentId: "a", revision: 9 }, "a"), true);
 assert.equal(allowedEvent({ type: "conversation-invalidated", agentId: "b", revision: 9 }, "a"), false);
 const sideDelta = { ...delta("side", 9), type: "agent-task-conversation-delta" as const, taskId: "task" };

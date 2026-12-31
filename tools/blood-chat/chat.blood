@@ -168,7 +168,7 @@ priv fn push_escaped(mut out: str, text: str) {
 priv fn render_code(source: str, open: Fence) -> str {
     let lines = source.lines()
     let cut: u64 = 0
-    while cut < open.info.len() && !open.info[cut..open.info.len()].starts_with(" ") {
+    while cut < open.info.len() && open.info.byte(cut) != 32 {
         cut += 1
     }
     let language = open.info[0..cut]
