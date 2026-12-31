@@ -33,7 +33,7 @@ describe("atomic commit rule", () => {
     expect(context.take(thread, {})).toEqual([]);
     context.noteCompaction(thread);
     expect(context.take(thread, {}).join("\n")).toContain(rule);
-    expect(context.contextAfterCompaction(thread)).toContain(rule);
+    expect(context.restoreAfterCompaction(thread, undefined)).toContain(rule);
   });
 
   it("reaches a running session on its next turn, and takes the rule back", () => {
