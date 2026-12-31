@@ -56,6 +56,10 @@ const REPORTED = [
   "gpu.idleCpuPercent",
   "chat.rendererMb",
   "parity.replyTextEqual",
+  "map.redraws",
+  "map.statusP95Ms",
+  "map.paintP95Ms",
+  "map.paintMaxMs",
   "host.load1.before",
   "host.load1.after",
 ];

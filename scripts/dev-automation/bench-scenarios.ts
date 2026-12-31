@@ -1617,7 +1617,8 @@ const FRAME_INTERVAL = `new Promise((resolve) => {
   requestAnimationFrame(frame);
 })`;
 const SCROLL_PROBE = `(() => {
-  const scroller = document.querySelector('main[aria-label="Conversation"] .conversation-scroll');
+  const scroller = document.querySelector('[aria-label="Conversation"] .conversation-scroll');
+  if (!scroller) throw new Error("The scroll probe found no transcript.");
   const probe = { rows: new Set(), stall: 0, longest: 0, blank: 0, frames: 0, distance: 0, lastTop: scroller?.scrollTop ?? 0, started: performance.now(), stopped: false };
   window.__scrollProbe = probe;
   let last = probe.started;
@@ -1685,7 +1686,7 @@ const HEARTBEAT_TOGGLE = "[data-vitals-toggle]";
 const IDLE_CPU_MS = 5 * SECOND;
 const PROCESS_CPU = `(() => {
   const { app, BrowserWindow } = require("electron");
-  const chat = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("window=chat"));
+  const chat = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().match(/window=chat|blood-mission/u));
   const pid = chat?.webContents.getOSProcessId();
   const metrics = app.getAppMetrics();
   return {
@@ -1698,11 +1699,12 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
   const stock = arm === "stock";
   const mission = arm === "still" || arm === "motion";
   const agentId = scaleAgent(1);
+  const withChannel = process.env.OPENBOT_BLOOD_CHANNEL === "1";
   let logPath = "";
   return {
     id: `s21-blood-chat-${arm}`,
     description: `Chat window (${arm}) on 3,000 messages: open, ${BLOOD_KEYS} keys during a stream, scroll during a stream`,
-    seed: scaled("agents:1,messages:3000"),
+    seed: scaled(withChannel ? "agents:3,messages:3000,channels:1,channelMessages:100" : "agents:1,messages:3000"),
     switches: stock ? [] : [mission ? `--blood-mission=${agentId}` : "--blood-chat"],
     prepare: async (scenarioDirectory) => {
       const codex = await writeFakeCodex(join(scenarioDirectory, "fake-codex"), {
@@ -1716,6 +1718,28 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
     act: async (context) => {
       const loadBefore = loadavg()[0] ?? 0;
       await useProvider(context, [agentId], "codex", PREFERRED_MODELS.codex);
+      let channelSend = async () => {};
+      if (withChannel) {
+        const channels = await context.evaluate<{ id: string; members: { agentId: string }[] }[]>(
+          "window.openbot.agent.listChannels()",
+        );
+        const channel = channels.find((one) => one.members.some((member) => member.agentId !== agentId));
+        const recipient = channel?.members.find((member) => member.agentId !== agentId)?.agentId;
+        if (!channel || !recipient) throw new Error("The seed has no channel with a second agent.");
+        await useProvider(context, [recipient], "codex", PREFERRED_MODELS.codex);
+        channelSend = async () => {
+          const command = {
+            type: "send",
+            operationId: crypto.randomUUID(),
+            channelId: channel.id,
+            text: SHORT_REPLY_PROMPT,
+            recipientAgentId: recipient,
+            replyToMessageId: null,
+            attachmentDraftIds: [],
+          };
+          await context.evaluate(`window.openbot.agent.channelCommand(${json(command)}).then(() => null)`);
+        };
+      }
       await openAgent(context, agentId);
       await context.wait(5 * SECOND);
 
@@ -1748,6 +1772,8 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
       const frameMs = await chat.evaluate<number>(FRAME_INTERVAL);
 
       await chat.evaluate(KEY_PROBE);
+      if (mission) await chat.evaluate(`document.body.setAttribute("data-timing", "")`);
+      await channelSend();
       let sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
       await context.wait(SECOND);
       let keyAt = 0;
@@ -1772,6 +1798,7 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
       await chat.keyboard.press("ControlOrMeta+A");
       await chat.keyboard.press("Backspace");
 
+      await channelSend();
       sent = await sendToAgents(context, [agentId], SHORT_REPLY_PROMPT);
       await context.wait(SECOND);
       await chat.evaluate(
@@ -1804,7 +1831,7 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
       const words = async (read: Promise<string>) =>
         (await read)
           .replace(/\s+/gu, " ")
-          .replace(/Copy as Markdown|Copy as CSV|↕/gu, "")
+          .replace(/Copy (?:as )?(?:Markdown|CSV)|↕/gu, "")
           .replace(/[A-Za-z]+ Copy /gu, "")
           .replace(/\s+/gu, " ")
           .trim();
@@ -1819,7 +1846,7 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
       }
       const memoryKb = await context.inspector?.evaluate(`(() => {
         const { app, BrowserWindow } = require("electron");
-        const chat = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().includes("window=chat"));
+        const chat = BrowserWindow.getAllWindows().find((window) => window.webContents.getURL().match(/window=chat|blood-mission/u));
         const pid = chat?.webContents.getOSProcessId();
         return app.getAppMetrics().find((metric) => metric.pid === pid)?.memory.workingSetSize ?? 0;
       })()`);
@@ -1828,6 +1855,11 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
       const idle = await context.inspector?.evaluate(PROCESS_CPU);
       const idleCpu = (key: "chat" | "gpu") => Math.round(Number(isDynamicRecord(idle) ? idle[key] : 0) * 10) / 10;
       const keyVisibleP95 = percentile(keys, 0.95);
+      const redraws = mission
+        ? await chat.evaluate<{ status: number[]; paint: number[] }>(
+            `({ status: performance.getEntriesByName("blood:map-status").map((one) => one.duration), paint: performance.getEntriesByName("blood:map-paint").map((one) => one.duration) })`,
+          )
+        : null;
       const eventLatencyP95 = eventLatencies.length > 0 ? percentile(eventLatencies, 0.95) : null;
       context.record({
         "vitals.runningAnimations": animations,
@@ -1862,6 +1894,14 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
         "window.frameMs": Math.round(frameMs * 10) / 10,
         "parity.replyTextEqual": chatReply === mainReply ? 1 : 0,
         "parity.replyCharacters": chatReply.length,
+        ...(redraws && redraws.status.length > 0
+          ? {
+              "map.redraws": redraws.status.length,
+              "map.statusP95Ms": percentile(redraws.status, 0.95),
+              "map.paintP95Ms": percentile(redraws.paint, 0.95),
+              "map.paintMaxMs": percentile(redraws.paint, 1),
+            }
+          : {}),
         "host.load1.before": loadBefore,
         "host.load1.after": loadavg()[0] ?? 0,
       });
