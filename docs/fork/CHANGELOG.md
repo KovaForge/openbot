@@ -21,7 +21,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
-| [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | In review | No |
+| [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
 | [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
@@ -93,6 +93,10 @@ An experiment to see if a chat window stays smoother when a small Blood module p
 It is off unless OpenBot starts with `--blood-chat`, and it is only in a build made with
 `tools/blood-chat/build.sh`. The stock window, the default page policy and the normal package do not change.
 It has no settings value, so `openbot-cli setting` has nothing to add. See `tools/blood-chat/README.md`.
+
+`--blood-mission` opens the Mission Control window on the same base: channels, agents, chats, requests that
+wait for you and outcomes. It is made for Linux. Windows is not checked, and a live server switch is not
+tested. Status: Merged, not live. The paired speed runs are not done.
 
 ## Side task answers say who they are for
 
