@@ -109,7 +109,8 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
         current.channelId,
       );
     }
-    drawModels(agent?.provider, agent?.model, agent?.effort);
+    if (current.kind === "agent" && current.taskId) models.hidden = efforts.hidden = true;
+    else drawModels(agent?.provider, agent?.model, agent?.effort);
   }
 
   function drawModels(provider?: string, model?: string, effort?: string): void {
@@ -131,7 +132,7 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
   function save(): void {
     const agentId = target?.agentId;
     const model = available?.find((item) => `${item.provider} ${item.id}` === models.value);
-    if (!agentId || !model) return;
+    if (!agentId || !model || (target?.kind === "agent" && target.taskId)) return;
     const effort =
       model.supportedReasoningEfforts.find((value) => value === efforts.value) ?? model.defaultReasoningEffort;
     api.setModel(agentId, model, effort).catch(() => options.say("The model could not be changed."));

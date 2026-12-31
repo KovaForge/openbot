@@ -8,6 +8,7 @@ import type {
   ScopedAgentEvent,
 } from "@openbot/contracts/ipc";
 import { type MissionBridge, subscribeMissionState } from "../src/preload/blood-mission-feed";
+import { channelAuthor, directAuthor } from "../src/renderer/src/blood-mission/authors";
 import { spaced } from "../src/renderer/src/blood-mission/spaced";
 
 const now = "2026-01-01T00:00:00Z";
@@ -291,5 +292,29 @@ emit({ type: "channels-changed", channelId: "c", revision: 104 });
 await pause(400);
 assert.equal(listReads, listed);
 assert.equal(states.length, beforeStop);
+
+const reader = { memberId: "mike", onOwnComputer: false };
+const sent = { id: "m", text: "", author: "user" as const, status: "completed" as const, createdAt: now };
+const named = (id: string) => `Agent ${id}`;
+const authorOf = (extra: Partial<Parameters<typeof directAuthor>[0]>) =>
+  directAuthor({ ...sent, ...extra }, "a", named, reader);
+assert.deepEqual(authorOf({}), { name: "You", own: true });
+assert.deepEqual(authorOf({ senderMember: { id: "mike", name: "Mike" } }), { name: "You", own: true });
+assert.deepEqual(authorOf({ senderMember: { id: "other", name: "Lee" } }), { name: "Lee", own: false });
+assert.deepEqual(authorOf({ author: "agent", source: "agent", senderAgentId: "b" }), { name: "Agent b", own: false });
+assert.deepEqual(authorOf({ author: "assistant" }), { name: "Agent a", own: false });
+assert.deepEqual(authorOf({ source: "routine", senderMember: { id: "routine:r", name: "Nightly" } }), {
+  name: "Nightly",
+  own: false,
+});
+assert.deepEqual(channelAuthor({ kind: "member", id: "mike", name: "Mike" }, reader), { name: "Mike", own: true });
+for (const author of [
+  { kind: "member" as const, id: "other", name: "Lee" },
+  { kind: "member" as const, id: "agent:b", name: "Example B" },
+  { kind: "member" as const, id: "routine:r", name: "Nightly" },
+  { kind: "agent" as const, id: "b", name: "Example B" },
+]) {
+  assert.deepEqual(channelAuthor(author, reader), { name: author.name, own: false });
+}
 
 process.stdout.write("Blood mission feed E2E passed.\n");

@@ -28,7 +28,7 @@ import {
   decodeReceipt,
   decodeTaskConversation,
 } from "./conversation-decoding";
-import { decodeServers } from "./team-decoding";
+import { decodeServers, decodeTeamMembers } from "./team-decoding";
 
 if (window.localStorage.getItem("openbot:blood-mission:blood") === "off") {
   const mark = new MutationObserver(() => {
@@ -123,6 +123,15 @@ const api: BloodMissionApi = {
   onState: (listener) => {
     stateListener = listener;
     startFeed();
+  },
+  reader: async () => {
+    const server = decodeServers(await ipcRenderer.invoke(IPC_ENDPOINTS.servers.list.channel)).find(
+      (item) => item.id === serverId,
+    );
+    const onOwnComputer = server?.kind === "local" || server?.thisComputer === true;
+    if (server?.memberId || serverId !== LOCAL_SERVER_ID) return { memberId: server?.memberId ?? null, onOwnComputer };
+    const members = decodeTeamMembers(await ipcRenderer.invoke(IPC_ENDPOINTS.host.listMembers.channel));
+    return { memberId: members.find((member) => member.role === "owner")?.id ?? null, onOwnComputer };
   },
   onConnection: (listener) => {
     let connected: boolean | undefined;

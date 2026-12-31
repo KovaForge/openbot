@@ -62,6 +62,11 @@ export interface BloodMissionState {
   attentionComplete: boolean;
 }
 
+export interface BloodReader {
+  memberId: string | null;
+  onOwnComputer: boolean;
+}
+
 export interface BloodSendExtra {
   attachmentDraftIds?: string[];
   taskId?: string;
@@ -72,6 +77,7 @@ export interface BloodMissionApi {
   serverId: string;
   onState: (listener: (state: BloodMissionState) => void) => void;
   onConnection: (listener: (connected: boolean) => void) => void;
+  reader: () => Promise<BloodReader>;
   onEvent: (listener: (event: AgentEvent) => void) => void;
   readDirect: (agentId: string, anchor: ConversationPageAnchor, limit: number) => Promise<ConversationPage>;
   sendDirect: (

@@ -1,7 +1,8 @@
-import type { BloodMissionApi } from "@openbot/contracts/blood-chat";
+import type { BloodMissionApi, BloodReader } from "@openbot/contracts/blood-chat";
 import type { AgentEvent, ChannelMessage, ChannelTask, ConversationMessage } from "@openbot/contracts/ipc";
 import { createTranscript } from "../blood-chat/transcript";
 import { streamingMessage } from "../features/conversation/live-text";
+import { channelAuthor, directAuthor } from "./authors";
 import { spaced } from "./spaced";
 
 const PAGE_SIZE = 50;
@@ -12,6 +13,11 @@ export interface Byline {
   name: string;
   own: boolean;
   at: string;
+}
+
+export interface People {
+  agentName: (agentId: string) => string;
+  reader: BloodReader;
 }
 
 export interface Session {
@@ -28,7 +34,7 @@ export interface Session {
   runningTasks: () => readonly ChannelTask[];
 }
 
-export function directSession(api: BloodMissionApi, agentId: string, name: () => string, changed: () => void): Session {
+export function directSession(api: BloodMissionApi, agentId: string, people: People, changed: () => void): Session {
   const transcript = createTranscript(agentId);
   let older: Promise<void> | null = null;
   let lastRead = "";
@@ -47,8 +53,7 @@ export function directSession(api: BloodMissionApi, agentId: string, name: () =>
     byline: (id) => {
       const message = transcript.messages().find((item) => item.id === id);
       if (!message) return undefined;
-      const own = message.author === "user";
-      return { name: own ? "You" : name(), own, at: message.createdAt };
+      return { ...directAuthor(message, agentId, people.agentName, people.reader), at: message.createdAt };
     },
     hasOlder: () => transcript.pageInfo().hasOlder,
     refresh,
@@ -117,7 +122,7 @@ export function directSession(api: BloodMissionApi, agentId: string, name: () =>
   };
 }
 
-export function channelSession(api: BloodMissionApi, channelId: string, changed: () => void): Session {
+export function channelSession(api: BloodMissionApi, channelId: string, people: People, changed: () => void): Session {
   const rows = new Map<string, ChannelMessage>();
   let ordered: ConversationMessage[] = [];
   let olderCursor: number | null = null;
@@ -168,7 +173,7 @@ export function channelSession(api: BloodMissionApi, channelId: string, changed:
     byline: (id) => {
       const row = rows.get(id);
       if (!row) return undefined;
-      return { name: row.author.name, own: row.author.kind === "member", at: row.message.createdAt };
+      return { ...channelAuthor(row.author, people.reader), at: row.message.createdAt };
     },
     hasOlder: () => olderCursor !== null,
     refresh,
@@ -204,7 +209,7 @@ export function taskSession(
   api: BloodMissionApi,
   agentId: string,
   taskId: string,
-  name: () => string,
+  people: People,
   changed: () => void,
 ): Session {
   let messages: ConversationMessage[] = [];
@@ -224,8 +229,7 @@ export function taskSession(
     byline: (id) => {
       const message = messages.find((item) => item.id === id);
       if (!message) return undefined;
-      const own = message.author === "user";
-      return { name: own ? "You" : name(), own, at: message.createdAt };
+      return { ...directAuthor(message, agentId, people.agentName, people.reader), at: message.createdAt };
     },
     hasOlder: () => false,
     refresh,

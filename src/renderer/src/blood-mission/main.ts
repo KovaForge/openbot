@@ -15,7 +15,7 @@ import { createMap, rowKey } from "./map";
 import { mapSections, type Target } from "./model";
 import { addBlockTools, addFiles } from "./rich";
 import { missionRow } from "./rows";
-import { type Change, channelSession, directSession, type Session, taskSession } from "./sessions";
+import { type Change, channelSession, directSession, type People, type Session, taskSession } from "./sessions";
 import { createSide } from "./side";
 
 const OUTCOMES_EVERY_MS = 30_000;
@@ -66,6 +66,7 @@ async function start(): Promise<void> {
 
   let state: BloodMissionState | null = null;
   let connected = true;
+  const people: People = { agentName, reader: { memberId: null, onOwnComputer: false } };
   let open: Open | null = null;
   let stick = true;
   let lastTop = 0;
@@ -320,14 +321,13 @@ async function start(): Promise<void> {
       return;
     }
     open?.composer.dispose();
-    const name = () => agentName(target.agentId ?? "");
     const changed = () => shown(session, "replace");
     const session: Session =
       target.kind === "channel"
-        ? channelSession(api, target.channelId, changed)
+        ? channelSession(api, target.channelId, people, changed)
         : target.taskId
-          ? taskSession(api, target.agentId, target.taskId, name, changed)
-          : directSession(api, target.agentId, name, changed);
+          ? taskSession(api, target.agentId, target.taskId, people, changed)
+          : directSession(api, target.agentId, people, changed);
     const key = targetKey(target);
     textarea.value = "";
     const composer = createComposer({
@@ -546,6 +546,7 @@ async function start(): Promise<void> {
   readOutcomes();
   window.setInterval(readOutcomes, OUTCOMES_EVERY_MS);
   document.addEventListener("visibilitychange", readOutcomes);
+  people.reader = await api.reader().catch(() => people.reader);
   api.onEvent(onEvent);
   api.onConnection((next) => {
     const back = next && !connected;

@@ -556,6 +556,7 @@ export function createMainWindowController({
     for (const { target } of chatWindows.values()) serverIds.add(target.serverId);
     for (const { target } of channelWindows.values()) serverIds.add(target.serverId);
     for (const { target } of gameWindows.values()) serverIds.add(target.serverId);
+    if (mission) serverIds.add(mission.serverId);
     getServices()?.remoteServers?.setChatWindowServers(serverIds);
   }
 
@@ -827,10 +828,13 @@ export function createMainWindowController({
       minWidth: 420,
       minHeight: 560,
       onClosed: () => {
-        if (mission?.window === window) mission = null;
+        if (mission?.window !== window) return;
+        mission = null;
+        followWindowServers();
       },
     });
     mission = { window, serverId };
+    followWindowServers();
     const readOutcomes = createOutcomeReader(outcomeLedgerRoot());
     window.webContents.ipc.handle(BLOOD_OUTCOMES_CHANNEL, () => readOutcomes());
     loadSecondaryWindow(
