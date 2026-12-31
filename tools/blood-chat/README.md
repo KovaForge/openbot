@@ -26,7 +26,8 @@ marks the result. The thresholds are in the script and were set before any count
 ## Missing against the stock window
 
 Code block language name and Copy button, attachments, voice, search, threads, model picker, stop
-button, theming, translated text, links (inert), approvals and questions (a plain notice).
+button, theming, translated text, links (inert), approvals and questions (a plain notice). A blank
+line splits a message, so loose lists break apart and reference links stay plain text.
 
 ## Toolchain note
 

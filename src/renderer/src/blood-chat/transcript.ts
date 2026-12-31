@@ -40,6 +40,7 @@ export function createTranscript(agentId: string) {
   let messages: ConversationMessage[] = [];
   let pageInfo: ConversationPageInfo = { hasOlder: false, olderCursor: null };
   let revision = -1;
+  let pageRevision = -1;
 
   return {
     messages: (): readonly ConversationMessage[] => messages,
@@ -52,13 +53,14 @@ export function createTranscript(agentId: string) {
         pageInfo = page.pageInfo;
         return true;
       }
-      if (page.revision < revision || !live.covers(page)) return false;
+      if (page.revision < pageRevision || !live.covers(page)) return false;
       const newer = live.newerThan(page);
       const shown = withLiveText(page, newer, "latest");
       const keepsOlder = merge === "latest" && messages.some((message) => message.id === shown.messages[0]?.id);
       messages = mergeConversationPage(messages, shown.messages, merge);
       if (!keepsOlder) pageInfo = page.pageInfo;
-      revision = shown.revision;
+      pageRevision = page.revision;
+      revision = Math.max(revision, shown.revision);
       live.releaseThrough(agentId, page.revision);
       return true;
     },
@@ -67,6 +69,7 @@ export function createTranscript(agentId: string) {
       const { snapshot } = event;
       if (snapshot.revision < revision) return false;
       revision = snapshot.revision;
+      pageRevision = snapshot.revision;
       live.releaseThrough(agentId, snapshot.revision);
       messages = windowedSnapshotMessages(messages, snapshot.messages, { mode: "latest", capped: pageInfo.hasOlder });
       return true;

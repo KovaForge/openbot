@@ -16,4 +16,13 @@ describe.skipIf(!existsSync(wasmPath))("Blood chat module HTML", () => {
     expect(html).not.toContain("<script>");
     expect(html).not.toContain('href="javascript:');
   });
+
+  it("refuses local URL schemes and keeps quotes inside attributes", async () => {
+    const module = await loadTranscriptModule(readFileSync(wasmPath));
+    const text = '[a](DATA:text/html,x) [b](file:///etc) [c](JaVaScRiPt&#58;alert(1)) [d](https://x.test/"onclick="y)';
+    module.setMessages([{ id: "1", author: "assistant", status: "completed", text }]);
+    const html = module.poll().rows[0]?.html.join("") ?? "";
+    expect(html).not.toMatch(/href="(?:data|file|javascript)/iu);
+    expect(html).not.toContain('"onclick="');
+  });
 });

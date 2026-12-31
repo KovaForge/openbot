@@ -629,7 +629,7 @@ export function createMainWindowController({
     });
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event, targetUrl) => {
-      if (!isTrustedRendererUrl(targetUrl)) event.preventDefault();
+      if (options.preload === BLOOD_CHAT_PRELOAD || !isTrustedRendererUrl(targetUrl)) event.preventDefault();
     });
     window.webContents.on("did-navigate", () => {
       const interfaceSize = getServices()?.interfaceSize;

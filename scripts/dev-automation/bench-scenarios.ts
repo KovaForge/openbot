@@ -1844,9 +1844,13 @@ function bloodChatParity(): Scenario {
         (await chat.getByRole("main", { name: "Conversation" }).count()) === 1 &&
           (await chat.getByRole("textbox", { name: "Message" }).count()) === 1,
       );
-      context.record(checks);
       await chat.screenshot({ path: join(dirname(logPath), "blood-chat.png") });
       context.logger.info(`screenshot ${join(dirname(logPath), "blood-chat.png")}`);
+      const address = chat.url();
+      await chat.evaluate(`location.search = "?agent=other"`);
+      await context.wait(SECOND);
+      check("navigationBlocked", chat.url() === address);
+      context.record(checks);
       await chat.close().catch(() => undefined);
     },
   };

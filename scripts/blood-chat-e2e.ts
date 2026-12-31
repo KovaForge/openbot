@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { ConversationMessage, ConversationPage } from "@openbot/contracts/ipc";
+import { allowedEvent } from "../src/preload/blood-chat-events";
 import { createTranscript, rowSource, UNSUPPORTED_NOTICE } from "../src/renderer/src/blood-chat/transcript";
 import { loadTranscriptModule } from "../src/renderer/src/blood-chat/wasm";
 
@@ -34,7 +35,8 @@ assert.equal(transcript.applyPage(page([message("1", "hi")], 1), "replace"), tru
 assert.equal(transcript.applyDelta(delta("one ", 2))?.added, true);
 assert.equal(transcript.applyDelta(delta("two", 3))?.added, false);
 assert.equal(transcript.applyDelta(delta("two", 3)), null);
-assert.equal(transcript.applyPage(page([message("1", "hi")], 2), "latest"), false);
+assert.equal(transcript.applyPage(page([message("1", "hi"), message("2", "one ")], 2), "latest"), true);
+assert.equal(transcript.applyPage(page([message("1", "hi")], 1), "latest"), false);
 assert.equal(transcript.applyPage(page([message("0", "old")], 1), "older"), true);
 assert.deepEqual(
   transcript.messages().map((entry) => entry.text),
@@ -65,5 +67,27 @@ assert.equal(row?.keep, 1);
 assert.ok(row?.html[0]?.includes('data-tone="keyword"'));
 assert.ok(row?.html.join("").includes("<p>Last 漢字 😀</p>"));
 assert.ok(row?.html.join("").includes("<table>"));
+
+async function blocks(text: string): Promise<string[]> {
+  const chat = await loadTranscriptModule(wasm);
+  chat.setMessages([rowSource(message("1", text))]);
+  return chat.poll().rows[0]?.html ?? [];
+}
+
+const after = await blocks("```\ncode\n```\nAfter the fence");
+assert.equal(after.length, 2);
+assert.ok(after[1]?.includes("<p>After the fence</p>"));
+assert.ok((await blocks("```\n~~~\ninner\n~~~\n```"))[0]?.includes("~~~\ninner\n~~~"));
+const nested = await blocks("````\n```\ninner\n```\n````\nTail");
+assert.ok(nested[0]?.includes("```\ninner\n```"));
+assert.ok(nested[1]?.includes("<p>Tail</p>"));
+assert.ok((await blocks("```a``` starts this line"))[0]?.includes("starts this line"));
+assert.equal((await blocks("Before\n```ts\nconst a = 1;\n```")).length, 2);
+assert.ok((await blocks("- item\n  ```\n  code\n  ```"))[0]?.includes("<li>"));
+
+assert.equal(allowedEvent({ type: "conversation-invalidated", agentId: "a", revision: 9 }, "a"), true);
+assert.equal(allowedEvent({ type: "conversation-invalidated", agentId: "b", revision: 9 }, "a"), false);
+const sideDelta = { ...delta("side", 9), type: "agent-task-conversation-delta" as const, taskId: "task" };
+assert.equal(allowedEvent(sideDelta, "a"), false);
 
 process.stdout.write("blood chat e2e passed\n");

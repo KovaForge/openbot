@@ -70,25 +70,73 @@ struct Chat {
     out: str
 }
 
-priv fn is_fence(line: str) -> bool {
+struct Fence {
+    marker: u8
+    length: u64
+    indent: u64
+    info: str
+}
+
+priv fn read_fence(line: str) -> Option<Fence> {
     let t = line.trim()
-    t.starts_with("```") || t.starts_with("~~~")
+    if !t.starts_with("```") && !t.starts_with("~~~") {
+        return .None
+    }
+    let marker = t.byte(0)
+    let length: u64 = 0
+    while length < t.len() && t.byte(length) == marker {
+        length += 1
+    }
+    let info = t[length..t.len()].trim()
+    if t.starts_with("```") && info.replace("`", "").len() != info.len() {
+        return .None
+    }
+    let indent: u64 = 0
+    while indent < line.len() && line[indent..line.len()].starts_with(" ") {
+        indent += 1
+    }
+    .Some(Fence { marker: marker, length: length, indent: indent, info: info.clone() })
+}
+
+priv fn closes(open: Fence, line: str) -> bool {
+    if read_fence(line) is .Some(next) {
+        return next.marker == open.marker && next.length >= open.length && next.info.is_empty()
+    }
+    false
 }
 
 priv fn split_blocks(text: str) -> Vec<str> {
     let out = Vec.new<str>()
     let current = ""
     let fenced = false
+    let own_block = false
+    let open = Fence { marker: 0, length: 0, indent: 0, info: "" }
     for line in text.lines() {
-        if is_fence(line) {
-            fenced = !fenced
-        }
-        if !fenced && line.trim().is_empty() {
+        if fenced {
+            current.push(line)
+            current.push("\n")
+            if closes(open, line) {
+                fenced = false
+                if own_block {
+                    out.push(current.clone())
+                    current = ""
+                }
+            }
+        } else if line.trim().is_empty() {
             if !current.is_empty() {
                 out.push(current.clone())
                 current = ""
             }
         } else {
+            if read_fence(line) is .Some(next) {
+                if next.indent == 0 && !current.is_empty() {
+                    out.push(current.clone())
+                    current = ""
+                }
+                fenced = true
+                own_block = current.is_empty()
+                open = Fence { marker: next.marker, length: next.length, indent: next.indent, info: next.info.clone() }
+            }
             current.push(line)
             current.push("\n")
         }
@@ -117,17 +165,25 @@ priv fn push_escaped(mut out: str, text: str) {
     out.push(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;"))
 }
 
-priv fn render_code(source: str) -> str {
+priv fn render_code(source: str, open: Fence) -> str {
     let lines = source.lines()
-    let language = lines[0].trim().replace("`", "").replace("~", "")
+    let cut: u64 = 0
+    while cut < open.info.len() && !open.info[cut..open.info.len()].starts_with(" ") {
+        cut += 1
+    }
+    let language = open.info[0..cut]
     let lexer = syntax.start(if language.is_empty() { "generic" } else { language.clone() })
     let out = "<pre><code>"
     let spans = Vec.new<syntax.Span>()
     for i in 1..lines.len() {
-        let line = lines[i].clone()
-        if is_fence(line) {
-            continue
+        if i + 1 == lines.len() && closes(open, lines[i]) {
+            break
         }
+        let skip: u64 = 0
+        while skip < open.indent && skip < lines[i].len() && lines[i][skip..lines[i].len()].starts_with(" ") {
+            skip += 1
+        }
+        let line = lines[i][skip..lines[i].len()]
         spans.clear()
         syntax.lex_line(mut lexer, line, mut spans)
         for span in spans {
@@ -147,11 +203,11 @@ priv fn render_code(source: str) -> str {
 }
 
 priv fn render_block(source: str) -> str {
-    if is_fence(source) {
-        render_code(source)
-    } else {
-        md.to_html_with(source, md.Options.gfm())
+    let lines = source.lines()
+    if read_fence(lines[0]) is .Some(open) {
+        return render_code(source, open)
     }
+    md.to_html_with(source, md.Options.gfm())
 }
 
 priv fn set_text(mut message: Message, text: str) {
