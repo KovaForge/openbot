@@ -43,7 +43,9 @@ to run the scroll probe without its hit test (blank frames are not measured in t
 
 Code block language name and Copy button, attachments, voice, search, threads, model picker, stop
 button, theming, translated text, links (inert), approvals and questions (a plain notice). A blank
-line splits a message, so loose lists break apart and reference links stay plain text.
+line splits a message, so loose lists break apart and reference links stay plain text. A code fence
+opened on a list marker line with a blank line inside, or indented four spaces after a blank line,
+swallows following text as code.
 
 ## Toolchain note
 
