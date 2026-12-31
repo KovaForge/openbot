@@ -8,6 +8,7 @@ import type {
   ScopedAgentEvent,
 } from "@openbot/contracts/ipc";
 import { type MissionBridge, subscribeMissionState } from "../src/preload/blood-mission-feed";
+import { spaced } from "../src/renderer/src/blood-mission/spaced";
 
 const now = "2026-01-01T00:00:00Z";
 const agents: Awaited<ReturnType<MissionBridge["readAgents"]>> = [
@@ -149,6 +150,9 @@ function latest(): BloodMissionState {
 async function flush(): Promise<void> {
   await new Promise<void>((resolve) => setImmediate(resolve));
 }
+async function pause(ms: number): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, ms));
+}
 
 const stop = subscribeMissionState(bridge, "local", "a", (state) => states.push(state));
 await flush();
@@ -232,7 +236,7 @@ channelPage = {
 emit({ type: "runtime-snapshot", snapshot: { ...emptyRuntime, channelTurns: [] } });
 emit({ type: "channels-changed", channelId: "c", revision: 2 });
 emit({ type: "channels-changed", channelId: "c", revision: 3 });
-await flush();
+await pause(600);
 assert.equal(listReads, 2);
 assert.equal(pageReads, 2);
 assert.equal(latest().channels[0]?.streaming, false);
@@ -240,13 +244,52 @@ assert.equal(latest().channels[0]?.status, "blocked");
 await flush();
 assert.equal(listReads, 2);
 
+const readsBefore = pageReads;
+for (let revision = 4; revision < 104; revision++) {
+  if (revision === 103) {
+    channelPage = {
+      ...channelPage,
+      tasks: [task, { ...task, id: "child", parentTaskId: "task", ownerAgentId: "b", state: "completed" }],
+    };
+  }
+  emit({ type: "channels-changed", channelId: "c", revision });
+  await pause(10);
+}
+await pause(600);
+assert.ok(pageReads - readsBefore >= 2, `The feed read ${pageReads - readsBefore} pages while events arrived.`);
+assert.ok(pageReads - readsBefore <= 8, `100 events caused ${pageReads - readsBefore} page reads.`);
+assert.equal(latest().channels[0]?.status, "done");
+
+let written = 0;
+let seen = 0;
+let conversationReads = 0;
+const refresh = spaced(async () => {
+  conversationReads++;
+  seen = written;
+  return true;
+});
+const calls: Promise<void>[] = [];
+let answeredDuringStream = false;
+for (written = 1; written < 100; written++) {
+  calls.push(refresh());
+  if (written === 1) void calls[0]?.then(() => (answeredDuringStream = true));
+  await pause(10);
+}
+written = 100;
+calls.push(refresh());
+assert.ok(answeredDuringStream, "A caller must not wait for the events to stop.");
+await Promise.all(calls);
+assert.equal(seen, 100);
+assert.ok(conversationReads >= 2 && conversationReads <= 8, `100 events caused ${conversationReads} reads.`);
+const listed = listReads;
+
 stop();
 const beforeStop = states.length;
 assert.equal(eventListeners.size, 0);
 assert.equal(syncListeners.size, 0);
-emit({ type: "channels-changed", channelId: "c", revision: 4 });
-await flush();
-assert.equal(listReads, 2);
+emit({ type: "channels-changed", channelId: "c", revision: 104 });
+await pause(400);
+assert.equal(listReads, listed);
 assert.equal(states.length, beforeStop);
 
 process.stdout.write("Blood mission feed E2E passed.\n");

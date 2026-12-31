@@ -8,7 +8,6 @@ const HOLD_MS = 700;
 
 export type PacketKind = "message" | "reply" | "block" | "decision" | "resume" | "delivered" | "handoff";
 
-/** These travel back towards the heart. */
 const RETURNING: ReadonlySet<PacketKind> = new Set(["reply", "delivered", "block"]);
 
 export function packetKind(
@@ -36,7 +35,6 @@ function sample(path: string): Point[] {
   return Array.from({ length: SAMPLES + 1 }, (_, index) => line.getPointAtLength((length * index) / SAMPLES));
 }
 
-/** One short compositor animation per event. Nothing runs between events and no script runs per frame. */
 export function createPackets(layer: HTMLElement) {
   const routes = new Map<string, { lead: string; branch: string }>();
   const running = new Set<Animation>();
@@ -62,7 +60,6 @@ export function createPackets(layer: HTMLElement) {
       const to = routes.get(key);
       if (!to || held || running.size >= MAX_PACKETS) return;
       const source = from ? routes.get(from) : undefined;
-      // A handoff goes up the sender's branch and down the receiver's. Everything else runs from the heart.
       const points = source
         ? [...sample(source.branch).reverse(), ...sample(to.branch)]
         : [...sample(to.lead), ...sample(to.branch)];

@@ -225,7 +225,6 @@ export function createRendererForwarders({
   ): void {
     const missionServer = missionWindowServer(target);
     if (missionServer !== null) {
-      // The mission window shows every conversation of one server.
       if (missionServer === serverId) {
         if (listKey) {
           sendNewestAfterLoad(target, listKey, () => sendToRenderer(target, IPC_ENDPOINTS.agent.scopedEvent, scoped));

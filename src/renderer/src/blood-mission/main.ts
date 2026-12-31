@@ -135,7 +135,6 @@ async function start(): Promise<void> {
     let header = article.querySelector<HTMLElement>(":scope > .by");
     if (!header) {
       header = el("header", { class: "by" }, el("strong"), el("time"));
-      // The patcher reads the first child as the content, so the byline goes last and style lifts it.
       article.append(header);
     }
     const [name, time] = header.children;
@@ -165,7 +164,6 @@ async function start(): Promise<void> {
       module.setHeights([...heights].filter(([id]) => loaded.has(id)).map(([id, height]) => ({ id, height })));
       heights.clear();
     }
-    // A hidden pane has no size. The resize handler draws it again when it shows.
     if (!scroller.clientHeight) return;
     module.setView({ anchor: view.anchor(), scrollTop: scroller.scrollTop, height: scroller.clientHeight, stick });
     view.apply(
@@ -199,7 +197,6 @@ async function start(): Promise<void> {
     notice.hidden = text === "";
   }
 
-  /** Scrolls to one message, loading the part of the conversation that holds it first. */
   async function reveal(id: string): Promise<void> {
     const session = open?.session;
     if (!session || !(await session.reveal(id))) {
@@ -209,7 +206,6 @@ async function start(): Promise<void> {
     if (open?.session !== session) return;
     stick = false;
     jump = id;
-    // The rows are windowed, so the estimate brings the message into range and the render centres it.
     let top = 0;
     for (const message of session.messages()) {
       if (message.id === id) break;
@@ -398,7 +394,7 @@ async function start(): Promise<void> {
         })),
       ),
     });
-    // Reading a size makes the browser lay the change out inside the measured span.
+    if (!document.body.hasAttribute("data-timing")) return;
     void document.body.offsetHeight;
     performance.measure("blood:map-status", { start });
   }
@@ -569,7 +565,6 @@ async function start(): Promise<void> {
           : next.channels.some((channel) => channel.id === wanted?.channelId);
       const first = next.agents[0];
       if (wanted && known) show(wanted);
-      // An empty list is only a state that has not loaded yet, so a saved channel waits for it.
       else if (first && next.activityComplete && (!wanted || next.channels.length > 0)) {
         show({ kind: "agent", agentId: first.id });
       }

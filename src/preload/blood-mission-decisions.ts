@@ -22,7 +22,6 @@ interface PromptInput {
   questions: AgentPromptQuestion[];
 }
 
-/** Keeps the pending requests that wait for the owner, and nothing about the conversations. */
 export function subscribeDecisions(bridge: DecisionBridge, listener: (decisions: BloodDecision[]) => void): () => void {
   let stopped = false;
   let pushed = false;
@@ -73,7 +72,6 @@ export function subscribeDecisions(bridge: DecisionBridge, listener: (decisions:
         command: request.command,
         folder: request.grantRoot ?? request.cwd,
         reason: request.reason,
-        // A permission grant and a shortened command need the stock dialog's full detail.
         answerable: request.kind !== "permissions" && request.truncated !== true,
       },
       request.threadId,

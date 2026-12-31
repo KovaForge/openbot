@@ -1,5 +1,4 @@
 // biome-ignore-all lint: the art is ported as drawn in the approved design.
-// The heart from the approved design, painted once into bitmaps. Nothing here runs per frame.
 const rnd = (seed) => () => {
   seed |= 0;
   seed = (seed + 0x6d2b79f5) | 0;
@@ -14,7 +13,6 @@ const hash = (s) => {
 };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t),
   rgb = (c, a = 1) => `rgb(${c[0] | 0} ${c[1] | 0} ${c[2] | 0}/${a})`;
-// edge, body, lit, fibre, shine
 const TONES = {
   live: [
     [58, 4, 12],
@@ -77,7 +75,6 @@ const LIGHT_TONES = {
   ],
 };
 let palette = TONES;
-// A path through points, sampled evenly. `at(t)` gives the radius.
 function sample(d, step = 3) {
   const p = (sample.p ||= document.createElementNS("http://www.w3.org/2000/svg", "path"));
   p.setAttribute("d", d);
@@ -149,7 +146,6 @@ function tube(g, pts, rad, toneAt, seed, o = {}) {
     g.fillStyle = paint(i < 5 ? 1 : 2, 0.34);
     g.fill();
   }
-  // Fibres wind round the tube; only the near side shows.
   const mean = rad(0.5),
     count = Math.round(Math.min(o.max ?? 90, Math.max(5, mean * (o.dense ?? 2.6))));
   g.lineCap = "round";
@@ -178,7 +174,6 @@ function tube(g, pts, rad, toneAt, seed, o = {}) {
     }
     g.stroke();
   }
-  // Wet highlights, broken so they read as gloss and not as an outline.
   for (let i = 0; i < (o.gloss ?? 3); i++) {
     const off = 0.5 + R() * 0.42;
     g.strokeStyle = paint(4, 0.2 + R() * 0.24);
@@ -227,7 +222,6 @@ function surface(c, w, h) {
   g.dpr = k;
   return g;
 }
-// The heart, in a 220 x 240 box. Two layers, because the upper chambers beat just before the lower.
 const S = (...a) => sample(a.join(" "), 2.4);
 export function paintHeart(k, vent, atria, light) {
   palette = light ? LIGHT_TONES : TONES;
@@ -305,7 +299,6 @@ export function paintHeart(k, vent, atria, light) {
     gloss: 4,
     blur: 7,
   });
-  // Coronary arteries over the muscle.
   const cor = (d, r, s) =>
     tube(
       g,

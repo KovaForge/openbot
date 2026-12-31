@@ -9,7 +9,6 @@ const EVIDENCE_SHOWN = 4;
 const TEXT_LIMIT = 400;
 const FILE_LIMIT_BYTES = 256 * 1024;
 
-/** The ledger root comes from the host alone. No path is ever taken from the page. */
 export function outcomeLedgerRoot(environment: NodeJS.ProcessEnv = process.env): string {
   return environment.CEO_PROMPTS_ROOT || join(homedir(), "Work", "KovaForge", "ceo-prompts");
 }
@@ -32,7 +31,6 @@ interface CheckResult {
   passed: boolean;
 }
 
-/** Reads the last check results the ledger tool saved. It never runs a check. */
 async function readCheckState(root: string): Promise<Map<string, CheckResult[]>> {
   const results = new Map<string, CheckResult[]>();
   try {
@@ -44,9 +42,7 @@ async function readCheckState(root: string): Promise<Map<string, CheckResult[]>>
         records(item.checks).map((check) => ({ label: text(check.summary), passed: check.status === "pass" })),
       );
     }
-  } catch {
-    // Without saved results every check reads as not passed.
-  }
+  } catch {}
   return results;
 }
 
@@ -61,7 +57,6 @@ export function parseOutcome(value: unknown, checked: ReadonlyMap<string, CheckR
     const result = saved?.length === specs.length ? saved[index] : undefined;
     return {
       label: text(spec.description) || result?.label || text(spec.kind),
-      // The ledger is the authority on delivery, whatever the saved check results say.
       passed: state === "delivered" || result?.passed === true,
     };
   });
@@ -82,7 +77,6 @@ export function parseOutcome(value: unknown, checked: ReadonlyMap<string, CheckR
 }
 
 export function createOutcomeReader(root: string): () => Promise<BloodOutcomes> {
-  // Unchanged files are not read again, so a refresh costs one stat per item.
   const cache = new Map<string, { mtimeMs: number; value: DynamicRecord | null }>();
 
   async function readItem(path: string): Promise<DynamicRecord | null> {

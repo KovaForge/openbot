@@ -1,7 +1,6 @@
 import type { ConversationMessage } from "@openbot/contracts/ipc";
 import { type RowSource, rowSource } from "../blood-chat/transcript";
 
-/** Files are drawn as chips and questions are answered beside the transcript, so neither needs a notice. */
 export function missionRow(message: ConversationMessage): RowSource {
   const prompt = message.questionPrompt;
   const row = rowSource({ ...message, attachments: undefined, voiceRecording: undefined, questionPrompt: undefined });

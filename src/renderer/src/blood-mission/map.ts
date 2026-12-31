@@ -36,7 +36,6 @@ export interface MapView {
   sections: MapSection[];
   selected: Target | null;
   connected: boolean;
-  /** Task handoffs in channels, with the map rows they join. */
   handoffs: { id: string; from: string; to: string }[];
 }
 
@@ -44,7 +43,6 @@ export const rowKey = (section: string, agent: string) => `${section}\n${agent}`
 
 export interface MapActions {
   open: (target: Target) => void;
-  /** The amber pool of a waiting assignment opens its decision. */
   decide: (channelId: string | null, agentId: string) => void;
   outcome: (id: string) => void;
 }
@@ -62,7 +60,6 @@ export function createMap({ open, decide, outcome }: MapActions) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   const packets = createPackets(required<HTMLElement>("[data-cells]"));
-  /** What each assignment last showed, so a packet marks a change and never a repeat. */
   const shown = new Map<string, { status: BloodWorkStatus; streaming: boolean }>();
   let pending: (() => void)[] = [];
   let view: MapView = { sections: [], selected: null, connected: false, handoffs: [] };
@@ -342,7 +339,6 @@ export function createMap({ open, decide, outcome }: MapActions) {
           ? `M${tx} ${ty}V${y}H${sx}`
           : `M${tx} ${ty - 18 * scale}V${joint}C${tx} ${y - 14} ${tx + 11} ${y} ${sx} ${y}`;
       if (spine) {
-        // The narrow spine draws no branches, so every assignment's packet ends at its channel.
         for (const row of view.sections.find((item) => item.id === id)?.rows ?? []) {
           packets.route(rowKey(id, row.agentId), lead, "");
         }
@@ -382,7 +378,6 @@ export function createMap({ open, decide, outcome }: MapActions) {
 
   const flowing = () => motion && view.connected && !calm.matches && !document.hidden && map.offsetWidth > 0;
 
-  /** Turns the changes between two states into one packet each along the assignment's own route. */
   function record(): void {
     if (!view.connected) {
       shown.clear();
@@ -418,7 +413,6 @@ export function createMap({ open, decide, outcome }: MapActions) {
     beating = 0;
   }
 
-  /** The only repeating effect. It runs on the compositor and stops whenever nobody can see it. */
   function beat(): void {
     if (!flowing()) packets.clear();
     const wanted = flowing() && heartSeen;
@@ -451,8 +445,16 @@ export function createMap({ open, decide, outcome }: MapActions) {
     ];
   }
 
+  function timedPaint(): void {
+    const start = performance.now();
+    paint();
+    if (!document.body.hasAttribute("data-timing")) return;
+    void document.body.offsetHeight;
+    performance.measure("blood:map-paint", { start });
+  }
+
   function queuePaint(): void {
-    if (!frame) frame = requestAnimationFrame(paint);
+    if (!frame) frame = requestAnimationFrame(timedPaint);
   }
 
   function tick(): void {
@@ -503,7 +505,6 @@ export function createMap({ open, decide, outcome }: MapActions) {
       watchClock();
       queuePaint();
       record();
-      // The routes are drawn in the frame queued above, so the packets leave in the one after it.
       if (pending.length) requestAnimationFrame(release);
     },
     setMotion(on: boolean): void {
@@ -511,7 +512,6 @@ export function createMap({ open, decide, outcome }: MapActions) {
       beat();
     },
     repaint: queuePaint,
-    /** Holds the packets while the reader types. */
     hold: packets.hold,
   };
 }

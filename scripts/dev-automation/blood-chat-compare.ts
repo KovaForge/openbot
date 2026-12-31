@@ -371,9 +371,7 @@ if (parsed) {
   const label = parsed.values.label ?? `blood-compare-${Date.now()}`;
   const heartbeat: [Arm, Arm] = ["blood", "pulse"];
   const chats: [Arm, Arm] = same ? ["stock", "stock"] : ["stock", "blood"];
-  // Mission Control with Motion off against Motion on.
   const mission: [Arm, Arm] = ["still", "motion"];
-  // Stock chat against Mission Control with its effects on, the comparison Mike asked for.
   const effects: [Arm, Arm] = ["stock", "motion"];
   const armPairs: Record<string, [Arm, Arm]> = { pulse: heartbeat, motion: mission, mission: effects };
   const arms = armPairs[parsed.values.arms ?? ""] ?? chats;

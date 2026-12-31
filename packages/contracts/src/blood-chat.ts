@@ -33,11 +33,8 @@ export interface BloodWorkState {
   streaming: boolean;
   approvals: number;
   questions: number;
-  /** Why the assignment is blocked. Absent while it is not blocked. */
   reason?: string;
-  /** When the running turn began. Absent when the window did not see it start. */
   startedAt?: number;
-  /** The running direct turn, which Stop interrupts. */
   turnId?: string;
 }
 
@@ -47,7 +44,6 @@ export interface BloodAgentState extends BloodWorkState {
   model: string;
   provider: string;
   effort: string;
-  /** The direct conversation alone, without work the agent does in channels. */
   direct: BloodWorkState;
   quota: { remainingPercent: number; windowMinutes: number | null; resetsAt: number | null }[];
 }
@@ -66,19 +62,15 @@ export interface BloodMissionState {
   attentionComplete: boolean;
 }
 
-/** The mission window's bridge. One server, every conversation on it, and nothing else. */
 export interface BloodSendExtra {
   attachmentDraftIds?: string[];
-  /** A side thread of the direct conversation. */
   taskId?: string;
 }
 
 export interface BloodMissionApi {
-  /** The agent the window was opened on. Empty when none was named. */
   agentId: string;
   serverId: string;
   onState: (listener: (state: BloodMissionState) => void) => void;
-  /** Reports the server connection. A return to connected means every page must be read again. */
   onConnection: (listener: (connected: boolean) => void) => void;
   onEvent: (listener: (event: AgentEvent) => void) => void;
   readDirect: (agentId: string, anchor: ConversationPageAnchor, limit: number) => Promise<ConversationPage>;
@@ -129,7 +121,6 @@ export interface BloodOutcome {
 }
 
 export interface BloodOutcomes {
-  /** False when the ledger could not be read, so an empty list is never shown as "nothing open". */
   available: boolean;
   items: BloodOutcome[];
   deliveredTotal: number;
@@ -140,7 +131,6 @@ export const BLOOD_OUTCOMES_CHANNEL = "blood-mission:outcomes";
 interface BloodDecisionSource {
   key: string;
   agentId: string;
-  /** The channel whose turn is asking. Null for a direct conversation. */
   channelId: string | null;
 }
 
@@ -152,7 +142,6 @@ export type BloodDecision =
       command: string | null;
       folder: string | null;
       reason: string | null;
-      /** False when only the stock dialog shows the whole request. */
       answerable: boolean;
     })
   | (BloodDecisionSource & {

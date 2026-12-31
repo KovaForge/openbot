@@ -1,8 +1,6 @@
 interface ComposerOptions {
   draftKey: string;
-  /** Resolves with the ids under which the sent message can appear in the transcript. */
   send: (text: string, clientMessageId: string, attachmentDraftIds: string[]) => Promise<string[]>;
-  /** Hands over the files waiting to be sent and clears them from the composer. */
   takeAttachments?: (() => string[]) | undefined;
   form: HTMLFormElement;
   textarea: HTMLTextAreaElement;

@@ -21,11 +21,11 @@ function eventAgentId(event: AgentEvent): string | null {
   return null;
 }
 
-/** Events the mission window reads for every conversation of its server. */
 export function missionPageEvent(event: AgentEvent): boolean {
   return (
     PAGE_EVENTS.has(event.type) ||
     event.type === "channels-changed" ||
+    event.type === "agent-tasks-changed" ||
     event.type === "agent-task-conversation" ||
     event.type === "agent-task-conversation-delta"
   );

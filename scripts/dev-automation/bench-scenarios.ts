@@ -1696,7 +1696,6 @@ const PROCESS_CPU = `(() => {
 
 function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scenario {
   const stock = arm === "stock";
-  // The mission window with Motion off ("still") or on ("motion"), on the same chat and probes.
   const mission = arm === "still" || arm === "motion";
   const agentId = scaleAgent(1);
   let logPath = "";
@@ -2037,7 +2036,6 @@ async function missionPage(context: ScenarioContext): Promise<Page> {
   return page;
 }
 
-/** A small outcomes ledger for the test server: two open items, one unlinked, and one delivered. */
 async function writeTestLedger(root: string): Promise<void> {
   await mkdir(join(root, "items"), { recursive: true });
   const check = (description: string) => ({ kind: "manual", description });
@@ -2139,6 +2137,7 @@ function bloodMission(): Scenario {
       await shot("3-working");
 
       await mission.reload();
+      await mission.evaluate(`document.body.setAttribute("data-timing", "")`);
       await mission.locator(".ag").first().waitFor();
       await poll(
         "Working after reload",
@@ -2159,7 +2158,6 @@ function bloodMission(): Scenario {
       context.logger.info(`endpoint after the turn: ${await direct.getAttribute("data-s")}`);
       await shot("4-done");
 
-      // A question from a real turn: waiting, answered in the card, working again, done.
       const card = mission.locator(".dec", { hasText: "Which phone should I use?" });
       await direct.click();
       await mission.locator("textarea").fill("Check the checkout. [[ask]]");
@@ -2196,7 +2194,6 @@ function bloodMission(): Scenario {
       check("deliveredEvidence", (await mission.locator(".oc .more").innerText()).includes("Checkout passed"));
       await mission.locator("[data-outcomes] .seg button", { hasText: "Open" }).click();
 
-      // Parity: the model picker, Stop on a live turn, block tools, a dropped file and both searches.
       await direct.click();
       const model = mission.locator('.chead select[aria-label="Model"]');
       check("modelPicker", (await model.isVisible()) && (await model.locator("option").count()) > 1);
@@ -2255,13 +2252,11 @@ function bloodMission(): Scenario {
       await mission.locator("[data-drop]").click();
       await mission.locator("[data-motion]").click();
       check("motionBeats", await mission.evaluate<boolean>(`document.getAnimations().length === 2`));
-      // A live turn sends a packet along its route, typing holds it, and reduced motion removes all of it.
       await mission.evaluate(
         `(() => { window.__packets = []; new MutationObserver((changes) => { for (const change of changes) for (const node of change.addedNodes) window.__packets.push(node.dataset.kind); }).observe(document.querySelector("[data-cells]"), { childList: true }); })()`,
       );
       await direct.click();
       await mission.locator("textarea").fill("Write the next report.");
-      // Past the typing hold, so the send itself can draw.
       await context.wait(SECOND);
       await mission.keyboard.press("Enter");
       await poll("a packet", 30 * SECOND, 100, async () => mission.evaluate<boolean>(`window.__packets.length > 0`));
@@ -2276,11 +2271,19 @@ function bloodMission(): Scenario {
         "boundedPackets",
         await mission.evaluate<boolean>(`document.querySelectorAll("[data-cells] .cell").length <= 6`),
       );
-      const redraw = await mission.evaluate<{ count: number; median: number; p95: number; max: number }>(
-        `(() => { const all = performance.getEntriesByName("blood:map-status").map((e) => e.duration).sort((a, b) => a - b); return { count: all.length, median: all[Math.floor(all.length / 2)], p95: all[Math.floor(all.length * 0.95)], max: all.at(-1) }; })()`,
-      );
-      context.logger.info(`map status redraw ms: ${JSON.stringify(redraw)}`);
-      context.record({ "blood.mission.redrawMedianMs": redraw.median, "blood.mission.redrawP95Ms": redraw.p95 });
+      for (const [name, key] of [
+        ["blood:map-status", "redraw"],
+        ["blood:map-paint", "paint"],
+      ]) {
+        const timing = await mission.evaluate<{ count: number; median: number; p95: number; max: number }>(
+          `(() => { const all = performance.getEntriesByName("${name}").map((e) => e.duration).sort((a, b) => a - b); return { count: all.length, median: all[Math.floor(all.length / 2)], p95: all[Math.floor(all.length * 0.95)], max: all.at(-1) }; })()`,
+        );
+        context.logger.info(`map ${key} ms: ${JSON.stringify(timing)}`);
+        context.record({
+          [`blood.mission.${key}MedianMs`]: timing.median,
+          [`blood.mission.${key}P95Ms`]: timing.p95,
+        });
+      }
       await mission.locator("[data-motion]").click();
       check("motionStops", await mission.evaluate<boolean>(`document.getAnimations().length === 0`));
       await mission.reload();

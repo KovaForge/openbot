@@ -25,6 +25,8 @@ export interface MissionBridge {
   onRosterChange: (listener: (serverId: string, name: string) => void) => () => void;
 }
 
+const READ_GAP_MS = 250;
+
 interface DirectTurn {
   turnId: string;
   status: BloodWorkStatus;
@@ -49,6 +51,7 @@ export function subscribeMissionState(
   let usageVersion = 0;
   let channelsDirty = false;
   let channelsRunning = false;
+  let channelsReadAt = 0;
   const dirtyPages = new Set<string>();
   const changedUsage = new Set<string>();
   const pages = new Map<string, ChannelPage>();
@@ -56,8 +59,6 @@ export function subscribeMissionState(
   const attention = new Map<string, MissionAttention>();
   const resolvedDuringRead = new Set<string>();
   const directTurns = new Map<string, DirectTurn>();
-  // A turn that was running when the window opened has no known start, so only a later
-  // change into "working" gets one.
   const starts = new Map<string, number>();
   let seen = new Set<string>();
   let settled = false;
@@ -167,6 +168,10 @@ export function subscribeMissionState(
   async function loadChannels(): Promise<void> {
     try {
       while (channelsDirty && !stopped) {
+        const wait = channelsReadAt + READ_GAP_MS - Date.now();
+        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+        if (stopped) break;
+        channelsReadAt = Date.now();
         channelsDirty = false;
         const changed = new Set(dirtyPages);
         dirtyPages.clear();
@@ -180,10 +185,9 @@ export function subscribeMissionState(
         publish();
         for (const channel of next) {
           if (stopped) break;
-          // Each channel is read once, so a blocked task in a quiet channel shows from the start.
           if (!changed.has(channel.id) && pages.has(channel.id)) continue;
           const page = await bridge.readChannel(channel.id).catch(() => null);
-          if (stopped || dirtyPages.has(channel.id)) continue;
+          if (stopped) continue;
           if (page?.channel.id === channel.id) pages.set(channel.id, page);
           else pages.delete(channel.id);
           publish();
@@ -197,7 +201,6 @@ export function subscribeMissionState(
 
   function settleSoon(): void {
     if (settled || readingRuntime) return;
-    // After the queued publication, so the first complete state is the baseline.
     queueMicrotask(() => {
       settled = true;
     });

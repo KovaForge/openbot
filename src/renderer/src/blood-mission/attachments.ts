@@ -4,7 +4,6 @@ import { appendVoiceTranscript, recordingToWav } from "@openbot/ui/voice-recordi
 import { el, required } from "./dom";
 import { icon } from "./icons";
 
-/** Files waiting to be sent, kept for each conversation until they are sent or removed. */
 export function createAttachmentTray(api: BloodMissionApi, key: () => string, say: (text: string) => void) {
   const waiting = new Map<string, DraftAttachment[]>();
   const tray = required<HTMLElement>("[data-files]");
@@ -78,7 +77,6 @@ export function createAttachmentTray(api: BloodMissionApi, key: () => string, sa
   };
 }
 
-/** Press to record, press again to turn the speech into text in the message box. */
 export function createDictation(api: BloodMissionApi, draftKey: () => string, say: (text: string) => void): void {
   const button = required<HTMLButtonElement>("[data-mic]");
   const textarea = required<HTMLTextAreaElement>("textarea");
@@ -103,7 +101,6 @@ export function createDictation(api: BloodMissionApi, draftKey: () => string, sa
         .then(
           (text) => {
             say("");
-            // The words belong to the conversation the recording started in.
             if (draftKey() !== key) {
               localStorage.setItem(key, appendVoiceTranscript(localStorage.getItem(key) ?? "", text));
               return;

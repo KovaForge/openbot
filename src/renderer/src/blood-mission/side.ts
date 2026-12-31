@@ -32,7 +32,6 @@ export function createSide(api: BloodMissionApi, names: SideNames, open: (decisi
   let loaded = false;
   let tab: BloodOutcome["state"] = "open";
   let expanded = "";
-  // A card is built once, so typed text and a pending answer survive other changes.
   const cards = new Map<string, HTMLElement>();
 
   function source(decision: BloodDecision): string {
@@ -41,7 +40,6 @@ export function createSide(api: BloodMissionApi, names: SideNames, open: (decisi
     return decision.channelId ? `${agent} in ${names.channel(decision.channelId)}` : agent;
   }
 
-  /** Disables the card's shared controls while one answer is on its way. */
   function answer(card: HTMLElement, send: () => Promise<void>): void {
     const controls = [...card.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")];
     const status = card.querySelector<HTMLElement>(".sending");
@@ -177,7 +175,6 @@ export function createSide(api: BloodMissionApi, names: SideNames, open: (decisi
     }
     const list = needs.querySelector<HTMLElement>("[data-list]");
     if (!list) return;
-    // Only new cards are placed, so a focused field is never moved.
     for (const decision of decisions) {
       const element = card(decision);
       if (element.parentElement !== list) list.append(element);
@@ -280,7 +277,6 @@ export function createSide(api: BloodMissionApi, names: SideNames, open: (decisi
       decisions = next;
       renderNeeds();
     },
-    /** Names can arrive after the decisions do. */
     refreshNames: renderNeeds,
     setOutcomes(next: BloodOutcomes): void {
       const changed = !loaded || JSON.stringify(next) !== JSON.stringify(outcomes);

@@ -42,7 +42,6 @@ assert.equal(seen.length, 1);
 send({ type: "agent-input-resolved", kind: "approval", agentId: "a", requestId: 1 });
 await settle();
 assert.equal(seen.length, 0);
-// The first snapshot was taken before the answer, so it must not bring the request back.
 finishRuntime({
   agents: [],
   activeTurns: [],

@@ -10,7 +10,6 @@ type Scope = "here" | "everywhere";
 
 const SEARCH_DELAY_MS = 150;
 
-/** One search box for this conversation (Ctrl+F) and for the whole workspace (Ctrl+K). */
 export function createFinder(search: (scope: Scope, query: string) => Promise<Hit[]>): void {
   const dialog = required<HTMLDialogElement>("dialog");
   const input = required<HTMLInputElement>("dialog input");
@@ -56,7 +55,6 @@ export function createFinder(search: (scope: Scope, query: string) => Promise<Hi
 
   input.addEventListener("input", () => {
     clearTimeout(timer);
-    // The hits belong to the earlier words, so Enter must not open one of them.
     asked += 1;
     list.replaceChildren();
     timer = window.setTimeout(run, SEARCH_DELAY_MS);

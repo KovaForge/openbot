@@ -1,9 +1,8 @@
 import drawings from "./assets/icons.json";
 
-// The drawings carry these classes: blood-icon, bi-ink, bi-blood, bi-wet and bi-dry.
 export type IconName = keyof typeof drawings;
+export type IconClass = "blood-icon" | "bi-ink" | "bi-blood" | "bi-wet" | "bi-dry";
 
-/** Draws one Blood icon. The page policy blocks inline styles, so the liquid level is set from script. */
 export function icon(name: IconName, extra = ""): SVGElement {
   const template = document.createElement("template");
   template.innerHTML = drawings[name];

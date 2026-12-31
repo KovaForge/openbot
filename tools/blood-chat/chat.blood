@@ -95,7 +95,6 @@ priv fn read_fence(line: str) -> Option<Fence> {
     while indent < line.len() && line[indent..line.len()].starts_with(" ") {
         indent += 1
     }
-    // Four spaces make an indented code block, so the backticks are only text.
     if indent >= 4 {
         return .None
     }
@@ -109,7 +108,6 @@ priv fn closes(open: Fence, line: str) -> bool {
     false
 }
 
-// The text after a list marker, or nothing when the line does not start a list item.
 priv fn item_text(line: str) -> Option<str> {
     let t = line.trim()
     if t.starts_with("- ") || t.starts_with("* ") || t.starts_with("+ ") {
@@ -148,7 +146,6 @@ priv fn split_blocks(text: str) -> Vec<str> {
             blank = !current.is_empty()
         } else {
             let item = item_text(line)
-            // A blank line ends a block, except inside a list: its next item or indented text goes on.
             if blank {
                 blank = false
                 if list && (item is .Some(_) || line.starts_with(" ")) {

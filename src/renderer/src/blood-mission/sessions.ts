@@ -2,10 +2,10 @@ import type { BloodMissionApi } from "@openbot/contracts/blood-chat";
 import type { AgentEvent, ChannelMessage, ChannelTask, ConversationMessage } from "@openbot/contracts/ipc";
 import { createTranscript } from "../blood-chat/transcript";
 import { streamingMessage } from "../features/conversation/live-text";
+import { spaced } from "./spaced";
 
 const PAGE_SIZE = 50;
 
-/** What one event changed: every row, or one streaming message that only grew. */
 export type Change = "replace" | { id: string; delta: string } | null;
 
 export interface Byline {
@@ -18,49 +18,23 @@ export interface Session {
   messages: () => readonly ConversationMessage[];
   byline: (id: string) => Byline | undefined;
   hasOlder: () => boolean;
-  /** Reads the newest page and resolves once it is merged. */
   refresh: () => Promise<void>;
   loadOlder: () => Promise<void>;
   onEvent: (event: AgentEvent) => Change;
   send: (text: string, clientMessageId: string, attachmentDraftIds: string[]) => Promise<string[]>;
   markRead: () => void;
-  /** Loads the message when it is older than what is shown. Resolves false when it cannot be found. */
   reveal: (id: string) => Promise<boolean>;
-  /** Returns to the newest messages after reveal moved away from them. */
   latest: () => Promise<void>;
-  /** The running tasks of a channel, which Stop cancels. Empty for other conversations. */
   runningTasks: () => readonly ChannelTask[];
-}
-
-/** Runs one read at a time and reads once more when something changed meanwhile. */
-function coalesced(read: () => Promise<boolean>): () => Promise<void> {
-  let running: Promise<void> | null = null;
-  let again = false;
-  return () => {
-    if (running) {
-      again = true;
-      return running;
-    }
-    running = (async () => {
-      do {
-        again = false;
-        if (!(await read())) again = true;
-      } while (again);
-    })().finally(() => {
-      running = null;
-    });
-    return running;
-  };
 }
 
 export function directSession(api: BloodMissionApi, agentId: string, name: () => string, changed: () => void): Session {
   const transcript = createTranscript(agentId);
   let older: Promise<void> | null = null;
   let lastRead = "";
-  // True while the shown window was read around an old message and may not reach the newest one.
   let windowed = false;
 
-  const refresh = coalesced(async () => {
+  const refresh = spaced(async () => {
     if (windowed) return true;
     const page = await api.readDirect(agentId, { type: "latest" }, PAGE_SIZE);
     const applied = transcript.applyPage(page, transcript.messages().length ? "latest" : "replace");
@@ -158,16 +132,14 @@ export function channelSession(api: BloodMissionApi, channelId: string, changed:
       if (row.superseded) rows.delete(row.id);
       else rows.set(row.id, row);
     }
-    // The row id is the channel's, so a message keeps one identity across pages.
     ordered = [...rows.values()]
       .sort((left, right) => left.sequence - right.sequence)
       .map((row) => ({ ...row.message, id: row.id }));
     changed();
   }
 
-  const refresh = coalesced(async () => {
+  const refresh = spaced(async () => {
     const page = await api.readChannel(channelId);
-    // A later, older-than-known answer must not move the conversation backwards.
     if (page.throughSequence < through) return true;
     through = page.throughSequence;
     if (!loaded) olderCursor = page.olderCursor;
@@ -216,7 +188,6 @@ export function channelSession(api: BloodMissionApi, channelId: string, changed:
     send: async (text, clientMessageId, attachmentDraftIds) => {
       await api.sendChannel(channelId, text, clientMessageId, attachmentDraftIds);
       await refresh();
-      // The host gives the message its own id, so the pending copy goes once the send is accepted.
       return rows.size ? [[...rows.keys()].at(-1) ?? ""] : [];
     },
     markRead: () => {
@@ -229,7 +200,6 @@ export function channelSession(api: BloodMissionApi, channelId: string, changed:
   };
 }
 
-/** A side thread of a direct chat. The host sends it whole, so there is nothing older to page. */
 export function taskSession(
   api: BloodMissionApi,
   agentId: string,
@@ -240,7 +210,7 @@ export function taskSession(
   let messages: ConversationMessage[] = [];
   let revision = -1;
 
-  const refresh = coalesced(async () => {
+  const refresh = spaced(async () => {
     const snapshot = await api.readTask(agentId, taskId);
     if (snapshot.revision < revision) return false;
     revision = snapshot.revision;

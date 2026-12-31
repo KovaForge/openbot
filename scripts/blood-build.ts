@@ -1,6 +1,3 @@
-// Builds the parts of the opt-in Blood windows around `bun run build`. "wasm" compiles the transcript
-// module when the Blood toolchain is here, and "preloads" bundles the two sandboxed preload scripts,
-// which must each be one file. A machine without Blood builds the app without the Blood windows.
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,7 +9,6 @@ const generated = join(root, "src/renderer/src/blood-chat/generated");
 const wasm = join(generated, "blood_chat.wasm");
 
 if (process.argv[2] === "wasm") {
-  // An update service has a short PATH, so the usual install place is checked too.
   const local = join(homedir(), ".local/bin/blood");
   const blood = Bun.which("blood") ?? (existsSync(local) ? local : null);
   if (blood) {

@@ -50,7 +50,6 @@ interface MissionInput {
   attention: Iterable<MissionAttention>;
   usage: Iterable<AccountUsageLimit>;
   directTurns: ReadonlyMap<string, { turnId: string; status: BloodWorkStatus; streaming: boolean }>;
-  /** Assignment keys with the time their running turn was seen to start. */
   starts?: ReadonlyMap<string, number>;
 }
 
@@ -297,7 +296,6 @@ export function projectMissionState(input: MissionInput): BloodMissionState {
   };
 }
 
-/** A side thread's work belongs to its parent channel's artery. */
 function foldThreads(channels: BloodChannelState[], sources: readonly MissionChannel[]): BloodChannelState[] {
   const parents = new Map(sources.map((channel) => [channel.id, channel.parentChannelId]));
   const byId = new Map(channels.map((channel) => [channel.id, channel]));

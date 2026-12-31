@@ -1,4 +1,3 @@
-/* The Blood mission window palette. Both themes follow the system through light-dark(). */
 :root {
   color-scheme: light dark;
   --bm-bg: light-dark(#fbf6f3, #130b0b);

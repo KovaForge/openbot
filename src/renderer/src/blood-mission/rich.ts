@@ -34,7 +34,6 @@ function csv(table: HTMLTableElement): string {
   return [...table.rows]
     .map((row) =>
       cells(row)
-        // A leading =, +, - or @ is a formula to a spreadsheet, so it is quoted as text.
         .map((text) => `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`)
         .join(","),
     )
@@ -84,7 +83,6 @@ function addCodeTools(block: HTMLPreElement): void {
   );
 }
 
-/** Adds the controls the transcript markup does not carry. Only blocks that changed are touched. */
 export function addBlockTools(article: HTMLElement): void {
   const content = article.querySelector(":scope > .message-content-blocks");
   for (const block of content?.children ?? []) {

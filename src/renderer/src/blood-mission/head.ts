@@ -2,12 +2,12 @@ import type { BloodMissionApi, BloodMissionState } from "@openbot/contracts/bloo
 import type { AgentEvent, AgentTask, ChannelSideThread, ClientAgentModelOption } from "@openbot/contracts/ipc";
 import { el, required } from "./dom";
 import { elapsed, STATUS_WORD, type Target } from "./model";
+import { spaced } from "./spaced";
 
 interface HeadOptions {
   agent: (agentId: string) => string;
   channel: (channelId: string) => string;
   show: (target: Target) => void;
-  /** A thread list arrived, so what Stop can reach may have changed. */
   changed: () => void;
   say: (text: string) => void;
 }
@@ -16,7 +16,6 @@ function option(value: string, label: string): HTMLOptionElement {
   return el("option", { value }, label);
 }
 
-/** Rebuilds a list only when it differs, so an open list is not pulled out from under the reader. */
 function fill(select: HTMLSelectElement, items: [string, string][], chosen: string): void {
   const signature = JSON.stringify(items);
   if (select.dataset.items !== signature) {
@@ -27,7 +26,6 @@ function fill(select: HTMLSelectElement, items: [string, string][], chosen: stri
   select.hidden = items.length < 2;
 }
 
-/** The conversation's title, state, thread switcher and model picker. */
 export function createHead(api: BloodMissionApi, options: HeadOptions) {
   const title = el("h1");
   const sub = el("p", { class: "sub" });
@@ -64,15 +62,18 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
       );
       return;
     }
-    api.listSideThreads().then(
-      (list) => {
-        if (loadedFor !== owner) return;
-        sideThreads = list.filter((thread) => thread.parentChannelId === owner && !thread.archived);
-        done();
-      },
-      () => undefined,
-    );
+    void readSideThreads().catch(() => undefined);
   }
+
+  const readSideThreads = spaced(async () => {
+    const owner = loadedFor;
+    const list = await api.listSideThreads();
+    if (target?.kind !== "channel" || loadedFor !== owner) return true;
+    sideThreads = list.filter((thread) => thread.parentChannelId === owner && !thread.archived);
+    draw();
+    options.changed();
+    return true;
+  });
 
   function draw(): void {
     if (!target) return;
@@ -172,9 +173,8 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
         tasks = event.snapshot.tasks;
         draw();
         options.changed();
-      } else if (event.type === "channels-changed") {
-        loadedFor = "";
-        if (target?.kind === "channel") load(target);
+      } else if (event.type === "channels-changed" && target?.kind === "channel") {
+        void readSideThreads().catch(() => undefined);
       }
     },
     task: (taskId: string) => tasks.find((item) => item.id === taskId),

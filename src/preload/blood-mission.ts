@@ -30,8 +30,6 @@ import {
 } from "./conversation-decoding";
 import { decodeServers } from "./team-decoding";
 
-// Blood Mode is on unless the user switched it off. Marking the root before the page parses
-// keeps the other look from ever painting.
 if (window.localStorage.getItem("openbot:blood-mission:blood") === "off") {
   const mark = new MutationObserver(() => {
     if (!document.documentElement) return;
@@ -62,7 +60,6 @@ function startDecisions(): void {
 let stateListener: ((state: BloodMissionState) => void) | undefined;
 let stopFeed: (() => void) | undefined;
 
-/** The feed reads a complete snapshot when it starts, so a reconnect restarts it. */
 function startFeed(): void {
   stopFeed?.();
   stopFeed = stateListener && subscribeMissionState(missionBridge(serverId), serverId, "", stateListener);

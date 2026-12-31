@@ -206,7 +206,6 @@ export interface MainWindowController {
   openChatWindow: (target: ChatWindowTarget) => void;
   channelWindowTarget: (window: BrowserWindow) => ChannelWindowTarget | null;
   channelWindowTargets: () => ChannelWindowTarget[];
-  /** The server a Blood mission window shows. It reads every conversation on that server. */
   missionWindowServer: (window: BrowserWindow) => string | null;
   presentMissionWindow: () => void;
   openChannelWindow: (target: ChannelWindowTarget) => void;
@@ -832,7 +831,6 @@ export function createMainWindowController({
       },
     });
     mission = { window, serverId };
-    // Registered on this window's own contents, so no other page can ask for the ledger.
     const readOutcomes = createOutcomeReader(outcomeLedgerRoot());
     window.webContents.ipc.handle(BLOOD_OUTCOMES_CHANNEL, () => readOutcomes());
     loadSecondaryWindow(
@@ -843,7 +841,6 @@ export function createMainWindowController({
     );
   }
 
-  /** A second launch of the Blood app brings its window back after the user closed it. */
   function presentMissionWindow(): void {
     const services = getServices();
     const missionSwitch = readBloodMissionSwitch();

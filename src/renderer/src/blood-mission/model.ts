@@ -8,10 +8,8 @@ import type {
 
 export const DIRECT_SECTION = "direct";
 
-/** What the conversation pane shows. A channel target can single out one agent's assignment. */
 export type Target =
   | { kind: "agent"; agentId: string; taskId?: string | undefined }
-  /** A side thread is a channel of its own, named by the channel it belongs to. */
   | { kind: "channel"; channelId: string; agentId: string | null; parentId?: string | undefined };
 
 export interface MapOutcome {
@@ -42,7 +40,6 @@ export const STATUS_WORD: Record<BloodWorkStatus, string> = {
   done: "Done",
 };
 
-/** An outcome hangs under the assignment whose agent and channel carry its owner's and channel's names. */
 function outcomeFor(outcomes: readonly BloodOutcome[], owner: string, channel: string): MapOutcome | undefined {
   const match = outcomes.find(
     (item) =>
