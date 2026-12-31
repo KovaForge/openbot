@@ -1,11 +1,23 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migration as chosenMigration } from "./migrations/0094-workflow-concurrency-chosen";
+import { migration as concurrencyMigration } from "./migrations/0080-workflow-concurrency";
+import { migration as upstreamChosenMigration } from "./migrations/0094-workflow-concurrency-chosen";
+import type { OpenBotMigration } from "./migrations/migration";
+import { MIGRATIONS } from "./migrations/registry";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
-const PREVIOUS = chosenMigration.version - 1;
-const SOURCES = [46, 79, 80, PREVIOUS];
+// The fork adds these migrations at later versions than upstream.
+function registered(upstream: Pick<OpenBotMigration, "up">): number {
+  const entry = MIGRATIONS.find((migration) => migration.up === upstream.up);
+  if (!entry) throw new Error("The workflow concurrency migrations are not registered.");
+  return entry.version;
+}
+
+const CONCURRENCY = registered(concurrencyMigration);
+const CHOSEN = registered(upstreamChosenMigration);
+const PREVIOUS = CHOSEN - 1;
+const SOURCES = [46, CONCURRENCY - 1, CONCURRENCY, PREVIOUS];
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -40,7 +52,7 @@ function seed(db: DatabaseSync, version: number): void {
     INSERT INTO workflow_nodes (workflow_id, node_id, position, kind, x, y, fields_json)
       VALUES ('workflow-1', 'trigger', 0, 'trigger', 0, 0, '{"trigger":"email"}');
   `);
-  if (version < 80) return;
+  if (version < CONCURRENCY) return;
   db.exec(`
     UPDATE workflows SET concurrency_mode='queue' WHERE workflow_id='workflow-2';
     UPDATE workflows SET concurrency_mode='parallel', concurrency_limit=5 WHERE workflow_id='workflow-3';
@@ -64,7 +76,7 @@ function contents(db: DatabaseSync): Contents {
 
 function expectHealthy(db: DatabaseSync): void {
   expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-    version: chosenMigration.version,
+    version: CHOSEN,
   });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -77,7 +89,7 @@ describe("workflow concurrency chosen migration", () => {
     seed(db, version);
     if (version < PREVIOUS) migrateUpTo(db, PREVIOUS);
     const before = contents(db);
-    migrateUpTo(db, chosenMigration.version);
+    migrateUpTo(db, CHOSEN);
     expect(contents(db)).toEqual({
       ...before,
       workflows: (before.workflows ?? []).map((row) => ({ ...row, concurrency_chosen: 0 })),
@@ -89,12 +101,12 @@ describe("workflow concurrency chosen migration", () => {
     const db = databaseAt(PREVIOUS);
     seed(db, PREVIOUS);
     const before = contents(db);
-    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=${chosenMigration.version}
+    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=${CHOSEN}
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${chosenMigration.version} failed`);
+    expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${CHOSEN} failed`);
     expect(contents(db)).toEqual(before);
     db.exec("DROP TRIGGER fail_marker");
-    migrateUpTo(db, chosenMigration.version);
+    migrateUpTo(db, CHOSEN);
     expectHealthy(db);
   });
 
@@ -105,7 +117,7 @@ describe("workflow concurrency chosen migration", () => {
       "ALTER TABLE workflows ADD COLUMN concurrency_chosen INTEGER NOT NULL DEFAULT 0 CHECK(concurrency_chosen IN (0, 1))",
     );
     db.exec("UPDATE workflows SET concurrency_chosen=1 WHERE workflow_id='workflow-1'");
-    migrateUpTo(db, chosenMigration.version);
+    migrateUpTo(db, CHOSEN);
     expect(db.prepare("SELECT workflow_id FROM workflows WHERE concurrency_chosen=1").all()).toEqual([
       { workflow_id: "workflow-1" },
     ]);
@@ -113,8 +125,8 @@ describe("workflow concurrency chosen migration", () => {
   });
 
   it("refuses a choice that is not 0 or 1, and a database of a newer version", () => {
-    const db = databaseAt(chosenMigration.version);
-    seed(db, chosenMigration.version);
+    const db = databaseAt(CHOSEN);
+    seed(db, CHOSEN);
     expect(() => db.exec("UPDATE workflows SET concurrency_chosen=2")).toThrow(/CHECK constraint failed/u);
     db.prepare("INSERT INTO schema_migrations VALUES(?, 'now')").run(LATEST_SCHEMA_VERSION + 1);
     expect(() => migrateOpenBotDatabase(db)).toThrow(NewerDatabaseError);
