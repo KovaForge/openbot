@@ -1694,15 +1694,17 @@ const PROCESS_CPU = `(() => {
   };
 })()`;
 
-function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
+function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scenario {
   const stock = arm === "stock";
+  // The mission window with Motion off ("still") or on ("motion"), on the same chat and probes.
+  const mission = arm === "still" || arm === "motion";
   const agentId = scaleAgent(1);
   let logPath = "";
   return {
     id: `s21-blood-chat-${arm}`,
     description: `Chat window (${arm}) on 3,000 messages: open, ${BLOOD_KEYS} keys during a stream, scroll during a stream`,
     seed: scaled("agents:1,messages:3000"),
-    switches: stock ? [] : ["--blood-chat"],
+    switches: stock ? [] : [mission ? `--blood-mission=${agentId}` : "--blood-chat"],
     prepare: async (scenarioDirectory) => {
       const codex = await writeFakeCodex(join(scenarioDirectory, "fake-codex"), {
         deltaMs: STREAM_DELTA_MS,
@@ -1719,8 +1721,12 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
       await context.wait(5 * SECOND);
 
       const openedAt = Date.now();
-      await context.evaluate(`window.openbot.openChatWindow(${json({ serverId: "local", agentId })}).then(() => null)`);
-      const chat = await chatWindowPage(context, agentId);
+      if (!mission) {
+        await context.evaluate(
+          `window.openbot.openChatWindow(${json({ serverId: "local", agentId })}).then(() => null)`,
+        );
+      }
+      const chat = mission ? await missionPage(context) : await chatWindowPage(context, agentId);
       await chat.locator("[data-chat-search-message]").last().waitFor();
       const composer = chat.locator(stock ? COMPOSER_EDITOR : "textarea").first();
       await composer.click();
@@ -1734,8 +1740,8 @@ function bloodChat(arm: "stock" | "blood" | "pulse"): Scenario {
       );
       const usableMs = Date.now() - openedAt;
       await chat.keyboard.press("Backspace");
-      if (arm === "pulse") {
-        await chat.locator(HEARTBEAT_TOGGLE).click();
+      if (arm === "pulse" || arm === "motion") {
+        await chat.locator(arm === "pulse" ? HEARTBEAT_TOGGLE : "[data-motion]").click();
         await composer.click();
       }
       await context.wait(3 * SECOND);
@@ -2249,6 +2255,32 @@ function bloodMission(): Scenario {
       await mission.locator("[data-drop]").click();
       await mission.locator("[data-motion]").click();
       check("motionBeats", await mission.evaluate<boolean>(`document.getAnimations().length === 2`));
+      // A live turn sends a packet along its route, typing holds it, and reduced motion removes all of it.
+      await mission.evaluate(
+        `(() => { window.__packets = []; new MutationObserver((changes) => { for (const change of changes) for (const node of change.addedNodes) window.__packets.push(node.dataset.kind); }).observe(document.querySelector("[data-cells]"), { childList: true }); })()`,
+      );
+      await direct.click();
+      await mission.locator("textarea").fill("Write the next report.");
+      // Past the typing hold, so the send itself can draw.
+      await context.wait(SECOND);
+      await mission.keyboard.press("Enter");
+      await poll("a packet", 30 * SECOND, 100, async () => mission.evaluate<boolean>(`window.__packets.length > 0`));
+      check("packetOnEvent", true);
+      await mission.emulateMedia({ reducedMotion: "reduce" });
+      await context.wait(SECOND / 2);
+      check("reducedMotionStill", await mission.evaluate<boolean>(`document.getAnimations().length === 0`));
+      await mission.emulateMedia({ reducedMotion: "no-preference" });
+      await poll("the report to end", 2 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 5);
+      context.logger.info(`packets: ${await mission.evaluate<string>(`window.__packets.join(",")`)}`);
+      check(
+        "boundedPackets",
+        await mission.evaluate<boolean>(`document.querySelectorAll("[data-cells] .cell").length <= 6`),
+      );
+      const redraw = await mission.evaluate<{ count: number; median: number; p95: number; max: number }>(
+        `(() => { const all = performance.getEntriesByName("blood:map-status").map((e) => e.duration).sort((a, b) => a - b); return { count: all.length, median: all[Math.floor(all.length / 2)], p95: all[Math.floor(all.length * 0.95)], max: all.at(-1) }; })()`,
+      );
+      context.logger.info(`map status redraw ms: ${JSON.stringify(redraw)}`);
+      context.record({ "blood.mission.redrawMedianMs": redraw.median, "blood.mission.redrawP95Ms": redraw.p95 });
       await mission.locator("[data-motion]").click();
       check("motionStops", await mission.evaluate<boolean>(`document.getAnimations().length === 0`));
       await mission.reload();
@@ -2269,6 +2301,25 @@ function bloodMission(): Scenario {
       await mission.emulateMedia({ colorScheme: "light" });
       await context.wait(SECOND);
       await shot("7-light");
+      await mission.emulateMedia({ colorScheme: "dark" });
+      await context.wait(SECOND);
+      await shot("13-dark");
+      await mission.locator("[data-drop]").click();
+      await shot("14-dark-plain");
+      await mission.emulateMedia({ colorScheme: "light" });
+      await context.wait(SECOND);
+      await shot("15-light-plain");
+      await mission.locator("[data-drop]").click();
+      await mission.setViewportSize({ width: 1000, height: 800 });
+      await context.wait(SECOND);
+      await mission.evaluate(`document.body.setAttribute("data-drawer", "")`);
+      await context.wait(SECOND);
+      await shot("16-drawer");
+      await mission.locator("[data-close]").click();
+      check("drawerCloses", !(await mission.locator(".side").isVisible()));
+      await mission.locator('.ag[data-section="direct"]').first().focus();
+      await mission.keyboard.press("Enter");
+      check("keyboardOpensEndpoint", (await heading()) !== "");
       await mission.setViewportSize({ width: 600, height: 800 });
       await context.wait(SECOND);
       await shot("8-narrow");
@@ -2285,6 +2336,8 @@ export const SCENARIOS: Scenario[] = [
   bloodChat("stock"),
   bloodChat("blood"),
   bloodChat("pulse"),
+  bloodChat("still"),
+  bloodChat("motion"),
   bloodMission(),
   {
     id: "s0-smoke",

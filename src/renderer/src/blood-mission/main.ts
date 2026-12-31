@@ -11,7 +11,7 @@ import { el, required } from "./dom";
 import { createFinder, type Hit } from "./finder";
 import { createHead } from "./head";
 import { icon } from "./icons";
-import { createMap } from "./map";
+import { createMap, rowKey } from "./map";
 import { mapSections, type Target } from "./model";
 import { addBlockTools, addFiles } from "./rich";
 import { missionRow } from "./rows";
@@ -385,7 +385,22 @@ async function start(): Promise<void> {
 
   function renderMap(): void {
     if (!state) return;
-    map.render({ sections: mapSections(state, outcomes?.items), selected: open?.target ?? null, connected });
+    const start = performance.now();
+    map.render({
+      sections: mapSections(state, outcomes?.items),
+      selected: open?.target ?? null,
+      connected,
+      handoffs: state.channels.flatMap((channel) =>
+        channel.handoffs.map((handoff) => ({
+          id: `${handoff.taskId}:${handoff.revision}`,
+          from: rowKey(channel.id, handoff.fromAgentId),
+          to: rowKey(channel.id, handoff.toAgentId),
+        })),
+      ),
+    });
+    // Reading a size makes the browser lay the change out inside the measured span.
+    void document.body.offsetHeight;
+    performance.measure("blood:map-status", { start });
   }
 
   function renderUsage(): void {
@@ -517,6 +532,7 @@ async function start(): Promise<void> {
   window.addEventListener("focus", schedule);
   new ResizeObserver(() => schedule()).observe(scroller);
   setUpPresentation();
+  textarea.addEventListener("input", map.hold);
   required(".send").replaceChildren(icon("arrow-up"));
   required(".send").setAttribute("aria-label", "Send");
 

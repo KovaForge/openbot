@@ -6,7 +6,7 @@ import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } fr
 import { readScriptArguments } from "../script-arguments";
 
 const USAGE =
-  "Usage: bun scripts/dev-automation/blood-chat-compare.ts [--pairs=12] [--arms=ab|aa|pulse] [--exploratory] [--resume] [--noise=<aa-label>] [--max-retries=3] [--label=<name>]";
+  "Usage: bun scripts/dev-automation/blood-chat-compare.ts [--pairs=12] [--arms=ab|aa|pulse|motion] [--exploratory] [--resume] [--noise=<aa-label>] [--max-retries=3] [--label=<name>]";
 const OPTIONS = {
   pairs: { type: "string" },
   arms: { type: "string" },
@@ -60,7 +60,7 @@ const REPORTED = [
   "host.load1.after",
 ];
 
-type Arm = "stock" | "blood" | "pulse";
+type Arm = "stock" | "blood" | "pulse" | "still" | "motion";
 type Values = Record<string, number>;
 
 interface PairResult {
@@ -371,7 +371,9 @@ if (parsed) {
   const label = parsed.values.label ?? `blood-compare-${Date.now()}`;
   const heartbeat: [Arm, Arm] = ["blood", "pulse"];
   const chats: [Arm, Arm] = same ? ["stock", "stock"] : ["stock", "blood"];
-  const arms = parsed.values.arms === "pulse" ? heartbeat : chats;
+  // Mission Control with Motion off against Motion on.
+  const mission: [Arm, Arm] = ["still", "motion"];
+  const arms = parsed.values.arms === "motion" ? mission : parsed.values.arms === "pulse" ? heartbeat : chats;
   const noiseGate = readNoiseGate(parsed.values.noise);
   const out = resolve(BENCH_DIR, `${label}-summary`);
   const state: SessionState = (resume ? loadResumedState(`${out}.json`, arms, exploratory) : null) ?? {

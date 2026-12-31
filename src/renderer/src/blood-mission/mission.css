@@ -1225,3 +1225,28 @@ dialog input {
     max-width: 84px;
   }
 }
+
+.cells {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.cell {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--bm-radius-round);
+  background: var(--bm-blood);
+  opacity: 0;
+}
+.cell[data-kind="decision"] {
+  background: var(--bm-you);
+}
+.cell[data-kind="block"] {
+  background: var(--bm-bruise);
+}
+.cell[data-kind="delivered"] {
+  background: var(--bm-done);
+}

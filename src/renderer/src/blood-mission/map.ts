@@ -3,6 +3,7 @@ import { el, required } from "./dom";
 import { paintHeart } from "./heart";
 import { type IconName, icon } from "./icons";
 import { DIRECT_SECTION, elapsed, type MapSection, rowDetail, STATUS_WORD, type Target } from "./model";
+import { createPackets, packetKind } from "./packets";
 
 const SVG = "http://www.w3.org/2000/svg";
 const BEATS_PER_WORKER = 7;
@@ -35,7 +36,11 @@ export interface MapView {
   sections: MapSection[];
   selected: Target | null;
   connected: boolean;
+  /** Task handoffs in channels, with the map rows they join. */
+  handoffs: { id: string; from: string; to: string }[];
 }
+
+export const rowKey = (section: string, agent: string) => `${section}\n${agent}`;
 
 export interface MapActions {
   open: (target: Target) => void;
@@ -56,7 +61,11 @@ export function createMap({ open, decide, outcome }: MapActions) {
   const light = matchMedia("(prefers-color-scheme: light)");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-  let view: MapView = { sections: [], selected: null, connected: false };
+  const packets = createPackets(required<HTMLElement>("[data-cells]"));
+  /** What each assignment last showed, so a packet marks a change and never a repeat. */
+  const shown = new Map<string, { status: BloodWorkStatus; streaming: boolean }>();
+  let pending: (() => void)[] = [];
+  let view: MapView = { sections: [], selected: null, connected: false, handoffs: [] };
   let structure = "";
   let geometry = "";
   let painted = "";
@@ -68,6 +77,8 @@ export function createMap({ open, decide, outcome }: MapActions) {
   let frame = 0;
   let clock = 0;
   const routes = new Map<string, SVGElement[]>();
+  const handoffs = new Set<string>();
+  let handoffsSeen = false;
 
   const count = (status: BloodWorkStatus) =>
     view.sections.reduce(
@@ -75,8 +86,6 @@ export function createMap({ open, decide, outcome }: MapActions) {
       0,
     );
   const cadence = () => RESTING_BEATS + BEATS_PER_WORKER * count("working");
-  const rowKey = (section: string, agent: string) => `${section}\n${agent}`;
-
   function select(sectionId: string, agentId: string | null): void {
     const row = view.sections.find((item) => item.id === sectionId)?.rows.find((item) => item.agentId === agentId);
     if (agentId && row?.work.status === "waiting") {
@@ -294,6 +303,7 @@ export function createMap({ open, decide, outcome }: MapActions) {
     }
     geometry = key;
     routes.clear();
+    packets.reset();
     vessels.replaceChildren();
     const sections = [...rows.querySelectorAll<HTMLElement>(".org")];
     const height = page.offsetHeight;
@@ -326,7 +336,18 @@ export function createMap({ open, decide, outcome }: MapActions) {
       const node = shape("circle", { class: "channel-node", cx: String(sx), cy: String(y), r: "14" });
       vessels.append(node);
       route(id, node);
-      if (spine) continue;
+      const lead = overview
+        ? `M${tx} ${ty - 15}C${tx + 14} ${ty + (y - ty) * 0.76} ${sx - 75} ${y} ${sx} ${y}`
+        : spine
+          ? `M${tx} ${ty}V${y}H${sx}`
+          : `M${tx} ${ty - 18 * scale}V${joint}C${tx} ${y - 14} ${tx + 11} ${y} ${sx} ${y}`;
+      if (spine) {
+        // The narrow spine draws no branches, so every assignment's packet ends at its channel.
+        for (const row of view.sections.find((item) => item.id === id)?.rows ?? []) {
+          packets.route(rowKey(id, row.agentId), lead, "");
+        }
+        continue;
+      }
       const branches = [...section.querySelectorAll<HTMLElement>(".ag")];
       const lowest = branches.at(-1);
       if (!lowest) continue;
@@ -338,6 +359,7 @@ export function createMap({ open, decide, outcome }: MapActions) {
         const keyed = rowKey(id, agent);
         vessel(`M${sx} ${ey - 13}C${sx} ${ey - 2} ${sx + 12} ${ey} ${ex} ${ey}`, "arteriole", keyed);
         terminal(ex, ey, keyed, () => select(id, agent));
+        packets.route(keyed, lead, `M${sx} ${y}V${ey - 13}C${sx} ${ey - 2} ${sx + 12} ${ey} ${ex} ${ey}`);
       }
     }
     recolor();
@@ -358,6 +380,38 @@ export function createMap({ open, decide, outcome }: MapActions) {
     beat();
   }
 
+  const flowing = () => motion && view.connected && !calm.matches && !document.hidden && map.offsetWidth > 0;
+
+  /** Turns the changes between two states into one packet each along the assignment's own route. */
+  function record(): void {
+    if (!view.connected) {
+      shown.clear();
+      return;
+    }
+    for (const section of view.sections) {
+      for (const row of section.rows) {
+        const key = rowKey(section.id, row.agentId);
+        const before = shown.get(key);
+        const { status, streaming } = row.work;
+        shown.set(key, { status, streaming });
+        const kind = before && packetKind(before, row.work);
+        if (kind) pending.push(() => packets.send(key, kind));
+      }
+    }
+    for (const handoff of view.handoffs) {
+      if (handoffs.has(handoff.id)) continue;
+      handoffs.add(handoff.id);
+      if (handoffsSeen) pending.push(() => packets.send(handoff.to, "handoff", handoff.from));
+    }
+    handoffsSeen = true;
+  }
+
+  function release(): void {
+    const sending = pending;
+    pending = [];
+    if (flowing()) for (const send of sending) send();
+  }
+
   function stopBeat(): void {
     for (const animation of beats) animation.cancel();
     beats = [];
@@ -366,7 +420,8 @@ export function createMap({ open, decide, outcome }: MapActions) {
 
   /** The only repeating effect. It runs on the compositor and stops whenever nobody can see it. */
   function beat(): void {
-    const wanted = motion && view.connected && heartSeen && !calm.matches && !document.hidden && map.offsetWidth > 0;
+    if (!flowing()) packets.clear();
+    const wanted = flowing() && heartSeen;
     const next = wanted ? cadence() : 0;
     if (next === beating) return;
     stopBeat();
@@ -447,11 +502,16 @@ export function createMap({ open, decide, outcome }: MapActions) {
       renderVitals();
       watchClock();
       queuePaint();
+      record();
+      // The routes are drawn in the frame queued above, so the packets leave in the one after it.
+      if (pending.length) requestAnimationFrame(release);
     },
     setMotion(on: boolean): void {
       motion = on;
       beat();
     },
     repaint: queuePaint,
+    /** Holds the packets while the reader types. */
+    hold: packets.hold,
   };
 }

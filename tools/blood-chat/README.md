@@ -48,6 +48,7 @@ bun run dev:bench --scenario=s22-blood-parity --runs=1
 bun scripts/dev-automation/blood-chat-compare.ts --arms=aa --pairs=6 --label=noise-aa
 bun scripts/dev-automation/blood-chat-compare.ts --pairs=12 --noise=noise-aa --label=ab-12
 bun scripts/dev-automation/blood-chat-compare.ts --arms=pulse --pairs=12 --label=pulse-12
+bun scripts/dev-automation/blood-chat-compare.ts --arms=motion --pairs=12 --label=mission-motion-12
 ```
 
 Before each counted run, the comparison waits for a 1-minute load below 3, and after each run it

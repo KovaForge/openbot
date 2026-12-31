@@ -9,5 +9,3 @@ mkdir -p "$out"
 [ "${1:-}" = wasm ] && exit 0
 cd "$root"
 mise x bun@1.4.2 -- bun run build
-mise x bun@1.4.2 -- bun build src/preload/blood-chat.ts --target=node --format=cjs --external electron --minify --outfile out/preload/blood-chat.cjs
-mise x bun@1.4.2 -- bun build src/preload/blood-mission.ts --target=node --format=cjs --external electron --minify --outfile out/preload/blood-mission.cjs
