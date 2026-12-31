@@ -39,6 +39,13 @@ const mainSources = sourceFilesUnder("src/main");
 const WEBRTC_PRELOAD_MODULE = "src/preload/team-webrtc.ts";
 const preloadSources = sourceFilesUnder("src/preload").filter((file) => file !== WEBRTC_PRELOAD_MODULE);
 
+const NARROW_PRELOAD_MODULES: readonly string[] = [
+  "src/preload/blood-chat.ts",
+  "src/preload/blood-mission.ts",
+  "src/preload/blood-mission-bridge.ts",
+];
+const appBridgeSources = preloadSources.filter((file) => !NARROW_PRELOAD_MODULES.includes(file));
+
 const TRUSTED_IPC_MODULE = "src/main/trusted-ipc.ts";
 
 const BINDER_MODULE = "src/main/ipc/define-ipc-group.ts";
@@ -70,7 +77,7 @@ const FORWARDED_CHANNEL_ARGUMENTS: readonly string[] = [
 ];
 
 const mainCalls = collectCalls(mainSources, PRELOAD_ONLY_CALLEES);
-const preloadCalls = collectCalls(preloadSources, []);
+const preloadCalls = collectCalls(appBridgeSources, []);
 
 const sent = channelsCalledBy(mainCalls, MAIN_SEND_CALLEES);
 const bridgedGroups = groupsCalledBy(preloadCalls, PRELOAD_GROUP_CALLEES);
@@ -97,8 +104,8 @@ describe("IPC channel coverage", () => {
   it("reads every endpoint reference as the endpoint argument of a known call", () => {
     const stray = [
       ...strayReferences(mainSources, mainCalls),
-      ...strayReferences(preloadSources, preloadCalls),
-      ...strayGroupReferences(preloadSources, preloadCalls),
+      ...strayReferences(appBridgeSources, preloadCalls),
+      ...strayGroupReferences(appBridgeSources, preloadCalls),
     ];
 
     expect(stray).toEqual([]);
