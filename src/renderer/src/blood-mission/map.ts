@@ -37,7 +37,14 @@ export interface MapView {
   connected: boolean;
 }
 
-export function createMap(open: (target: Target) => void) {
+export interface MapActions {
+  open: (target: Target) => void;
+  /** The amber pool of a waiting assignment opens its decision. */
+  decide: (channelId: string | null, agentId: string) => void;
+  outcome: (id: string) => void;
+}
+
+export function createMap({ open, decide, outcome }: MapActions) {
   const map = required<HTMLElement>("[data-map]");
   const page = required<HTMLElement>("[data-map-page]");
   const rows = required<HTMLElement>("[data-map-rows]");
@@ -71,6 +78,11 @@ export function createMap(open: (target: Target) => void) {
   const rowKey = (section: string, agent: string) => `${section}\n${agent}`;
 
   function select(sectionId: string, agentId: string | null): void {
+    const row = view.sections.find((item) => item.id === sectionId)?.rows.find((item) => item.agentId === agentId);
+    if (agentId && row?.work.status === "waiting") {
+      decide(sectionId === DIRECT_SECTION ? null : sectionId, agentId);
+      return;
+    }
     if (sectionId === DIRECT_SECTION) {
       if (agentId) open({ kind: "agent", agentId });
       return;
@@ -111,7 +123,19 @@ export function createMap(open: (target: Target) => void) {
             el("span", { class: "l2" }),
           );
           button.addEventListener("click", () => select(section.id, row.agentId));
-          return button;
+          const linked = row.outcome;
+          if (!linked) return el("div", { class: "branch" }, button);
+          const word = linked.state === "blocked" ? "Blocked outcome" : "Outcome";
+          const vessel = el("i");
+          vessel.style.transform = `scaleX(${linked.total ? linked.passed / linked.total : 0})`;
+          const link = el(
+            "button",
+            { type: "button", class: "outbranch", "data-state": linked.state },
+            el("span", { class: "capillary", "aria-hidden": "true" }, vessel),
+            `${word} · ${linked.passed}/${linked.total}`,
+          );
+          link.addEventListener("click", () => outcome(linked.id));
+          return el("div", { class: "branch" }, button, link);
         });
         return el("section", { class: "org", "data-id": section.id }, header, ...branches);
       }),
@@ -409,7 +433,11 @@ export function createMap(open: (target: Target) => void) {
     render(next: MapView): void {
       view = next;
       const shape = JSON.stringify(
-        view.sections.map((section) => [section.id, section.name, section.rows.map((row) => [row.agentId, row.name])]),
+        view.sections.map((section) => [
+          section.id,
+          section.name,
+          section.rows.map((row) => [row.agentId, row.name, row.outcome]),
+        ]),
       );
       if (shape !== structure) {
         structure = shape;

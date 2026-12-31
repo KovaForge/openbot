@@ -126,6 +126,9 @@ let threads = 0;
 let turns = 0;
 let sideProcess = false;
 const running = new Map();
+// A prompt that carries [[ask]] stops for one question and streams after the answer.
+const asked = new Map();
+let asks = 0;
 process.stdout.on("error", (error) => {
   if (error.code === "EPIPE") process.exit(0);
   throw error;
@@ -241,6 +244,11 @@ const answer = (message) => {
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
       if (sideProcess) return answerSideTurn(params.threadId, turnId);
+      if (JSON.stringify(params.input || "").includes("[[ask]]")) {
+        const id = "ask-" + (++asks);
+        asked.set(id, { threadId: params.threadId, turnId });
+        return write({ id, method: "item/tool/requestUserInput", params: { threadId: params.threadId, turnId, itemId: id, questions: [{ id: "device", header: "Which phone should I use?", question: "The spare phone is online. Which one?", isOther: false, isSecret: false, options: [{ label: "Use the spare", description: "It is ready now" }, { label: "Reconnect the original", description: "It is at the dock" }] }] } });
+      }
       return stream(params.threadId, turnId);
     }
     case "turn/interrupt": {
@@ -263,6 +271,11 @@ process.stdin.on("data", (chunk) => {
     if (!line) continue;
     const message = JSON.parse(line);
     if (message.method && message.id !== undefined) answer(message);
+    else if (asked.has(message.id)) {
+      const { threadId, turnId } = asked.get(message.id);
+      asked.delete(message.id);
+      stream(threadId, turnId);
+    }
   }
 });
 process.stdin.on("end", () => process.exit(0));

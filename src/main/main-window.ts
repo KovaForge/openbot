@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { BLOOD_OUTCOMES_CHANNEL } from "@openbot/contracts/blood-chat";
 import {
   type AgentSummary,
   type AppVariant,
@@ -57,6 +58,7 @@ import {
   readBloodChatSwitch,
   readBloodMissionSwitch,
 } from "./blood-chat";
+import { createOutcomeReader, outcomeLedgerRoot } from "./blood-outcomes";
 import { keepOnlyCopiedPicture } from "./chat-image-clipboard";
 import type { HighlightDisplay } from "./computer-use-highlight-window";
 import type { PermissionGuide } from "./computer-use-permission-help-window";
@@ -830,6 +832,9 @@ export function createMainWindowController({
       },
     });
     mission = { window, serverId };
+    // Registered on this window's own contents, so no other page can ask for the ledger.
+    const readOutcomes = createOutcomeReader(outcomeLedgerRoot());
+    window.webContents.ipc.handle(BLOOD_OUTCOMES_CHANNEL, () => readOutcomes());
     loadSecondaryWindow(
       window,
       { server: serverId, agent: agentId },

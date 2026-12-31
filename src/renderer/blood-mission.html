@@ -14,6 +14,7 @@
         <span>Mission Control</span>
       </div>
       <p class="connection" role="status" data-connection>Connecting</p>
+      <button type="button" class="need-pill" data-pill hidden></button>
       <nav class="seg layouts" aria-label="Layout">
         <button type="button" data-lay="overview" aria-pressed="false">Overview</button>
         <button type="button" data-lay="mission" aria-pressed="true">Mission</button>
@@ -52,10 +53,17 @@
           </form>
         </footer>
       </section>
+      <aside class="side" aria-label="Needs you and outcomes">
+        <button type="button" class="close" data-close>Close</button>
+        <section data-needs></section>
+        <section data-outcomes></section>
+      </aside>
     </main>
     <nav class="tabs" aria-label="Sections">
       <button type="button" data-tab-to="map" aria-pressed="false">Pulse</button>
+      <button type="button" data-tab-to="need" aria-pressed="false">Needs you</button>
       <button type="button" data-tab-to="chat" aria-pressed="true">Chat</button>
+      <button type="button" data-tab-to="out" aria-pressed="false">Outcomes</button>
     </nav>
     <script type="module" src="./src/blood-mission/main.ts"></script>
   </body>

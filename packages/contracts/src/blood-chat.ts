@@ -1,5 +1,6 @@
 import type {
   AgentEvent,
+  AgentPromptQuestion,
   ChannelPage,
   ConversationPage,
   ConversationPageAnchor,
@@ -69,4 +70,68 @@ export interface BloodMissionApi {
   readChannel: (channelId: string, beforeSequence?: number) => Promise<ChannelPage>;
   sendChannel: (channelId: string, text: string, operationId: string) => Promise<void>;
   markChannelRead: (channelId: string, throughSequence: number, operationId: string) => Promise<void>;
+  onDecisions: (listener: (decisions: BloodDecision[]) => void) => void;
+  respondApproval: (requestId: string | number, decision: "accept" | "decline") => Promise<void>;
+  respondPrompt: (requestId: string | number, answers: Record<string, string[]>) => Promise<void>;
+  resolveInbox: (id: string, status: "approved" | "declined" | "done") => Promise<void>;
+  readOutcomes: () => Promise<BloodOutcomes>;
 }
+
+export type BloodOutcomeState = "open" | "blocked" | "delivered";
+
+export interface BloodOutcome {
+  id: string;
+  title: string;
+  owner: string;
+  channel: string;
+  state: BloodOutcomeState;
+  blocker: string | null;
+  updatedAt: string;
+  deliveredAt: string | null;
+  checks: { label: string; passed: boolean }[];
+  evidence: { at: string; actor: string; summary: string }[];
+}
+
+export interface BloodOutcomes {
+  /** False when the ledger could not be read, so an empty list is never shown as "nothing open". */
+  available: boolean;
+  items: BloodOutcome[];
+  deliveredTotal: number;
+}
+
+export const BLOOD_OUTCOMES_CHANNEL = "blood-mission:outcomes";
+
+interface BloodDecisionSource {
+  key: string;
+  agentId: string;
+  /** The channel whose turn is asking. Null for a direct conversation. */
+  channelId: string | null;
+}
+
+export type BloodDecision =
+  | (BloodDecisionSource & {
+      kind: "approval";
+      requestId: string | number;
+      what: "command" | "file-change" | "permissions";
+      command: string | null;
+      folder: string | null;
+      reason: string | null;
+      /** False when only the stock dialog shows the whole request. */
+      answerable: boolean;
+    })
+  | (BloodDecisionSource & {
+      kind: "question";
+      requestId: string | number;
+      questions: AgentPromptQuestion[];
+      answerable: boolean;
+    })
+  | (BloodDecisionSource & { kind: "takeover"; requestId: string | number })
+  | (BloodDecisionSource & {
+      kind: "inbox";
+      id: string;
+      title: string;
+      summary: string;
+      recommendation: string | null;
+      sourceLabel: string | null;
+      choice: "approval" | "decision";
+    });

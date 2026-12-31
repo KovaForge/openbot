@@ -1,4 +1,5 @@
 import {
+  decodeApprovalsInboxListResponse,
   decodeChannelPage,
   decodeChannelSideThreads,
   decodeChannelSummaries,
@@ -8,6 +9,7 @@ import {
 import { ipcRenderer } from "electron";
 import { decodeAccountUsageFromMain, decodeAgentRuntimeSnapshot, decodeAgents } from "./agent-decoding";
 import { decodeAgentSyncChangedEvent, decodeScopedAgentEvent } from "./agent-event-decoding";
+import type { DecisionBridge } from "./blood-mission-decisions";
 import type { MissionBridge } from "./blood-mission-feed";
 
 export function missionBridge(serverId: string): MissionBridge {
@@ -63,5 +65,19 @@ export function missionBridge(serverId: string): MissionBridge {
       ipcRenderer.on(endpoints.syncChanged.channel, receive);
       return () => ipcRenderer.removeListener(endpoints.syncChanged.channel, receive);
     },
+  };
+}
+
+export function decisionBridge(serverId: string): DecisionBridge {
+  const base = missionBridge(serverId);
+  const endpoints = IPC_ENDPOINTS.agent;
+  return {
+    readRuntime: base.readRuntime,
+    readInbox: () =>
+      ipcRenderer
+        .invoke(endpoints.listApprovalsInbox.channel, { serverId, payload: null })
+        .then((value: unknown) => decodeApprovalsInboxListResponse(value).items),
+    onEvent: base.onEvent,
+    onInboxChange: (listener) => base.onRosterChange((_server, _name) => listener()),
   };
 }

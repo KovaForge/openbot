@@ -1,9 +1,15 @@
-import type { BloodMissionApi, BloodMissionState } from "@openbot/contracts/blood-chat";
+import {
+  BLOOD_OUTCOMES_CHANNEL,
+  type BloodDecision,
+  type BloodMissionApi,
+  type BloodMissionState,
+} from "@openbot/contracts/blood-chat";
 import { decodeChannel, decodeChannelPage, IPC_ENDPOINTS, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { contextBridge, ipcRenderer } from "electron";
 import { decodeScopedAgentEvent } from "./agent-event-decoding";
 import { missionPageEvent } from "./blood-chat-events";
-import { missionBridge } from "./blood-mission-bridge";
+import { decisionBridge, missionBridge } from "./blood-mission-bridge";
+import { subscribeDecisions } from "./blood-mission-decisions";
 import { subscribeMissionState } from "./blood-mission-feed";
 import { decodeConversationPageFromMain, decodeReadState, decodeReceipt } from "./conversation-decoding";
 import { decodeServers } from "./team-decoding";
@@ -27,6 +33,16 @@ function invoke<Result>(channel: string, payload: object, decode: (value: unknow
   return ipcRenderer.invoke(channel, { serverId, payload }).then(decode);
 }
 
+let decisionListener: ((decisions: BloodDecision[]) => void) | undefined;
+let stopDecisions: (() => void) | undefined;
+
+function ignore(): void {}
+
+function startDecisions(): void {
+  stopDecisions?.();
+  stopDecisions = decisionListener && subscribeDecisions(decisionBridge(serverId), decisionListener);
+}
+
 let stateListener: ((state: BloodMissionState) => void) | undefined;
 let stopFeed: (() => void) | undefined;
 
@@ -38,6 +54,14 @@ function startFeed(): void {
 
 const api: BloodMissionApi = {
   agentId: query.get("agent") ?? "",
+  onDecisions: (listener) => {
+    decisionListener = listener;
+    startDecisions();
+  },
+  respondApproval: (requestId, decision) => invoke(agent.respondToApproval.channel, { requestId, decision }, ignore),
+  respondPrompt: (requestId, answers) => invoke(agent.respondToPrompt.channel, { requestId, answers }, ignore),
+  resolveInbox: (id, status) => invoke(agent.resolveApprovalInboxItem.channel, { id, status }, ignore),
+  readOutcomes: () => ipcRenderer.invoke(BLOOD_OUTCOMES_CHANNEL),
   serverId,
   onState: (listener) => {
     stateListener = listener;
@@ -52,7 +76,10 @@ const api: BloodMissionApi = {
       if (next === connected) return;
       const reconnected = connected === false && next;
       connected = next;
-      if (reconnected) startFeed();
+      if (reconnected) {
+        startFeed();
+        startDecisions();
+      }
       listener(next);
     };
     ipcRenderer.on(IPC_ENDPOINTS.servers.event.channel, (_event, value: unknown) => {

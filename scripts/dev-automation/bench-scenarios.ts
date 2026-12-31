@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { loadavg } from "node:os";
 import { dirname, join } from "node:path";
@@ -2031,6 +2031,35 @@ async function missionPage(context: ScenarioContext): Promise<Page> {
   return page;
 }
 
+/** A small outcomes ledger for the test server: two open items, one unlinked, and one delivered. */
+async function writeTestLedger(root: string): Promise<void> {
+  await mkdir(join(root, "items"), { recursive: true });
+  const check = (description: string) => ({ kind: "manual", description });
+  const item = (id: string, title: string, status: string, owner: string, channel: string) => ({
+    id,
+    title,
+    status,
+    owner,
+    channel,
+    blocker: null,
+    updated_at: "2026-01-02T00:00:00Z",
+    delivered_at: status === "delivered" ? "2026-01-02T00:00:00Z" : null,
+    verify: [check("Two steps"), check("Live on staging"), check("Checked on a phone")],
+    evidence: [{ at: "2026-01-02T00:00:00Z", actor: "Research", summary: "Checkout passed on the spare phone" }],
+  });
+  const items = [
+    item("cp-open", "Checkout in two steps", "in_progress", "Research", "direct"),
+    item("cp-unlinked", "Tide data is searchable", "open", "Nobody", "nowhere"),
+    item("cp-done", "Offline notes keep every edit", "delivered", "Builder", "direct"),
+  ];
+  for (const value of items) await writeFile(join(root, "items", `${value.id}.json`), JSON.stringify(value));
+  const passed = { status: "pass" };
+  await writeFile(
+    join(root, ".local-state.json"),
+    JSON.stringify({ items: [{ id: "cp-open", checks: [passed, passed, { status: "pending" }] }] }),
+  );
+}
+
 function bloodMission(): Scenario {
   let logPath = "";
   return {
@@ -2039,13 +2068,15 @@ function bloodMission(): Scenario {
     seed: scaled("agents:1,messages:60,channels:1,channelMessages:80"),
     switches: ["--blood-mission"],
     prepare: async (scenarioDirectory) => {
+      const ledger = join(scenarioDirectory, "ledger");
+      await writeTestLedger(ledger);
       const codex = await writeFakeCodex(join(scenarioDirectory, "fake-codex"), {
         deltaMs: 100,
         deltas: 200,
         corpus: "markdown",
       });
       logPath = codex.logPath;
-      return codex.environment;
+      return { ...codex.environment, CEO_PROMPTS_ROOT: ledger };
     },
     act: async (context) => {
       const agentId = "research";
@@ -2121,6 +2152,43 @@ function bloodMission(): Scenario {
       );
       context.logger.info(`endpoint after the turn: ${await direct.getAttribute("data-s")}`);
       await shot("4-done");
+
+      // A question from a real turn: waiting, answered in the card, working again, done.
+      const card = mission.locator(".dec", { hasText: "Which phone should I use?" });
+      await direct.click();
+      await mission.locator("textarea").fill("Check the checkout. [[ask]]");
+      await mission.keyboard.press("Enter");
+      await card.waitFor({ timeout: 30 * SECOND });
+      await poll(
+        "Needs you on the endpoint",
+        20 * SECOND,
+        200,
+        async () => (await direct.getAttribute("data-s")) === "waiting",
+      );
+      await direct.click();
+      check("poolFocusesHeading", await mission.evaluate<boolean>(`document.activeElement?.tagName === "H3"`));
+      await shot("9-decision");
+      check("sendNeedsAChoice", await card.locator("button.go").isDisabled());
+      await card.getByText("Use the spare").click();
+      await card.locator("button.go").click();
+      await card.waitFor({ state: "detached", timeout: 30 * SECOND });
+      check("decisionResolvedOnce", (await mission.locator(".dec", { hasText: "Which phone" }).count()) === 0);
+      await poll(
+        "Working after the answer",
+        20 * SECOND,
+        200,
+        async () => (await direct.getAttribute("data-s")) === "working",
+      );
+      await poll("the answered turn to end", 2 * MINUTE, SECOND, async () => (await endedTurns(logPath)) >= 2);
+
+      await poll("the outcomes", 40 * SECOND, 500, async () => (await mission.locator(".oc").count()) >= 2);
+      await mission.locator(".oc > button").first().click();
+      check("checklistOpens", (await mission.locator(".oc .more li").count()) === 3);
+      await shot("10-outcomes");
+      await mission.locator("[data-outcomes] .seg button", { hasText: "Delivered" }).click();
+      await mission.locator(".oc > button").first().click();
+      check("deliveredEvidence", (await mission.locator(".oc .more").innerText()).includes("Checkout passed"));
+      await mission.locator("[data-outcomes] .seg button", { hasText: "Open" }).click();
 
       await mission.locator("[data-drop]").click();
       await mission.locator("[data-motion]").click();

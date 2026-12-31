@@ -1,6 +1,6 @@
 import "@openbot/brand/blood-mission.css";
 import "./mission.css";
-import type { BloodMissionApi, BloodMissionState } from "@openbot/contracts/blood-chat";
+import type { BloodDecision, BloodMissionApi, BloodMissionState, BloodOutcomes } from "@openbot/contracts/blood-chat";
 import type { AgentEvent } from "@openbot/contracts/ipc";
 import { createComposer } from "../blood-chat/composer";
 import wasmUrl from "../blood-chat/generated/blood_chat.wasm?url";
@@ -12,7 +12,9 @@ import { icon } from "./icons";
 import { createMap } from "./map";
 import { elapsed, mapSections, STATUS_WORD, type Target } from "./model";
 import { type Change, channelSession, directSession, type Session } from "./sessions";
+import { createSide } from "./side";
 
+const OUTCOMES_EVERY_MS = 30_000;
 const STICK_PX = 80;
 const LOAD_OLDER_PX = 400;
 const BLOOD_KEY = "openbot:blood-mission:blood";
@@ -72,7 +74,28 @@ async function start(): Promise<void> {
     required("[data-spacer=bottom]"),
     decorate,
   );
-  const map = createMap((target) => show(target));
+  let decisions: BloodDecision[] = [];
+  let outcomes: BloodOutcomes | null = null;
+  const side = createSide(api, { agent: agentName, channel: channelName }, (decision) => {
+    if (decision.channelId) show({ kind: "channel", channelId: decision.channelId, agentId: decision.agentId || null });
+    else if (decision.agentId) show({ kind: "agent", agentId: decision.agentId });
+  });
+  const map = createMap({
+    open: (target) => show(target),
+    decide: (channelId, agentId) => {
+      const decision = decisions.find((item) => item.agentId === agentId && item.channelId === channelId);
+      if (!decision) {
+        show(channelId ? { kind: "channel", channelId, agentId } : { kind: "agent", agentId });
+        return;
+      }
+      openSide("need");
+      side.focusDecision(decision.key);
+    },
+    outcome: (id) => {
+      openSide("out");
+      side.showOutcome(id);
+    },
+  });
   const observer = new ResizeObserver((entries) => {
     for (const { target } of entries) {
       if (!(target instanceof HTMLElement)) continue;
@@ -142,6 +165,29 @@ async function start(): Promise<void> {
   function say(text: string): void {
     notice.textContent = text;
     notice.hidden = text === "";
+  }
+
+  function channelName(channelId: string): string {
+    return state?.channels.find((channel) => channel.id === channelId)?.name ?? "a channel";
+  }
+
+  function openSide(tab: "need" | "out"): void {
+    document.body.dataset.tab = tab;
+    document.body.setAttribute("data-drawer", "");
+    syncTabs();
+    map.repaint();
+  }
+
+  function readOutcomes(): void {
+    if (document.hidden) return;
+    api.readOutcomes().then(
+      (next) => {
+        outcomes = next;
+        side.setOutcomes(next);
+        renderMap();
+      },
+      () => side.setOutcomes({ available: false, items: [], deliveredTotal: 0 }),
+    );
   }
 
   function agentName(agentId: string): string {
@@ -231,7 +277,8 @@ async function start(): Promise<void> {
   }
 
   function renderMap(): void {
-    if (state) map.render({ sections: mapSections(state), selected: open?.target ?? null, connected });
+    if (!state) return;
+    map.render({ sections: mapSections(state, outcomes?.items), selected: open?.target ?? null, connected });
   }
 
   function renderUsage(): void {
@@ -324,9 +371,6 @@ async function start(): Promise<void> {
   function onEvent(event: AgentEvent): void {
     if (!open) return;
     apply(open.session.onEvent(event));
-    if (event.type === "approval" || event.type === "prompt" || event.type === "browser-takeover-requested") {
-      say("An agent is waiting for your answer. Answer it in the OpenBot window.");
-    }
   }
 
   scroller.addEventListener("scroll", () => {
@@ -350,6 +394,20 @@ async function start(): Promise<void> {
   required(".send").replaceChildren(icon("arrow-up"));
   required(".send").setAttribute("aria-label", "Send");
 
+  const pill = required<HTMLButtonElement>("[data-pill]");
+  pill.addEventListener("click", () => openSide("need"));
+  required("[data-close]").addEventListener("click", () => {
+    document.body.removeAttribute("data-drawer");
+  });
+  api.onDecisions((next) => {
+    decisions = next;
+    pill.hidden = next.length === 0;
+    pill.textContent = `${next.length} ${next.length === 1 ? "needs" : "need"} you`;
+    side.setDecisions(next);
+  });
+  readOutcomes();
+  window.setInterval(readOutcomes, OUTCOMES_EVERY_MS);
+  document.addEventListener("visibilitychange", readOutcomes);
   api.onEvent(onEvent);
   api.onConnection((next) => {
     const back = next && !connected;
@@ -377,6 +435,7 @@ async function start(): Promise<void> {
     renderMap();
     renderHead();
     renderUsage();
+    side.refreshNames();
   });
   window.setInterval(() => {
     if (!document.hidden && head.textContent?.includes("Working ")) renderHead();
