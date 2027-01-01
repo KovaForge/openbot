@@ -1,0 +1,11 @@
+.routine-request {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.routine-request-title {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}

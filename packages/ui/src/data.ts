@@ -145,6 +145,8 @@ export interface RoutineRunCardControls {
     | undefined;
   onExpand?: (() => void) | undefined;
   onOpenThread?: (() => void) | undefined;
+  /** Set when the run's card is in this chat. The row then shows the card, not the thread. */
+  answerInChat?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
 }
 

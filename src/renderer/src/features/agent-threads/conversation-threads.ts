@@ -9,6 +9,8 @@ import {
 } from "@openbot/ui/features/conversation/threads/thread-items";
 import { DRAFT_THREAD_ID, MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
+import { currentText } from "@openbot/ui/text";
+import { toAgentMessage } from "../../app-message-projection";
 import type { AgentTasks } from "../agent-tasks/agent-tasks-state";
 import type {
   BrowserTakeoverRequest,
@@ -16,6 +18,7 @@ import type {
   ConversationThreadModel,
   ConversationThreads,
   PromptAnswerOptions,
+  RoutineRequest,
   SideThread,
 } from "../conversation/conversation-types";
 import type { AgentThreadTabsState } from "./agent-thread-tabs";
@@ -41,6 +44,17 @@ export interface ConversationThreadsInput {
   onCompactContext?: ((taskId: string) => Promise<void>) | undefined;
   onOpenMainMessage?: ((messageId: string) => Promise<boolean>) | undefined;
   chatLinks?: ChatLinkCopy | undefined;
+  /** Answers a question that waits in one of the agent's threads. */
+  onAnswerThreadPrompt?:
+    | ((
+        threadId: string,
+        requestId: string | number,
+        answers: Record<string, string[]>,
+        options?: PromptAnswerOptions,
+      ) => Promise<boolean>)
+    | undefined;
+  /** Sends a message that the person typed in a routine thread to the agent's main chat. */
+  onSendMain?: ((text: string, attachmentDraftIds: string[]) => Promise<boolean>) | undefined;
 }
 
 export function conversationThreads(input: ConversationThreadsInput): ConversationThreads {
@@ -108,7 +122,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       approval: sideApproval,
       model: threadModel(task),
       onSend: (text, attachmentDraftIds, replyToMessageId) =>
-        tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId),
+        sendToThread(task, text, attachmentDraftIds, replyToMessageId),
       onSpeak: (text) => tasks.deliverToTask(agentId, task.id, text),
       onStop: () => tasks.stopTask(agentId, task.id),
       onRead: tasks.taskReadHandler(agentId, task.id),
@@ -142,8 +156,64 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       onOpen: () => void tabs.openAt(agentId, sourceTaskId, sourceMessageId),
     };
   };
+  // A message typed in a routine thread goes to the main chat, unless the person asks for the thread.
+  const sendToThread = async (
+    task: AgentTask,
+    text: string,
+    attachmentDraftIds: string[],
+    replyToMessageId?: string | null,
+  ): Promise<boolean> => {
+    const sendMain = task.routineId ? input.onSendMain : undefined;
+    if (!sendMain || tabs.repliesInThread(task.id)) {
+      const sent = await tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId);
+      if (sent) tabs.setReplyInThread(task.id, false);
+      return sent;
+    }
+    const reference = currentText().t("conversation.threads.routine.reference", { name: task.title });
+    const sent = await sendMain(text ? `${reference}\n\n${text}` : reference, attachmentDraftIds);
+    if (sent) tabs.open(agentId, MAIN_THREAD_ID);
+    return sent;
+  };
+  const routineRequests = (): RoutineRequest[] => {
+    const answerPrompt = input.onAnswerThreadPrompt;
+    if (!answerPrompt || !input.canChat || !tasks.routineCards()) return [];
+    return list.flatMap((task) => {
+      const { routineId, threadId } = task;
+      if (!routineId || !threadId) return [];
+      const prompt = ofTaskThread(task, prompts);
+      const approval = taskApproval(task, approvals);
+      if (!prompt && !approval) return [];
+      return {
+        taskId: task.id,
+        routineId,
+        agentId,
+        threadId,
+        prompt,
+        approval,
+        messages: tasks.conversation(task.id)?.messages.map((message) => toAgentMessage(message)),
+        load: () => {
+          if (!tasks.conversation(task.id)) tasks.openTask(agentId, task.id, false);
+        },
+        answer: (answers, options) =>
+          prompt ? answerPrompt(threadId, prompt.requestId, answers, options) : Promise.resolve(false),
+      };
+    });
+  };
   return {
     readOnly,
+    routineRequests: routineRequests(),
+    routineReply: input.onSendMain
+      ? (taskId) => {
+          const task = list.find((entry) => entry.id === taskId);
+          if (!task?.routineId) return undefined;
+          return {
+            name: task.title,
+            inThread: tabs.repliesInThread(taskId),
+            onInThreadChange: (inThread) => tabs.setReplyInThread(taskId, inThread),
+            onGoMain: () => tabs.open(agentId, MAIN_THREAD_ID),
+          };
+        }
+      : undefined,
     header: {
       ...lists,
       agentId,
@@ -200,7 +270,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     acceptsReplies: !readOnly && tasks.repliable(),
     onSend: (text, attachmentDraftIds, replyToMessageId) =>
       open
-        ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId)
+        ? sendToThread(open, text, attachmentDraftIds, replyToMessageId)
         : tabs.sendDraft(agentId, text, attachmentDraftIds),
     onStart: readOnly
       ? undefined

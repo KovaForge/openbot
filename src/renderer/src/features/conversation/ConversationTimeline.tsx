@@ -144,6 +144,7 @@ import { createMessageImageFiles } from "./message-image-files";
 import { nearWalletApi, useNearPaymentApproval } from "./near-payment-approval";
 import { ownChatColor } from "./own-chat-color";
 import { RoutineChatCard } from "./RoutineChatCard";
+import { RoutineRequestCards } from "./RoutineRequestCards";
 import { ConversationWebhookRoutineCard, createWebhookRoutineCards, routineCardMarker } from "./RoutineWebhookChatCard";
 import { createRoutineFix } from "./routine-fix";
 import { createRoutineRunFailures, type RoutineRunFailureSource } from "./routine-run-failures";
@@ -2254,6 +2255,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                 <Show when={!props.prompt && !props.approval && !props.usageLimitAsk && !props.browserTakeover}>
                   {props.firstChat?.()}
                 </Show>
+                <RoutineRequestCards view={props} onOpenLink={(url) => void openExternalMessageUrl(url)} />
                 <ConversationQuestionPrompt
                   answered={answeredPrompt}
                   elementRef={setRequiredInteractionElement}

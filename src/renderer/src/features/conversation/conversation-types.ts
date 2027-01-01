@@ -417,8 +417,31 @@ export type StartThread = (
   onStarted: (taskId: string, deliver: DeliverToThread) => void,
 ) => Promise<boolean>;
 
+export interface RoutineRequest {
+  taskId: string;
+  routineId: string;
+  agentId: string;
+  threadId: string;
+  prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
+  approval: AgentApproval | undefined;
+  /** The run's thread messages, which hold the prompt's card. Undefined until loaded. */
+  messages: readonly AgentMessage[] | undefined;
+  load: () => void;
+  answer: (answers: Record<string, string[]>, options?: PromptAnswerOptions) => Promise<boolean>;
+}
+
+export interface RoutineReply {
+  name: string;
+  inThread: boolean;
+  onInThreadChange: (inThread: boolean) => void;
+  onGoMain: () => void;
+}
+
 export interface ConversationThreads {
   readOnly?: boolean | undefined;
+  /** Questions and approvals that wait in routine threads. The main chat shows those of chat routines. */
+  routineRequests?: readonly RoutineRequest[] | undefined;
+  routineReply?: ((taskId: string) => RoutineReply | undefined) | undefined;
   onOpenArchived?: (taskId: string, selected: () => boolean) => Promise<boolean>;
   onRestoreThreads?: ((taskIds: readonly string[]) => void) | undefined;
   header: ThreadHeaderProps;

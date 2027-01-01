@@ -429,6 +429,7 @@ export function ConversationSideThread(props: {
             mediaSource={view.runtime?.attachmentMedia}
             imageCopies={imageCopies()}
             downloads={attachmentDownloads}
+            routineReply={threads()?.routineReply?.(props.threadId)}
             onSend={(text) => sendSide(current().thread, text)}
             onStop={() => current().thread.onStop()}
             onOpenLink={(url, options) => void openExternalMessageUrl(url, { ...options, fromThread: true })}

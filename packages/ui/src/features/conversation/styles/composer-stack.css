@@ -306,3 +306,29 @@
 .composer-stack .task-list-donut-track {
   stroke: var(--openbot-text-muted);
 }
+
+/* A routine thread says which page the person is on, and where a typed message goes. */
+.agent-thread-routine-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 4px;
+  font-size: var(--openbot-text-sm);
+  color: var(--openbot-text-secondary);
+}
+
+.agent-thread-routine-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--openbot-text-primary);
+}
+
+.agent-thread-routine-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

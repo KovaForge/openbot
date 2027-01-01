@@ -43,6 +43,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   const viewedArchives = new Map<string, string>();
   const [messageFocus, setMessageFocus] = createSignal<ThreadMessageFocus | null>(null);
   const [held, setHeld] = createSignal<HeldThread | null>(null);
+  const [threadReplies, setThreadReplies] = createSignal<ReadonlySet<string>>(new Set());
   const sessionStart = new Date().toISOString();
 
   const storedTabs = (agentId: string): AgentThreadTabs => tabsByServer()[serverId()]?.[agentId] ?? NO_TABS;
@@ -678,7 +679,19 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
     },
   );
 
+  const repliesInThread = (taskId: string): boolean => threadReplies().has(taskId);
+  function setReplyInThread(taskId: string, inThread: boolean): void {
+    setThreadReplies((current) => {
+      const next = new Set(current);
+      if (inThread) next.add(taskId);
+      else next.delete(taskId);
+      return next;
+    });
+  }
+
   return {
+    repliesInThread,
+    setReplyInThread,
     openIds,
     sideIds,
     hasDraft,

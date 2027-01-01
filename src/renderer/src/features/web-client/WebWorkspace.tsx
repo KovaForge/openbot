@@ -4001,6 +4001,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       onCompactContext: compactContext && ((taskId) => compactContext(agent.id, taskId)),
       onOpenMainMessage: (messageId) => openSelectedMessage(agent.id, messageId),
       chatLinks: chatLinks(),
+      onAnswerThreadPrompt: (_threadId, requestId, answers, options) =>
+        reportedFailure(() => workspace.answer({ requestId, answers }), options),
+      onSendMain: async (text, attachmentDraftIds) => {
+        const result = await workspace.send(agent.id, text, attachmentDraftIds, null);
+        if (!("error" in result)) return true;
+        toast.error(result.error);
+        return false;
+      },
     });
   };
   const threads = createMemo(() => threadsOf(workspace.selected()));
