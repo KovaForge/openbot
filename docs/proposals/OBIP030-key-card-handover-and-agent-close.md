@@ -47,9 +47,13 @@ stay open in [OBIP019](OBIP019-waiting-cards-persistence-and-visibility.md).
 - A person's save reaches the agent as the same late message as the form. When the asking agent saved the
   key itself, its form closes with no message.
 
+### Limits
+
+- The phone app does not show "Get it for me". It still has Skip and Submit.
+
 ## Key files and tests
 
 - `src/backend/agent/attention-registry.ts`, `prompts.ts`, `openbot-tool-router.ts`
 - `src/backend/agent-api-keys.ts` (`readable`), `src/main/vault-service.ts` (`onPersonSavedApiKey`)
 - `scripts/agent-api-keys-e2e.ts`, `scripts/agent-channel-create-e2e.ts`,
-  `src/renderer/src/features/conversation/UiBlockPrompt.test.tsx`
+  `src/renderer/src/features/conversation/UiBlockPrompt.test.tsx`, `src/backend/agent/finish-check.test.ts`

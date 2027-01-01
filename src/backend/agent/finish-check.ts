@@ -564,7 +564,9 @@ export function completedFormLine(message: Pick<ConversationMessage, "questionPr
 }
 
 function skippedQuestions({ questions, resolution }: ConversationQuestionPrompt): AgentPromptQuestion[] {
-  if (resolution?.status === "cancelled") return resolution.closedBy === "message" ? [] : questions;
+  // A `closedNote` says that OpenBot closed the card, for example for the agent that asked. Nobody skipped it.
+  if (resolution?.status === "cancelled")
+    return resolution.closedBy === "message" || resolution.closedNote !== undefined ? [] : questions;
   if (resolution?.status !== "answered" || resolution.answeredBy !== undefined) return [];
   return questions.filter((question) => resolution.responses[question.id]?.status === "skipped");
 }
@@ -602,7 +604,9 @@ export function shownCardText(message: Pick<ConversationMessage, "questionPrompt
   const userSaw =
     resolution?.status === "answered"
       ? resolution.answeredBy === undefined
-      : resolution?.status === "cancelled" && (resolution.closedBy === "message" || !block?.state.outcome);
+      : resolution?.status === "cancelled" &&
+        resolution.closedNote === undefined &&
+        (resolution.closedBy === "message" || !block?.state.outcome);
   if (!prompt || !userSaw || block?.state.autoAnswer?.done) return null;
   if (block?.apiKey || block?.vault || block?.location || block?.health) return null;
   if (prompt.questions.some((question) => question.isSecret)) return null;
