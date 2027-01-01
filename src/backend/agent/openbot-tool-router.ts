@@ -3601,7 +3601,9 @@ export class OpenBotToolRouter {
           return openBotToolFailure(channelTaskRefusal("member"));
       } else {
         const requester = this.#chatRequester(senderAgentId, params.turnId, executionThreadId);
-        if (requester !== "person") return openBotToolFailure(channelChatRefusal(requester));
+        const typedHere =
+          requester === "agent_thread" && this.#typedByPerson(senderAgentId, params.turnId, executionThreadId);
+        if (requester !== "person" && !typedHere) return openBotToolFailure(channelChatRefusal(requester));
       }
       return yield* handleChannelAgentTool(params, senderAgentId, {
         channels: this.#channels,
@@ -5670,28 +5672,52 @@ export class OpenBotToolRouter {
       return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     const senderIds = new Set<string>();
-    for (const {
-      delivery,
-      channelId,
-      senderChannelId,
-      senderTaskId,
-      informationalTaskUpdate,
-      workflowRunReport,
-    } of deliveries) {
-      if (
-        channelId !== undefined ||
-        senderChannelId !== undefined ||
-        senderTaskId !== undefined ||
-        informationalTaskUpdate === true ||
-        workflowRunReport !== undefined ||
-        this.#mailbox.isHiddenTriggerDelivery(delivery.id) ||
-        this.#mailbox.isScriptDelivery(delivery.id)
-      )
-        return false;
-      const member = this.#mailbox.senderMember(delivery.messageId);
+    for (const context of deliveries) {
+      if (this.#writtenForPerson(context)) return false;
+      const member = this.#mailbox.senderMember(context.delivery.messageId);
       if (member) senderIds.add(member.id);
     }
     return senderIds.size <= 1;
+  }
+
+  /**
+   * Every message of the turn is one that a person typed. The caller checks who sent them; the thread may be
+   * one that the agent or a routine started.
+   */
+  #typedByPerson(agentId: string, turnId: string, threadId: string): boolean {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return (
+      deliveries.length > 0 &&
+      !this.#messaging.store.linkForThread(threadId) &&
+      !this.#mailbox.turnServesExternalChat(agentId, turnId) &&
+      !this.#mailbox.answersMessagingRequest(agentId, turnId) &&
+      deliveries.every(
+        (context) =>
+          context.delivery.sender.kind === "user" &&
+          !this.#writtenForPerson(context) &&
+          !this.#mailbox.isNotTypedDelivery(context.delivery.id),
+      )
+    );
+  }
+
+  /** A delivery that OpenBot, a channel, a task, a workflow or a script wrote, also under a person's name. */
+  #writtenForPerson({
+    delivery,
+    channelId,
+    senderChannelId,
+    senderTaskId,
+    informationalTaskUpdate,
+    workflowRunReport,
+  }: DeliveryContext): boolean {
+    return (
+      channelId !== undefined ||
+      senderChannelId !== undefined ||
+      senderTaskId !== undefined ||
+      informationalTaskUpdate === true ||
+      workflowRunReport !== undefined ||
+      this.#mailbox.isHiddenTriggerDelivery(delivery.id) ||
+      this.#mailbox.isScriptDelivery(delivery.id)
+    );
   }
 
   #requestedByAdministrator(agentId: string, turnId: string, threadId: string): boolean {

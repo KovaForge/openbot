@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Typed requests in an agent's thread can change channels](#typed-requests-in-an-agents-thread-can-change-channels) | [OBIP031](../proposals/OBIP031-typed-channel-requests-in-agent-threads.md) | In review | Issue first |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
@@ -87,6 +88,14 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+
+## Typed requests in an agent's thread can change channels
+
+2027-01-01. When an owner or admin types a message in a thread that an agent or a routine started, the agent
+can now create or update a channel from it. Before, it refused and sent you to the main chat. Routine runs,
+agent messages, card answers, reactions, relayed voice requests, linked chat apps and other members are still
+refused. Status: In review. Upstream PR: Issue first. Details:
+[OBIP031](../proposals/OBIP031-typed-channel-requests-in-agent-threads.md).
 
 ## Fork pages and the sidebar activity pill have their styling again
 

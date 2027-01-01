@@ -42,6 +42,7 @@ Valuable features that add UI, Team API capabilities, migrations, or security bo
 | [OBIP019](OBIP019-waiting-cards-persistence-and-visibility.md) | Waiting cards stay open, stand out, and warn before typed answers | Done | Issue first |
 | [OBIP020](OBIP020-task-git-worktrees.md) | Isolated git worktrees for agent side tasks | Done | Issue first (low priority; large sandbox surface) |
 | [OBIP029](OBIP029-stop-channel-run-from-direct-chat.md) | Stop a stuck channel run from direct chat | Accepted | Issue first |
+| [OBIP031](OBIP031-typed-channel-requests-in-agent-threads.md) | Change channels from a typed message in an agent's or routine's thread | Accepted | Issue first |
 
 ## Group C: Already open upstream PRs
 

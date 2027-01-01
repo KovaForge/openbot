@@ -197,6 +197,8 @@ interface StoredMessage {
   reminderRef?: ReminderReference;
   takeoverAnswer?: true;
   fromScript?: true;
+  /** A person's message that they did not type: a late card answer, a reaction or a relayed voice request. */
+  notTyped?: true;
   workflowRunReport?: WorkflowRunReport;
   createdAt: string;
 }
@@ -473,6 +475,7 @@ interface EnqueueInput {
   reminder?: { ref?: ReminderReference; current(): boolean };
   takeoverAnswer?: boolean;
   fromScript?: boolean;
+  notTyped?: boolean;
   workflowRunReport?: WorkflowRunReport;
   draftIds?: string[];
   voiceRecordingDraftId?: string;
@@ -1225,6 +1228,7 @@ export class MailboxStore {
           : {}),
         ...(input.takeoverAnswer ? { takeoverAnswer: true as const } : {}),
         ...(input.fromScript ? { fromScript: true as const } : {}),
+        ...(input.notTyped ? { notTyped: true as const } : {}),
         ...(input.workflowRunReport ? { workflowRunReport: input.workflowRunReport } : {}),
         createdAt,
       };
@@ -1626,6 +1630,10 @@ export class MailboxStore {
 
   isScriptDelivery(deliveryId: string): boolean {
     return this.#messageOfDelivery(deliveryId)?.fromScript === true;
+  }
+
+  isNotTypedDelivery(deliveryId: string): boolean {
+    return this.#messageOfDelivery(deliveryId)?.notTyped === true;
   }
 
   isTakeoverAnswerDelivery(deliveryId: string): boolean {
@@ -7651,6 +7659,7 @@ function isStoredMessage(value: unknown): value is StoredMessage {
     (value.reminderRef === undefined || (value.reminder === true && isReminderReference(value.reminderRef))) &&
     (value.takeoverAnswer === undefined || value.takeoverAnswer === true) &&
     (value.fromScript === undefined || value.fromScript === true) &&
+    (value.notTyped === undefined || value.notTyped === true) &&
     (value.workflowRunReport === undefined || isWorkflowRunReport(value.workflowRunReport)) &&
     isString(value.createdAt)
   );
