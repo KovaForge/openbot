@@ -167,6 +167,7 @@ async function createHarness(options: { withModels?: boolean } = {}): Promise<Ha
     queueHold: () => null,
     scheduleDrain: ignore,
     endStarts: () => undefined,
+    releaseStarts: ignore,
     reportThreadHasRoom: () => true,
     openReportThread: () => true,
     interrupt: () => Effect.void,

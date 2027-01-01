@@ -4538,7 +4538,7 @@ export class ChannelService {
               tool,
               args,
               this.hooks.remotePerson?.(person.id) ?? false,
-              () => this.hooks.outsideWork?.(agentId, turnId) ?? false,
+              () => turnId === null || (this.hooks.outsideWork?.(agentId, turnId) ?? false),
             ),
           );
           result = outcome.result;

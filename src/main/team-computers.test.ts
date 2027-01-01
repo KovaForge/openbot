@@ -917,6 +917,7 @@ describe("Tailscale deduplication and merging", () => {
         renameComputer: () => Effect.void,
         sharedServerIds: () => ["srv-1"],
         access: () => "ask",
+        unattended: () => null,
         computerUseHost: () => false,
         serverName: () => "Server",
         post: (_serverId, _route, body) =>
