@@ -105,7 +105,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Rutin konusu: {name}",
   "conversation.threads.routine.replyHere": "Bu konuda yanıtla",
   "conversation.threads.routine.goMain": "Ana sohbete git",
-  "conversation.threads.routine.mainPlaceholder": "Ana sohbette {name} için mesaj",
+  "conversation.threads.routine.mainPlaceholder": "Ana sohbete mesaj",
   "conversation.threads.routine.reference": "“{name}” rutin konusu hakkında:",
   "conversation.threads.routine.asks": "{name} yanıt bekliyor",
   "conversation.threads.new": "Yeni mesaj dizisi",

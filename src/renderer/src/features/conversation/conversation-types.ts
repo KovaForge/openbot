@@ -459,6 +459,8 @@ export interface ConversationThreads {
   model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  /** What the person typed in the message box. Without it, that goes the same way as `onSend`. */
+  onSendTyped?: ((...message: Parameters<ConversationThreads["onSend"]>) => Promise<boolean>) | undefined;
   onStart?: StartThread | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
@@ -530,6 +532,8 @@ export interface SideThread {
   approval: AgentApproval | undefined;
   model?: ConversationThreadModel | undefined;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  /** What the person typed in the message box. Without it, that goes the same way as `onSend`. */
+  onSendTyped?: ((...message: Parameters<ConversationThreads["onSend"]>) => Promise<boolean>) | undefined;
   onSpeak?: ((text: string) => Promise<string | null>) | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;

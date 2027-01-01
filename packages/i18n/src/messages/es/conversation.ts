@@ -106,7 +106,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Hilo de rutina: {name}",
   "conversation.threads.routine.replyHere": "Responder en este hilo",
   "conversation.threads.routine.goMain": "Ir al chat principal",
-  "conversation.threads.routine.mainPlaceholder": "Escribe a {name} en el chat principal",
+  "conversation.threads.routine.mainPlaceholder": "Escribe al chat principal",
   "conversation.threads.routine.reference": "Sobre el hilo de la rutina «{name}»:",
   "conversation.threads.routine.asks": "{name} necesita una respuesta",
   "conversation.threads.new": "Nuevo hilo",

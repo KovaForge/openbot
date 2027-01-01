@@ -106,7 +106,7 @@ export const messages = {
   "conversation.threads.routine.bar": "ルーティンのスレッド: {name}",
   "conversation.threads.routine.replyHere": "このスレッドで返信",
   "conversation.threads.routine.goMain": "メインチャットへ",
-  "conversation.threads.routine.mainPlaceholder": "メインチャットで{name}にメッセージ",
+  "conversation.threads.routine.mainPlaceholder": "メインチャットに送信",
   "conversation.threads.routine.reference": "ルーティンのスレッド「{name}」について:",
   "conversation.threads.routine.asks": "{name}が回答を待っています",
   "conversation.threads.new": "新しいスレッド",

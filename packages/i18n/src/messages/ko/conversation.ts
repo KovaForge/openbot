@@ -105,7 +105,7 @@ export const messages = {
   "conversation.threads.routine.bar": "루틴 스레드: {name}",
   "conversation.threads.routine.replyHere": "이 스레드에서 답장",
   "conversation.threads.routine.goMain": "기본 채팅으로 이동",
-  "conversation.threads.routine.mainPlaceholder": "기본 채팅에서 {name}에게 메시지",
+  "conversation.threads.routine.mainPlaceholder": "기본 채팅으로 보내기",
   "conversation.threads.routine.reference": "루틴 스레드 “{name}” 관련:",
   "conversation.threads.routine.asks": "{name}에 답변이 필요합니다",
   "conversation.threads.new": "새 스레드",

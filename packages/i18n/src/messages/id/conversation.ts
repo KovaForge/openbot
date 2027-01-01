@@ -105,7 +105,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Utas rutinitas: {name}",
   "conversation.threads.routine.replyHere": "Balas di utas ini",
   "conversation.threads.routine.goMain": "Buka obrolan utama",
-  "conversation.threads.routine.mainPlaceholder": "Kirim pesan ke {name} di obrolan utama",
+  "conversation.threads.routine.mainPlaceholder": "Pesan ke obrolan utama",
   "conversation.threads.routine.reference": "Tentang utas rutinitas “{name}”:",
   "conversation.threads.routine.asks": "{name} memerlukan jawaban",
   "conversation.threads.new": "Utas baru",

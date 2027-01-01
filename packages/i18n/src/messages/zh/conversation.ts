@@ -101,7 +101,7 @@ export const messages = {
   "conversation.threads.routine.bar": "例行任务话题：{name}",
   "conversation.threads.routine.replyHere": "在此话题中回复",
   "conversation.threads.routine.goMain": "前往主聊天",
-  "conversation.threads.routine.mainPlaceholder": "在主聊天中给 {name} 发消息",
+  "conversation.threads.routine.mainPlaceholder": "发送到主聊天",
   "conversation.threads.routine.reference": "关于例行任务话题“{name}”：",
   "conversation.threads.routine.asks": "{name} 正在等待回复",
   "conversation.threads.new": "新话题",

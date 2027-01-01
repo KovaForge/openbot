@@ -318,12 +318,11 @@
   color: var(--openbot-text-secondary);
 }
 
+/* The name wraps, and in a narrow panel takes a row of its own, so that the routine can always be told. */
 .agent-thread-routine-name {
-  flex: 1;
+  flex: 1 1 14rem;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--openbot-text-primary);
 }
 

@@ -22,7 +22,8 @@ that opened the thread, and a person who answered there often kept typing in the
 - Permission approvals stay in the thread, because some are payments with their own card. Browser takeovers too.
 - Routines that run in their own thread keep their cards there.
 - In any routine thread, a typed message goes to the agent's main chat with a first line that names the thread, and
-  the main chat opens. "Reply in this thread" keeps one message in the thread. A bar above the message box names the
+  the main chat opens. A reply quotes the message that it answers. What a card or a button in the thread sends,
+  such as "Test again" after a sign-in, stays in the thread. "Reply in this thread" keeps one message in the thread. A bar above the message box names the
   routine and has "Go to main chat".
 - A message sent this way is an ordinary message of the person who typed it. Agents and routines cannot use this path.
 - Channels do not change. The phone app does not have this yet.

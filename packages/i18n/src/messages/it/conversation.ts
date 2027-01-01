@@ -106,7 +106,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Thread della routine: {name}",
   "conversation.threads.routine.replyHere": "Rispondi in questo thread",
   "conversation.threads.routine.goMain": "Vai alla chat principale",
-  "conversation.threads.routine.mainPlaceholder": "Scrivi a {name} nella chat principale",
+  "conversation.threads.routine.mainPlaceholder": "Scrivi nella chat principale",
   "conversation.threads.routine.reference": "A proposito del thread della routine “{name}”:",
   "conversation.threads.routine.asks": "{name} attende una risposta",
   "conversation.threads.new": "Nuovo thread",

@@ -105,7 +105,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Ветка рутины: {name}",
   "conversation.threads.routine.replyHere": "Ответить в этой ветке",
   "conversation.threads.routine.goMain": "Перейти в основной чат",
-  "conversation.threads.routine.mainPlaceholder": "Сообщение для {name} в основном чате",
+  "conversation.threads.routine.mainPlaceholder": "Сообщение в основной чат",
   "conversation.threads.routine.reference": "О ветке рутины «{name}»:",
   "conversation.threads.routine.asks": "{name} ждёт ответа",
   "conversation.threads.new": "Новая ветка",

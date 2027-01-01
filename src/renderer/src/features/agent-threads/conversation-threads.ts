@@ -57,6 +57,16 @@ export interface ConversationThreadsInput {
   onSendMain?: ((text: string, attachmentDraftIds: string[]) => Promise<boolean>) | undefined;
 }
 
+const QUOTE_LIMIT = 500;
+
+function quoted(body: string): string {
+  const text = body.length > QUOTE_LIMIT ? `${body.slice(0, QUOTE_LIMIT)}…` : body;
+  return text
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n");
+}
+
 export function conversationThreads(input: ConversationThreadsInput): ConversationThreads {
   const { agent, tasks, tabs, approvals, prompts, takeovers, onCompactContext } = input;
   const agentId = agent.id;
@@ -122,7 +132,9 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       approval: sideApproval,
       model: threadModel(task),
       onSend: (text, attachmentDraftIds, replyToMessageId) =>
-        sendToThread(task, text, attachmentDraftIds, replyToMessageId),
+        tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId),
+      onSendTyped: (text, attachmentDraftIds, replyToMessageId) =>
+        sendTyped(task, text, attachmentDraftIds, replyToMessageId),
       onSpeak: (text) => tasks.deliverToTask(agentId, task.id, text),
       onStop: () => tasks.stopTask(agentId, task.id),
       onRead: tasks.taskReadHandler(agentId, task.id),
@@ -156,21 +168,27 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       onOpen: () => void tabs.openAt(agentId, sourceTaskId, sourceMessageId),
     };
   };
-  // A message typed in a routine thread goes to the main chat, unless the person asks for the thread.
-  const sendToThread = async (
+  // A message typed in a routine thread goes to the main chat, unless the person asks for the thread. Only the
+  // message box comes through here: what a card or a button in the thread sends stays in the thread.
+  const sendTyped = async (
     task: AgentTask,
     text: string,
     attachmentDraftIds: string[],
     replyToMessageId?: string | null,
   ): Promise<boolean> => {
     const sendMain = task.routineId ? input.onSendMain : undefined;
-    if (!sendMain || tabs.repliesInThread(task.id)) {
+    const replied = replyToMessageId
+      ? tasks.conversation(task.id)?.messages.find((message) => message.id === replyToMessageId)
+      : undefined;
+    // The main chat cannot point at a message of a thread, so the reply quotes it. Without its text, it stays here.
+    if (!sendMain || tabs.repliesInThread(task.id) || (replyToMessageId && !replied)) {
       const sent = await tabs.send(agentId, task.id, text, attachmentDraftIds, replyToMessageId);
       if (sent) tabs.setReplyInThread(task.id, false);
       return sent;
     }
     const reference = currentText().t("conversation.threads.routine.reference", { name: task.title });
-    const sent = await sendMain(text ? `${reference}\n\n${text}` : reference, attachmentDraftIds);
+    const quote = replied ? quoted(toAgentMessage(replied).body) : "";
+    const sent = await sendMain([reference, quote, text].filter(Boolean).join("\n\n"), attachmentDraftIds);
     if (sent) tabs.open(agentId, MAIN_THREAD_ID);
     return sent;
   };
@@ -270,7 +288,11 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
     acceptsReplies: !readOnly && tasks.repliable(),
     onSend: (text, attachmentDraftIds, replyToMessageId) =>
       open
-        ? sendToThread(open, text, attachmentDraftIds, replyToMessageId)
+        ? tabs.send(agentId, open.id, text, attachmentDraftIds, replyToMessageId)
+        : tabs.sendDraft(agentId, text, attachmentDraftIds),
+    onSendTyped: (text, attachmentDraftIds, replyToMessageId) =>
+      open
+        ? sendTyped(open, text, attachmentDraftIds, replyToMessageId)
         : tabs.sendDraft(agentId, text, attachmentDraftIds),
     onStart: readOnly
       ? undefined

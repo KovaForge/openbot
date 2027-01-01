@@ -105,7 +105,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Routinethread: {name}",
   "conversation.threads.routine.replyHere": "In deze thread antwoorden",
   "conversation.threads.routine.goMain": "Naar de hoofdchat",
-  "conversation.threads.routine.mainPlaceholder": "Bericht aan {name} in de hoofdchat",
+  "conversation.threads.routine.mainPlaceholder": "Bericht in de hoofdchat",
   "conversation.threads.routine.reference": "Over de routinethread “{name}”:",
   "conversation.threads.routine.asks": "{name} heeft een antwoord nodig",
   "conversation.threads.new": "Nieuwe thread",

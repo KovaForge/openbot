@@ -102,7 +102,7 @@ export const messages = defineMessages("conversation", {
   "conversation.threads.routine.bar": "Routine thread: {name}",
   "conversation.threads.routine.replyHere": "Reply in this thread",
   "conversation.threads.routine.goMain": "Go to main chat",
-  "conversation.threads.routine.mainPlaceholder": "Message {name} in the main chat",
+  "conversation.threads.routine.mainPlaceholder": "Message the main chat",
   "conversation.threads.routine.reference": "About the routine thread “{name}”:",
   "conversation.threads.routine.asks": "{name} needs an answer",
   "conversation.threads.new": "New thread",

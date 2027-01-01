@@ -104,7 +104,7 @@ export const messages = {
   "conversation.threads.routine.bar": "سلسلة الروتين: {name}",
   "conversation.threads.routine.replyHere": "الرد في هذه السلسلة",
   "conversation.threads.routine.goMain": "الانتقال إلى الدردشة الرئيسية",
-  "conversation.threads.routine.mainPlaceholder": "راسل {name} في الدردشة الرئيسية",
+  "conversation.threads.routine.mainPlaceholder": "رسالة إلى الدردشة الرئيسية",
   "conversation.threads.routine.reference": "بخصوص سلسلة الروتين «{name}»:",
   "conversation.threads.routine.asks": "{name} بحاجة إلى رد",
   "conversation.threads.new": "سلسلة جديدة",

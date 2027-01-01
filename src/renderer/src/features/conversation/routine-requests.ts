@@ -10,10 +10,13 @@ export function chatRoutineRequests(
   threads: ConversationThreads | undefined,
   routines: readonly Pick<RoutineFields, "id" | "runIn">[] | undefined,
 ): RoutineRequest[] {
-  return (threads?.routineRequests ?? []).filter((request) => {
+  return (threads?.routineRequests ?? []).flatMap((request) => {
     const routine = routines?.find((candidate) => candidate.id === request.routineId);
-    if (!routine || routine.runIn === "thread") return false;
-    return request.prompt !== undefined || request.approval?.kind !== "permissions";
+    if (!routine || routine.runIn === "thread") return [];
+    // A permission approval is dropped from the request itself, so that a card that shows the run's question can
+    // never draw it too.
+    const shown = request.approval?.kind === "permissions" ? { ...request, approval: undefined } : request;
+    return shown.prompt || shown.approval ? [shown] : [];
   });
 }
 

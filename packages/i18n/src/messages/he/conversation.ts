@@ -102,7 +102,7 @@ export const messages = {
   "conversation.threads.routine.bar": "שרשור שגרה: {name}",
   "conversation.threads.routine.replyHere": "להשיב בשרשור הזה",
   "conversation.threads.routine.goMain": "מעבר לצ׳אט הראשי",
-  "conversation.threads.routine.mainPlaceholder": "הודעה אל {name} בצ׳אט הראשי",
+  "conversation.threads.routine.mainPlaceholder": "הודעה לצ׳אט הראשי",
   "conversation.threads.routine.reference": "בנוגע לשרשור השגרה „{name}“:",
   "conversation.threads.routine.asks": "{name} ממתינה לתשובה",
   "conversation.threads.new": "שרשור חדש",

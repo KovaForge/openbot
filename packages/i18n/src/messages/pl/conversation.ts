@@ -105,7 +105,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Wątek rutyny: {name}",
   "conversation.threads.routine.replyHere": "Odpowiedz w tym wątku",
   "conversation.threads.routine.goMain": "Przejdź do głównego czatu",
-  "conversation.threads.routine.mainPlaceholder": "Napisz do {name} w głównym czacie",
+  "conversation.threads.routine.mainPlaceholder": "Napisz w głównym czacie",
   "conversation.threads.routine.reference": "W sprawie wątku rutyny „{name}”:",
   "conversation.threads.routine.asks": "{name} czeka na odpowiedź",
   "conversation.threads.new": "Nowy wątek",

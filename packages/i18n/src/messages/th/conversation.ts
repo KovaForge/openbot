@@ -102,7 +102,7 @@ export const messages = {
   "conversation.threads.routine.bar": "เธรดกิจวัตร: {name}",
   "conversation.threads.routine.replyHere": "ตอบในเธรดนี้",
   "conversation.threads.routine.goMain": "ไปที่แชทหลัก",
-  "conversation.threads.routine.mainPlaceholder": "ส่งข้อความถึง {name} ในแชทหลัก",
+  "conversation.threads.routine.mainPlaceholder": "ส่งไปยังแชทหลัก",
   "conversation.threads.routine.reference": "เกี่ยวกับเธรดกิจวัตร “{name}”:",
   "conversation.threads.routine.asks": "{name} รอคำตอบ",
   "conversation.threads.new": "เธรดใหม่",

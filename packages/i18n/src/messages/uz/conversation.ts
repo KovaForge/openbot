@@ -91,7 +91,7 @@ export const messages = {
   "conversation.threads.routine.bar": "Rutina mavzusi: {name}",
   "conversation.threads.routine.replyHere": "Shu mavzuda javob berish",
   "conversation.threads.routine.goMain": "Asosiy chatga o‘tish",
-  "conversation.threads.routine.mainPlaceholder": "Asosiy chatda {name}ga xabar",
+  "conversation.threads.routine.mainPlaceholder": "Asosiy chatga xabar",
   "conversation.threads.routine.reference": "“{name}” rutina mavzusi haqida:",
   "conversation.threads.routine.asks": "{name} javob kutmoqda",
   "conversation.threads.new": "Yangi tarmoq",

@@ -865,9 +865,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const deleteMessage = (messageId: string) => props.onDeleteMessage?.(messageId) ?? Promise.resolve();
   const title = () => props.task?.title ?? t("conversation.threads.new");
   const placeholder = () => {
+    // A routine thread's message goes to the main chat even when the thread is archived.
+    if (props.routineReply && !props.routineReply.inThread) return t("conversation.threads.routine.mainPlaceholder");
     if (props.task?.state === "closed") return t("conversation.threads.view.restorePlaceholder");
-    if (props.routineReply && !props.routineReply.inThread)
-      return t("conversation.threads.routine.mainPlaceholder", { name: props.agent.name });
     return props.task
       ? t("conversation.threads.view.placeholder", { name: props.channel?.name ?? props.agent.name })
       : t("conversation.threads.view.newPlaceholder", { name: props.agent.name });
