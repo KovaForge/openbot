@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/agent";
 
 export const messages = {
+  "status.agent.apiKeyHandedOver": "已交给 {agent}",
+  "status.agent.cardClosedByAgent": "由 {agent} 关闭：{reason}",
   "status.agent.followUpsFailedTitle": "修复 {pull} 的检查",
   "status.agent.followUpsFailedReason": "最新提交的 GitHub 检查失败。",
   "status.agent.followUpsMeetingReason": "与会者：{people}",

@@ -30,6 +30,7 @@ export interface VaultRequestCardProps {
   busy?: boolean | undefined;
   onSave?: ((input: VaultSaveInput, scope?: string) => Promise<void>) | undefined;
   onSkip?: (() => void) | undefined;
+  onHandOver?: (() => void) | undefined;
   onUnsavedKeyChange?: ((save: (() => Promise<boolean>) | undefined) => void) | undefined;
   elementRef?: ((element: HTMLElement | undefined) => void) | undefined;
 }
@@ -213,6 +214,13 @@ export function VaultRequestCard(props: VaultRequestCardProps) {
       busy={props.busy}
       error={props.error ?? saveFailure()}
       onSkip={props.onSkip}
+      onHandOver={
+        props.onHandOver &&
+        (() => {
+          setApiKey("");
+          props.onHandOver?.();
+        })
+      }
       actions={
         <Show
           when={props.kind !== "apiKey" ? props.kind : undefined}

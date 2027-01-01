@@ -412,6 +412,7 @@ const Turns = createSimpleContext({
         await turnsPort().agent.respondToPrompt({
           requestId: prompt.requestId,
           answers,
+          ...(options?.handOver ? { handOver: true } : {}),
         });
         analytics.track("agent_input_action", {
           kind: "prompt",

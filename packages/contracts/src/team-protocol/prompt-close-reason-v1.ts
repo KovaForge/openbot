@@ -1,31 +1,35 @@
+import { isString } from "../runtime-values";
 import { eachPromptResolution } from "./prompt-resolutions";
 import { decodeTeamProtocolV2Json } from "./webrtc-framing";
 
 export const TEAM_PROMPT_CLOSE_REASON_CAPABILITY = "prompt-close-reason-v1";
 
-function closedByMessage(source: unknown): ReadonlySet<string> {
-  const messageIds = new Set<string>();
-  eachPromptResolution(source, "cancelled", (messageId, resolution) => {
-    if (resolution.closedBy === "message") messageIds.add(messageId);
+type CloseReason = { closedBy?: "message"; closedNote?: string };
+
+function closeReasons(source: unknown): ReadonlyMap<string, CloseReason> {
+  const reasons = new Map<string, CloseReason>();
+  eachPromptResolution(source, "cancelled", (messageId, { closedBy, closedNote }) => {
+    if (closedBy === "message") reasons.set(messageId, { closedBy });
+    else if (isString(closedNote)) reasons.set(messageId, { closedNote });
   });
-  return messageIds;
+  return reasons;
 }
 
-function apply(target: unknown, messageIds: ReadonlySet<string>): void {
+function apply(target: unknown, reasons: ReadonlyMap<string, CloseReason>): void {
   eachPromptResolution(target, "cancelled", (messageId, resolution) => {
-    if (messageIds.has(messageId)) Object.assign(resolution, { closedBy: "message" });
+    Object.assign(resolution, reasons.get(messageId));
   });
 }
 
 export function addPromptCloseReasons(target: unknown, source: unknown): void {
-  const messageIds = closedByMessage(source);
-  if (messageIds.size > 0) apply(target, messageIds);
+  const reasons = closeReasons(source);
+  if (reasons.size > 0) apply(target, reasons);
 }
 
 export function withPromptCloseReasons(encoded: string, source: unknown): string {
-  const messageIds = closedByMessage(source);
-  if (messageIds.size === 0) return encoded;
+  const reasons = closeReasons(source);
+  if (reasons.size === 0) return encoded;
   const value = decodeTeamProtocolV2Json(JSON.parse(encoded));
-  apply(value, messageIds);
+  apply(value, reasons);
   return JSON.stringify(value);
 }

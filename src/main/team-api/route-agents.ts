@@ -433,7 +433,9 @@ export async function routeAgents(
     const sender = memberSender(member);
     const privileged = canAdministerServer(member.role);
     const responder = sender ? { privileged, sender } : { privileged };
-    await runCauseEffect(agents.respondToPrompt({ requestId, answers }, responder)).catch(refusedPromptAnswer);
+    await runCauseEffect(
+      agents.respondToPrompt({ requestId, answers, ...(body.handOver === true ? { handOver: true } : {}) }, responder),
+    ).catch(refusedPromptAnswer);
     return empty(204);
   }
   if (method === "POST" && url.pathname === TEAM_API_ROUTES.respond.approval) {

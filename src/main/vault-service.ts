@@ -369,6 +369,7 @@ export class VaultService {
   readonly #cardPayments = new Map<string, VaultCardPayment>();
   readonly #unconfirmedPasswords = new Map<string, string>();
   readonly #filledLogins = new Set<string>();
+  #personSavedApiKey: () => Effect.Effect<void> = () => Effect.void;
   #guardPersonChange: VaultChangeGuard = Effect.asVoid;
 
   constructor(options: VaultServiceOptions) {
@@ -419,6 +420,10 @@ export class VaultService {
     this.#guardPersonChange = guard;
   }
 
+  onPersonSavedApiKey(listener: () => Effect.Effect<void>): void {
+    this.#personSavedApiKey = listener;
+  }
+
   readonly save = Effect.fn("VaultService.save")(function* (this: VaultService, input: VaultSaveInput) {
     const outcome: { entered: VaultEnteredAgentKey | null } = { entered: null };
     yield* this.#guardPersonChange(
@@ -428,6 +433,7 @@ export class VaultService {
         return next.record;
       }).pipe(Effect.map(() => outcome.entered)),
     );
+    if (input.kind === "apiKey") yield* this.#personSavedApiKey();
     return this.state();
   });
 

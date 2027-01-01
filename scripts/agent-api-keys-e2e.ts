@@ -1485,6 +1485,182 @@ try {
     },
   );
 
+  await step("Get it for me closes the form, hands the job to the agent, and never reads typed text", async () => {
+    const vault = await openVault("handover");
+    const keys = new AgentApiKeys(join(root, "handover-api-keys"), vault.items);
+    const lateAnswers: Array<{ text: string; sender: unknown }> = [];
+    const answeredByPerson: RequestId[] = [];
+    const registry = new AttentionRegistry({
+      ...registryHost,
+      apiKeys: keys,
+      vaultItems: vault.items,
+      agentName: () => "Coder",
+      lateAnswerTarget: () => ({}),
+      personAnsweredPrompt: (requestId) => answeredByPerson.push(requestId),
+      sendLateAnswer: (_agentId, _target, text, sender) => lateAnswers.push({ text, sender }),
+    });
+    const agent = new AnsweredClient("/nonexistent/codex");
+    const typed = "e2e-typed-but-never-sent-55d1";
+    const card = (id: number) => snapshot.messages.find((message) => message.uiBlock?.blockId === `block-${id}`);
+    const handOver = (id: number, spec: UiBlockSpec, responder?: PromptResponder) =>
+      runCauseEffect(
+        registry.respondToPrompt({ requestId: id, answers: submitted(spec, typed), handOver: true }, responder),
+      );
+
+    const now = surfaceKeyForm(registry, agent, "HAND_TOKEN", "Token for the deploy", "turn-hand");
+    assert.equal(card(now.id)?.uiBlock?.handOver, true, "the card offers no hand-over");
+    const teammate: PromptResponder = { privileged: false, teammate: "Rob" };
+    const automatic: PromptResponder = { privileged: false, automatic: true };
+    for (const responder of [teammate, automatic]) await assert.rejects(handOver(now.id, now.spec, responder));
+    assert.equal(card(now.id)?.uiBlock?.state.status, "pending");
+    assert.equal(agent.answers.has(now.id), false);
+
+    await handOver(now.id, now.spec, MEMBER);
+    const result = agentAnswer(agent.answers.get(now.id));
+    assert.equal(result.status, "handed_over");
+    assert.equal(result.name, "HAND_TOKEN");
+    assert.match(result.next ?? "", /Leave every sign-in step to the user/);
+    assert.match(result.next ?? "", /does not approve a payment/);
+    assert.equal(card(now.id)?.uiBlock?.state.status, "closed");
+    assert.equal(card(now.id)?.uiBlock?.state.outcome, "Handed to Coder");
+    assert.equal(card(now.id)?.questionPrompt?.resolution?.status, "cancelled");
+    assert.deepEqual(answeredByPerson, []);
+    assert.deepEqual(await Effect.runPromise(keys.list(AGENT)), []);
+    await assert.rejects(handOver(now.id, now.spec, MEMBER), /no longer|inactive|not waiting/i);
+
+    const late = surfaceKeyForm(registry, agent, "LATE_HAND_TOKEN", "Late token", "turn-hand-late", 1);
+    assert.equal(agentAnswer(await agent.answered(late.id)).status, "waiting");
+    await handOver(late.id, late.spec, MEMBER);
+    assert.equal(lateAnswers.length, 1);
+    assert.match(lateAnswers[0]?.text ?? "", /^> Late token\n\nThe user chose "Get it for me".*`LATE_HAND_TOKEN`/);
+    assert.deepEqual(lateAnswers[0]?.sender, MEMBER.sender);
+    for (const leak of [lateAnswers, [...agent.answers.values()], snapshot, events])
+      assert.ok(!JSON.stringify(leak).includes(typed), "the typed text left the form");
+
+    const other = nextRequest++;
+    registry.surfaceUiBlock(
+      agent,
+      { id: other, method: "item/tool/call", params: { threadId: THREAD, turnId: "turn-requester" } },
+      {
+        blockId: `block-${other}`,
+        spec: late.spec,
+        apiKey: { name: "OWNED_TOKEN", vault: true },
+        requester: { memberId: "member-2", declined: () => {}, expiredNote: "" },
+      },
+    );
+    await assert.rejects(handOver(other, late.spec, MEMBER));
+    assert.equal(card(other)?.uiBlock?.state.status, "pending");
+    registry.cancelRequest(agent, other);
+    return { lateAnswers: lateAnswers.length };
+  });
+
+  await step("an agent closes only its own open card, and a close is never an answer", async () => {
+    const vault = await openVault("close");
+    const keys = new AgentApiKeys(join(root, "close-api-keys"), vault.items);
+    const lateAnswers: string[] = [];
+    const registry = new AttentionRegistry({
+      ...registryHost,
+      apiKeys: keys,
+      vaultItems: vault.items,
+      agentName: () => "Coder",
+      lateAnswerTarget: () => ({}),
+      sendLateAnswer: (_agentId, _target, text) => lateAnswers.push(text),
+    });
+    const agent = new AnsweredClient("/nonexistent/codex");
+    const card = (id: number) => snapshot.messages.find((message) => message.uiBlock?.blockId === `block-${id}`);
+
+    const open = surfaceKeyForm(registry, agent, "CLOSE_TOKEN", "Close token", "turn-close", 1);
+    const waiting = agentAnswer(await agent.answered(open.id));
+    assert.match(waiting.next ?? "", new RegExp(`close_card \\(card ID block-${open.id}\\)`));
+    const blockId = `block-${open.id}`;
+    assert.equal(registry.closeCardForAgent("agent-9", THREAD, blockId, "x"), "unknown");
+    assert.equal(registry.closeCardForAgent(AGENT, "thread-9", blockId, "x"), "unknown");
+    assert.equal(registry.closeCardForAgent(AGENT, THREAD, "block-none", "x"), "unknown");
+    assert.equal(card(open.id)?.uiBlock?.state.status, "pending");
+    assert.equal(registry.closeCardForAgent(AGENT, THREAD, blockId, "Approved"), "closed");
+    assert.equal(card(open.id)?.uiBlock?.state.status, "closed");
+    assert.equal(card(open.id)?.uiBlock?.state.outcome, "Closed by Coder: Approved");
+    assert.equal(card(open.id)?.questionPrompt?.resolution?.status, "cancelled");
+    assert.deepEqual(lateAnswers, []);
+
+    const answered = surfaceKeyForm(registry, agent, "RACE_TOKEN", "Race token", "turn-race");
+    const saving = runCauseEffect(
+      registry.respondToPrompt(
+        {
+          requestId: answered.id,
+          answers: uiBlockAnswersFromResponse(answered.spec, {
+            actionId: "submit",
+            values: { [API_KEY_FIELD_ID]: KEY, [UI_API_KEY_SCOPE_FIELD_ID]: "All agents (Vault)" },
+          }),
+        },
+        MEMBER,
+      ),
+    );
+    assert.equal(registry.closeCardForAgent(AGENT, THREAD, `block-${answered.id}`, "Done"), "saving");
+    await saving;
+    assert.equal(agentAnswer(agent.answers.get(answered.id)).status, "saved");
+    assert.equal(registry.closeCardForAgent(AGENT, THREAD, `block-${answered.id}`, "Done"), "answered");
+    assert.equal(card(answered.id)?.uiBlock?.state.status, "answered");
+
+    const vaultForm = nextRequest++;
+    const spec = apiKeyFormSpec({ name: "KEPT_TOKEN", title: "Kept", vault: true });
+    assert.ok(spec);
+    registry.surfaceUiBlock(
+      agent,
+      { id: vaultForm, method: "item/tool/call", params: { threadId: THREAD, turnId: "turn-kept" } },
+      { blockId: `block-${vaultForm}`, spec, vault: { kind: "login" } },
+    );
+    assert.equal(registry.closeCardForAgent(AGENT, THREAD, `block-${vaultForm}`, "Done"), "kept");
+    assert.equal(card(vaultForm)?.uiBlock?.state.status, "pending");
+    registry.cancelRequest(agent, vaultForm);
+  });
+
+  await step("a key saved another way closes the form that asked for it", async () => {
+    const vault = await openVault("elsewhere");
+    const keys = new AgentApiKeys(join(root, "elsewhere-api-keys"), vault.items);
+    vault.guardPersonChanges((change) => keys.guardVaultChange(change));
+    const lateAnswers: string[] = [];
+    const registry = new AttentionRegistry({
+      ...registryHost,
+      apiKeys: keys,
+      vaultItems: vault.items,
+      agentName: () => "Coder",
+      lateAnswerTarget: () => ({}),
+      sendLateAnswer: (_agentId, _target, text) => lateAnswers.push(text),
+    });
+    vault.onPersonSavedApiKey(() => registry.closeSavedKeyForms().pipe(Effect.ignore));
+    const agent = new AnsweredClient("/nonexistent/codex");
+    const card = (id: number) => snapshot.messages.find((message) => message.uiBlock?.blockId === `block-${id}`);
+    const save = (name: string, key: string, agents?: string[]) =>
+      Effect.runPromise(vault.save({ kind: "apiKey", id: null, name, notes: "", key, ...(agents ? { agents } : {}) }));
+
+    const form = surfaceKeyForm(registry, agent, "ELSE_TOKEN", "Else token", "turn-else", 1);
+    await agent.answered(form.id);
+    await save("ELSE_TOKEN_2", "e2e-elsewhere-other-name");
+    await save("ELSE_TOKEN", "e2e-elsewhere-other-agent", ["agent-9"]);
+    assert.equal(card(form.id)?.uiBlock?.state.status, "pending");
+    await save("ELSE_TOKEN", "e2e-elsewhere-person", [AGENT]);
+    assert.equal(card(form.id)?.uiBlock?.state.status, "closed");
+    assert.equal(card(form.id)?.uiBlock?.state.outcome, "Saved to Vault: ELSE_TOKEN");
+    const path = (await Effect.runPromise(keys.list(AGENT))).find((key) => key.name === "ELSE_TOKEN")?.path;
+    assert.deepEqual(lateAnswers, [`> Else token\n\n\`ELSE_TOKEN\`\n\n\`${path}\``]);
+
+    const own = surfaceKeyForm(registry, agent, "OWN_TOKEN", "Own token", "turn-own", 1);
+    await agent.answered(own.id);
+    await Effect.runPromise(
+      vault.items.saveApiKey({ name: "OWN_TOKEN", key: "e2e-elsewhere-agent" }, AGENT_IN_VAULT, false),
+    );
+    await Effect.runPromise(registry.closeSavedKeyForms({ agentId: AGENT, publicThreadId: THREAD }));
+    assert.equal(card(own.id)?.uiBlock?.state.status, "closed");
+    assert.equal(lateAnswers.length, 1, "the agent that saved the key got a message");
+
+    const inTurn = surfaceKeyForm(registry, agent, "TURN_TOKEN", "Turn token", "turn-in");
+    await save("TURN_TOKEN", "e2e-elsewhere-in-turn");
+    assert.equal(agentAnswer(agent.answers.get(inTurn.id)).status, "saved");
+    for (const raw of [...lateAnswers, ...agent.answers.values()])
+      assert.ok(!raw.includes("e2e-elsewhere-"), "a key is in a message");
+  });
+
   await writeFile(join(OUT, "report.json"), `${JSON.stringify({ passed: true, steps }, null, 2)}\n`);
   process.stdout.write(`agent-api-keys-e2e: ${steps.length} steps passed\n`);
 } catch (error) {

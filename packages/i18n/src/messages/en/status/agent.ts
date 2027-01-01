@@ -1,6 +1,8 @@
 import { defineMessages } from "../../../message";
 
 export const messages = defineMessages("status.agent", {
+  "status.agent.apiKeyHandedOver": "Handed to {agent}",
+  "status.agent.cardClosedByAgent": "Closed by {agent}: {reason}",
   "status.agent.followUpsFailedTitle": "Fix the checks on {pull}",
   "status.agent.followUpsFailedReason": "A GitHub check failed on the latest commit.",
   "status.agent.followUpsMeetingReason": "With {people}",

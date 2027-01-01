@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/uiBlock";
 
 export const messages = {
+  "uiBlock.handOver": "대신 가져와 줘",
   "uiBlock.status.answered": "답변 완료",
   "uiBlock.status.waiting": "확인 대기 중",
   "uiBlock.outcome.expired": "제시간에 답변이 없었어요",

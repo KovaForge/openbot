@@ -91,6 +91,8 @@ const callFromText = (threadId, turnId, text) => {
 });
 
 interface ChannelToolArgs {
+  blockId?: string;
+  reason?: string;
   task?: string;
   expectedResult?: string;
   recipientAgentId?: string;
@@ -893,6 +895,60 @@ try {
       !removedOwn.text.includes("Vault") &&
       vaultKey("OWN_TOKEN") === undefined,
     removedOwn.text,
+  );
+
+  const requestAndMoveOn = async (name: string, key: string) => {
+    const before = toolLogs().length;
+    const promptsBefore = prompts.length;
+    await runCauseEffect(
+      agents.sendMessage(
+        { agentId: lead.id, text: callText("request_api_key", { name: key, title: "Deploy key" }) },
+        PERSON,
+      ),
+    );
+    const prompt = await waitFor(`${name} form`, () =>
+      prompts.slice(promptsBefore).find((item) => item.agentId === lead.id),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Something else first." }, PERSON));
+    const result = await logged(name, before);
+    await idle(lead.id);
+    const blockId = /"blockId":\s*"([^"]+)"/.exec(result.text)?.[1] ?? "";
+    return { prompt, result, blockId };
+  };
+  const toClose = await requestAndMoveOn("a form that stays open", "CARD_TOKEN");
+  const closedUnknown = await callFromChat("close an unknown card", lead.id, "close_card", {
+    blockId: "no-such-card",
+    reason: "Done another way",
+  });
+  const closedOwn = await callFromChat("close an own card", lead.id, "close_card", {
+    blockId: toClose.blockId,
+    reason: "Done another way",
+  });
+  pass(
+    "An agent closes its own open card with close_card, and no other card (OBIP030)",
+    toClose.result.text.includes("close_card") &&
+      !closedUnknown.success &&
+      closedUnknown.text.includes("no open card") &&
+      closedOwn.success &&
+      closedOwn.text.includes('"status":"closed"'),
+    `${toClose.result.text}\n${closedUnknown.text}\n${closedOwn.text}`,
+  );
+  const toHandOver = await requestAndMoveOn("a form for a late hand-over", "LATE_CARD_TOKEN");
+  await runCauseEffect(
+    agents.respondToPrompt(
+      { requestId: toHandOver.prompt.requestId, answers: {}, handOver: true },
+      { privileged: true, sender: PERSON },
+    ),
+  );
+  await idle(lead.id);
+  const handOverMessage = (await runCauseEffect(agents.readConversation(lead.id))).messages.find(
+    (message) => message.author === "user" && message.text.includes("Get it for me"),
+  );
+  assert.ok(handOverMessage, "the late hand-over sent no message");
+  pass(
+    "A late hand-over arrives as the person's own message, so a direct chat may save the key (OBIP030)",
+    handOverMessage.senderMember?.id === PERSON.id && handOverMessage.text.includes("`LATE_CARD_TOKEN`"),
+    handOverMessage.text,
   );
 
   const beforeRun = toolLogs().length;
