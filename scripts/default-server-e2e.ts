@@ -2,22 +2,28 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, symlink, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
 import { basename, join, resolve } from "node:path";
 import { LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
+import { encodeTeamCapabilitiesV10 } from "@openbot/contracts/team-protocol/current";
+import { TEAM_PROTOCOL_V1, TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol/v1";
+import { TEAM_PROTOCOL_V10 } from "@openbot/contracts/team-protocol/v10";
 import { Effect } from "effect";
+import { type WebSocket, WebSocketServer } from "ws";
 import { AgentStore } from "../src/backend/agent-store";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { routeToServer, setLocalServerAvailable } from "../src/main/ipc/route-to-server";
+import { requestLocalDaemonConnection } from "../src/main/local-daemon-client";
 import { DefaultServer } from "../src/main/local-servers/default-server";
 import { LOCAL_SERVERS_FILE } from "../src/main/local-servers/local-server-registry";
 import { LocalServers } from "../src/main/local-servers/local-servers";
 import { MessagingCredentialStore } from "../src/main/messaging-credential-store";
 import { RemoteServerManager } from "../src/main/remote-server-manager";
 import { RemoteServerStore } from "../src/main/remote-server-store";
+import { readStoredRemoteServers } from "../src/main/remote-server-stored-shape";
 import { RemoteWorkflowError } from "../src/main/remote-service-effects";
 import { fingerprint, TEAM_STORE_FILE, TeamStore } from "../src/main/team-store";
 
@@ -503,6 +509,249 @@ try {
 } finally {
   daemonServer.closeAllConnections();
   await new Promise<void>((resolveClose) => daemonServer.close(() => resolveClose()));
+}
+
+async function waitForCondition(predicate: () => boolean, timeoutMs: number, description: string): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 25));
+  }
+  assert.fail(`Timed out waiting for ${description}`);
+}
+
+async function startReconnectDaemonHost(initialToken: string) {
+  let activeToken = initialToken;
+  const connectedTokens: string[] = [];
+  const openSockets = new Set<WebSocket>();
+  const wsServer = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (protocols) => (protocols.has(TEAM_PROTOCOL_V1_WEBSOCKET) ? TEAM_PROTOCOL_V1_WEBSOCKET : false),
+  });
+  const server: Server = createServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (req.method === "GET" && url.pathname === TEAM_API_ROUTES.compatibility) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          appVersion: "0.98.1",
+          protocol: { minimum: TEAM_PROTOCOL_V1, maximum: TEAM_PROTOCOL_V10 },
+          ...encodeTeamCapabilitiesV10([]),
+        }),
+      );
+      return;
+    }
+    if (req.method === "GET" && url.pathname === TEAM_API_ROUTES.identity) {
+      const challenge = url.searchParams.get("challenge") ?? "";
+      const signature = sign(null, Buffer.from(challenge), daemonKeys.privateKey).toString("base64url");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          serverId: daemonServerId,
+          publicKey: daemonPublicKey,
+          serverName: "KovaForge",
+          fingerprint: daemonFingerprint,
+          enabledOnLaunch: true,
+          challenge,
+          signature,
+          logoVersion: null,
+        }),
+      );
+      return;
+    }
+    const authorized = req.headers.authorization === `Bearer ${activeToken}`;
+    if (req.method === "GET" && url.pathname === TEAM_API_ROUTES.me) {
+      res.writeHead(authorized ? 200 : 401, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify(authorized ? { id: "owner-1", username: "owner", role: "owner" } : { error: "unauthorized" }),
+      );
+      return;
+    }
+    if (req.method === "GET" && url.pathname === TEAM_API_ROUTES.agents.all) {
+      res.writeHead(authorized ? 200 : 401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(authorized ? [] : { error: "unauthorized" }));
+      return;
+    }
+    res.writeHead(404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "not_found" }));
+  });
+  server.on("upgrade", (req, socket, head) => {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    const protocols = (req.headers["sec-websocket-protocol"] ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const tokenEntry = protocols.find((item) => item.startsWith("openbot-token."));
+    const token = tokenEntry ? tokenEntry.slice("openbot-token.".length) : "";
+    if (url.pathname !== TEAM_API_ROUTES.events || token !== activeToken) {
+      socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    wsServer.handleUpgrade(req, socket, head, (ws) => {
+      connectedTokens.push(token);
+      openSockets.add(ws);
+      ws.on("close", () => openSockets.delete(ws));
+    });
+  });
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once("error", rejectListen);
+    server.listen(0, "127.0.0.1", () => resolveListen());
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  return {
+    apiUrl: `http://127.0.0.1:${address.port}`,
+    connectedTokens,
+    setToken(nextToken: string) {
+      activeToken = nextToken;
+    },
+    dropSockets() {
+      for (const ws of openSockets) ws.close(1012, "restart");
+    },
+    async close() {
+      for (const ws of openSockets) ws.terminate();
+      server.closeAllConnections();
+      await new Promise<void>((resolveClose) => wsServer.close(() => resolveClose()));
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    },
+  };
+}
+
+const controlDir = join(root, "daemon-control");
+await mkdir(controlDir, { mode: 0o700 });
+await chmod(controlDir, 0o700);
+const controlSocketPath = join(controlDir, "control.sock");
+let controlResponse: { status: number; body: string } = { status: 503, body: "error=restarting\n" };
+const formatLocalConnect = (
+  apiUrl: string,
+  sessionToken: string,
+  overrides: { serverId?: string; fingerprint?: string; publicKey?: string } = {},
+) =>
+  [
+    `server_id=${overrides.serverId ?? daemonServerId}`,
+    "server_name=KovaForge",
+    `api_url=${apiUrl}`,
+    `fingerprint=${overrides.fingerprint ?? daemonFingerprint}`,
+    `public_key_b64=${Buffer.from(overrides.publicKey ?? daemonPublicKey, "utf8").toString("base64")}`,
+    "username=owner",
+    `session_token=${sessionToken}`,
+    "role=owner",
+  ].join("\n");
+const controlServer = createServer((req, res) => {
+  if (req.method === "POST" && req.url === "/v1/local-connect") {
+    res.writeHead(controlResponse.status, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end(controlResponse.body);
+    return;
+  }
+  res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end("error=not_found\n");
+});
+await new Promise<void>((resolveListen, rejectListen) => {
+  controlServer.once("error", rejectListen);
+  controlServer.listen(controlSocketPath, () => resolveListen());
+});
+await chmod(controlSocketPath, 0o600);
+const reconnectHostOne = await startReconnectDaemonHost("tok-run-1");
+let reconnectHostTwo: Awaited<ReturnType<typeof startReconnectDaemonHost>> | null = null;
+let reconnectHostThree: Awaited<ReturnType<typeof startReconnectDaemonHost>> | null = null;
+const reconnectStorePath = join(userData, "daemon-reconnect-servers.json");
+const reconnectClient = new RemoteServerManager(reconnectStorePath, cipher, account, {
+  appVersion: "0.98.1",
+  includeLocalServer: false,
+  refreshLocalDaemonConnection: () => requestLocalDaemonConnection(controlSocketPath),
+});
+let reloadedReconnectClient: RemoteServerManager | null = null;
+try {
+  controlResponse = { status: 200, body: formatLocalConnect(reconnectHostOne.apiUrl, "tok-run-1") };
+  await runCauseEffect(reconnectClient.initialize());
+  await runCauseEffect(reconnectClient.startEventConnections());
+  const initialDaemonConnection = await runCauseEffect(requestLocalDaemonConnection(controlSocketPath));
+  await runCauseEffect(reconnectClient.connectLocalDaemon(initialDaemonConnection));
+  await waitForCondition(
+    () => reconnectHostOne.connectedTokens.includes("tok-run-1") && reconnectClient.list()[0]?.state === "online",
+    5_000,
+    "initial local daemon event stream connection",
+  );
+  controlResponse = { status: 503, body: "error=restarting\n" };
+  await reconnectHostOne.close();
+  await waitForCondition(
+    () => reconnectClient.list()[0]?.state !== "online",
+    5_000,
+    "local daemon client to observe daemon stop",
+  );
+  reconnectHostTwo = await startReconnectDaemonHost("tok-run-2");
+  assert.notEqual(reconnectHostTwo.apiUrl, reconnectHostOne.apiUrl);
+  controlResponse = { status: 200, body: formatLocalConnect(reconnectHostTwo.apiUrl, "tok-run-2") };
+  await waitForCondition(
+    () =>
+      reconnectHostTwo?.connectedTokens.includes("tok-run-2") === true &&
+      reconnectClient.list()[0]?.state === "online" &&
+      reconnectClient.list()[0]?.issue === null,
+    8_000,
+    "local daemon client to auto-discover new port and reconnect",
+  );
+  const persistedAfterRestart = readStoredRemoteServers(JSON.parse(await readFile(reconnectStorePath, "utf8")));
+  assert.equal(persistedAfterRestart?.servers[0]?.apiUrl, reconnectHostTwo.apiUrl);
+  reconnectHostTwo.setToken("tok-run-3");
+  controlResponse = { status: 200, body: formatLocalConnect(reconnectHostTwo.apiUrl, "tok-run-3") };
+  reconnectHostTwo.dropSockets();
+  await waitForCondition(
+    () =>
+      reconnectHostTwo?.connectedTokens.includes("tok-run-3") === true &&
+      reconnectClient.list()[0]?.state === "online" &&
+      reconnectClient.list()[0]?.issue === null,
+    8_000,
+    "local daemon client to auto-refresh rotated session token on same port",
+  );
+  reconnectHostThree = await startReconnectDaemonHost("tok-run-4");
+  controlResponse = {
+    status: 200,
+    body: formatLocalConnect(reconnectHostThree.apiUrl, "tok-run-4", { publicKey: daemonOtherPublicKey }),
+  };
+  const secondPortUrl = reconnectHostTwo.apiUrl;
+  await reconnectHostTwo.close();
+  reconnectHostTwo = null;
+  await waitForCondition(
+    () => reconnectClient.list()[0]?.state !== "online",
+    5_000,
+    "client to reject mismatched daemon public key after stop",
+  );
+  await new Promise((resolveWait) => setTimeout(resolveWait, 800));
+  assert.equal(reconnectHostThree.connectedTokens.length, 0);
+  const persistedAfterMismatch = readStoredRemoteServers(JSON.parse(await readFile(reconnectStorePath, "utf8")));
+  assert.equal(persistedAfterMismatch?.servers[0]?.apiUrl, secondPortUrl);
+  await runCauseEffect(reconnectClient.stop());
+  controlResponse = { status: 200, body: formatLocalConnect(reconnectHostThree.apiUrl, "tok-run-4") };
+  reloadedReconnectClient = new RemoteServerManager(reconnectStorePath, cipher, account, {
+    appVersion: "0.98.1",
+    includeLocalServer: false,
+    refreshLocalDaemonConnection: () => requestLocalDaemonConnection(controlSocketPath),
+  });
+  await runCauseEffect(reloadedReconnectClient.initialize());
+  await runCauseEffect(reloadedReconnectClient.startEventConnections());
+  const retriedSummary = await runCauseEffect(reloadedReconnectClient.retryConnection(daemonServerId));
+  assert.equal(retriedSummary.id, daemonServerId);
+  await waitForCondition(
+    () =>
+      reconnectHostThree?.connectedTokens.includes("tok-run-4") === true &&
+      reloadedReconnectClient?.list()[0]?.state === "online",
+    5_000,
+    "reloaded local daemon client to discover new port via retryConnection",
+  );
+  assert.deepEqual(reloadedReconnectClient.mobileConnectHost(), {
+    hostId: daemonServerId,
+    fingerprint: daemonFingerprint,
+  });
+  const persistedAfterReload = readStoredRemoteServers(JSON.parse(await readFile(reconnectStorePath, "utf8")));
+  assert.equal(persistedAfterReload?.servers[0]?.apiUrl, reconnectHostThree.apiUrl);
+} finally {
+  if (reloadedReconnectClient) await runCauseEffect(reloadedReconnectClient.stop());
+  await runCauseEffect(reconnectClient.stop());
+  await reconnectHostOne.close().catch(() => undefined);
+  if (reconnectHostTwo) await reconnectHostTwo.close().catch(() => undefined);
+  if (reconnectHostThree) await reconnectHostThree.close().catch(() => undefined);
+  controlServer.closeAllConnections();
+  await new Promise<void>((resolveClose) => controlServer.close(() => resolveClose()));
 }
 const recovered = localService(third);
 user = other;

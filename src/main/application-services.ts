@@ -510,7 +510,11 @@ import {
   waylandLayerShellAvailable,
   x11OverlaysShow,
 } from "./linux-wayland-output";
-import { connectLocalDaemonWithRetry, type LocalDaemonClientEnvironment } from "./local-daemon-client";
+import {
+  connectLocalDaemonWithRetry,
+  type LocalDaemonClientEnvironment,
+  requestLocalDaemonConnection,
+} from "./local-daemon-client";
 import { localRoutineFeedDocument } from "./local-routine-calendar";
 import {
   formatLocalServerMembersRequest,
@@ -6534,6 +6538,9 @@ export async function createApplicationServices({
           },
           accountReady: centralAuthInitialization,
           includeLocalServer: !localDaemonClient,
+          refreshLocalDaemonConnection: localDaemonClient
+            ? () => requestLocalDaemonConnection(localDaemonClient.socketPath)
+            : undefined,
           computerActivity: {
             awayAfterMs,
             idleSeconds: () => computerIdle.seconds(),

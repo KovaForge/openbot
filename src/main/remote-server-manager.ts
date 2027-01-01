@@ -361,6 +361,7 @@ interface RemoteServerManagerOptions {
   localNotificationRules?: LocalNotificationRules;
   computerActivity?: ComputerActivityOptions;
   includeLocalServer?: boolean;
+  refreshLocalDaemonConnection?: () => Effect.Effect<LocalDaemonConnectInput, RemoteWorkflowError>;
 }
 
 interface ComputerActivityOptions {
@@ -477,6 +478,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #accountListed = false;
   #thisComputerServers: ReadonlySet<string> = new Set();
   #localDaemonServerId: string | null = null;
+  readonly #refreshLocalDaemonConnection: (() => Effect.Effect<LocalDaemonConnectInput, RemoteWorkflowError>) | null;
+  readonly #localDaemonRefreshes = Semaphore.makeUnsafe(1);
+  readonly #localDaemonRecoveries = new Set<string>();
   #chatWindowServerIds: ReadonlySet<string> = new Set();
   #registeredThisComputerServers: ReadonlySet<string> = new Set();
   #thisComputerMembersChanged: (serverId: string) => void = () => undefined;
@@ -549,6 +553,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#localLevels = options.localNotificationLevels ?? null;
     this.#localRules = options.localNotificationRules ?? null;
     this.#includeLocalServer = options.includeLocalServer ?? true;
+    this.#refreshLocalDaemonConnection = options.refreshLocalDaemonConnection ?? null;
     const activity = options.computerActivity;
     this.#computerActivity = activity
       ? new ComputerActivityReport({
@@ -656,6 +661,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       connections: this.#connections,
       agents: this.#refresh,
       transport: this.#webrtcTransport,
+      isLocalDaemonServer: (serverId) => this.#isLocalDaemonCandidate(serverId),
+      refreshLocalDaemon: (serverId, failedServer) => this.#refreshLocalDaemon(serverId, failedServer),
       onServerIdentity: (serverId, identity) => this.#applyServerIdentity(serverId, identity),
       onPresence: (serverId, snapshot) => this.#presence.accept(serverId, snapshot),
       onDirectMessage: (serverId, event) => this.emit("directMessage", serverId, event),
@@ -923,11 +930,26 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #suspendServer(serverId: string): void {
     this.sync.offline(serverId);
     this.#events.suspendReconnect(serverId);
-    if (this.#connections.statusFor(serverId).issue?.code === "authentication_required")
+    if (this.#connections.statusFor(serverId).issue?.code === "authentication_required") {
       this.#background(this.#owned(this.#pictures.forget(serverId)));
+      if (this.#isLocalDaemonCandidate(serverId)) this.#recoverLocalDaemonSession(serverId);
+    }
     if (this.#store.find(serverId)?.transport !== "webrtc-v2") return;
     const transport = this.#webrtcTransport;
     if (transport) this.#background(this.#owned(transport.disconnect(serverId).pipe(Effect.catch(() => Effect.void))));
+  }
+
+  #recoverLocalDaemonSession(serverId: string): void {
+    if (this.#stopping || this.#stopped || this.#localDaemonRecoveries.has(serverId)) return;
+    this.#localDaemonRecoveries.add(serverId);
+    this.#background(
+      Effect.gen({ self: this }, function* () {
+        const refreshed = yield* this.#refreshLocalDaemon(serverId);
+        if (!refreshed || this.#stopping || this.#stopped) return;
+        this.#connections.clearIssue(serverId);
+        yield* this.#events.restart(serverId, true);
+      }).pipe(Effect.ensuring(Effect.sync(() => this.#localDaemonRecoveries.delete(serverId)))),
+    );
   }
 
   #background(operation: Effect.Effect<unknown, RemoteWorkflowError>): void {
@@ -1854,6 +1876,73 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     (operation) => this.#owned(operation),
   ).bind(this);
 
+  #isLocalDaemonCandidate(serverId: string): boolean {
+    if (!this.#refreshLocalDaemonConnection) return false;
+    if (this.#localDaemonServerId !== null) return serverId === this.#localDaemonServerId;
+    const server = this.#store.find(serverId);
+    return !!server && server.transport !== "webrtc-v2" && isLocalDevelopmentApi(server.apiUrl);
+  }
+
+  readonly #refreshLocalDaemon = Effect.fn("RemoteManager.refreshLocalDaemon")(function* (
+    this: RemoteServerManager,
+    serverId: string,
+    failedServer?: StoredRemoteServerView,
+  ): Effect.fn.Return<boolean> {
+    const fetcher = this.#refreshLocalDaemonConnection;
+    if (!fetcher || !this.#isLocalDaemonCandidate(serverId)) return false;
+    return yield* this.#localDaemonRefreshes.withPermit(
+      Effect.gen({ self: this }, function* () {
+        if (this.#stopping || this.#stopped) return false;
+        const current = this.#store.find(serverId);
+        if (!current || current.transport === "webrtc-v2") return false;
+        if (
+          failedServer &&
+          (current.apiUrl !== failedServer.apiUrl || current.encryptedToken !== failedServer.encryptedToken)
+        ) {
+          return true;
+        }
+        const connection = yield* fetcher();
+        if (
+          this.#stopping ||
+          this.#stopped ||
+          connection.serverId !== current.id ||
+          connection.fingerprint !== current.fingerprint ||
+          fingerprint(connection.publicKey) !== current.fingerprint ||
+          (current.publicKey !== undefined && connection.publicKey !== current.publicKey) ||
+          !isLocalDevelopmentApi(connection.apiUrl)
+        ) {
+          return false;
+        }
+        const verifiedIdentity = yield* this.#client.verifyIdentity(
+          connection.apiUrl,
+          connection.serverId,
+          connection.fingerprint,
+        );
+        if (this.#stopping || this.#stopped || verifiedIdentity.publicKey !== connection.publicKey) return false;
+        const encryptedToken = yield* remoteDecode(() => this.#store.sealToken(connection.sessionToken));
+        const updated = yield* this.#store.update(serverId, {
+          name: verifiedIdentity.serverName,
+          apiUrl: connection.apiUrl,
+          username: connection.username,
+          encryptedToken,
+          logoVersion: verifiedIdentity.logoVersion,
+          role: connection.role,
+        });
+        if (!updated) return false;
+        this.#localDaemonServerId = updated.id;
+        this.#connections.setCompatibility(updated.id, verifiedIdentity.compatibility);
+        const remoteDesktopAvailable = yield* this.#client
+          .probeRemoteDesktop(updated)
+          .pipe(Effect.catch(() => Effect.succeed(updated.remoteDesktopAvailable)));
+        if (!this.#stopping && !this.#stopped && remoteDesktopAvailable !== updated.remoteDesktopAvailable) {
+          yield* this.#store.update(serverId, { remoteDesktopAvailable });
+        }
+        this.#emitChanged();
+        return true;
+      }).pipe(Effect.catch(() => Effect.succeed(false))),
+    );
+  }).bind(this);
+
   setThisComputerServers(serverIds: Iterable<string>): void {
     this.#thisComputerServers = new Set(serverIds);
     this.#emitChanged();
@@ -2065,7 +2154,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         if (online) return yield* remoteDecode(() => requiredServerSummary(this.list(), serverId));
         this.#connections.setState(serverId, "connecting");
         this.#emitChanged();
-        yield* this.#client.ensureCompatibility(server, true);
+        const compatAttempt = yield* this.#client.ensureCompatibility(server, true).pipe(Effect.result);
+        if (Result.isFailure(compatAttempt)) {
+          const refreshed = yield* this.#refreshLocalDaemon(serverId, server);
+          if (!refreshed) return yield* compatAttempt.failure;
+          const updated = yield* remoteDecode(() => this.#store.require(serverId));
+          yield* this.#client.ensureCompatibility(updated, true);
+        }
         yield* this.#events.restart(serverId, true);
       }).pipe(Effect.result);
       if (Result.isFailure(attempt1)) {
