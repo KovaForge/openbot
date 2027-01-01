@@ -162,13 +162,20 @@ function notReachable(computer: ClientComputer | null, memberId: string | undefi
   return `${NOT_REACHABLE_NOW} This person shared a computer before, and the server lost it: ${names}. ${recent ? WAIT_FIRST : CHECK_SHARING} ${SAME_COMPUTER}`;
 }
 
+// Another member's computer: notReachable() would list all of that member's computers, also unshared ones.
+function sharedNotReachable(name: string): string {
+  return `The computer "${name}", shared with you by another member, is not reachable now. Its owner can check that OpenBot is open on it and that it is still shared with you. ${SAME_COMPUTER}`;
+}
+
 function failureReason(
   code: ClientComputerFailureCode,
   computer: ClientComputer,
   memberId: string,
   target: ClientComputerInfo,
+  isOwn: boolean,
 ) {
-  if (code === "not-shared") return notReachable(computer, memberId, target.id);
+  if (code === "not-shared")
+    return isOwn ? notReachable(computer, memberId, target.id) : sharedNotReachable(target.name);
   return code === "timeout" ? noAnswer(target.name) : FAILURES[code];
 }
 
@@ -177,8 +184,9 @@ function failureText(
   computer: ClientComputer,
   memberId: string,
   target: ClientComputerInfo,
+  isOwn: boolean,
 ): string {
-  const reason = failureReason(error.code, computer, memberId, target);
+  const reason = failureReason(error.code, computer, memberId, target, isOwn);
   return error.message ? `${reason} ${redactText(error.message)}` : reason;
 }
 
@@ -450,11 +458,12 @@ const lostComputerUse = Effect.fn("lostComputerUse")(function* (
   memberId: string,
   target: ClientComputerInfo,
   longestWaitMs: number,
+  isOwn: boolean,
 ) {
   if (!computer.hadComputerUse(memberId, target.id)) return computerUseMissing(target);
   yield* computer.waitForComputerUse(memberId, target.id, longestWaitMs);
   const current = computer.computers(memberId).find((shared) => shared.id === target.id);
-  if (!current) return notReachable(computer, memberId, target.id);
+  if (!current) return isOwn ? notReachable(computer, memberId, target.id) : sharedNotReachable(target.name);
   return current.computerUse ? computerUseBack(current) : computerUseStopped(current);
 });
 
@@ -569,7 +578,9 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   if (isString(command)) return failure(command);
   if (isString(target)) return failure(target);
   if (clientComputerNeedsComputerUse(command) && !target.computer.computerUse)
-    return failure(yield* lostComputerUse(computer, target.ownerMemberId, target.computer, longestWaitMs));
+    return failure(
+      yield* lostComputerUse(computer, target.ownerMemberId, target.computer, longestWaitMs, target.isOwn),
+    );
   if (command.kind === "rename") {
     const renamed = renameCheck(computers, target, command.name);
     if (renamed) return renamed;
@@ -591,7 +602,7 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
     Effect.catchTag("ClientComputerFailed", (error) => {
-      const text = failureText(error, computer, target.ownerMemberId, target.computer);
+      const text = failureText(error, computer, target.ownerMemberId, target.computer, target.isOwn);
       return Effect.succeed(failure(refusedHiddenCharacter(error, command) ? `${HIDDEN_CHARACTER} ${text}` : text));
     }),
   );
