@@ -985,8 +985,7 @@ textarea {
   isolation: isolate;
 }
 
-.app-frame-edge-layout .conversation-header,
-.app-frame-edge-layout .first-agent-setup-header {
+.app-frame-edge-layout .conversation-header {
   border-bottom: 0;
   background: transparent;
 }
@@ -1246,6 +1245,7 @@ textarea {
 }
 
 .server-menu-location {
+  margin-top: calc(var(--openbot-space-1) * -1);
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   line-height: var(--openbot-leading-sm);
@@ -1254,6 +1254,7 @@ textarea {
 
 .server-menu.ui-action-menu .server-menu-row:has(.server-menu-location) {
   height: auto;
+  padding-block: var(--openbot-space-2);
 }
 
 .server-menu-muted {

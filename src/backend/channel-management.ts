@@ -23,6 +23,7 @@ import { type DynamicRecord, isBoolean, isString } from "@openbot/contracts/runt
 import { sourceText } from "@openbot/i18n/source";
 import { RoutineInputError } from "@openbot/team-client/routine-schedule";
 import { Effect } from "effect";
+import type { OutsideWorkAccess } from "./agent/outside-work-marks";
 import {
   type RoutineToolTimezonePlace,
   routineSavedByTool,
@@ -74,8 +75,8 @@ export const PERSON_CANCEL_REQUIRED =
 
 export interface ChannelRoutineToolPort {
   list(channelId: string): ChannelRoutine[];
-  create(input: CreateChannelRoutineInput): ChannelRoutine;
-  update(input: UpdateChannelRoutineInput): ChannelRoutine;
+  create(input: CreateChannelRoutineInput, access: OutsideWorkAccess): ChannelRoutine;
+  update(input: UpdateChannelRoutineInput, access: OutsideWorkAccess): ChannelRoutine;
   delete(input: DeleteChannelRoutineInput): void;
   timezone(): string;
 }
@@ -210,6 +211,7 @@ export function channelRoutineTool(
   tool: string,
   value: unknown,
   remotePerson: boolean,
+  outsideWork: () => boolean,
 ): { result: unknown; note?: ChannelChangeNote } {
   const all = routines.list(channelId);
   const visible = remotePerson ? all.filter((routine) => isReleasedRoutineSchedule(routine.trigger.schedule)) : all;
@@ -239,18 +241,21 @@ export function channelRoutineTool(
     const active = routineToolActive(args.active ?? true);
     const name = routineToolName(args);
     requireFreeName(all, name);
-    const routine = routines.create({
-      channelId,
-      name,
-      instruction: routineToolInstruction(args),
-      active,
-      timezone:
-        args.timezone === undefined
-          ? routines.timezone()
-          : routineToolString(args.timezone, "timezone", 128, "A routine timezone is required."),
-      schedule: schedule(args.schedule, "beside-schedule"),
-      ...routineToolPolicies(args),
-    });
+    const routine = routines.create(
+      {
+        channelId,
+        name,
+        instruction: routineToolInstruction(args),
+        active,
+        timezone:
+          args.timezone === undefined
+            ? routines.timezone()
+            : routineToolString(args.timezone, "timezone", 128, "A routine timezone is required."),
+        schedule: schedule(args.schedule, "beside-schedule"),
+        ...routineToolPolicies(args),
+      },
+      { outsideWork: outsideWork() },
+    );
     return {
       result: routineSavedByTool(routine, args),
       note: (agent, person) =>
@@ -289,7 +294,7 @@ export function channelRoutineTool(
   }
   if (args.schedule !== undefined) input.schedule = schedule(args.schedule, "saved-on-routine");
   if (Object.keys(input).length === 2) throw new RoutineInputError("At least one routine update is required.");
-  const routine = routines.update(input);
+  const routine = routines.update(input, { outsideWork: outsideWork() });
   return {
     result: routineSavedByTool(routine, args),
     note: (agent, person) => sourceText("status.agent.channelRoutineUpdated", { agent, routine: routine.name, person }),

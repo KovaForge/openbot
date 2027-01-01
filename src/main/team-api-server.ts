@@ -53,6 +53,7 @@ import { AGENT_BUILTIN_MEMORY_CAPABILITY } from "@openbot/contracts/team-protoco
 import { AGENT_CHANNEL_TURNS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-channel-turns-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_COMPACTION_SIZE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import { AGENT_CYBER_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_EMAIL_SEND_CAPABILITY } from "@openbot/contracts/team-protocol/agent-email-send-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -125,6 +126,7 @@ import {
 import { BROWSER_PROFILES_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-events-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import { BROWSER_SERVER_COMPUTER_CAPABILITY } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
 import { CHANNEL_BOARD_CAPABILITY } from "@openbot/contracts/team-protocol/channel-board-v1";
@@ -147,6 +149,7 @@ import {
 } from "@openbot/contracts/team-protocol/client-browser-v1";
 import {
   CLIENT_COMPUTER_CAPABILITY,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   CLIENT_COMPUTER_USE_CAPABILITY,
   type ClientComputerEvent,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
@@ -405,6 +408,7 @@ import {
   LARGE_AGENT_LISTS_CLOSE_REASON,
   needsLargeAgentLists,
 } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { LIBRARY_FOLDERS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/library-folders-events-v1";
 import { LIBRARY_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/library-folders-v1";
 import { ANDROID_LIVE_ACTIVITY_PUSH_CAPABILITY } from "@openbot/contracts/team-protocol/live-activity-push-android-v1";
@@ -522,7 +526,6 @@ import {
   ROUTINE_CALENDAR_WORKFLOWS_ROUTES,
 } from "@openbot/contracts/team-protocol/routine-calendar-workflows-v1";
 import { ROUTINE_CARDS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-cards-v1";
-import { ROUTINE_LINKED_FAILURES_CAPABILITY } from "@openbot/contracts/team-protocol/routine-linked-failures-v1";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-answers-v1";
 import { ROUTINE_QUIET_RUNS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-runs-v1";
 import { ROUTINE_RESULTS_WHATSAPP_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-whatsapp-v1";
@@ -531,6 +534,7 @@ import {
   ROUTINE_THREAD_TURN_CAPABILITY,
   routineThreadTurnForPeer,
 } from "@openbot/contracts/team-protocol/routine-thread-turn-v1";
+import { RUNNER_CAPABILITY } from "@openbot/contracts/team-protocol/runner-v1";
 import {
   GLIDE_CAPABILITY,
   type ScreenAssistantPreviewEvent,
@@ -562,6 +566,7 @@ import { STUDIO_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/stud
 import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio-share-v1";
 import {
   AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
   CHANNELS_SYNC_COLLECTION,
   CONVERSATION_READS_SYNC_COLLECTION,
   CRM_CUSTOMERS_SYNC_COLLECTION,
@@ -654,6 +659,7 @@ import { WHATSAPP_AGENT_CONNECTOR_CAPABILITY } from "@openbot/contracts/team-pro
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
@@ -754,6 +760,7 @@ import {
   routeAgentBackupModels,
   routeAgentBuiltinMemory,
   routeAgentCompactionSize,
+  routeAgentCyberAccess,
   routeAgentDefaults,
   routeAgentEmailSend,
   routeAgentFastMode,
@@ -816,6 +823,7 @@ import {
 } from "./team-api/route-browser";
 import { routeBrowserProfiles } from "./team-api/route-browser-profiles";
 import { routeBrowserProxies } from "./team-api/route-browser-proxies";
+import { routeBrowserServerComputer } from "./team-api/route-browser-server-computer";
 import { routeBrowsingMemory } from "./team-api/route-browsing-memory";
 import { routeCacheExpiryCompaction } from "./team-api/route-cache-expiry-compaction";
 import { memberSeesBoardChannel, routeChannelBoard } from "./team-api/route-channel-board";
@@ -876,6 +884,7 @@ import { routeHostVoiceModel } from "./team-api/route-host-voice-model";
 import { routeHostedSites } from "./team-api/route-hosted-sites";
 import { routeInstanceTransfer } from "./team-api/route-instance-transfer";
 import { routeInstanceTransferChunks } from "./team-api/route-instance-transfer-chunks";
+import { layeredVoiceEventToWire, routeLayeredVoice } from "./team-api/route-layered-voice";
 import { routeLibraryFolders } from "./team-api/route-library-folders";
 import { routeLiveActivityPush } from "./team-api/route-live-activity-push";
 import { liveVoiceWireEvent, routeLiveVoice, TeamLiveVoiceSessions } from "./team-api/route-live-voice";
@@ -941,6 +950,8 @@ import { routeRoutineResults } from "./team-api/route-routine-results";
 import { routeRoutineRunCommand } from "./team-api/route-routine-run-command";
 import { routeRoutineRunPlace } from "./team-api/route-routine-run-place";
 import { routeRoutinesOnce } from "./team-api/route-routines-once";
+import { routeRunner } from "./team-api/route-runner";
+import { routeRunnerChoices } from "./team-api/route-runner-choices";
 import { routeScreenAssistant, ScreenAssistantSteps } from "./team-api/route-screen-assistant";
 import { routeServerAudit } from "./team-api/route-server-audit";
 import { routeServerRecap } from "./team-api/route-server-recap";
@@ -1215,7 +1226,8 @@ type MemberWireEvent =
   | ClientComputerEvent
   | ScreenAssistantPreviewEvent
   | ReturnType<typeof liveVoiceWireEvent>
-  | ReturnType<typeof geminiLiveVoiceWireEvent>;
+  | ReturnType<typeof geminiLiveVoiceWireEvent>
+  | ReturnType<typeof layeredVoiceEventToWire>;
 
 export class TeamApiServer {
   readonly #options: Omit<TeamApiOptions, "sidebarLayout"> & { sidebarLayout: TeamApiSidebarLayout };
@@ -1255,6 +1267,7 @@ export class TeamApiServer {
   #syncAgentsLoaded = false;
   #syncAgentShape: string | null = null;
   readonly #channelWaitsMarks = new Map<string, string>();
+  readonly #channelThreadParents = new Map<string, string>();
   readonly #pendingLegacyConversationReads = new Map<string, PendingLegacyConversationRead>();
   #legacyConversationScope = Scope.makeUnsafe();
   #hostRestart: HostRestartEvent = { type: HOST_RESTART_EVENT, state: "none", version: null };
@@ -1293,12 +1306,14 @@ export class TeamApiServer {
   #stopMachineAlertListener: (() => void) | null = null;
   #stopLiveVoiceListener: (() => void) | null = null;
   #stopGeminiLiveListener: (() => void) | null = null;
+  #stopLayeredVoiceListener: (() => void) | null = null;
   #stopSpokenReplyListener: (() => void) | null = null;
   #stopClientBrowserListener: (() => void) | null = null;
   #stopClientComputerListener: (() => void) | null = null;
   readonly #screenAssistantSteps = new ScreenAssistantSteps();
   readonly #liveVoiceSessions = new TeamLiveVoiceSessions();
   readonly #geminiLiveSessions = new TeamLiveVoiceSessions();
+  readonly #layeredVoiceSessions = new TeamLiveVoiceSessions();
   #stopNotificationLevelsListener: (() => void) | null = null;
   #stopSidebarPinsListener: (() => void) | null = null;
   #stopFollowUpsListener: (() => void) | null = null;
@@ -1499,6 +1514,11 @@ export class TeamApiServer {
         if (event.type === "ended") this.#geminiLiveSessions.remove(event.sessionId);
         if (memberId) this.#sendMemberEvent(memberId, GEMINI_LIVE_VOICE_CAPABILITY, geminiLiveVoiceWireEvent(event));
       }) ?? null;
+    this.#stopLayeredVoiceListener =
+      this.#options.layeredVoice?.subscribe((event, memberId) => {
+        if (event.type === "ended") this.#layeredVoiceSessions.remove(event.sessionId);
+        if (memberId) this.#sendMemberEvent(memberId, LAYERED_VOICE_CAPABILITY, layeredVoiceEventToWire(event));
+      }) ?? null;
     this.#stopSpokenReplyListener =
       this.#options.spokenReplies?.subscribe((event, memberId) => {
         if (memberId) this.#sendMemberEvent(memberId, SPOKEN_MESSAGE_CAPABILITY, event);
@@ -1549,6 +1569,8 @@ export class TeamApiServer {
     this.#stopLiveVoiceListener = null;
     this.#stopGeminiLiveListener?.();
     this.#stopGeminiLiveListener = null;
+    this.#stopLayeredVoiceListener?.();
+    this.#stopLayeredVoiceListener = null;
     this.#stopSpokenReplyListener?.();
     this.#stopSpokenReplyListener = null;
     this.#stopClientBrowserListener?.();
@@ -1574,6 +1596,7 @@ export class TeamApiServer {
     }
     this.#eventClients.clear();
     this.#channelWaitsMarks.clear();
+    this.#channelThreadParents.clear();
     this.#workflowPresence.clear();
     this.#pendingLegacyConversationReads.clear();
     this.#localTypingAgentId = null;
@@ -1632,7 +1655,11 @@ export class TeamApiServer {
   }
 
   activeVoiceCallCount(): number {
-    return this.#liveVoiceSessions.all().length + this.#geminiLiveSessions.all().length;
+    return (
+      this.#liveVoiceSessions.all().length +
+      this.#geminiLiveSessions.all().length +
+      this.#layeredVoiceSessions.all().length
+    );
   }
 
   connectedClientCount(): number {
@@ -2247,6 +2274,11 @@ export class TeamApiServer {
       if ((await routeAgentDefaults(context, this.#options.admin, hidden)) === "handled") return;
       if ((await routeAgentFastMode(context, this.#options.admin, hidden)) === "handled") return;
       if ((await routeAgentSpeed(context, this.#options.admin, hidden)) === "handled") return;
+      if (
+        (await routeAgentCyberAccess(context, this.#options.admin, this.#options.providerAccounts, hidden)) ===
+        "handled"
+      )
+        return;
       if ((await routeModelSteering(context, this.#options.admin)) === "handled") return;
       if (
         (await routeBrowserProfiles(context, this.#options.browserProfiles, this.#options.browser, hidden)) ===
@@ -2254,6 +2286,7 @@ export class TeamApiServer {
       )
         return;
       if ((await routeBrowserProxies(context, this.#options.browserProfiles)) === "handled") return;
+      if ((await routeBrowserServerComputer(context, this.#options.browserProfiles)) === "handled") return;
       if ((await routeRoutineResults(context, this.#options.admin, hidden)) === "handled") return;
       if ((await routeRoutineRunCommand(context, this.#options.admin, hidden)) === "handled") return;
       if (
@@ -2571,9 +2604,28 @@ export class TeamApiServer {
         })) === "handled"
       )
         return;
+      if (
+        (await routeLayeredVoice(context, {
+          layeredVoice: this.#options.layeredVoice,
+          agents: this.#options.agents,
+          hiddenAgentIds: hidden,
+          sessions: this.#layeredVoiceSessions,
+          hasEventConnection: (teamSessionId, memberId) =>
+            [...this.#eventClients].some(
+              ([client, connection]) =>
+                connection.sessionId === teamSessionId &&
+                connection.memberId === memberId &&
+                connection.capabilities.has(LAYERED_VOICE_CAPABILITY) &&
+                client.readyState === webSockets.WebSocket.OPEN,
+            ),
+        })) === "handled"
+      )
+        return;
       if ((await routeVoiceTranscription(context, this.#options.voiceTranscription)) === "handled") return;
       if ((await routeClientBrowser(context, this.#options.clientBrowser)) === "handled") return;
       if ((await routeClientComputer(context, this.#options.clientComputer)) === "handled") return;
+      if ((await routeRunner(context, this.#options.runner, this.#options.runnerDoors)) === "handled") return;
+      if ((await routeRunnerChoices(context, this.#options.runnerChoices)) === "handled") return;
       if ((await routeRoutineFlows(context, this.#options.routineFlows, this.#options.agents, hidden)) === "handled")
         return;
       if ((await routeWorkflows(context, this.#options.workflows, this.#options.agents, hidden)) === "handled") return;
@@ -3998,6 +4050,14 @@ export class TeamApiServer {
             this.#geminiLiveSessions.remove(voice.sessionId);
             void runCauseEffect(geminiLive.stop(voice.sessionId, voice.memberId)).catch(() => undefined);
           }
+        const layeredVoice = this.#options.layeredVoice;
+        if (layeredVoice)
+          for (const voice of this.#layeredVoiceSessions.ofTeamSession(sessionId)) {
+            this.#layeredVoiceSessions.remove(voice.sessionId);
+            void runCauseEffect(layeredVoice.stop(voice.sessionId, voice.memberId, signedIn || dropped)).catch(
+              () => undefined,
+            );
+          }
       }
       if (directTypingRecipientId && !this.#hasDirectTyping(connection.memberId, directTypingRecipientId)) {
         this.#publishDirectTyping(connection.memberId, directTypingRecipientId, false);
@@ -4754,6 +4814,7 @@ export class TeamApiServer {
     if (event.type === "channels-changed") {
       const parentId = this.#options.channels?.store.parentId(event.channelId);
       if (parentId && parentId !== event.channelId) this.#sync.changed(CHANNELS_SYNC_COLLECTION.name, [parentId]);
+      this.#signalChannelThreads(event.channelId);
     }
     if (!changes.length) return;
     for (const change of changes) {
@@ -4770,6 +4831,25 @@ export class TeamApiServer {
         if (change.log) this.#sync.changedLog(change.log);
       }
     }
+  }
+
+  #signalChannelThreads(channelId: string): void {
+    const store = this.#options.channels?.store;
+    if (!store || !this.#sync.hasBaseSubscriber(CHANNEL_THREADS_SYNC_COLLECTION.name)) {
+      this.#channelThreadParents.clear();
+      return;
+    }
+    this.#sync.changed(CHANNEL_THREADS_SYNC_COLLECTION.name, [channelId]);
+    const threadIds = store.threadIds(channelId);
+    if (threadIds.length === 0) {
+      this.#channelThreadParents.delete(channelId);
+      return;
+    }
+    const { archived, members } = store.get(channelId);
+    const mark = JSON.stringify([archived, members.map((member) => member.agentId)]);
+    if (this.#channelThreadParents.get(channelId) === mark) return;
+    this.#channelThreadParents.set(channelId, mark);
+    this.#sync.changed(CHANNEL_THREADS_SYNC_COLLECTION.name, threadIds);
   }
 
   #syncResponse(viewer: TeamSyncViewer, method: string, path: string, value: object | null): unknown {
@@ -4888,6 +4968,13 @@ export class TeamApiServer {
           this.#geminiLiveSessions.remove(voice.sessionId);
           void runCauseEffect(geminiLive.stop(voice.sessionId, voice.memberId)).catch(() => undefined);
         }
+    const layeredVoice = this.#options.layeredVoice;
+    if (layeredVoice)
+      for (const voice of this.#layeredVoiceSessions.all())
+        if (agentAccessRank(this.agentLevel(voice.memberId, voice.agentId)) < agentAccessRank("chat")) {
+          this.#layeredVoiceSessions.remove(voice.sessionId);
+          void runCauseEffect(layeredVoice.stop(voice.sessionId, voice.memberId, false)).catch(() => undefined);
+        }
     this.#screenAssistantSteps.endUnauthorized((memberId) => {
       const resolved = this.#accessMember(memberId);
       if (canAdministerServer(resolved.role)) return true;
@@ -4988,8 +5075,6 @@ export class TeamApiServer {
         if (capability === MCP_SERVERS_CAPABILITY || capability === MCP_SERVERS_EVENTS_CAPABILITY)
           return this.#options.mcpServers !== undefined;
         if (capability === ATTACHMENT_PREVIEW_CAPABILITY) return this.#options.attachmentPreviews !== undefined;
-        if (capability === ATTACHMENT_THUMBHASH_CAPABILITY)
-          return this.#options.attachmentPreviews?.thumbhash !== undefined;
         if (capability === AGENT_MEET_MODEL_CAPABILITY)
           return this.#options.agents.meetEnabled === true && !!this.#options.agents.meetModelSettings;
         if (capability === AGENT_MEET_CAPABILITY || capability === AGENT_MEET_RECOVERY_CAPABILITY)
@@ -5003,12 +5088,19 @@ export class TeamApiServer {
         )
           return this.#options.liveVoice !== undefined;
         if (capability === GEMINI_LIVE_VOICE_CAPABILITY) return this.#options.geminiLive !== undefined;
+        if (capability === LAYERED_VOICE_CAPABILITY)
+          return this.#options.layeredVoice !== undefined && this.#options.channels !== undefined;
         if (capability === LIVE_VOICE_THREADS_CAPABILITY)
           return this.#options.liveVoice !== undefined || this.#options.geminiLive !== undefined;
         if (capability === VOICE_TRANSCRIPTION_CAPABILITY) return this.#options.voiceTranscription !== undefined;
         if (capability === CLIENT_BROWSER_CAPABILITY) return this.#options.clientBrowser !== undefined;
-        if (capability === CLIENT_COMPUTER_CAPABILITY || capability === CLIENT_COMPUTER_USE_CAPABILITY)
+        if (
+          capability === CLIENT_COMPUTER_CAPABILITY ||
+          capability === CLIENT_COMPUTER_USE_CAPABILITY ||
+          capability === CLIENT_COMPUTER_UNATTENDED_CAPABILITY
+        )
           return this.#options.clientComputer !== undefined;
+        if (capability === RUNNER_CAPABILITY) return this.#options.runner !== undefined;
         if (capability === MCP_ACCOUNTS_CAPABILITY)
           return this.#options.mcpServers !== undefined && this.#options.mcpSignIns !== undefined;
         if (capability === MCP_SIGN_IN_CAPABILITY)
@@ -5048,6 +5140,7 @@ export class TeamApiServer {
         if (capability === WHATSAPP_FAILURE_NOTICES_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) return this.#options.connectors !== undefined;
+        if (capability === WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_READ_ONLY_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === WHATSAPP_AGENT_CONNECTOR_CAPABILITY) return this.#options.connectors !== undefined;
         if (capability === ONEPASSWORD_CONNECTOR_CAPABILITY) return this.#options.onePasswordConnector !== undefined;
@@ -5161,6 +5254,8 @@ export class TeamApiServer {
         if (capability === AGENT_DEFAULTS_CAPABILITY) return this.#options.admin?.agentDefaults !== undefined;
         if (capability === AGENT_FAST_MODE_CAPABILITY) return this.#options.admin?.agentHost !== undefined;
         if (capability === AGENT_SPEED_CAPABILITY) return this.#options.admin?.agentHost !== undefined;
+        if (capability === AGENT_CYBER_ACCESS_CAPABILITY)
+          return this.#options.admin?.agentHost !== undefined && this.#options.providerAccounts !== undefined;
         if (capability === MODEL_STEERING_CAPABILITY) return this.#options.admin?.agentHost !== undefined;
         if (capability === VOICE_MESSAGE_AUDIO_CAPABILITY)
           return this.#options.admin?.agentHost !== undefined && this.#options.admin.voiceAudio !== undefined;
@@ -5172,7 +5267,8 @@ export class TeamApiServer {
         if (
           capability === BROWSER_PROFILES_CAPABILITY ||
           capability === BROWSER_PROFILES_EVENTS_CAPABILITY ||
-          capability === BROWSER_PROXIES_CAPABILITY
+          capability === BROWSER_PROXIES_CAPABILITY ||
+          capability === BROWSER_SERVER_COMPUTER_CAPABILITY
         )
           return this.#options.browserProfiles !== undefined;
         if (capability === BROWSER_EGRESS_CAPABILITY) return this.#options.browserProfiles !== undefined;
@@ -5283,11 +5379,7 @@ export class TeamApiServer {
         )
           return this.#options.admin?.update !== undefined;
         if (capability === EVENTS_CAPABILITY) return this.#options.events !== undefined;
-        if (
-          capability === ROUTINE_RECOVERY_CAPABILITY ||
-          capability === ROUTINE_QUIET_RUNS_CAPABILITY ||
-          capability === ROUTINE_LINKED_FAILURES_CAPABILITY
-        )
+        if (capability === ROUTINE_RECOVERY_CAPABILITY || capability === ROUTINE_QUIET_RUNS_CAPABILITY)
           return this.#options.events !== undefined;
         if (capability === ROUTINE_RESULTS_CAPABILITY || capability === ROUTINE_RESULTS_WHATSAPP_CAPABILITY)
           return this.#options.admin?.routineResults !== undefined;

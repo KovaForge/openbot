@@ -25,6 +25,7 @@ import type {
   ConversationReaction,
   ConversationSubagent,
   ConversationTurnTrace,
+  CyberAccessProgram,
   DashboardPageEventAction,
   HostedSiteConversationEvent,
   ImageGenerationInfo,
@@ -336,6 +337,7 @@ export interface AgentProfile {
   browserProfileId?: string | undefined;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
+  cyberAccessProgram?: CyberAccessProgram | undefined;
   busyMessageMode?: ClientAgentSummary["busyMessageMode"];
   taskLimit?: ClientAgentSummary["taskLimit"];
   backupModels?: ClientAgentSummary["backupModels"];

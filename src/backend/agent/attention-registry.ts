@@ -130,6 +130,7 @@ import {
 } from "./hosted-site-coordinator";
 import type { HostedSiteMutationTool } from "./hosted-site-events";
 import { ForbiddenAttentionAnswer, InactiveAttentionRequest, UnlistedPromptAnswer } from "./inactive-attention-request";
+import type { McpAsker } from "./mcp-asker";
 import { nearPaymentText } from "./near-payment-message";
 import { openBotToolResult } from "./openbot-tool-result";
 import { isPlanApprovalRequest } from "./plan-approval";
@@ -235,6 +236,14 @@ export interface McpApprovalCard {
   serverName: string;
   message: string;
   requestedSchema: DynamicRecord;
+}
+
+export interface DelegatedMcpElicitation {
+  provider: AgentProvider;
+  threadId: string;
+  turnId: string;
+  params: DynamicRecord;
+  asker: McpAsker;
 }
 
 interface AutoAnswer {
@@ -1229,6 +1238,7 @@ export interface AttentionRegistryOptions {
   nearWallet?: NearWallet | null | undefined;
   securityChecks?: SecurityCheckApprovals | undefined;
   agentName?(agentId: string): string | undefined;
+  mcpAsker?(agentId: string): McpAsker | undefined;
   taskTitle?(agentId: string, publicThreadId: string): string | undefined;
   noteVaultChange?(agentId: string, threadId: string, turnId: string, text: string): void;
   personAnsweredPrompt?(requestId: RequestId, answers: Readonly<Record<string, readonly string[]>>): void;
@@ -1298,6 +1308,7 @@ export class AttentionRegistry {
   readonly #nearWallet: NearWallet | null;
   readonly #securityChecks: SecurityCheckApprovals | null;
   readonly #agentName: (agentId: string) => string | undefined;
+  readonly #mcpAsker: (agentId: string) => McpAsker | undefined;
   readonly #taskTitle: (agentId: string, publicThreadId: string) => string | undefined;
   readonly #noteVaultChange: (agentId: string, threadId: string, turnId: string, text: string) => void;
   readonly #personAnsweredPrompt: AttentionRegistryOptions["personAnsweredPrompt"];
@@ -1363,6 +1374,7 @@ export class AttentionRegistry {
     this.#nearWallet = options.nearWallet ?? null;
     this.#securityChecks = options.securityChecks ?? null;
     this.#agentName = options.agentName ?? (() => undefined);
+    this.#mcpAsker = options.mcpAsker ?? (() => undefined);
     this.#taskTitle = options.taskTitle ?? (() => undefined);
     this.#noteVaultChange = options.noteVaultChange ?? (() => undefined);
     this.#personAnsweredPrompt = options.personAnsweredPrompt;
@@ -4169,25 +4181,37 @@ export class AttentionRegistry {
   }
 
   awaitMcpApproval(card: McpApprovalCard, signal: AbortSignal): Effect.Effect<McpFormAnswer | null> {
-    return Effect.callback<McpFormAnswer | null>((resume) => {
-      const params = {
-        threadId: card.threadId,
-        turnId: card.turnId,
-        serverName: card.serverName,
-        mode: "form",
-        message: card.message,
-        requestedSchema: card.requestedSchema,
-      };
-      const owner = this.#requestOwner(params);
-      if (
-        !owner ||
-        !mcpElicitationQuestions(params) ||
-        this.#messagingThread(owner.publicThreadId) ||
-        this.#messagingRequestTurn(owner.agentId, owner.turnId)
-      ) {
-        resume(Effect.succeed(null));
-        return;
-      }
+    const params = {
+      threadId: card.threadId,
+      turnId: card.turnId,
+      serverName: card.serverName,
+      mode: "form",
+      message: card.message,
+      requestedSchema: card.requestedSchema,
+    };
+    const owner = this.#requestOwner(params);
+    if (
+      !owner ||
+      !mcpElicitationQuestions(params) ||
+      this.#messagingThread(owner.publicThreadId) ||
+      this.#messagingRequestTurn(owner.agentId, owner.turnId)
+    )
+      return Effect.succeed(null);
+    return this.#awaitMcpElicitation(card.provider, params, signal).pipe(Effect.map(mcpFormAnswer));
+  }
+
+  awaitDelegatedMcpElicitation(request: DelegatedMcpElicitation, signal: AbortSignal): Effect.Effect<unknown> {
+    const { provider, threadId, turnId, params, asker } = request;
+    return this.#awaitMcpElicitation(provider, { ...params, threadId, turnId }, signal, asker);
+  }
+
+  #awaitMcpElicitation(
+    provider: AgentProvider,
+    params: DynamicRecord,
+    signal: AbortSignal,
+    asker?: McpAsker,
+  ): Effect.Effect<unknown> {
+    return Effect.callback<unknown>((resume) => {
       const id = `mcp-approval:${randomUUID()}`;
       const stop = () => {
         const pending = this.#prompts.get(id);
@@ -4196,15 +4220,15 @@ export class AttentionRegistry {
         this.#expirePrompt(id, pending);
       };
       const client: PromptClient = {
-        provider: card.provider,
+        provider,
         running: true,
         respond: (_requestId, result) => {
           signal.removeEventListener("abort", stop);
-          resume(Effect.succeed(mcpFormAnswer(result)));
+          resume(Effect.succeed(result));
         },
       };
       signal.addEventListener("abort", stop, { once: true });
-      this.surfaceMcpElicitation(client, { id, method: "mcpServer/elicitation/request", params });
+      this.surfaceMcpElicitation(client, { id, method: "mcpServer/elicitation/request", params }, asker);
       if (signal.aborted) stop();
       return Effect.sync(() => {
         signal.removeEventListener("abort", stop);
@@ -4246,12 +4270,13 @@ export class AttentionRegistry {
     );
   }
 
-  surfaceMcpElicitation(client: PromptClient, request: AppServerRequest): void {
+  surfaceMcpElicitation(client: PromptClient, request: AppServerRequest, asker?: McpAsker): void {
     const owner = this.#requestOwner(request.params, client);
     const appSignIn = owner && this.#appSignIn(owner);
     const questions = mcpElicitationQuestions(
       request.params,
       Boolean(appSignIn && this.#continuedAppSignIns.has(appSignIn)),
+      asker ?? (owner ? this.#mcpAsker(owner.agentId) : undefined),
     );
     if (!owner || !questions) {
       client.respond(request.id, { action: "decline", content: null, _meta: null });

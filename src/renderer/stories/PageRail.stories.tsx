@@ -314,7 +314,7 @@ function RailPreview(props: {
               onViewChange={fn()}
               onSelect={fn()}
               onAdd={fn()}
-              onSetMuted={fn()}
+              onChangeNotifications={fn()}
               onOpenNotificationSettings={fn()}
               onOpenSettings={fn()}
               accounts={props.accounts}

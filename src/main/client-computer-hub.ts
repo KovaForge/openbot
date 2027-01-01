@@ -10,7 +10,9 @@ import {
   type ClientComputerInfo,
   type ClientComputerPresence,
   type ClientComputerResult,
+  type ClientComputerUnattended,
   clientComputerAgentColor,
+  clientComputerAllowsUnattended,
   clientComputerNeedsComputerUse,
   clientComputerWaitMs,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
@@ -20,6 +22,7 @@ import {
   type AccessibleClientComputer,
   type ClientComputer,
   ClientComputerFailed,
+  type GrantedClientComputer,
   type LostClientComputer,
 } from "../backend/agent/client-computer-tools";
 import type { ClientComputerUsageInput } from "./client-computer-policy-store";
@@ -47,6 +50,7 @@ interface Pending {
   via: TeamComputerUseVia;
   channel: boolean;
   sessionId: string;
+  unattendedAgentId: string | null;
   undelivered: ClientComputerCommandEvent | null;
   answer: (answer: ClientComputerAnswer) => void;
 }
@@ -69,6 +73,7 @@ const REMEMBERED_COMPUTERS = 1_000;
 
 interface LostPresence extends LostClientComputer {
   memberId: string;
+  unattended: ClientComputerUnattended | undefined;
 }
 
 function memberComputerKey(memberId: string, computerId: string): string {
@@ -175,6 +180,15 @@ export class ClientComputerHub implements ClientComputer {
       }
     }
     this.#noteComputerUse(memberComputerKey(memberId, presence.computer.id), presence.computer.computerUse === true);
+    for (const [id, { sessionId: owner, unattendedAgentId, answer }] of this.#pending)
+      if (
+        owner === sessionId &&
+        unattendedAgentId !== null &&
+        !clientComputerAllowsUnattended(presence.computer.unattended, unattendedAgentId)
+      ) {
+        this.#pending.delete(id);
+        answer(refused(id, "not-shared"));
+      }
   }
 
   connectionLost(sessionId: string): void {
@@ -202,7 +216,7 @@ export class ClientComputerHub implements ClientComputer {
           agentId: pending.agentId,
           agentName: pending.agentName,
           action: pending.action,
-          via: pending.via,
+          via: pending.unattendedAgentId === null ? pending.via : "background",
           channel: pending.channel,
         });
       }
@@ -309,6 +323,22 @@ export class ClientComputerHub implements ClientComputer {
       .reverse();
   }
 
+  granted(agentId: string): GrantedClientComputer[] {
+    const members = new Set([...this.#presence.values()].map(({ memberId }) => memberId));
+    return [...members].flatMap((memberId) =>
+      this.computers(memberId)
+        .filter(({ unattended }) => clientComputerAllowsUnattended(unattended, agentId))
+        .map((computer) => ({ memberId, computer })),
+    );
+  }
+
+  lostGranted(agentId: string): LostClientComputer[] {
+    return [...this.#lost.values()]
+      .filter(({ unattended }) => clientComputerAllowsUnattended(unattended, agentId))
+      .map(({ id, name, lostAt }) => ({ id, name, lostAt }))
+      .reverse();
+  }
+
   hadComputerUse(memberId: string, computerId: string): boolean {
     return this.#computerUseLostAt.has(memberComputerKey(memberId, computerId));
   }
@@ -334,8 +364,9 @@ export class ClientComputerHub implements ClientComputer {
     computerId: string,
     agent: { id: string; name: string },
     command: ClientComputerCommand,
+    unattended = false,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
-    return this.callAs(memberId, memberId, computerId, agent, command, "direct");
+    return this.callAs(memberId, memberId, computerId, agent, command, "direct", false, unattended);
   }
 
   callAs(
@@ -346,6 +377,7 @@ export class ClientComputerHub implements ClientComputer {
     command: ClientComputerCommand,
     via: TeamComputerUseVia,
     fromChannel = false,
+    unattended = false,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed> {
     return Effect.suspend(() => {
       const policy = this.#policy;
@@ -373,6 +405,8 @@ export class ClientComputerHub implements ClientComputer {
       }
       const current = this.#sessions(ownerMemberId).find(({ presence }) => presence.computer.id === computerId);
       if (!current) return Effect.fail(new ClientComputerFailed({ code: "not-shared", message: "" }));
+      if (unattended && !clientComputerAllowsUnattended(current.presence.computer.unattended, agent.id))
+        return Effect.fail(new ClientComputerFailed({ code: "not-shared", message: "" }));
       if (clientComputerNeedsComputerUse(command) && current.presence.computer.computerUse !== true)
         return Effect.fail(new ClientComputerFailed({ code: "not-shared", message: "" }));
       const event: ClientComputerCommandEvent = {
@@ -382,6 +416,7 @@ export class ClientComputerHub implements ClientComputer {
         agentName: agent.name.slice(0, CLIENT_COMPUTER_LIMITS.agentName),
         agentColor: clientComputerAgentColor(this.#agentColor(agent.id)),
         command,
+        ...(unattended ? { unattended: true as const } : {}),
       };
       const { sessionId } = current;
       const recordedVia: TeamComputerUseVia = ownerMemberId === requesterMemberId ? via : "owner";
@@ -396,6 +431,7 @@ export class ClientComputerHub implements ClientComputer {
           via: recordedVia,
           channel: fromChannel,
           sessionId,
+          unattendedAgentId: unattended ? agent.id : null,
           undelivered: null,
           answer: (answer) => resume(Effect.succeed(answer)),
         };
@@ -409,7 +445,7 @@ export class ClientComputerHub implements ClientComputer {
             agentId: agent.id,
             agentName: agent.name,
             action: command.kind,
-            via: recordedVia,
+            via: unattended ? "background" : recordedVia,
             channel: fromChannel,
           });
           return;
@@ -537,7 +573,13 @@ export class ClientComputerHub implements ClientComputer {
     this.#onSeen?.({ memberId, computer, machineHash, hostName, tailscaleIps: [...tailscaleIps], online: false, at });
     const key = memberComputerKey(memberId, computer.id);
     this.#lost.delete(key);
-    this.#lost.set(key, { memberId, id: computer.id, name: computer.name, lostAt: at });
+    this.#lost.set(key, {
+      memberId,
+      id: computer.id,
+      name: computer.name,
+      lostAt: at,
+      unattended: computer.unattended,
+    });
     for (const oldest of this.#lost.keys()) {
       if (this.#lost.size <= LOST_COMPUTER_LIMIT) break;
       this.#lost.delete(oldest);

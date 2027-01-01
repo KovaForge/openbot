@@ -51,6 +51,7 @@ import { type GeminiLiveVoiceEvent, geminiLiveVoiceEvent } from "./gemini-live-v
 import { type HostAppearanceEvent, hostAppearanceEvent } from "./host-appearance-v1";
 import { type HostTurnLimitsEvent, hostTurnLimitsEvent } from "./host-turn-limits-events-v1";
 import { type HostRestartEvent, hostRestartEvent } from "./host-update-v1";
+import { type LayeredVoiceWireEvent, layeredVoiceWireEvent } from "./layered-voice-v1";
 import { type LibraryFoldersEvent, libraryFoldersEvent } from "./library-folders-events-v1";
 import { type LiveVoiceEvent, liveVoiceEvent } from "./live-voice-v1";
 import { type MachineAlertEvent, machineAlertEvent } from "./machine-resources-v1";
@@ -131,6 +132,7 @@ export type OptionalTeamEvent =
   | LibraryFoldersEvent
   | LiveVoiceEvent
   | GeminiLiveVoiceEvent
+  | LayeredVoiceWireEvent
   | SpokenReplyEvent
   | MachineAlertEvent
   | McpServersEvent
@@ -217,6 +219,7 @@ const OPTIONAL_EVENT_PARSERS: Record<
   "library-folders-changed": libraryFoldersEvent,
   "live-voice": liveVoiceEvent,
   "gemini-live-voice": geminiLiveVoiceEvent,
+  "layered-voice": layeredVoiceWireEvent,
   "spoken-reply": spokenReplyEvent,
   "machine-alert": machineAlertEvent,
   "mcp-servers-changed": mcpServersEvent,

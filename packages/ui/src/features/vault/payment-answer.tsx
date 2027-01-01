@@ -55,7 +55,6 @@ export interface PaymentAnswerCardProps {
   allowable: boolean;
   onAllow: () => void;
   waiting?: boolean;
-  waitingLabel?: string;
   waitingActions?: JSX.Element;
   children?: JSX.Element;
 }
@@ -63,7 +62,7 @@ export interface PaymentAnswerCardProps {
 export function PaymentAnswerCard(props: PaymentAnswerCardProps) {
   const { t } = useText();
   const submitting = () => props.answer.submitting();
-  const icon = () => <SiteIcon domain={props.domain} class="ui-block-logo" />;
+  const logo = () => <SiteIcon domain={props.domain} class="ui-block-logo" />;
   const buttons = () => (
     <Show when={!props.waiting} fallback={props.waitingActions}>
       <Button type="button" variant="ghost" size="sm" disabled={submitting()} onClick={() => props.answer.reject()}>
@@ -82,13 +81,12 @@ export function PaymentAnswerCard(props: PaymentAnswerCardProps) {
   const pendingCard = () => (
     <UiBlockCard
       status="pending"
-      icon={icon()}
+      logo={logo()}
       title={props.title}
       subtitle={props.subtitle}
       busy={submitting() && !props.waiting}
       waiting={props.waiting}
       attention={!props.waiting}
-      waitingLabel={props.waitingLabel}
       actions={buttons()}
     >
       {props.children}
@@ -98,7 +96,7 @@ export function PaymentAnswerCard(props: PaymentAnswerCardProps) {
     <UiBlockCard
       status={accepted ? "answered" : "closed"}
       outcome={t(accepted ? "vault.near.approved" : "vault.near.rejected")}
-      icon={icon()}
+      logo={logo()}
       title={props.title}
       subtitle={props.subtitle}
     />

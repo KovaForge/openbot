@@ -25,7 +25,7 @@ type PromptEvent = Extract<AgentEvent, { type: "prompt" }>;
 export interface ConversationThreadsInput {
   canChat: boolean;
   canManage: boolean;
-  agent: { id: string; updatedAt: string };
+  agent: { id: string; threadId: string | null; updatedAt: string };
   tasks: AgentTasks;
   tabs: AgentThreadTabsState;
   approvals: readonly AgentApproval[];
@@ -149,6 +149,9 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       agentId,
       chatLinks: input.chatLinks,
       activeId,
+      mainWaitsFor: agent.threadId
+        ? taskWaitsFor({ agentId, threadId: agent.threadId }, { approvals, prompts, takeovers })
+        : undefined,
       canStartNew: !readOnly,
       onOpen: (id) => tabs.open(agentId, id),
       onNew: () => tabs.startNew(agentId),

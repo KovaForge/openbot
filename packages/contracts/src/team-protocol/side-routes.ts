@@ -21,6 +21,7 @@ import { withChannelTaskWaits } from "./channel-task-waits-v1";
 import { withChannelTaskWaitsV2 } from "./channel-task-waits-v2";
 import { withChannelTaskWaitsV3 } from "./channel-task-waits-v3";
 import { withChannelTaskWaitsV4 } from "./channel-task-waits-v4";
+import { withChannelVoiceRecording } from "./channel-voice-recording-v1";
 import { withChannelWorkingAgents } from "./channel-working-agents-v1";
 import { CHANNEL_ROUTES, channelRequest, channelResponse, isChannelRoute } from "./channels-v1";
 import { isChannelHistoryExtentRoute, withChannelHistoryExtent } from "./history-extent-v1";
@@ -52,6 +53,7 @@ export interface TeamSideRouteOptions {
   channelMixedModels?: boolean;
   channelPicture?: boolean;
   channelBrowser?: boolean;
+  channelVoiceRecording?: boolean;
   channelTaskRetry?: boolean;
   channelParallelLimit?: boolean;
   channelAssignmentLimit?: boolean;
@@ -77,6 +79,7 @@ export const TEAM_SIDE_ROUTE_WRITE_OPTIONS: TeamSideRouteOptions = {
   channelMixedModels: true,
   channelPicture: true,
   channelBrowser: true,
+  channelVoiceRecording: true,
   channelTaskRetry: true,
   channelParallelLimit: true,
   channelAssignmentLimit: true,
@@ -123,7 +126,8 @@ const CHANNEL_CODEC: TeamSideRouteCodec = {
     const isolated = options?.channelIsolation ? withChannelDraftIsolation(path, projected, value) : projected;
     const mixed = options?.channelMixedModels ? withChannelDraftMixedModels(path, isolated, value) : isolated;
     const pictured = options?.channelPicture ? withChannelDraftPicture(path, mixed, value) : mixed;
-    return options?.channelBrowser ? withChannelDraftBrowser(path, pictured, value) : pictured;
+    const browser = options?.channelBrowser ? withChannelDraftBrowser(path, pictured, value) : pictured;
+    return options?.channelVoiceRecording ? withChannelVoiceRecording(path, browser, value) : browser;
   },
   response: (path, status, value, options) => {
     const base = channelResponse(path, status, value);

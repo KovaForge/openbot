@@ -27,6 +27,7 @@ import type {
 import { DEFAULT_REMOTE_CONTROL_POLICY } from "@openbot/contracts/ipc";
 import type { OwnerTransfer } from "@openbot/contracts/owner-transfer";
 import { sourceText } from "@openbot/i18n/source";
+import { serverKeepsNotificationRules } from "../features/settings/notification-rules-store";
 import {
   STORY_DIRECT_SNAPSHOTS,
   STORY_DIRECT_THREADS,
@@ -59,6 +60,7 @@ export function createMockTeam(
   { emit }: MockRuntime,
   emitAgentEvent: (event: AgentEvent) => void,
   readAgents: () => ClientAgentSummary[],
+  notificationsOf: (serverId: string) => Partial<ServerSummary>,
 ) {
   let servers = clone(options.servers ?? STORY_SERVERS);
   const presence = clone(options.presence ?? STORY_PRESENCE);
@@ -125,12 +127,12 @@ export function createMockTeam(
   function removeServer(serverId: string): void {
     servers = servers.filter((server) => server.id !== serverId);
     if (!servers.some((server) => server.active) && servers[0]) servers[0].active = true;
-    emit(serverListeners, servers);
+    emitServers();
   }
 
   function setServerAppearance(serverId: string, appearance: ServerAppearance | null): void {
     servers = servers.map((server) => (server.id === serverId ? { ...server, appearance } : server));
-    emit(serverListeners, servers);
+    emitServers();
   }
 
   const memberAdmin = {
@@ -160,6 +162,18 @@ export function createMockTeam(
     },
   };
 
+  function shownServers(): ServerSummary[] {
+    return clone(servers).map((server) =>
+      server.kind === "local" || serverKeepsNotificationRules(server)
+        ? { ...server, ...notificationsOf(server.id) }
+        : server,
+    );
+  }
+
+  function emitServers(): void {
+    emit(serverListeners, shownServers());
+  }
+
   const serversApi: OpenBotDesktopApi["servers"] = {
     setMuted: async ({ serverId, muted, durationMs }) => {
       if (!servers.some((server) => server.id === serverId)) throw new Error("Remote server not found.");
@@ -167,24 +181,24 @@ export function createMockTeam(
       servers = servers.map((server) =>
         server.id === serverId ? { ...server, notificationsMuted: muted, notificationsMutedUntil } : server,
       );
-      return clone(servers);
+      return shownServers();
     },
     setHidden: async ({ serverId, hidden }) => {
       if (!servers.some((server) => server.id === serverId)) throw new Error("Remote server not found.");
       servers = servers.map((server) => (server.id === serverId ? { ...server, hidden } : server));
-      emit(serverListeners, servers);
-      return clone(servers);
+      emitServers();
+      return shownServers();
     },
     setNotificationLevel: async ({ serverId, level }) => {
       if (!servers.some((server) => server.id === serverId)) throw new Error("Remote server not found.");
       servers = servers.map((server) => (server.id === serverId ? { ...server, notificationLevel: level } : server));
-      return clone(servers);
+      return shownServers();
     },
-    list: async () => clone(servers),
+    list: async () => shownServers(),
     select: async (serverId) => {
       servers = servers.map((server) => ({ ...server, active: server.id === serverId }));
       emitAgentEvent({ type: "agents-changed", agents: readAgents() });
-      return clone(servers);
+      return shownServers();
     },
     reorder: async ({ serverIds }) => {
       const serversById = new Map(servers.map((server) => [server.id, server]));
@@ -195,7 +209,7 @@ export function createMockTeam(
           return server?.kind === "remote" ? [server] : [];
         }),
       ];
-      return clone(servers);
+      return shownServers();
     },
     join: async (input: JoinServerInput) => {
       const server: ServerSummary = {
@@ -245,7 +259,7 @@ export function createMockTeam(
         connectionSequence: (server.connectionSequence ?? 0) + 1,
       };
       servers = servers.map((item) => (item.id === serverId ? connected : item));
-      emit(serverListeners, servers);
+      emitServers();
       return clone(connected);
     },
     remove: async (serverId) => {
@@ -487,7 +501,7 @@ export function createMockTeam(
       if (!deletedDefault) throw new Error("Server not found");
       servers = [{ ...deletedDefault, active: true }, ...servers.map((server) => ({ ...server, active: false }))];
       deletedDefault = undefined;
-      emit(serverListeners, servers);
+      emitServers();
     },
     discardDefault: async () => {
       deletedDefault = undefined;
@@ -509,7 +523,7 @@ export function createMockTeam(
         active: true,
       };
       servers = [...servers.map((candidate) => ({ ...candidate, active: false })), server];
-      emit(serverListeners, servers);
+      emitServers();
       return clone(server);
     },
     restart: async (serverId) => {
@@ -531,6 +545,7 @@ export function createMockTeam(
     emitDirectMessage,
     emitDirectTyping,
     setServerAppearance,
+    emitServers,
     readDirectConversationSnapshot,
     updateDirectConversationSnapshot,
     onLatestDirectConversationOpened: (listener: Listener<string>) => {

@@ -237,6 +237,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     replyToMessageId: string | null,
     _target?: unknown,
     clientMessageId?: string,
+    voiceRecordingDraftId?: string,
   ): Promise<SendMessageResult> {
     return sendChannelMessage({
       channelId,
@@ -251,7 +252,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
       archivedError: t("error.backend.channelArchived"),
       sendErrorFallback: t("chat.errorStatus.send"),
       isOwnSender: env.isOwnSender,
-      send: channels.send,
+      send: (command) => channels.send(voiceRecordingDraftId ? { ...command, voiceRecordingDraftId } : command),
       laterSentMessage: channels.laterSentMessage,
       errorDetails,
     });
@@ -358,6 +359,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         onOpenSettings={props.onOpenSettings}
         onOpenChat={props.onOpenChat}
         selected={props.selected}
+        waitsFor={props.waitsFor}
       />
     ),
     SettingsPane: (props) => (

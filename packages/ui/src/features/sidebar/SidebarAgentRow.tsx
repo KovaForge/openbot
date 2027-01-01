@@ -5,6 +5,7 @@ import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
 import { agentAccessLockLabel } from "../agents/agent-access";
+import { showsGlowAvatar } from "../agents/glow-avatar";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarWaitChip, SidebarWaitTooltip } from "./SidebarAgentIndicator";
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
@@ -109,7 +110,7 @@ export function SidebarAgentRow(rowProps: { agent: AgentProfile; waiting?: boole
       >
         <span class="agent-row-avatar">
           <AgentAvatar agent={rowProps.agent} motion="idle" mood={mood()} workingFaces />
-          <SidebarAgentIndicator state={state} />
+          <SidebarAgentIndicator state={state} glow={showsGlowAvatar(rowProps.agent)} />
         </span>
         <span class="agent-row-copy">
           <span class="agent-row-heading">

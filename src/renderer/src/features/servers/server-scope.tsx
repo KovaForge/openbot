@@ -105,7 +105,7 @@ const ServerScope = createSimpleContext({
       reconcileActiveServerPins,
       syncActiveServerPins,
     } = useSidebar();
-    const { setGlobalSearchVisibility, selectAgent, openAgentMessage } = useNavigation();
+    const { setGlobalSearchVisibility, selectAgent, openAgentMessage, openChannelMessage } = useNavigation();
     const { conversations, clearRecentReplies, requestConversationRead, applyConversationReads, isAgentChatOpen } =
       useConversation();
 
@@ -606,9 +606,10 @@ const ServerScope = createSimpleContext({
         if (!selection) return;
         setPendingMessageSelection(null);
         if (!selection.valid) return;
-        const { agentId, messageId } = selection.target;
+        const { agentId, messageId, channelId } = selection.target;
         untrack(() => {
-          if (selectAgent(agentId, MAIN_THREAD_ID)) void openAgentMessage(agentId, messageId);
+          if (channelId) void openChannelMessage(channelId, messageId);
+          else if (selectAgent(agentId, MAIN_THREAD_ID)) void openAgentMessage(agentId, messageId);
         });
       },
     );

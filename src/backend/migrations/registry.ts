@@ -89,6 +89,7 @@ import { migration as joinedMessageOrderMigration } from "./0092-joined-message-
 import { migration as crmAgentTrustMigration } from "./0093-crm-agent-trust";
 import { migration as boardOutsideCardsMigration } from "./0094-board-outside-cards";
 import { migration as workflowConcurrencyChosenMigration } from "./0094-workflow-concurrency-chosen";
+import { migration as browserProxyEveryProfileMigration } from "./0095-browser-proxy-every-profile";
 import { migration as privateAgentThreadsMigration } from "./0096-private-agent-threads";
 import type { OpenBotMigration } from "./migration";
 
@@ -186,4 +187,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...joinedMessageOrderMigration, version: 97 },
   { ...crmAgentTrustMigration, version: 98 },
   { ...workflowConcurrencyChosenMigration, version: 99 },
+  { ...browserProxyEveryProfileMigration, version: 100 },
 ];

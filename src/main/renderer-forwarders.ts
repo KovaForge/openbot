@@ -15,6 +15,7 @@ import {
   type GeminiLiveEvent,
   type HiddenAgentsSnapshot,
   IPC_ENDPOINTS,
+  type LayeredVoiceEvent,
   LOCAL_SERVER_ID,
   latestTurnAnswer,
   type NotificationRules,
@@ -41,6 +42,7 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import {
   AGENTS_SYNC_COLLECTION,
   HIDDEN_AGENTS_SYNC_COLLECTION,
@@ -1077,6 +1079,10 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.speechModelStatus, status);
   }
 
+  function forwardLocalSpeechModelStatus(status: SpeechModelStatus): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.localSpeechModelStatus, status);
+  }
+
   function forwardVoiceServerSettings(settings: VoiceServerSettings | null): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.serverSettings, settings);
   }
@@ -1095,6 +1101,16 @@ export function createRendererForwarders({
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.geminiLiveEvent, event);
   }
 
+  function forwardSpokenReply(serverId: string, event: SpokenReplyEvent): void {
+    for (const window of appWindows())
+      sendToRenderer(window, IPC_ENDPOINTS.voice.spokenReplyEvent, { serverId, event });
+  }
+
+  function forwardLayeredVoiceEvent(event: LayeredVoiceEvent, memberId: string | null = null): void {
+    if (memberId !== null) return;
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.voice.layeredVoiceEvent, event);
+  }
+
   function forwardProviderRuntimeStatus(snapshot: import("@openbot/contracts/ipc").ProviderRuntimeSnapshot): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.providerRuntimes.event, snapshot);
   }
@@ -1109,6 +1125,14 @@ export function createRendererForwarders({
 
   function forwardNearWalletStatus(status: import("@openbot/contracts/ipc").NearWalletStatus): void {
     for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.nearWallet.changed, status);
+  }
+
+  function forwardRunnersChanged(): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.runners.changed);
+  }
+
+  function forwardRunnerSshProgress(progress: import("@openbot/contracts/ipc").RunnerSshProgress): void {
+    for (const window of appWindows()) sendToRenderer(window, IPC_ENDPOINTS.runners.sshProgress, progress);
   }
 
   function forwardOnePasswordConnectorStatus(
@@ -1247,13 +1271,18 @@ export function createRendererForwarders({
     forwardVoiceStreamTranscript,
     forwardVoiceLiveEvent,
     forwardGeminiLiveEvent,
+    forwardLayeredVoiceEvent,
+    forwardSpokenReply,
     forwardSpeechModelStatus,
+    forwardLocalSpeechModelStatus,
     forwardGameEngineStatus,
     forwardVoiceServerSettings,
     forwardProviderRuntimeStatus,
     forwardGitHubConnectorStatus,
     forwardLinkAccountStatus,
     forwardNearWalletStatus,
+    forwardRunnersChanged,
+    forwardRunnerSshProgress,
     forwardOnePasswordConnectorStatus,
     forwardBitwardenConnectorStatus,
     forwardPasswordManagerStatus,

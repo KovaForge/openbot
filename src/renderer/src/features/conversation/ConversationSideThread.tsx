@@ -1,4 +1,4 @@
-import { canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
+import { type ConversationMessageSender, canPreviewAttachment, LOCAL_SERVER_ID } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import { classifyFailure } from "@openbot/telemetry";
 import { Input } from "@openbot/ui";
@@ -96,6 +96,7 @@ export function ConversationSideThread(props: {
     shownSubagentId,
     toggleSubagentPanel,
     typedPromptAnswersOf,
+    memberAuthor,
   } = useConversationViewScope();
   const remoteChatContent = useRemoteChatContent();
   const backdropAction = useMessageBackdropAction(conversationRuntime(view));
@@ -356,6 +357,7 @@ export function ConversationSideThread(props: {
       name: channel.name,
       member: (message: AgentMessage) =>
         message.author === "you" && !channel.ownMessage(message) ? message.senderMember : undefined,
+      author: (sender: ConversationMessageSender) => ({ ...memberAuthor(sender), chatColor: undefined }),
     };
   };
   const shown = () => {
@@ -461,7 +463,13 @@ export function ConversationSideThread(props: {
             }}
             modelPicker={
               <Show when={current().thread.model}>
-                {(model) => <SideThreadModelPicker agent={current().agent} threadModel={model()} />}
+                {(model) => (
+                  <SideThreadModelPicker
+                    agent={current().agent}
+                    threadModel={model()}
+                    runnerTaskId={current().thread.channel ? undefined : current().thread.task.id}
+                  />
+                )}
               </Show>
             }
             context={contextUsageView(current().thread.contextState)}

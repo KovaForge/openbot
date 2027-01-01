@@ -109,6 +109,7 @@ import {
   CONVERSATION_MEMORY_CHANGES_ITEM_TYPE,
   type ComputerUseState,
   type ContextCompactionSizes,
+  type ConversationHistoryDate,
   type ConversationMessage,
   type ConversationReadState,
   type ConversationSnapshot,
@@ -169,6 +170,7 @@ import {
   type FilePreview,
   folderInside,
   GITHUB_CONNECTOR_MCP_SERVER_ID,
+  HISTORY_DATES_LIMIT,
   hostAgentMemoryLimit,
   hostAgentSkillLimit,
   hostMemoryReview,
@@ -337,6 +339,7 @@ import { mockRoutineCalendar } from "./mock-routine-calendar";
 import { createMockRoutineFeed } from "./mock-routine-feed";
 import { type MockRoutineModelsOptions, mockRoutineModels } from "./mock-routine-models";
 import { type MockRoutineResultsOptions, mockRoutineResults } from "./mock-routine-results";
+import { createMockRunners } from "./mock-runners";
 import { DYNAMIC_DUO_PLAN, mockServerRecap } from "./mock-server-recap";
 import { readMockTable, STORY_SHARED_TABLES } from "./mock-shared-tables";
 import { applySidebarLayoutAction } from "./mock-sidebar-layout";
@@ -428,6 +431,18 @@ export interface MockSentMessage {
   text: string;
   turnId: string;
   delivery: QueueDelivery;
+}
+
+function mockHistoryDates(messages: readonly ConversationMessage[]): ConversationHistoryDate[] {
+  const days = new Map<string, ConversationHistoryDate>();
+  for (const { id, author, createdAt } of messages) {
+    if (author !== "user" || !createdAt) continue;
+    const day = new Date(createdAt).toDateString();
+    if (!days.has(day)) days.set(day, { at: createdAt, messageId: id });
+  }
+  const dates = [...days.values()];
+  const step = Math.ceil(dates.length / HISTORY_DATES_LIMIT);
+  return dates.filter((_, index) => index % step === 0);
 }
 
 function mockTurnTrace(turnId: string, endedAt: Date): ConversationTurnTrace {
@@ -916,6 +931,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     agentIds: (serverId) =>
       (serverId === storyForeignServerId ? [...agents, STORY_FOREIGN_AGENT] : agents).map((agent) => agent.id),
     channelIds: () => (options.channels ?? []).map((seed) => seed.channel.id),
+    onChanged: () => mockTeam.emitServers(),
   });
   const notificationLevelsSnapshot = (levels: ReadonlyMap<string, ServerNotificationLevel>) => ({
     server: null,
@@ -1720,7 +1736,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   const mockSkills = createMockSkills(options, (agentId) => emitAgentEvent({ type: "skills-changed", agentId }));
   const { installedSkills, readInstalledSkills } = mockSkills;
   const mockBrowser = createMockBrowser(options, runtime, emitAgentEvent);
-  const mockTeam = createMockTeam(options, runtime, emitAgentEvent, () => agents);
+  const mockTeam = createMockTeam(options, runtime, emitAgentEvent, () => agents, notificationRules.summaryOf);
   const mockEvents = createMockEvents(({ owner, routineId, limit = 10 }) =>
     owner.kind === "agent"
       ? Promise.resolve(clone((routineRuns.get(routineId) ?? []).slice(0, limit)))
@@ -2419,6 +2435,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
     githubConnector: createMockGitHubConnector(),
     linkAccount: createMockLinkAccount(),
     nearWallet: createMockNearWallet(),
+    runners: createMockRunners(),
     onePasswordConnector: createMockOnePasswordConnector(),
     bitwardenConnector: createMockBitwardenConnector(),
     passwordManagers: createMockPasswordManagers(),
@@ -2969,6 +2986,16 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
             };
             state.revision += 1;
           }
+          if (change.kind === "settings" && change.channels && state.channels) {
+            const { include, exclude } = change.channels;
+            const excluded = new Set(exclude);
+            state.channels = state.channels.map((channel) => ({
+              ...channel,
+              included: !excluded.has(channel.id) && (channel.included || include.includes(channel.id)),
+            }));
+            state.items = state.items.filter((item) => !item.channel || !excluded.has(item.channel.id));
+            state.today = state.today.filter((id) => state.items.some((item) => item.id === id));
+          }
           if (change.kind === "undo" || (change.kind === "item" && change.action === "reopen")) {
             const item = state.items.find((candidate) => candidate.id === change.id);
             const before = item && earlierFollowUp(serverId, item);
@@ -3264,6 +3291,14 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         await api.agent.updateAgent(input);
         return api.agent.getAgentFastMode(input.agentId);
       },
+      getAgentCyberAccess: async (agentId) => {
+        const agent = requireMockAgent(agentId);
+        return { cyberAccessProgram: agent.cyberAccessProgram ?? null };
+      },
+      updateAgentCyberAccess: async (input) => {
+        await api.agent.updateAgent(input);
+        return api.agent.getAgentCyberAccess(input.agentId);
+      },
       listBrowserProfiles: async () => ({
         profiles: browserProfiles.map(browserProfileSummary),
         sharedAgentIds: agents.filter((agent) => agentBrowserProfile(agent).kind === "shared").map((agent) => agent.id),
@@ -3343,6 +3378,10 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       listBrowserProxies: async () => ({ proxies: browserProxies, computers: [] }),
       getBrowserComputerSharing: async () => null,
       setBrowserComputerSharing: async () => {
+        throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+      },
+      getBrowserServerComputer: async () => null,
+      setBrowserServerComputer: async () => {
         throw new Error(sourceText("error.team.agentSettingsUnsupported"));
       },
       getComputerAccess: async () => null,
@@ -3711,6 +3750,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         else if (compactChatsAt) updated.compactChatsAt = compactChatsAt;
         if (updates.fastMode !== undefined && !(updates.fastMode && updates.ultrafast)) delete updated.ultrafast;
         if (!updated.fastMode) delete updated.ultrafast;
+        if (updates.cyberAccessProgram === "standard") delete updated.cyberAccessProgram;
+        if (updated.provider !== "codex") delete updated.cyberAccessProgram;
         agents = agents.map((agent) => (agent.id === updated.id ? updated : agent));
         emitAgentEvent({ type: "agents-changed", agents });
         emitTasks(updated.id);
@@ -3990,7 +4031,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       },
       listRoutineRuns: async (input) => clone((routineRuns.get(input.routineId) ?? []).slice(0, input.limit)),
       automationRunCommand: async (input) =>
-        `curl -sS -X POST "$(cat '/mock/automation/url')/v1/agents/${input.agentId}/routines/${input.routineId}/run" -H @'/mock/automation/headers' -H 'Content-Type: application/json' -d '{"payload":""}'`,
+        `curl -sS -X POST "$(cat '/mock/automation/url')/v1/agents/${input.agentId}/routines/${input.routineId}/run" -H @- -H 'Content-Type: application/json' -d '{"payload":""}' < '/mock/automation/headers'`,
       routineCalendar: async (input) => mockRoutineCalendar(input, routines, routineRuns),
       routineCalendarWorkflows: async () => [],
       readConversation: async (agentId) => ({
@@ -4018,7 +4059,13 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
           ...snapshot,
           messages,
           references: {},
-          pageInfo: { hasOlder: start > 0, olderCursor: start > 0 ? (messages[0]?.id ?? null) : null },
+          pageInfo: {
+            hasOlder: start > 0,
+            olderCursor: start > 0 ? (messages[0]?.id ?? null) : null,
+            ...(start > 0 ? { olderCount: start } : {}),
+            ...(start > 0 && snapshot.messages[0] ? { oldestAt: snapshot.messages[0].createdAt } : {}),
+            ...(anchor?.type === "around" ? { dates: mockHistoryDates(snapshot.messages) } : {}),
+          },
           readState: conversationReadState(input.agentId),
         };
       },

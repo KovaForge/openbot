@@ -56,6 +56,7 @@ import {
 import { CUSTOM_WIDGETS_CAPABILITY } from "@openbot/contracts/team-protocol/custom-widgets-v1";
 import { DASHBOARD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/dashboard-pages-v1";
 import { teamHttpCodec } from "@openbot/contracts/team-protocol/http-codecs";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { PROVIDER_MANY_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v1";
 import { PROVIDER_MANY_ACCOUNTS_V2_CAPABILITY } from "@openbot/contracts/team-protocol/provider-many-accounts-v2";
 import { ROUTINE_QUIET_ANSWERS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-quiet-answers-v1";
@@ -79,7 +80,8 @@ import {
   TEAM_PROTOCOL_V10,
   type TeamCapabilitiesV10,
 } from "@openbot/contracts/team-protocol/v10";
-import { sourceText } from "@openbot/i18n/source";
+import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { redactText } from "@openbot/logging";
 import type { ConversationMarkerExclusions } from "../../backend/database/conversation-queries";
 import { firstSkills, firstSkillsOfEachFolder, skillsWithinBytes } from "../../backend/skill-list-limit";
 import { readBodyWithin } from "../http-body";
@@ -166,6 +168,16 @@ export function validInput<Input, T>(parse: (input: Input) => T, input: Input, m
     return parse(input);
   } catch {
     throw new HttpError(400, message);
+  }
+}
+
+export async function userFacing<T>(run: Promise<T>): Promise<T> {
+  try {
+    return await run;
+  } catch (error) {
+    if (error instanceof Error && matchingSourceKeys(error.message).length > 0)
+      throw new HttpError(409, redactText(error.message));
+    throw error;
   }
 }
 
@@ -420,6 +432,10 @@ export function parseBrowserBounds(value: unknown): {
 export async function readJson(request: IncomingMessage, limit = JSON_LIMIT): Promise<DynamicRecord> {
   const body = await readBodyWithin(request, limit);
   if (body === null) throw new HttpError(413, sourceText("error.team.requestTooLarge"));
+  return parseJsonBody(request, body);
+}
+
+export function parseJsonBody(request: IncomingMessage, body: Buffer): DynamicRecord {
   try {
     const value = JSON.parse(body.toString("utf8"));
     const path = request.url ?? "/";
@@ -431,6 +447,7 @@ export async function readJson(request: IncomingMessage, limit = JSON_LIMIT): Pr
         channelMixedModels: capabilities.has(CHANNEL_MIXED_MODELS_CAPABILITY),
         channelPicture: capabilities.has(CHANNEL_PICTURE_CAPABILITY),
         channelBrowser: capabilities.has(CHANNEL_BROWSER_CAPABILITY),
+        channelVoiceRecording: capabilities.has(LAYERED_VOICE_CAPABILITY),
         channelTaskRetry: capabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
         channelParallelLimit: capabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
         channelAssignmentLimit: capabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),
