@@ -396,7 +396,17 @@ export class ChannelBoardService implements RoutineDueSource {
     if (!channel.members.some((member) => member.agentId === agentId)) return false;
     const tasks = this.#linkedTasks(row);
     const stopped = (task: ChannelTask) => task.state === "paused" || task.state === "failed";
+    // Cancelling a stopped task also cancels everything unfinished under its root, whichever request owns it.
+    const roots = new Set(tasks.map((task) => task.rootTaskId));
+    const treeBusy = this.#channels.store
+      .tasks(channelId)
+      .some(
+        (task) =>
+          roots.has(task.rootTaskId) &&
+          (task.state === "queued" || task.state === "running" || task.state === "waiting"),
+      );
     return (
+      !treeBusy &&
       tasks.some(stopped) &&
       tasks.every((task) => stopped(task) || task.state === "completed" || task.state === "cancelled")
     );

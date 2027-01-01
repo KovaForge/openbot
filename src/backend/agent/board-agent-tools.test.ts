@@ -251,6 +251,19 @@ describe("board agent tools", () => {
     await expect(complete(shipped.id, "lead-1", AGENT_ACCESS, { title: "Renamed" })).rejects.toThrow();
     await expect(complete(live.id, "lead-1", AGENT_ACCESS)).rejects.toThrow();
 
+    // A follow-up gives the resumed root a new request while a stopped subtask keeps the card's.
+    const followUp = {
+      ...task("shipped", "running"),
+      id: "task-follow-up",
+      rootTaskId: "task-follow-up",
+      requestMessageId: "msg-live",
+    };
+    const subtask = { ...task("shipped", "paused"), parentTaskId: followUp.id, rootTaskId: followUp.id };
+    h.channels.store.update(h.channels.store.get(channelId), { tasks: [followUp, subtask] });
+    await expect(complete(shipped.id, "lead-1", AGENT_ACCESS)).rejects.toThrow();
+    expect(h.channels.store.tasks(channelId).find((item) => item.id === followUp.id)?.state).toBe("running");
+    h.channels.store.update(h.channels.store.get(channelId), { tasks: [{ ...followUp, state: "completed" }] });
+
     const closed = parseOutput(await complete(shipped.id, "lead-1", AGENT_ACCESS));
     expect(closed.card.status).toBe("done");
 
