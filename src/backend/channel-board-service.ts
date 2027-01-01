@@ -58,6 +58,18 @@ export interface ChannelBoardUpdateAccess {
   isChannelLead: boolean;
 }
 
+/** Marks a dispatched card its channel lead closed as done. Its tasks no longer decide its status. */
+export const LEAD_CLOSED_TAG = "lead-closed";
+
+function isLeadClosed(row: BoardCardRow, tasks: readonly ChannelTask[]): boolean {
+  return (
+    row.completedAt !== null &&
+    row.requestMessageId !== null &&
+    row.tags.includes(LEAD_CLOSED_TAG) &&
+    !tasks.some((task) => task.state === "queued" || task.state === "running" || task.state === "waiting")
+  );
+}
+
 export interface BoardQuotaHold {
   waiting: boolean;
   resetsAt: string | null;
@@ -367,6 +379,58 @@ export class ChannelBoardService implements RoutineDueSource {
   listChannelCards(channelId: string, actor: BoardActor): BoardCard[] {
     return this.snapshot(actor).cards.filter((card) => card.channelId === channelId && card.status !== "cancelled");
   }
+
+  /**
+   * Whether this agent may mark a dispatched card whose work stopped as done: only the channel's lead,
+   * and only a mirrored `channel-stopped` card with nothing queued, running or waiting.
+   */
+  canLeadCloseStopped(channelId: string, cardId: string, agentId: string): boolean {
+    const row = this.#store.getCard(cardId);
+    if (!row || row.channelId !== channelId || !row.requestMessageId) return false;
+    if (row.cancelledAt !== null || row.completedAt !== null || !row.tags.includes("channel-stopped")) return false;
+    const parent = row.parentId ? this.#store.getCard(row.parentId) : null;
+    if (row.external || parent?.external) return false;
+    if (!this.#channels.store.exists(channelId)) return false;
+    const channel = this.#channels.store.get(channelId);
+    if (channel.archived || channel.leadAgentId !== agentId) return false;
+    if (!channel.members.some((member) => member.agentId === agentId)) return false;
+    const tasks = this.#linkedTasks(row);
+    const stopped = (task: ChannelTask) => task.state === "paused" || task.state === "failed";
+    return (
+      tasks.some(stopped) &&
+      tasks.every((task) => stopped(task) || task.state === "completed" || task.state === "cancelled")
+    );
+  }
+
+  /** Marks the card done and cancels its stopped tasks, so nothing can continue or retry them. */
+  readonly closeStoppedForLead = Effect.fn("ChannelBoardService.closeStoppedForLead")(function* (
+    this: ChannelBoardService,
+    channelId: string,
+    cardId: string,
+    agentId: string,
+    actor: BoardActor,
+  ) {
+    const nowIso = this.#now().toISOString();
+    const card = yield* boardStep(() => {
+      const existing = this.#store.getCard(cardId);
+      if (!existing || !this.canLeadCloseStopped(channelId, cardId, agentId)) {
+        throw new Error(sourceText("error.backend.boardCardDispatched"));
+      }
+      this.#store.updateCard(cardId, {
+        tags: [...existing.tags, LEAD_CLOSED_TAG],
+        completedAt: nowIso,
+        dispatchError: null,
+        dispatchErrorKind: null,
+        nowIso,
+      });
+      return existing;
+    });
+    yield* this.#cancelStoppedCardTasks(card, actor);
+    this.#bump();
+    const closed = this.snapshot(actor).cards.find((item) => item.id === cardId);
+    if (!closed) throw new Error(sourceText("error.backend.boardCardNotFound"));
+    return closed;
+  });
 
   readonly updateForChannel = Effect.fn("ChannelBoardService.updateForChannel")(function* (
     this: ChannelBoardService,
@@ -1221,7 +1285,9 @@ export class ChannelBoardService implements RoutineDueSource {
       if (byParent.has(row.id)) continue;
       if (channelId && row.channelId !== channelId) continue;
       if (!row.requestMessageId || row.cancelledAt !== null) continue;
-      const outcome = terminalOutcomeForTasks(this.#linkedTasks(row));
+      const linked = this.#linkedTasks(row);
+      if (isLeadClosed(row, linked)) continue;
+      const outcome = terminalOutcomeForTasks(linked);
       if (outcome === "cancelled") {
         this.#store.markCancelled([row.id], nowIso);
         changed = true;
@@ -1513,7 +1579,7 @@ export class ChannelBoardService implements RoutineDueSource {
     const terminalOutcome = row.requestMessageId === null ? null : terminalOutcomeForTasks(tasks);
     if (row.cancelledAt !== null) {
       status = "cancelled";
-    } else if (row.completedAt !== null && row.requestMessageId === null) {
+    } else if (row.completedAt !== null && (row.requestMessageId === null || isLeadClosed(row, tasks))) {
       status = "done";
     } else if (!effectiveReleased) {
       status = "backlog";

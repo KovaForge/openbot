@@ -26,6 +26,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
+| [Channel lead closes a stopped Board card](#channel-lead-closes-a-stopped-board-card) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
 | [Agent Board card completion (`completed: true`)](#agent-board-card-completion-completed-true) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
 | [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live (NDJSON logging staged next) | After 2-week soak (generalize first) |
 | [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | [OBIP014](../proposals/OBIP014-global-agent-activity-pill.md) | Live | Issue first |
@@ -169,6 +170,17 @@ only (not channel routines).
 - **Upstream PR**: Issue first (tool-schema expansion over existing `RoutineModels`).
 
 ## 29 December 2026
+
+### Channel lead closes a stopped Board card
+
+A card for channel work that stopped (`channel-stopped`, in Needs You) could not be marked done, even after
+the work had shipped. The channel's lead can now pass only `completed: true` to `openbot.board_update` or
+`channel_board_update`. The card shows done with the tag `lead-closed`, and its stopped tasks are cancelled,
+so nothing runs them again. Refused for other members, cards with queued, running or waiting work, outside
+cards and turns from an outside card. `openbot.board_update` also refuses external chats, as before.
+
+- **Status**: In review.
+- **Upstream PR**: Issue first (depends on the Channel Board suite in OBIP006).
 
 ### Agent Board card completion (`completed: true`)
 

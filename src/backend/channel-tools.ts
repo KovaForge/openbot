@@ -217,7 +217,7 @@ export const CHANNEL_TOOL_DEFINITIONS: readonly {
   {
     name: "channel_board_update",
     description:
-      "Update an unreleased Backlog card in this channel, or pass completed: true to mark an unreleased Backlog or not-yet-dispatched Scheduled card done (scheduled cards need a person turn or lead routine; outside cards need a local person turn). Rejects other channels, dispatched cards, and routine releases.",
+      "Update an unreleased Backlog card in this channel, or pass completed: true to mark an unreleased Backlog or not-yet-dispatched Scheduled card done (scheduled cards need a person turn or lead routine; outside cards need a local person turn). The channel lead may also pass only completed: true on a channel-stopped card with nothing running, which cancels its stopped tasks. Rejects other channels, other dispatched cards, and routine releases.",
     shape: {
       cardId: z.string().min(1).max(INPUT_LIMITS.identifier),
       title: z.string().min(1).max(MAX_BOARD_TITLE).optional(),
