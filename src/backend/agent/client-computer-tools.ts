@@ -164,7 +164,7 @@ function notReachable(computer: ClientComputer | null, memberId: string | undefi
 
 // Another member's computer: notReachable() would list all of that member's computers, also unshared ones.
 function sharedNotReachable(name: string): string {
-  return `The computer "${name}", shared with you by another member, is not reachable now. Its owner can check that OpenBot is open on it and that it is still shared with you. ${SAME_COMPUTER}`;
+  return `The computer "${name}", shared with you by another member, is not reachable now. Its owner can check that OpenBot is open on it and that it is still shared with you. Do not try another way to reach it.`;
 }
 
 function failureReason(
