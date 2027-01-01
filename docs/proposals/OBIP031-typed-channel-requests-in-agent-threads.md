@@ -31,3 +31,7 @@ it trusted only the main chat and threads that a person opened.
 - The main chat and threads that a person opened keep their old rule, so a late card answer there still counts
   as that person's request.
 - A message queued before this change carries no `notTyped` mark.
+- A turn that an agent starts itself when background work finishes has no message on record, so only an
+  admin's message that joins it is checked. The main chat already works this way.
+- Pressing Continue on a connector sign-in card sends a fixed sentence as an ordinary message, so it counts as
+  typed. It needs the person's click, and only the connector's name varies.
