@@ -21,6 +21,7 @@ import { ChannelImages } from "./channel-images";
 import { ChannelService } from "./channel-service";
 import { CHANNEL_TOOL_DEFINITIONS, channelStopToolSchema } from "./channel-tools";
 import { MailboxStore } from "./mailbox-store";
+import type { MessagingStore } from "./messaging/messaging-store";
 import { OpenBotDatabase } from "./openbot-database";
 import { OPENBOT_TOOL_DEFINITIONS } from "./openbot-tools";
 
@@ -247,8 +248,9 @@ async function createHarness(options?: {
   };
   const mockMessaging = {
     store: {
-      linkForThread: (threadId: string) =>
-        linkedMessagingThreads.has(threadId) ? { agentId: callerAgentId, threadId } : undefined,
+      // Typed to the real store, which answers null for a thread with no linked chat.
+      linkForThread: (threadId: string): ReturnType<MessagingStore["linkForThread"]> =>
+        linkedMessagingThreads.has(threadId) ? stub({ agentId: callerAgentId, threadId }) : null,
     },
   };
   const mockTasks = {
@@ -544,6 +546,21 @@ describe("DM channel_stop", () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]?.message.text).toContain("Aoife");
     expect(notes[0]?.message.text).toContain("Mike");
+  });
+
+  it("refuses a thread linked to a chat app, even for a person's own message", async () => {
+    const h = await createHarness({ linkedMessagingThreads: new Set(["thread-a-aoife"]) });
+    seedChannelRun(h.channels, {
+      channelId: h.channel.id,
+      messageId: "msg-run-linked",
+      taskId: "task-linked",
+      ownerAgentId: "a-vladislava",
+      text: "Run stuck build",
+      state: "running",
+    });
+
+    expect((await h.callTool("channel_stop", { channelId: h.channel.id, taskId: "task-linked" })).success).toBe(false);
+    expect(h.channels.store.task(h.channel.id, "task-linked")?.state).toBe("running");
   });
 
   it("refuses agent-started turns (including relayed approval), mixed batches, routine runs, and non-direct deliveries", async () => {

@@ -138,6 +138,9 @@ workflow run reports), the person has access to the channel and stopped task bra
 agent is a channel member, and the target run is still active. Existing `channel_cancel` and
 `interrupt_agent` behavior is unchanged.
 
+Fix (1 January 2027): the tool refused every request, because a thread with no linked chat app was read
+as a linked one. It now refuses only linked threads. Who may stop a run is unchanged. Not live yet.
+
 - **Status**: In review (local branch `fix/openbot-stalls`).
 - **Upstream PR**: Issue first (widens direct-chat agent tool reach to pause a channel run).
 

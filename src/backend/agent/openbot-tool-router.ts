@@ -5663,7 +5663,7 @@ export class OpenBotToolRouter {
   #requestedDirectlyByPerson(agentId: string, turnId: string, threadId: string): boolean {
     if (!this.#requestedByPerson(agentId, turnId, threadId)) return false;
     if (
-      this.#messaging.store.linkForThread(threadId) !== undefined ||
+      this.#messaging.store.linkForThread(threadId) ||
       this.#mailbox.turnServesExternalChat(agentId, turnId) ||
       this.#mailbox.answersMessagingRequest(agentId, turnId)
     )
