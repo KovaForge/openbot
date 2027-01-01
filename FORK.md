@@ -115,7 +115,7 @@ card uses the same yellow and counts a card as out of view while its buttons are
 
 A chat routine's waiting card shows in the main chat (`RoutineRequestCards.tsx`), and a message typed in a routine
 thread goes to the main chat (`conversationThreads`, `sendToThread`). After an upstream merge, check that the
-controller still passes `onSendMain` and `onAnswerThreadPrompt` on desktop and web. See OBIP031.
+controller still passes `onSendMain` and `onAnswerThreadPrompt` on desktop and web. See OBIP032.
 
 ## Optional Windows client
 

@@ -20,7 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Routine questions are answered in the main chat](#routine-questions-are-answered-in-the-main-chat) | [OBIP031](../proposals/OBIP031-routine-questions-in-main-chat.md) | In review | Issue first |
+| [Routine questions are answered in the main chat](#routine-questions-are-answered-in-the-main-chat) | [OBIP032](../proposals/OBIP032-routine-questions-in-main-chat.md) | In review | Issue first |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
