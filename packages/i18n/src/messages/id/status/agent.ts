@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/agent";
 
 export const messages = {
+  "status.agent.apiKeyHandedOver": "Diserahkan ke {agent}",
+  "status.agent.cardClosedByAgent": "Ditutup oleh {agent}: {reason}",
   "status.agent.followUpsFailedTitle": "Perbaiki pemeriksaan pada {pull}",
   "status.agent.followUpsFailedReason": "Salah satu pemeriksaan GitHub gagal pada commit terbaru.",
   "status.agent.followUpsMeetingReason": "Bersama {people}",

@@ -91,6 +91,8 @@ const callFromText = (threadId, turnId, text) => {
 });
 
 interface ChannelToolArgs {
+  blockId?: string;
+  reason?: string;
   task?: string;
   expectedResult?: string;
   recipientAgentId?: string;
@@ -112,6 +114,7 @@ interface ChannelToolArgs {
   key?: string;
   confirm?: string;
   quote?: string;
+  questions?: { id: string; header: string; question: string }[];
 }
 
 const report: {
@@ -895,6 +898,60 @@ try {
     removedOwn.text,
   );
 
+  const requestAndMoveOn = async (name: string, key: string) => {
+    const before = toolLogs().length;
+    const promptsBefore = prompts.length;
+    await runCauseEffect(
+      agents.sendMessage(
+        { agentId: lead.id, text: callText("request_api_key", { name: key, title: "Deploy key" }) },
+        PERSON,
+      ),
+    );
+    const prompt = await waitFor(`${name} form`, () =>
+      prompts.slice(promptsBefore).find((item) => item.agentId === lead.id),
+    );
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, text: "Something else first." }, PERSON));
+    const result = await logged(name, before);
+    await idle(lead.id);
+    const blockId = /"blockId":\s*"([^"]+)"/.exec(result.text)?.[1] ?? "";
+    return { prompt, result, blockId };
+  };
+  const toClose = await requestAndMoveOn("a form that stays open", "CARD_TOKEN");
+  const closedUnknown = await callFromChat("close an unknown card", lead.id, "close_card", {
+    blockId: "no-such-card",
+    reason: "Done another way",
+  });
+  const closedOwn = await callFromChat("close an own card", lead.id, "close_card", {
+    blockId: toClose.blockId,
+    reason: "Done another way",
+  });
+  pass(
+    "An agent closes its own open card with close_card, and no other card (OBIP030)",
+    toClose.result.text.includes("close_card") &&
+      !closedUnknown.success &&
+      closedUnknown.text.includes("no open card") &&
+      closedOwn.success &&
+      closedOwn.text.includes('"status":"closed"'),
+    `${toClose.result.text}\n${closedUnknown.text}\n${closedOwn.text}`,
+  );
+  const toHandOver = await requestAndMoveOn("a form for a late hand-over", "LATE_CARD_TOKEN");
+  await runCauseEffect(
+    agents.respondToPrompt(
+      { requestId: toHandOver.prompt.requestId, answers: {}, handOver: true },
+      { privileged: true, sender: PERSON },
+    ),
+  );
+  await idle(lead.id);
+  const handOverMessage = (await runCauseEffect(agents.readConversation(lead.id))).messages.find(
+    (message) => message.author === "user" && message.text.includes("Get it for me"),
+  );
+  assert.ok(handOverMessage, "the late hand-over sent no message");
+  pass(
+    "A late hand-over arrives as the person's own message, so a direct chat may save the key (OBIP030)",
+    handOverMessage.senderMember?.id === PERSON.id && handOverMessage.text.includes("`LATE_CARD_TOKEN`"),
+    handOverMessage.text,
+  );
+
   const beforeRun = toolLogs().length;
   const countBeforeRun = channelCount();
   const runner = agents.createRoutine({
@@ -983,23 +1040,145 @@ try {
   await threadsIdle(lead.id);
   const agentThread = agents.listTasks(lead.id).tasks.find((task) => task.origin === "agent");
   assert.ok(started.success && agentThread, started.text);
-  const beforeAgentThread = toolLogs().length;
+  const sendInThread = async (
+    name: string,
+    taskId: string,
+    text: string,
+    sender: { id: string; name: string } = ADMIN,
+  ) => {
+    const before = toolLogs().length;
+    await runCauseEffect(agents.sendMessage({ agentId: lead.id, taskId, text }, sender));
+    const result = await logged(name, before);
+    await threadsIdle(lead.id);
+    return result;
+  };
+  const createText = (name: string) => callText("create_channel", { name, memberAgentIds: [lead.id] });
+  const inAgentThread = await sendInThread(
+    "create in the agent's thread",
+    agentThread.id,
+    createText("from-agent-thread"),
+  );
+  const agentThreadChannel = inAgentThread.success ? resultChannelId(inAgentThread.text) : "";
+  const renamedThere = await sendInThread(
+    "rename in the agent's thread",
+    agentThread.id,
+    callText("update_channel", { channelId: agentThreadChannel, name: "renamed-there" }),
+    PERSON,
+  );
+  pass(
+    "An owner's or admin's message in a thread that the agent started creates and renames a channel",
+    inAgentThread.success && renamedThere.success && channelOf(agentThreadChannel).name === "renamed-there",
+    `${inAgentThread.text} ${renamedThere.text}`,
+  );
+
+  const tasksBeforeRoutine = new Set(agents.listTasks(lead.id).tasks.map((task) => task.id));
+  const threadRoutine = agents.createRoutine({
+    agentId: lead.id,
+    name: "Threaded",
+    instruction: createText("from-threaded-run"),
+    active: false,
+    runIn: "thread",
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "09:00" },
+  });
+  const beforeThreadRun = toolLogs().length;
+  await runCauseEffect(agents.testRoutine({ agentId: lead.id, routineId: threadRoutine.id }));
+  const inThreadRun = await logged("create from a routine run in its thread", beforeThreadRun);
+  await threadsIdle(lead.id);
+  const routineThread = agents.listTasks(lead.id).tasks.find((task) => !tasksBeforeRoutine.has(task.id));
+  assert.ok(routineThread, "the routine opened no thread");
+  // A finished run's thread is archived, and a person restores it before typing there.
+  agents.reopenTask({ agentId: lead.id, taskId: routineThread.id });
+  const inRoutineThread = await sendInThread(
+    "create in a routine's thread",
+    routineThread.id,
+    createText("from-routine-thread"),
+  );
+  pass(
+    "A routine run cannot create a channel, and an admin's message in the routine's thread can",
+    !inThreadRun.success && inThreadRun.text.includes("Only a person's message") && inRoutineThread.success,
+    `${inThreadRun.text} ${inRoutineThread.text}`,
+  );
+
+  const memberThere = await sendInThread(
+    "create by a member in the agent's thread",
+    agentThread.id,
+    createText("from-member-there"),
+    MEMBER,
+  );
+  pass(
+    "A team member's message in a thread that the agent started cannot create a channel",
+    refusesMember(memberThere),
+    memberThere.text,
+  );
+
+  const beforeQuestion = toolLogs().length;
+  const promptsBeforeQuestion = prompts.length;
   await runCauseEffect(
     agents.sendMessage(
       {
         agentId: lead.id,
         taskId: agentThread.id,
-        text: callText("create_channel", { name: "from-agent-thread", memberAgentIds: [lead.id] }),
+        text: callText("ask_user", { questions: [{ id: "pick", header: "Pick", question: "Which one?" }] }),
       },
       ADMIN,
     ),
   );
-  const inAgentThread = await logged("create in the agent's thread", beforeAgentThread);
+  const question = await waitFor("the question card", () =>
+    prompts.slice(promptsBeforeQuestion).find((item) => item.agentId === lead.id),
+  );
+  await runCauseEffect(
+    agents.sendMessage({ agentId: lead.id, taskId: agentThread.id, text: "Something else first." }, ADMIN),
+  );
+  await logged("ask in the agent's thread", beforeQuestion);
+  await threadsIdle(lead.id);
+  const beforeLate = toolLogs().length;
+  await runCauseEffect(
+    agents.respondToPrompt(
+      { requestId: question.requestId, answers: { pick: [createText("from-card-answer")] } },
+      { privileged: true, sender: ADMIN },
+    ),
+  );
+  const lateAnswered = await logged("create from a late card answer in the agent's thread", beforeLate);
   await threadsIdle(lead.id);
   pass(
-    "A message in a thread that the agent started is sent to the main chat",
-    !inAgentThread.success && inAgentThread.text.includes("main chat") && channelCount() === countBeforeRun + 2,
-    inAgentThread.text,
+    "A late card answer in a thread that the agent started is not a typed message",
+    !lateAnswered.success && lateAnswered.text.includes("typed there"),
+    lateAnswered.text,
+  );
+
+  const heldBeforeMixed = heldTurns().length;
+  const tasksBeforeMixed = new Set(agents.listTasks(lead.id).tasks.map((task) => task.id));
+  // The mark is escaped in this message, so the provider holds the thread's turn and not the main chat's.
+  await chatCall(
+    "start a held thread as the agent",
+    lead.id,
+    callText("start_task", { title: "Held thread", brief: "Wait here. HOLD-TURN-thread" }).replace(
+      "HOLD-TURN",
+      "\\u0048OLD-TURN",
+    ),
+    PERSON,
+  );
+  await waitFor("the held thread turn", () => heldTurns().length > heldBeforeMixed);
+  const heldThread = agents.listTasks(lead.id).tasks.find((task) => !tasksBeforeMixed.has(task.id));
+  assert.ok(heldThread, "no held thread");
+  const beforeMixedThread = toolLogs().length;
+  await runCauseEffect(
+    agents.sendMessage({ agentId: lead.id, taskId: heldThread.id, text: createText("from-mixed-thread") }, ADMIN),
+  );
+  await waitFor("the brief and the message in one turn", () => {
+    const turn = mailbox.findDeliveriesByTurn(lead.id, heldTurns().at(-1) ?? "");
+    return turn.length === 2 && turn.some(({ delivery }) => delivery.sender.kind === "agent");
+  });
+  await releaseHeldTurn();
+  const mixedThread = await logged("create from an agent's brief and an admin's message", beforeMixedThread);
+  await threadsIdle(lead.id);
+  pass(
+    "A turn with an agent's message and an admin's message cannot create a channel",
+    !mixedThread.success &&
+      mixedThread.text.includes("Only a person's message") &&
+      channelCount() === countBeforeRun + 4,
+    mixedThread.text,
   );
 
   const heldBeforeChat = heldTurns().length;
@@ -1023,7 +1202,7 @@ try {
   await idle(writer.id);
   pass(
     "A turn with a member's and an admin's message cannot use create_channel",
-    refusesMember(mixedChat) && channelCount() === countBeforeRun + 2,
+    refusesMember(mixedChat) && channelCount() === countBeforeRun + 4,
     mixedChat.text,
   );
 

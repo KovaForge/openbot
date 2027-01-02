@@ -517,4 +517,6 @@ export const messages = {
   "status.agent.questionLateSkipped": "Tuto otázku jsem přeskočil.",
   "status.agent.channelAssignedTo": "Přiřazeno agentovi {name}.",
   "status.agent.channelContinuedWith": "Pokračuje stávající práce s agentem {name}.",
+  "status.agent.apiKeyHandedOver": "Předáno agentovi {agent}",
+  "status.agent.cardClosedByAgent": "Zavřel agent {agent}: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

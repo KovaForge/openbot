@@ -740,11 +740,15 @@ export function keptOpenPromptNote(savesKey: boolean): string {
   return `The user wrote a new message in this chat without answering this card. That message is not a decision and not an approval: do not do what the card asks about. The card stays open in the chat, and a late answer arrives as a later message, which quotes the question. ${replace} Do not ask it again while it is open. Follow the new message now. If it is not in your input, end your turn: it starts next.`;
 }
 
+export function closeCardHint(cardId: string): string {
+  return `If this card is no longer needed, for example because the matter is done another way, close it with openbot.close_card (card ID ${cardId}). Closing is not an answer and not an approval.`;
+}
+
 export function openCardsNote(titles: readonly string[]): string {
   return [
     "These cards that you showed in this chat are still open. The user has not answered them:",
     ...titles.map((title) => `- ${title || "(question)"}`),
-    "The message below is not an answer to a card and not an approval: do not do what a card asks about. A late answer arrives as a later message, which quotes the question. To change a card, show a new card with the same title or header.",
+    "The message below is not an answer to a card and not an approval: do not do what a card asks about. A late answer arrives as a later message, which quotes the question. To change a card, show a new card with the same title or header. To close a card that is no longer needed, call openbot.close_card with its card ID and a short reason.",
   ].join("\n");
 }
 
@@ -807,9 +811,11 @@ export function detachedPromptResult(
   responseKind: "dynamic-tool" | "mcp-elicitation" | "user-input" | "ui-block",
   note = DETACHED_PROMPT_NOTE,
   blockNote?: string,
+  closeHint?: string,
 ): DynamicToolResult | { answers: Record<string, never>; note: string } {
-  if (responseKind === "user-input") return { answers: {}, note };
-  const value = { status: "waiting", next: note, ...(blockNote ? { note: blockNote } : {}) };
+  const next = closeHint ? `${note} ${closeHint}` : note;
+  if (responseKind === "user-input") return { answers: {}, note: next };
+  const value = { status: "waiting", next, ...(blockNote ? { note: blockNote } : {}) };
   return openBotToolResult(value);
 }
 
@@ -924,14 +930,43 @@ export function apiKeyAlreadySavedResult(saved: SavedApiKey): DynamicToolResult 
   });
 }
 
-export function apiKeyWaitingResult(blockId: string): DynamicToolResult {
-  const value = { status: "waiting", blockId, next: API_KEY_WAITING_NOTE };
+export function apiKeyWaitingResult(blockId: string, closeHint?: string): DynamicToolResult {
+  const next = closeHint ? `${API_KEY_WAITING_NOTE} ${closeHint}` : API_KEY_WAITING_NOTE;
+  const value = { status: "waiting", blockId, next };
   return openBotToolResult(value);
 }
 
 export function apiKeyLateAnswerText(title: string, saved: SavedApiKey | null): string {
   if (saved === null) return "";
   return [title ? quoted(title) : "", `\`${saved.name}\``, `\`${saved.path}\``].filter(Boolean).join("\n\n");
+}
+
+function apiKeyHandOverNote(name: string): string {
+  return [
+    `The user chose "Get it for me" on the form for the API key ${name}: get this key yourself.`,
+    "Use your browser or Computer Use. Leave every sign-in step to the user (password, code, passkey, CAPTCHA).",
+    "Never show the key's value: not in chat, not in a file or screenshot that you share, not in a log or in command output.",
+    "Give the key only the access that the work needs, and store it where the work needs it.",
+    "save_api_key saves it to the Vault only when its own rules allow: in a channel only a key that the user wrote in the request. If it refuses, put the key where the work needs it without showing it, or call request_api_key to show the form again.",
+    "If you cannot get the key, say why and offer the form again.",
+    "This choice covers getting this one key only. It does not approve a payment, a plan change, or a change to any other key.",
+  ].join(" ");
+}
+
+export function apiKeyHandOverResult(blockId: string, name: string): DynamicToolResult {
+  return openBotToolResult({ status: "handed_over", blockId, name, next: apiKeyHandOverNote(name) });
+}
+
+export function apiKeyHandOverLateText(title: string, name: string): string {
+  return [title ? quoted(title) : "", apiKeyHandOverNote(`\`${name}\``)].filter(Boolean).join("\n\n");
+}
+
+export function closedCardResult(blockId: string): DynamicToolResult {
+  return openBotToolResult({
+    status: "closed",
+    blockId,
+    next: "You closed this card. The user did not answer it: that is not an approval.",
+  });
 }
 
 export function vaultLateAnswerText(title: string, savedName: string | null): string {

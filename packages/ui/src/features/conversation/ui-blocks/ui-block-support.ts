@@ -11,7 +11,7 @@ export function textColumns(text: string): number {
 }
 
 export interface UiBlockProps<Spec extends UiBlockSpec>
-  extends Pick<UiBlockCardProps, "busy" | "error" | "elementRef" | "class" | "onSkip"> {
+  extends Pick<UiBlockCardProps, "busy" | "error" | "elementRef" | "class" | "onSkip" | "onHandOver"> {
   spec: Spec;
   disabled?: boolean | undefined;
   state?: UiBlockState | undefined;
@@ -41,6 +41,9 @@ export function createBlockInteraction(props: UiBlockProps<UiBlockSpec>) {
     },
     get onSkip() {
       return props.disabled ? undefined : props.onSkip;
+    },
+    get onHandOver() {
+      return props.disabled ? undefined : props.onHandOver;
     },
     get error() {
       return props.error;

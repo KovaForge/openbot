@@ -6196,6 +6196,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#emit({ type: "workflows-changed", workflowId, ...(agentId === undefined ? {} : { agentId }) });
   }
 
+  /** A person saved an API key in the Vault: forms that asked for it close. */
+  closeSavedKeyForms(): Effect.Effect<void> {
+    return this.#attention
+      .closeSavedKeyForms()
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("Unable to close a saved key form", { error: toLogValue(failure.cause) })),
+        ),
+      );
+  }
+
   notifyVaultChanged(): void {
     this.#emit({ type: "vault-changed" });
   }
@@ -14228,6 +14239,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
         ...(requestTurnId ? { requestTurnId } : {}),
         ...(fromScript ? { fromScript } : {}),
+        ...(lateAnswer || reaction || relayed ? { notTyped: true } : {}),
       })
       .pipe(toLifecycleFailed("enqueue message"));
     const task =

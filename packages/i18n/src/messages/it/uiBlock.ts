@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/uiBlock";
 
 export const messages = {
+  "uiBlock.handOver": "Procuramela tu",
   "uiBlock.status.waiting": "Tocca a te",
   "uiBlock.outcome.autoAllowed": "{outcome} (senza chiedere, come consentito)",
   "uiBlock.confirm.autoActionClock": "{action} · {time}",

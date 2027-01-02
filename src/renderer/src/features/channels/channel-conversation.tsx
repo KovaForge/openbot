@@ -422,7 +422,13 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     onAnswerPrompt: (answers: Record<string, string[]>, options?: PromptAnswerOptions) => {
       const requestId = prompt()?.requestId;
       if (requestId === undefined) return Promise.resolve(false);
-      return respond(() => channels.port().agent.respondToPrompt({ requestId, answers }), options);
+      return respond(
+        () =>
+          channels
+            .port()
+            .agent.respondToPrompt({ requestId, answers, ...(options?.handOver ? { handOver: true } : {}) }),
+        options,
+      );
     },
     onRespondToApproval: (decision: "accept" | "decline") => {
       const requestId = approval()?.requestId;

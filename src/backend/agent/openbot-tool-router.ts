@@ -194,6 +194,7 @@ import {
   acknowledgeRequestToolSchema,
   askUiToolSchema,
   CHAT_VISUAL_PREVIEW_DEFAULT_WIDTH,
+  closeCardToolSchema,
   htmlPreviewToolSchema,
   htmlRenderToolSchema,
   MARKETPLACE_APP_IDS,
@@ -262,6 +263,7 @@ import { type ApprovalAutomationPolicy, NO_APPROVAL_AUTOMATION } from "./approva
 import { APPROVAL_ITEMS_TOOL, approvalItemsToolSchema, runApprovalItemsTool } from "./approval-items-tools";
 import type { AttachmentGateway } from "./attachment-gateway";
 import {
+  type AgentCardClose,
   type AgentPersonWait,
   type AttentionRegistry,
   type CodexSubagentLookup,
@@ -564,6 +566,13 @@ const API_KEY_TOOLS: ReadonlySet<string> = new Set([
 
 const STUDIO_BROWSER_STEP_REFUSED =
   "App Studio cannot show a browser step to the person. Do the work without this page. When the app needs something from it, say in one everyday sentence what you need, and ask the person to attach the file or write the text here. Never ask for a password.";
+
+const CLOSE_CARD_REFUSALS: Record<Exclude<AgentCardClose, "closed">, string> = {
+  unknown: "You have no open card with this ID in this chat.",
+  answered: "The user answered this card first, so their answer counts and nothing was closed.",
+  saving: "The user is saving this card now, so nothing was closed.",
+  kept: "You cannot close this card: only key forms, ask_ui cards without an action on press, and question cards that stay open, and not a card that a workflow step waits for.",
+};
 
 const VAULT_ITEM_TOOLS: ReadonlySet<string> = new Set([
   "list_logins",
@@ -1793,6 +1802,10 @@ export class OpenBotToolRouter {
             }
             if (toolRequest.params.tool === "ask_ui")
               return this.#askUi(client, toolRequest, toolRequest.params.arguments);
+            if (toolRequest.params.tool === "close_card") {
+              this.#closeCard(client, toolRequest, toolRequest.params);
+              return;
+            }
             if (toolRequest.params.tool === "acknowledge_request") {
               this.#acknowledgeRequest(client, toolRequest, toolRequest.params);
               return;
@@ -2380,13 +2393,15 @@ export class OpenBotToolRouter {
       );
     }
     if (saved && parsed.data.replace !== true) return apiKeyAlreadySavedResult(saved);
+    const before = yield* apiKeys.readable(agentId, parsed.data.name).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (request.signal?.aborted || !client.running) return null;
     const vault = this.#vaultItems?.ready() === true;
     const spec = apiKeyFormSpec({ ...parsed.data, vault });
     if (!spec) return openBotToolFailure("OpenBot could not show this form. Use a shorter title and retry.");
     this.#attention.surfaceUiBlock(client, request, {
       blockId: randomUUID(),
       spec,
-      apiKey: { name: parsed.data.name, vault },
+      apiKey: { name: parsed.data.name, vault, before: before?.digest ?? null },
     });
     return null;
   });
@@ -2751,6 +2766,13 @@ export class OpenBotToolRouter {
         `The Vault has ${name} now, but OpenBot could not delete your own key with this name, which you still read first. Call remove_api_key name=${name} confirm="${REMOVE_OWN_KEY}".`,
       );
     }
+    yield* this.#attention
+      .closeSavedKeyForms({ agentId, publicThreadId: threadId })
+      .pipe(
+        Effect.catch((failure) =>
+          Effect.sync(() => logger.warn("Unable to close a saved key form", { error: toLogValue(failure.cause) })),
+        ),
+      );
     const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
     const path = keys.find((entry) => entry.name === name)?.path ?? null;
     const status = saved.success.created ? "added" : "updated";
@@ -2767,6 +2789,25 @@ export class OpenBotToolRouter {
       next: `The MCP app ${apps.join(", ")} does not read the Vault: it keeps its own ${name}, and this save does not change it. Do not say that the app is fixed. Tell the user to change the key in the app: for a Marketplace app, open Marketplace, open the app, and click Change key; for a server that the user added, open Marketplace, Apps, open the server, click Edit, and change ${name} in its environment variables. A member who cannot change it asks the server owner.`,
     });
   });
+
+  #closeCard(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
+    const refuse = (message: string) => client.respond(request.id, openBotToolFailure(message));
+    const agentId = this.#conversation.agentForThread(params.threadId);
+    if (!agentId) {
+      refuse("The calling OpenBot agent is unknown.");
+      return;
+    }
+    const parsed = closeCardToolSchema.safeParse(params.arguments);
+    if (!parsed.success) {
+      refuse(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
+      return;
+    }
+    const { blockId, reason } = parsed.data;
+    const threadId = this.#conversation.publicThreadId(agentId, params.threadId);
+    const closed = this.#attention.closeCardForAgent(agentId, threadId, blockId, reason);
+    if (closed === "closed") client.respond(request.id, openBotToolResult({ status: "closed", blockId }));
+    else refuse(CLOSE_CARD_REFUSALS[closed]);
+  }
 
   #acknowledgeRequest(client: AgentClient, request: AppServerRequest, params: DynamicToolCallParams): void {
     const refuse = (message: string) => client.respond(request.id, openBotToolFailure(message));
@@ -3759,7 +3800,9 @@ export class OpenBotToolRouter {
           return openBotToolFailure(channelTaskRefusal("member"));
       } else {
         const requester = this.#chatRequester(senderAgentId, params.turnId, executionThreadId);
-        if (requester !== "person") return openBotToolFailure(channelChatRefusal(requester));
+        const typedHere =
+          requester === "agent_thread" && this.#typedByPerson(senderAgentId, params.turnId, executionThreadId);
+        if (requester !== "person" && !typedHere) return openBotToolFailure(channelChatRefusal(requester));
       }
       return yield* handleChannelAgentTool(params, senderAgentId, {
         channels: this.#channels,
@@ -5848,35 +5891,59 @@ export class OpenBotToolRouter {
   #requestedDirectlyByPerson(agentId: string, turnId: string, threadId: string): boolean {
     if (!this.#requestedByPerson(agentId, turnId, threadId)) return false;
     if (
-      this.#messaging.store.linkForThread(threadId) !== undefined ||
+      this.#messaging.store.linkForThread(threadId) ||
       this.#mailbox.turnServesExternalChat(agentId, turnId) ||
       this.#mailbox.answersMessagingRequest(agentId, turnId)
     )
       return false;
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     const senderIds = new Set<string>();
-    for (const {
-      delivery,
-      channelId,
-      senderChannelId,
-      senderTaskId,
-      informationalTaskUpdate,
-      workflowRunReport,
-    } of deliveries) {
-      if (
-        channelId !== undefined ||
-        senderChannelId !== undefined ||
-        senderTaskId !== undefined ||
-        informationalTaskUpdate === true ||
-        workflowRunReport !== undefined ||
-        this.#mailbox.isHiddenTriggerDelivery(delivery.id) ||
-        this.#mailbox.isScriptDelivery(delivery.id)
-      )
-        return false;
-      const member = this.#mailbox.senderMember(delivery.messageId);
+    for (const context of deliveries) {
+      if (this.#writtenForPerson(context)) return false;
+      const member = this.#mailbox.senderMember(context.delivery.messageId);
       if (member) senderIds.add(member.id);
     }
     return senderIds.size <= 1;
+  }
+
+  /**
+   * Every message of the turn is one that a person typed. The caller checks who sent them; the thread may be
+   * one that the agent or a routine started.
+   */
+  #typedByPerson(agentId: string, turnId: string, threadId: string): boolean {
+    const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    return (
+      deliveries.length > 0 &&
+      !this.#messaging.store.linkForThread(threadId) &&
+      !this.#mailbox.turnServesExternalChat(agentId, turnId) &&
+      !this.#mailbox.answersMessagingRequest(agentId, turnId) &&
+      deliveries.every(
+        (context) =>
+          context.delivery.sender.kind === "user" &&
+          !this.#writtenForPerson(context) &&
+          !this.#mailbox.isNotTypedDelivery(context.delivery.id),
+      )
+    );
+  }
+
+  /** A delivery that OpenBot, a channel, a task, a workflow or a script wrote, also under a person's name. */
+  #writtenForPerson({
+    delivery,
+    channelId,
+    senderChannelId,
+    senderTaskId,
+    informationalTaskUpdate,
+    workflowRunReport,
+  }: DeliveryContext): boolean {
+    return (
+      channelId !== undefined ||
+      senderChannelId !== undefined ||
+      senderTaskId !== undefined ||
+      informationalTaskUpdate === true ||
+      workflowRunReport !== undefined ||
+      this.#mailbox.isHiddenTriggerDelivery(delivery.id) ||
+      this.#mailbox.isScriptDelivery(delivery.id)
+    );
   }
 
   #requestedByAdministrator(agentId: string, turnId: string, threadId: string): boolean {

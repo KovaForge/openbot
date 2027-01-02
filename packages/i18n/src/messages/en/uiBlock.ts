@@ -1,6 +1,7 @@
 import { defineMessages } from "../../message";
 
 export const messages = defineMessages("uiBlock", {
+  "uiBlock.handOver": "Get it for me",
   "uiBlock.status.answered": "Answered",
   "uiBlock.status.waiting": "Waiting for you",
   "uiBlock.status.needsAnswer": "Needs your answer",

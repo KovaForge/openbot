@@ -279,11 +279,11 @@ const CHAT_REFUSALS = {
   member:
     "A server member who is not an owner or admin sent this request. Only an owner or admin can ask an agent to create or change a channel. Do not retry: tell the user to ask an owner or admin of the server to send the request in your main chat.",
   agent_thread:
-    "You started this thread, so a message in it cannot create or change a channel. Do not retry here: tell the user to send the request in your main chat.",
+    "In a thread that you or a routine started, only messages that an owner or admin typed there can create or change a channel. This turn holds something else, for example a card answer. Do not retry in this turn: tell the user to type the request here as a new message, or to send it in your main chat.",
   outside_chat:
     "A message in a chat app cannot create or change a channel. Do not retry here: tell the user to send the request in your own OpenBot chat.",
   not_person:
-    "Only a person's message, in your OpenBot chat or a thread they opened, can create or change a channel. This turn did not start from a person's message alone. Do not retry in this turn: tell the user to send the request there as a new message.",
+    "Only a person's message, typed in your OpenBot chat or in one of your threads, can create or change a channel. This turn did not start from a person's message alone. Do not retry in this turn: tell the user to send the request there as a new message.",
 } as const;
 
 const TASK_REFUSALS = {

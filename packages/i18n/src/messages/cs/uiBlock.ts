@@ -26,6 +26,7 @@ export const messages = {
   "uiBlock.form.invalid": "Některé odpovědi nejsou správné. Zkontrolujte je a zkuste to znovu.",
   "uiBlock.form.hiddenValue": "Skryto",
   "uiBlock.skip": "Přeskočit",
+  "uiBlock.handOver": "Získej to za mě",
   "uiBlock.error.answerFailed": "Vaši odpověď se nepodařilo odeslat. Zkuste to znovu.",
   "uiBlock.health.summary": "Apple Zdraví · {types}",
   "uiBlock.health.onPhoneRead": "Chcete-li tato data sdílet, otevřete tento chat v OpenBot na svém iPhonu.",

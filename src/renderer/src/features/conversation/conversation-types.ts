@@ -119,6 +119,8 @@ export type BrowserTakeoverRequest = Extract<AgentEvent, { type: "browser-takeov
 export type PromptAnswerOptions = {
   onError?: ((cause: unknown) => void) | undefined;
   skipped?: boolean | undefined;
+  /** The answer asks the agent to get the key itself; it carries no values. */
+  handOver?: boolean | undefined;
   state?: UiBlockState | undefined;
 };
 export type PromptAnswer = (answers: Record<string, string[]>, callbacks?: PromptAnswerOptions) => Promise<boolean>;

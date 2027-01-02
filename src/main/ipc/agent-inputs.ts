@@ -1342,7 +1342,8 @@ export function parsePromptResponse(value: unknown): RespondToPromptInput {
     }
     answers[key] = answer;
   }
-  return { requestId: value.requestId, answers };
+  if (value.handOver !== undefined && value.handOver !== true) throw new Error("Invalid prompt response.");
+  return { requestId: value.requestId, answers, ...(value.handOver ? { handOver: true } : {}) };
 }
 
 export function parseReadPendingApprovalInput(value: unknown): ReadPendingApprovalInput {

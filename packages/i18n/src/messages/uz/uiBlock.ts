@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/uiBlock";
 
 export const messages = {
+  "uiBlock.handOver": "Men uchun olib ber",
   "uiBlock.status.answered": "Javob berildi",
   "uiBlock.status.waiting": "Sizni kutmoqda",
   "uiBlock.outcome.expired": "Vaqtida javob berilmadi",

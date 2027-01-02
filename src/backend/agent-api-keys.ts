@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstat, readdir, readFile, readlink, rename, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { API_KEY_NAME_PATTERN } from "@openbot/contracts/ipc";
@@ -175,6 +175,14 @@ export class AgentApiKeys {
           .sort((a, b) => a.name.localeCompare(b.name));
       }),
     );
+  });
+
+  /** The key as this agent reads it now. The digest tells a saved change without keeping the value. */
+  readonly readable = Effect.fn("AgentApiKeys.readable")(function* (this: AgentApiKeys, agentId: string, name: string) {
+    const key = (yield* this.list(agentId, "skip")).find((entry) => entry.name === name);
+    if (!key) return null;
+    const text = yield* Effect.promise(() => readFile(key.path, "utf8").catch(() => null));
+    return text === null ? null : { key, digest: createHash("sha256").update(text).digest("hex") };
   });
 
   readonly syncVault = Effect.fn("AgentApiKeys.syncVault")(function* (

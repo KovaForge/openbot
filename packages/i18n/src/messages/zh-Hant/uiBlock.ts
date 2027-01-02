@@ -3,6 +3,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/uiBlock";
 
 export const messages = {
+  "uiBlock.handOver": "幫我取得",
   "uiBlock.status.answered": "已作答",
   "uiBlock.status.waiting": "等待你操作",
   "uiBlock.outcome.expired": "沒有在規定時間內回答",

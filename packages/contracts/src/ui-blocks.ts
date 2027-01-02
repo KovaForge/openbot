@@ -183,6 +183,8 @@ export interface ConversationUiBlock {
   health?: UiBlockHealthRequest;
   location?: true;
   apiKey?: true;
+  /** An API key form that the person can hand to the agent. */
+  handOver?: true;
   adminActionIds?: string[];
   archiveThreads?: UiArchiveThread[];
 }
@@ -502,6 +504,7 @@ export function normalizeConversationUiBlock(value: unknown): ConversationUiBloc
     }
     if (spec.type === "form") {
       if (raw.apiKey === true) result.apiKey = true;
+      if (raw.handOver === true) result.handOver = true;
       if (raw.location === true) result.location = true;
       const health = parseHealthRequest(raw.health);
       if (health) result.health = health;
