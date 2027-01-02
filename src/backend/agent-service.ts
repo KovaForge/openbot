@@ -13077,12 +13077,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     };
   }
 
-  moveForBallast(expected: AgentSummary, choice: AgentBackupModelChoice): Effect.Effect<"apply" | "refused"> {
+  moveForBallast(
+    expected: AgentSummary,
+    choice: AgentBackupModelChoice,
+    queueWhileBusy = false,
+  ): Effect.Effect<"apply" | "queue" | "refused"> {
+    const isIdle = (agent: AgentSummary) =>
+      !this.#runsTurn(agent.id) && !this.#deliveryBlocksProviderChange(agent.id, null);
     const canMove = (agent: AgentSummary) =>
       this.#initialized &&
       !this.#stopping &&
-      !this.#runsTurn(agent.id) &&
-      !this.#deliveryBlocksProviderChange(agent.id, null) &&
       !agent.pendingRuntime &&
       !agent.usageLimitReturn &&
       this.#ballast?.manages(agent) &&
@@ -13096,7 +13100,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       this.ballastReadiness()(agent.id, choice);
     return this.#endpoints.runExclusive(() => {
       const before = this.#store.get(expected.id);
-      if (!before || !canMove(before)) return Effect.succeed("refused" as const);
+      if (!before || !canMove(before) || (!queueWhileBusy && !isIdle(before)))
+        return Effect.succeed("refused" as const);
       return this.#applyAgentUpdate(
         {
           agentId: before.id,
@@ -13107,16 +13112,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         undefined,
         null,
-        false,
+        queueWhileBusy,
         null,
         true,
         false,
         undefined,
         (agent) => {
-          if (!canMove(agent)) throw new AgentSettingsRefused(sourceText("error.agent.waitBeforeProviderChange"));
+          if (!canMove(agent) || !isIdle(agent))
+            throw new AgentSettingsRefused(sourceText("error.agent.waitBeforeProviderChange"));
         },
       ).pipe(
-        Effect.as("apply" as const),
+        Effect.map((agent) => (agent.pendingRuntime ? ("queue" as const) : ("apply" as const))),
         Effect.catch(() => Effect.succeed("refused" as const)),
       );
     });

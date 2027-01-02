@@ -5,7 +5,7 @@ import type { AccountUsageWindow, AgentSummary, BallastFamily } from "@openbot/c
 import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { BALLAST_VERSION, Ballast } from "./ballast";
-import { BallastController } from "./ballast-controller";
+import { BallastController, type BallastHomes, decodeBallastHomes } from "./ballast-controller";
 import { type BallastLogEvent, BallastLogFile } from "./ballast-log";
 
 const HOUR = 3_600_000;
@@ -466,7 +466,7 @@ describe("Ballast controller", () => {
   });
 
   it("flushes a deferred move and its availability to disk during shutdown", async () => {
-    expect(BALLAST_VERSION).toBe("0.1.0");
+    expect(BALLAST_VERSION).toBe("0.2.0");
     const directory = await mkdtemp(join(tmpdir(), "openbot-ballast-shutdown-"));
     const log = new BallastLogFile({ directory });
     const controller = new BallastController(log);
@@ -638,5 +638,223 @@ describe("Ballast controller", () => {
     } finally {
       await controller.dispose();
     }
+  });
+});
+
+describe("Ballast homes and busy agents", () => {
+  const settle = async () => {
+    for (let turn = 0; turn < 4; turn++) await new Promise<void>((resolve) => setImmediate(resolve));
+  };
+  const neon = { provider: "antigravity" as const, model: "gemini-4-neon" };
+
+  function server(first: AgentSummary) {
+    let agents: AgentSummary[] = [first];
+    let listed = true;
+    let busy = false;
+    let saved: BallastHomes = { homes: {} };
+    const moves: { provider: string; effort: string | undefined; queueWhileBusy: boolean }[] = [];
+    const start = (mode: "auto" | "off" = "auto") => {
+      const controller = new BallastController();
+      controller.connect(
+        {
+          agents: () => (listed ? agents : []),
+          readiness: () => () => true,
+          apply: async (agent, choice, queueWhileBusy) => {
+            moves.push({ provider: choice.provider, effort: choice.reasoningEffort, queueWhileBusy });
+            if (busy) {
+              if (!queueWhileBusy) return "refused";
+              agents = agents.map((entry) =>
+                entry.id === agent.id
+                  ? {
+                      ...entry,
+                      pendingRuntime: {
+                        provider: choice.provider,
+                        model: choice.model,
+                        reasoningEffort: choice.reasoningEffort ?? entry.reasoningEffort,
+                      },
+                    }
+                  : entry,
+              );
+              return "queue";
+            }
+            agents = agents.map((entry) =>
+              entry.id === agent.id
+                ? {
+                    ...entry,
+                    provider: choice.provider,
+                    model: choice.model,
+                    providerAccountId: choice.providerAccountId,
+                  }
+                : entry,
+            );
+            return "apply";
+          },
+          manualSurge: () => false,
+          excluded: () => [],
+          changed: () => {},
+          homes: {
+            load: () => saved,
+            save: async (homes) => {
+              saved = decodeBallastHomes(JSON.parse(JSON.stringify({ version: 1, ...homes }))) ?? { homes: {} };
+            },
+          },
+        },
+        mode,
+      );
+      return controller;
+    };
+    return {
+      start,
+      moves,
+      agent: () => agents[0],
+      saved: () => saved,
+      work: (value: boolean) => {
+        busy = value;
+      },
+      list: (value: boolean) => {
+        listed = value;
+      },
+      choose: (patch: Partial<AgentSummary>) => {
+        agents = agents.map((entry) => ({ ...entry, ...patch }));
+      },
+    };
+  }
+
+  const read = (
+    controller: BallastController,
+    id: "claude" | "antigravity" | "codex",
+    left: number,
+    now = Date.now(),
+  ) => {
+    controller.observe(
+      { id, primary: window(300, left, now + HOUR), secondary: window(10_080, 90, now + 96 * HOUR) },
+      now,
+    );
+  };
+  const opus = (patch?: Partial<AgentSummary>) =>
+    ballastTestAgent("lead", {
+      title: "COO",
+      model: "claude-opus-5-6",
+      backupModels: { automatic: true, order: [neon] },
+      ...patch,
+    });
+
+  it("returns an agent to its own model after a restart when its backups do not list that model", async () => {
+    const host = server(opus());
+    const before = host.start();
+    read(before, "claude", 5);
+    read(before, "antigravity", 90);
+    await settle();
+    await before.dispose();
+    expect(host.agent()).toMatchObject(neon);
+    expect(host.moves).toEqual([{ provider: "antigravity", effort: "medium", queueWhileBusy: true }]);
+
+    host.list(false);
+    const after = host.start();
+    await settle();
+    host.list(true);
+    read(after, "antigravity", 4);
+    read(after, "claude", 92);
+    await settle();
+    expect(host.agent()).toMatchObject({ provider: "claude", model: "claude-opus-5-6" });
+    after.schedule();
+    await settle();
+    await after.dispose();
+    expect(host.saved()).toEqual({ homes: {} });
+  });
+
+  it("forgets the earlier model when a person chooses another one", async () => {
+    const host = server(opus());
+    const controller = host.start();
+    read(controller, "claude", 5);
+    read(controller, "antigravity", 90);
+    await settle();
+    expect(Object.keys(host.saved().homes)).toEqual(["lead"]);
+    host.choose({ provider: "codex", model: "gpt-6.2-sol", providerAccountId: undefined });
+    controller.schedule();
+    await settle();
+    await controller.dispose();
+    expect(host.saved()).toEqual({ homes: {} });
+  });
+
+  it("keeps the earlier model when a second move is queued and then fails", async () => {
+    const sol = { provider: "codex" as const, model: "gpt-6.2-sol" };
+    const host = server(opus({ backupModels: { automatic: true, order: [neon, sol] } }));
+    const controller = host.start();
+    const first = Date.now() - 60_000;
+    read(controller, "claude", 5, first);
+    read(controller, "antigravity", 90, first);
+    await settle();
+    expect(host.agent()).toMatchObject(neon);
+
+    host.work(true);
+    read(controller, "antigravity", 4);
+    read(controller, "codex", 90);
+    await settle();
+    expect(host.agent()).toMatchObject({ ...neon, pendingRuntime: sol });
+
+    controller.setMode("off");
+    host.choose({ pendingRuntime: undefined });
+    controller.schedule();
+    await settle();
+    expect(host.agent()).toMatchObject(neon);
+    expect(host.saved().homes.lead?.home).toMatchObject({ provider: "claude", model: "claude-opus-5-6" });
+
+    host.choose({ ...sol });
+    controller.schedule();
+    await settle();
+    expect(host.saved().homes.lead).not.toHaveProperty("from");
+    host.choose({ ...neon });
+    controller.schedule();
+    await settle();
+    await controller.dispose();
+    expect(host.saved()).toEqual({ homes: {} });
+  });
+
+  it("does not queue behind running work when the short window has just reset", async () => {
+    const host = server(ballastTestAgent("builder", { provider: "codex", model: "gpt-6.2-sol" }));
+    host.choose({ backupModels: { automatic: true, order: [{ provider: "claude", model: "claude-sonnet-5-6" }] } });
+    host.work(true);
+    const controller = host.start();
+    const now = Date.now();
+    controller.observe(
+      { id: "codex", primary: window(300, 80, now - 60_000), secondary: window(10_080, 90, now + 96 * HOUR) },
+      now - 2 * HOUR,
+    );
+    controller.observe(
+      { id: "claude", primary: window(300, 95, now + HOUR), secondary: window(10_080, 95, now + 96 * HOUR) },
+      now,
+    );
+    await settle();
+    await controller.dispose();
+    expect(host.moves.length).toBeGreaterThan(0);
+    expect(host.moves.every((move) => !move.queueWhileBusy)).toBe(true);
+    expect(host.agent()?.pendingRuntime).toBeUndefined();
+  });
+
+  it("queues behind running work only to leave a pool with no headroom", async () => {
+    const host = server(ballastTestAgent("builder", { provider: "codex", model: "gpt-6.2-sol" }));
+    host.choose({ backupModels: { automatic: true, order: [{ provider: "claude", model: "claude-sonnet-5-6" }] } });
+    const controller = host.start();
+    const now = Date.now();
+    controller.observe(
+      { id: "codex", primary: window(300, 20, now + 4 * HOUR), secondary: window(10_080, 90, now + 96 * HOUR) },
+      now,
+    );
+    controller.observe(
+      { id: "claude", primary: window(300, 95, now + HOUR), secondary: window(10_080, 95, now + 6 * HOUR) },
+      now,
+    );
+    await settle();
+    await controller.dispose();
+    expect(host.moves).toEqual([{ provider: "claude", effort: "medium", queueWhileBusy: false }]);
+  });
+
+  it("drops damaged saved homes", () => {
+    const home = { provider: "claude", model: "claude-opus-5-6" };
+    expect(decodeBallastHomes({ version: 1, homes: { good: { home, target: neon }, bad: { home: 4 } } })).toEqual({
+      homes: { good: { home, target: neon } },
+    });
+    expect(decodeBallastHomes({ version: 2, homes: {} })).toBeNull();
   });
 });

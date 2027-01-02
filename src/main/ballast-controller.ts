@@ -3,6 +3,7 @@ import {
   type AccountUsageLimit,
   type AccountUsageWindow,
   type AgentBackupModelChoice,
+  type AgentModelChoice,
   type AgentSummary,
   type BallastDecision,
   type BallastFamily,
@@ -10,7 +11,10 @@ import {
   type BallastPool,
   type BallastStatus,
   decodedModelId,
+  isAgentModelChoice,
+  sameAgentModelChoice,
 } from "@openbot/contracts/ipc";
+import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Ballast, ballastPoolId } from "./ballast";
 import type { BallastLogModel, BallastLogSink } from "./ballast-log";
@@ -20,7 +24,7 @@ const logger = createOpenBotLogger("ballast");
 const MODEL_POLICY = {
   claude: { "claude-opus-5-6": "medium", "claude-sonnet-5-6": "medium" },
   codex: { "gpt-6.2-sol": "medium", "gpt-6.3-astra": "medium" },
-  antigravity: { "gemini-4-neon": "high", "gemini-helium": "high" },
+  antigravity: { "gemini-4-neon": "medium", "gemini-helium": "medium" },
 } as const;
 
 const RESERVE_NAMES = new Set(["opus", "neon", "astra", "grok"]);
@@ -58,10 +62,50 @@ function activePool(agent: AgentSummary): string {
 
 export const isBallastReserve = (agent: AgentSummary): boolean => RESERVE_NAMES.has(agent.name.trim().toLowerCase());
 
+export interface BallastHome {
+  home: AgentModelChoice;
+  target: AgentModelChoice;
+  from?: AgentModelChoice;
+}
+
+export interface BallastHomes {
+  homes: Record<string, BallastHome>;
+}
+
+export function decodeBallastHomes(value: unknown): BallastHomes | null {
+  if (!isDynamicRecord(value) || value.version !== 1 || !isDynamicRecord(value.homes)) return null;
+  const homes: [string, BallastHome][] = [];
+  for (const [agentId, entry] of Object.entries(value.homes)) {
+    if (!isDynamicRecord(entry) || !isAgentModelChoice(entry.home) || !isAgentModelChoice(entry.target)) continue;
+    homes.push([
+      agentId,
+      {
+        home: modelChoice(entry.home),
+        target: modelChoice(entry.target),
+        ...(isAgentModelChoice(entry.from) ? { from: modelChoice(entry.from) } : {}),
+      },
+    ]);
+  }
+  return { homes: Object.fromEntries(homes) };
+}
+
+function modelChoice({ provider, model, providerAccountId }: AgentModelChoice): AgentModelChoice {
+  return { provider, model, ...(providerAccountId ? { providerAccountId } : {}) };
+}
+
+function runsModel(agent: AgentSummary | undefined, choice: AgentModelChoice | undefined): boolean {
+  return agent !== undefined && agent.provider === choice?.provider && agent.model === choice.model;
+}
+
 interface Runtime {
   agents(): readonly AgentSummary[];
   readiness(): (agentId: string, choice: AgentBackupModelChoice) => boolean;
-  apply(agent: AgentSummary, target: AgentBackupModelChoice): Promise<"apply" | "queue" | "refused">;
+  apply(
+    agent: AgentSummary,
+    target: AgentBackupModelChoice,
+    queueWhileBusy: boolean,
+  ): Promise<"apply" | "queue" | "refused">;
+  homes?: { load(): BallastHomes; save(homes: BallastHomes): Promise<unknown> };
   manualSurge(): boolean;
   excluded(): readonly string[];
   changed(availabilityChanged: boolean): void;
@@ -69,7 +113,7 @@ interface Runtime {
 
 export class BallastController {
   readonly #engine = new Ballast();
-  readonly #home = new Map<string, AgentBackupModelChoice>();
+  readonly #home = new Map<string, BallastHome>();
   readonly #log: BallastLogSink | undefined;
   readonly #lastDecision = new Map<string, string>();
   #mode: BallastMode = "off";
@@ -83,6 +127,7 @@ export class BallastController {
   #surge = false;
   #retryWhenIdle = new Set<string>();
   #resetTimer: ReturnType<typeof setTimeout> | undefined;
+  #homeWrite: Promise<unknown> = Promise.resolve();
 
   constructor(log?: BallastLogSink) {
     this.#log = log;
@@ -91,6 +136,7 @@ export class BallastController {
   connect(runtime: Runtime, mode: BallastMode): void {
     if (this.#closing) return;
     this.#runtime = runtime;
+    for (const [agentId, entry] of Object.entries(runtime.homes?.load().homes ?? {})) this.#home.set(agentId, entry);
     this.setMode(mode);
   }
 
@@ -162,6 +208,7 @@ export class BallastController {
     this.#resetTimer = undefined;
     try {
       await this.#evaluation;
+      await this.#homeWrite;
     } finally {
       this.#runtime = undefined;
     }
@@ -205,6 +252,30 @@ export class BallastController {
       });
   }
 
+  #saveHomes(runtime: Runtime): void {
+    if (!runtime.homes) return;
+    this.#homeWrite = runtime.homes.save({ homes: Object.fromEntries(this.#home) }).catch(() => {
+      logger.warn("Ballast could not save the models that its agents return to.");
+      this.#log?.record({ kind: "error", message: "homes-not-saved" });
+    });
+  }
+
+  #pruneHomes(runtime: Runtime, agentById: ReadonlyMap<string, AgentSummary>, manualSurge: boolean): void {
+    if (agentById.size === 0) return;
+    let changed = false;
+    for (const [agentId, { home, target, from }] of this.#home) {
+      const agent = agentById.get(agentId);
+      if (agent && (manualSurge || agent.pendingRuntime || agent.usageLimitReturn)) continue;
+      const onTarget = runsModel(agent, target);
+      if (agent && (onTarget || runsModel(agent, from)) && !sameAgentModelChoice(agent, home)) {
+        if (!onTarget || !from) continue;
+        this.#home.set(agentId, { home, target });
+      } else this.#home.delete(agentId);
+      changed = true;
+    }
+    if (changed) this.#saveHomes(runtime);
+  }
+
   async #evaluate(): Promise<void> {
     this.#scheduled = false;
     const runtime = this.#runtime;
@@ -214,7 +285,7 @@ export class BallastController {
     const manualSurge = runtime.manualSurge();
     const mode = this.#mode;
     const agentById = new Map(agents.map((agent) => [agent.id, agent]));
-    for (const id of this.#home.keys()) if (!agentById.has(id)) this.#home.delete(id);
+    this.#pruneHomes(runtime, agentById, manualSurge);
     for (const id of this.#retryWhenIdle) if (!agentById.has(id)) this.#retryWhenIdle.delete(id);
     const ready = runtime.readiness();
     const eligiblePools = new Set<string>();
@@ -232,7 +303,7 @@ export class BallastController {
         agent.hiddenAt
       )
         return [];
-      const home = this.#home.get(agent.id) ?? agent;
+      const home = this.#home.get(agent.id)?.home ?? agent;
       const byPool = new Map<string, AgentBackupModelChoice>();
       const checked = new Set<string>();
       for (const choice of [agent, home, ...agent.backupModels.order]) {
@@ -319,16 +390,22 @@ export class BallastController {
       }
       let action: "apply" | "queue" | "refused" = "refused";
       try {
-        action = await runtime.apply(agent, choice);
+        const regime = decision.from?.regime;
+        action = await runtime.apply(
+          agent,
+          choice,
+          decision.reason === "emergency" || regime === "cooling" || regime === "exhausted",
+        );
       } catch {
         action = "refused";
       }
-      if (action !== "refused" && !this.#home.has(agent.id)) {
+      if (action !== "refused") {
         this.#home.set(agent.id, {
-          provider: agent.provider,
-          model: agent.model,
-          providerAccountId: agent.providerAccountId,
+          home: this.#home.get(agent.id)?.home ?? modelChoice(agent),
+          target: modelChoice(choice),
+          ...(action === "queue" ? { from: modelChoice(agent) } : {}),
         });
+        this.#saveHomes(runtime);
       }
       if (action === "refused") this.#retryWhenIdle.add(agent.id);
       else this.#retryWhenIdle.delete(agent.id);

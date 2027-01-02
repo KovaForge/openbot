@@ -301,7 +301,7 @@ import {
   listBackgroundProcesses,
   stopBackgroundProcess,
 } from "./background-processes";
-import { BallastController, isBallastReserve } from "./ballast-controller";
+import { BallastController, type BallastHomes, decodeBallastHomes, isBallastReserve } from "./ballast-controller";
 import { BallastLogFile } from "./ballast-log";
 import { BillingDesktopService } from "./billing-service";
 import { managedBitwardenCli } from "./bitwarden-cli-installer";
@@ -3177,6 +3177,11 @@ export async function createApplicationServices({
     decode: (value) =>
       isDynamicRecord(value) && value.version === 1 && isBallastMode(value.mode) ? { mode: value.mode } : null,
   });
+  const ballastHomes = new PreferenceStore<BallastHomes>({
+    path: join(app.getPath("userData"), "openbot-ballast-homes-v1.json"),
+    defaultValue: { homes: {} },
+    decode: decodeBallastHomes,
+  });
   const freeResetModeSettings = new FreeResetModePreferenceStore(
     join(app.getPath("userData"), FREE_RESET_MODE_PREFERENCE_FILE),
   );
@@ -3287,6 +3292,7 @@ export async function createApplicationServices({
       hostTurnLimits.load(),
       freeResetModeSettings.load(),
       ballastSettings.load(),
+      ballastHomes.load(),
       serverPersonality.load(),
       serverSharedInstructions.load(),
       atomicCommits.load(),
@@ -4289,7 +4295,12 @@ export async function createApplicationServices({
     {
       agents: () => service.listAgents(),
       readiness: () => service.ballastReadiness(),
-      apply: (agent, choice) => Effect.runPromise(service.moveForBallast(agent, choice)),
+      apply: (agent, choice, queueWhileBusy) =>
+        Effect.runPromise(service.moveForBallast(agent, choice, queueWhileBusy)),
+      homes: {
+        load: () => ballastHomes.get(),
+        save: (homes) => Effect.runPromise(ballastHomes.set(homes)),
+      },
       manualSurge: () => service.ballastManualSurge(),
       excluded: () => freeResetModeSettings.excludedAgentIds(),
       changed: (availabilityChanged) => {

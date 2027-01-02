@@ -8,7 +8,7 @@ import type {
 } from "@openbot/contracts/ipc";
 
 // Bump this version (SemVer) when Ballast scoring, policy, or controller behavior changes.
-export const BALLAST_VERSION = "0.1.0";
+export const BALLAST_VERSION = "0.2.0";
 
 const HOUR = 3_600_000;
 const SHORT_FLOOR = 10;
