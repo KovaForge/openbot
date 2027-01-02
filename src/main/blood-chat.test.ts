@@ -59,6 +59,7 @@ describe("Blood mission default", () => {
       expect(add(["openbot", "openbot://join/x"])).toEqual(["openbot", "openbot://join/x", "--blood-mission"]);
       expect(add(["openbot", "--blood-mission=a"])).toEqual(["openbot", "--blood-mission=a"]);
       expect(add(["openbot", "--blood-chat"])).toEqual(["openbot", "--blood-chat"]);
+      expect(add(["openbot", "--no-blood-mission"])).toEqual(["openbot", "--no-blood-mission"]);
     } finally {
       rmSync(userData, { recursive: true, force: true });
     }

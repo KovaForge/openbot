@@ -388,10 +388,14 @@ reopen_desktop() {
       log "Opened the OpenBot desktop app again with the Blood window."
       return 0
     fi
+    if desktop_running; then
+      log "The OpenBot desktop app started, but its window is not open yet."
+      return 0
+    fi
     log "Could not open the Blood window. Opening the normal window."
-    if desktop_running; then return 0; fi
+    set -- --no-blood-mission
   fi
-  if open_desktop; then
+  if open_desktop "$@"; then
     log "Opened the OpenBot desktop app again."
   else
     log "Could not open the OpenBot desktop app again. Open it from the app menu."

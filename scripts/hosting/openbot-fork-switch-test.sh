@@ -90,7 +90,7 @@ EOF
 #!/bin/bash
 echo "$*" >>"$FAKE/desktop"
 [ -e "$FAKE/app-exits" ] && exit 0
-[ -e "$FAKE/blood-fails" ] && [[ " $* " == *" --blood-mission "* ]] && exit 0
+[ -e "$FAKE/blood-fails" ] && [[ " $* " != *" --no-blood-mission "* ]] && exit 0
 mkdir -p "$FAKE_DATA-client"
 sleep 30 >/dev/null 2>&1 &
 echo $! >"$FAKE/client.pid"
@@ -542,7 +542,7 @@ fake_appimage "$NEW" 0.85.0 good
 "$SWITCH" switch >"$T/out.log"
 check "switch exit 0" eq "$?" 0
 check "two starts" eq "$(wc -l <"$FAKE/desktop")" 2
-check "then without the Blood argument" grep -q -- "-- $HOME/Applications/OpenBot-kovaforge.AppImage\$" "$FAKE/desktop"
+check "then with Blood turned off" grep -q -- "-- $HOME/Applications/OpenBot-kovaforge.AppImage --no-blood-mission\$" "$FAKE/desktop"
 check "log says the Blood window did not open" grep -q "Could not open the Blood window" "$T/out.log"
 check "log says the app opened" grep -q "Opened the OpenBot desktop app again\.$" "$T/out.log"
 close_client

@@ -2025,8 +2025,10 @@ if (!hasSingleInstanceLock) {
     });
     if (response === "present" && window && deepLink) showMainWindow(window);
     else if (response === "present" && window) void bringBackMainWindow(window);
-    if (response === "present") windows.presentMissionWindow();
-    else if (response === "reopen") reopenMainWindow();
+    if (response === "present") {
+      // The main window shows what a link opens, so it stays in front.
+      if (!deepLink) windows.presentMissionWindow();
+    } else if (response === "reopen") reopenMainWindow();
     else if (response === "relaunch" && !relaunchRequested) {
       relaunchRequested = true;
       const isLink = (value: string) => parseDeepLink(value, inviteLinkOptions) !== null;
