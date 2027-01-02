@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
+import { availableParallelism, loadavg } from "node:os";
 import { dirname, join } from "node:path";
 import {
   AGENT_PROVIDERS,
@@ -519,7 +520,7 @@ import { ProviderUnavailableError } from "./agent/provider-unavailable";
 import { QueueControls } from "./agent/queue-controls";
 import { planReportingSave, ReportingSaveError, reportingLinesOf, resolvePlacements } from "./agent/reporting-lines";
 import { RestartStops, type RestartStopsOptions, type UnfinishedChatWork } from "./agent/restart-stops";
-import { runRoutineCheckScript } from "./agent/routine-check-script";
+import { readRoutineCheckScript, runRoutineCheckScript } from "./agent/routine-check-script";
 import type { RoutineRunsOn } from "./agent/routine-failure-streak";
 import { RoutineModels } from "./agent/routine-models";
 import {
@@ -665,6 +666,7 @@ import { AgentWaits } from "./agent-waits/agent-waits";
 import { APPROVALS_INBOX_FILE, ApprovalsInboxService, createApprovalsInboxFileStore } from "./approvals/service";
 import { automationRunCommand } from "./automation-command";
 import { BoardNotices } from "./channel-board-notices";
+import { outsideQuotaHold, outsideRoutineHash } from "./channel-board-outside-starts";
 import { ChannelBoardService } from "./channel-board-service";
 import { requestPerson } from "./channel-management";
 import { channelModelFamilyAvailability, channelModelFamilyStatus, modelFamilyOf } from "./channel-model-families";
@@ -3652,6 +3654,48 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ? this.#channelFamilyAvailability(this.channels.store.get(channelId)).availableFamilies
             : [],
         freeResetPhase: () => this.#freeResetMode.phase(),
+        outsideStartRoutines: () =>
+          this.listAgents().flatMap((agent) =>
+            this.#routines
+              .listFor(agent.id)
+              .map((routine) => ({ id: routine.id, name: routine.name, agentName: agent.name })),
+          ),
+        computerLoad: () => {
+          const load = loadavg()[0];
+          if (process.platform === "win32" || load === undefined || !Number.isFinite(load)) return "unknown";
+          return load > availableParallelism() ? "busy" : "ok";
+        },
+        quotaLow: (channelId) => {
+          if (!this.channels.store.exists(channelId)) return outsideQuotaHold([], Date.now());
+          const channel = this.channels.store.get(channelId);
+          const agentIds = channel.leadAgentId ? [channel.leadAgentId] : channel.members.map((m) => m.agentId);
+          return outsideQuotaHold(
+            this.listAgents()
+              .filter((agent) => agentIds.includes(agent.id))
+              .map((agent) => ({
+                windows: this.#providers.keptUsageWindows(
+                  agent.provider,
+                  agent.providerAccountId ?? undefined,
+                  agent.model,
+                ),
+                mayDrain: this.#usageLimits.mayDrain(agent.id),
+              })),
+            Date.now(),
+          );
+        },
+        outsideStartRoutineHash: (routineId, instruction) => {
+          for (const agent of this.listAgents()) {
+            const routine = this.#routines.listFor(agent.id).find((entry) => entry.id === routineId);
+            if (!routine) continue;
+            const script = routine.checkScript ?? null;
+            return outsideRoutineHash(
+              instruction ?? routine.instruction,
+              script,
+              script === null ? null : readRoutineCheckScript(agent.workspacePath, script),
+            );
+          }
+          return null;
+        },
         localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
         ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),
         pendingAttention: (channelId, agentIds) => {

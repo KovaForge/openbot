@@ -6,6 +6,8 @@ import {
   type BoardCardSource,
   type BoardDonePage,
   type BoardEvidenceLink,
+  type BoardOutsideStartSettings,
+  type BoardSafetyCheck,
   type BoardSnapshot,
   type CancelBoardCardInput,
   type CancelBoardCardResult,
@@ -13,6 +15,7 @@ import {
   decodeBoardCard,
   decodeBoardCardDetails,
   decodeBoardDonePage,
+  decodeBoardOutsideStartSettings,
   decodeBoardSnapshot,
   decodeCancelBoardCardResult,
   type GetBoardCardDetailsInput,
@@ -24,11 +27,13 @@ import {
   parseReorderBoardCardsInput,
   parseRetryBoardCardInput,
   parseSetBoardCardMyDayInput,
+  parseSetBoardOutsideStartInput,
   parseStopBoardCardInput,
   parseUpdateBoardCardInput,
   type ReorderBoardCardsInput,
   type RetryBoardCardInput,
   type SetBoardCardMyDayInput,
+  type SetBoardOutsideStartInput,
   type StopBoardCardInput,
   type UpdateBoardCardInput,
 } from "../ipc-channel-board";
@@ -38,10 +43,13 @@ import type { TeamProtocolV2Json } from "./webrtc-framing";
 
 export const CHANNEL_BOARD_CAPABILITY = "channel-board-v1";
 export const CHANNEL_BOARD_PAGES_CAPABILITY = "channel-board-pages-v1";
+export const CHANNEL_BOARD_OUTSIDE_START_CAPABILITY = "channel-board-outside-start-v1";
 
 export const CHANNEL_BOARD_ROUTES = {
   list: "/v1/board",
   listDone: "/v1/board/done",
+  outsideStart: "/v1/board/outside-start",
+  setOutsideStart: "/v1/board/outside-start/set",
   cardDetails: "/v1/board/cards/details",
   create: "/v1/board/cards/create",
   update: "/v1/board/cards/update",
@@ -77,6 +85,37 @@ function partJson(part: BoardCardPart): TeamProtocolV2Json {
     error: part.error,
     needsYouKind: part.needsYouKind,
   };
+}
+
+function safetyCheckJson(check: BoardSafetyCheck): TeamProtocolV2Json {
+  return {
+    checkedByName: check.checkedByName,
+    routineName: check.routineName,
+    checkedAt: check.checkedAt,
+    verdict: check.verdict,
+    reason: check.reason,
+    voidedAt: check.voidedAt,
+    voidReason: check.voidReason,
+    holdReason: check.holdReason,
+  };
+}
+
+function outsideStartJson(settings: BoardOutsideStartSettings): TeamProtocolV2Json {
+  return {
+    enabled: settings.enabled,
+    routineIds: [...settings.routineIds],
+    routines: settings.routines.map(({ id, name, agentName, hash, changed }) => ({
+      id,
+      name,
+      agentName,
+      hash,
+      changed,
+    })),
+  };
+}
+
+function setOutsideStartInputJson(input: SetBoardOutsideStartInput): TeamProtocolV2Json {
+  return { enabled: input.enabled, routines: input.routines.map(({ id, hash }) => ({ id, hash })) };
 }
 
 function cardJson(card: BoardCard): TeamProtocolV2Json {
@@ -124,6 +163,7 @@ function cardJson(card: BoardCard): TeamProtocolV2Json {
     canRetry: card.canRetry,
     ...(card.source ? { source: sourceJson(card.source) } : {}),
     ...(card.external ? { external: true } : {}),
+    ...(card.safetyCheck ? { safetyCheck: safetyCheckJson(card.safetyCheck) } : {}),
   };
 }
 
@@ -236,11 +276,17 @@ function retryInputJson(input: RetryBoardCardInput): TeamProtocolV2Json {
 const snapshotDecoder: AdminDecoder = (input) => snapshotJson(decodeBoardSnapshot(input));
 const donePageDecoder: AdminDecoder = (input) => donePageJson(decodeBoardDonePage(input));
 const cardDetailsDecoder: AdminDecoder = (input) => cardDetailsJson(decodeBoardCardDetails(input));
+const outsideStartDecoder: AdminDecoder = (input) => outsideStartJson(decodeBoardOutsideStartSettings(input));
 const cardDecoder: AdminDecoder = (input) => cardJson(decodeBoardCard(input));
 const cancelResultDecoder: AdminDecoder = (input) => cancelResultJson(decodeCancelBoardCardResult(input));
 
 export const CHANNEL_BOARD_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [CHANNEL_BOARD_ROUTES.list, adminRoute(empty, snapshotDecoder)],
+  [CHANNEL_BOARD_ROUTES.outsideStart, adminRoute(empty, outsideStartDecoder)],
+  [
+    CHANNEL_BOARD_ROUTES.setOutsideStart,
+    adminRoute((input) => setOutsideStartInputJson(parseSetBoardOutsideStartInput(input)), outsideStartDecoder),
+  ],
   [
     CHANNEL_BOARD_ROUTES.listDone,
     adminRoute((input) => listDoneInputJson(parseListBoardDonePageInput(input)), donePageDecoder),

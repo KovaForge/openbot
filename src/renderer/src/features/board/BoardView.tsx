@@ -1,6 +1,7 @@
 import {
   type BoardCard,
   type BoardCardDetails,
+  type BoardOutsideStartSettings,
   type BoardSnapshot,
   type CancelBoardCardInput,
   type CreateBoardCardInput,
@@ -9,6 +10,7 @@ import {
   type ReorderBoardCardsInput,
   type RetryBoardCardInput,
   type SetBoardCardMyDayInput,
+  type SetBoardOutsideStartInput,
   type StopBoardCardInput,
   type UpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
@@ -25,6 +27,7 @@ export interface BoardViewProps {
 }
 
 interface BoardViewState {
+  outsideStart: BoardOutsideStartSettings | null;
   snapshot: BoardSnapshot | null;
   extraDoneCards: BoardCard[];
   doneTotalCount: number | null;
@@ -41,6 +44,7 @@ function topLevelCount(cards: readonly BoardCard[]): number {
 
 export function BoardView(props: BoardViewProps) {
   const [state, setState] = createStore<BoardViewState>({
+    outsideStart: null,
     snapshot: null,
     extraDoneCards: [],
     doneTotalCount: null,
@@ -129,6 +133,33 @@ export function BoardView(props: BoardViewProps) {
     }
   }
 
+  async function loadOutsideStart(serverId: string) {
+    const settings = await props.port.outsideStart(serverId).catch(() => null);
+    if (serverId !== props.serverId) return;
+    setState((draft) => {
+      draft.outsideStart = settings;
+    });
+  }
+
+  async function refreshOutsideStart() {
+    const serverId = props.serverId;
+    const settings = await props.port.outsideStart(serverId);
+    if (serverId !== props.serverId) return null;
+    setState((draft) => {
+      draft.outsideStart = settings;
+    });
+    return settings;
+  }
+
+  async function saveOutsideStart(input: SetBoardOutsideStartInput) {
+    const serverId = props.serverId;
+    const settings = await props.port.setOutsideStart(input, serverId);
+    if (serverId !== props.serverId) return;
+    setState((draft) => {
+      draft.outsideStart = settings;
+    });
+  }
+
   function loadCardDetails(cardId: string): Promise<BoardCardDetails | null> {
     return props.port.cardDetails({ cardId }, props.serverId);
   }
@@ -156,6 +187,7 @@ export function BoardView(props: BoardViewProps) {
     () => props.serverId,
     (serverId) => {
       setState((draft) => {
+        draft.outsideStart = null;
         draft.snapshot = null;
         draft.extraDoneCards = [];
         draft.doneTotalCount = null;
@@ -166,6 +198,7 @@ export function BoardView(props: BoardViewProps) {
         draft.error = null;
       });
       void reload(serverId);
+      void loadOutsideStart(serverId);
       return props.port.onChanged(serverId, () => void reload(serverId));
     },
   );
@@ -215,6 +248,7 @@ export function BoardView(props: BoardViewProps) {
       onStop={(input: StopBoardCardInput) => runAction(() => props.port.stop(input, props.serverId)).then(() => {})}
       onRetry={(input: RetryBoardCardInput) => runAction(() => props.port.retry(input, props.serverId)).then(() => {})}
       onOpenChannel={props.onOpenChannel}
+      outsideStart={state.outsideStart ? { onOpen: refreshOutsideStart, onSave: saveOutsideStart } : undefined}
     />
   );
 }

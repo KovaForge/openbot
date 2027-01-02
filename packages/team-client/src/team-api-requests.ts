@@ -23,6 +23,7 @@ import {
   type BoardCard,
   type BoardCardDetails,
   type BoardDonePage,
+  type BoardOutsideStartSettings,
   type BoardSnapshot,
   BROWSER_SECRET_RESPONSE_PATH,
   type BranchAgentTaskInput,
@@ -36,6 +37,7 @@ import {
   decodeBoardCard,
   decodeBoardCardDetails,
   decodeBoardDonePage,
+  decodeBoardOutsideStartSettings,
   decodeBoardSnapshot,
   decodeCancelBoardCardResult,
   decodeChannel,
@@ -100,6 +102,7 @@ import {
   remoteBrowserSecretResponse,
   type SetAgentMemoryInclusionInput,
   type SetBoardCardMyDayInput,
+  type SetBoardOutsideStartInput,
   type SetMessagePinnedInput,
   type SetThreadModelInput,
   type StartAgentTaskInput,
@@ -1636,6 +1639,24 @@ export const getBoardCardDetails = Effect.fn("TeamClient.getBoardCardDetails")(f
   return yield* teamCall(() =>
     request("POST", CHANNEL_BOARD_ROUTES.cardDetails, decodeBoardCardDetails, {
       cardId: input.cardId,
+    }),
+  );
+});
+
+export const getBoardOutsideStart = Effect.fn("TeamClient.getBoardOutsideStart")(function* (
+  request: TeamApiRequest,
+): Effect.fn.Return<BoardOutsideStartSettings, TeamRequestError> {
+  return yield* teamCall(() => request("POST", CHANNEL_BOARD_ROUTES.outsideStart, decodeBoardOutsideStartSettings, {}));
+});
+
+export const setBoardOutsideStart = Effect.fn("TeamClient.setBoardOutsideStart")(function* (
+  request: TeamApiRequest,
+  input: SetBoardOutsideStartInput,
+): Effect.fn.Return<BoardOutsideStartSettings, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.setOutsideStart, decodeBoardOutsideStartSettings, {
+      enabled: input.enabled,
+      routines: input.routines.map(({ id, hash }) => ({ id, hash })),
     }),
   );
 });

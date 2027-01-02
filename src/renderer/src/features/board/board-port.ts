@@ -2,6 +2,7 @@ import type {
   BoardCard,
   BoardCardDetails,
   BoardDonePage,
+  BoardOutsideStartSettings,
   BoardSnapshot,
   CancelBoardCardInput,
   CancelBoardCardResult,
@@ -11,6 +12,7 @@ import type {
   ReorderBoardCardsInput,
   RetryBoardCardInput,
   SetBoardCardMyDayInput,
+  SetBoardOutsideStartInput,
   StopBoardCardInput,
   UpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
@@ -26,6 +28,8 @@ export interface BoardPort {
   cancel(input: CancelBoardCardInput, serverId: string): Promise<CancelBoardCardResult>;
   stop(input: StopBoardCardInput, serverId: string): Promise<BoardCard>;
   retry(input: RetryBoardCardInput, serverId: string): Promise<BoardCard>;
+  outsideStart(serverId: string): Promise<BoardOutsideStartSettings | null>;
+  setOutsideStart(input: SetBoardOutsideStartInput, serverId: string): Promise<BoardOutsideStartSettings>;
   onChanged(serverId: string, reload: () => void): () => void;
 }
 
@@ -41,6 +45,8 @@ export function desktopBoardPort(): BoardPort {
     cancel: (input, serverId) => window.openbot.board.cancel(input, serverId),
     stop: (input, serverId) => window.openbot.board.stop(input, serverId),
     retry: (input, serverId) => window.openbot.board.retry(input, serverId),
+    outsideStart: (serverId) => window.openbot.board.outsideStart(serverId),
+    setOutsideStart: (input, serverId) => window.openbot.board.setOutsideStart(input, serverId),
     onChanged(serverId, reload) {
       const stopBoard = window.openbot.board.onChanged((event) => {
         if (event.serverId === serverId) reload();

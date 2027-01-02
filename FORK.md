@@ -1034,6 +1034,14 @@ whether it could go upstream as a pull request). Update its status when it merge
   only the targeted card rows by ID instead of scanning `board_cards`. Checked by
   `src/backend/channel-board-service.test.ts`, `src/main/team-api/route-channel-board.test.ts`, and
   `src/backend/team-fork-capabilities.test.ts`.
+- Outside card starts after a safety check (`src/backend/channel-board-outside-starts.ts`,
+  `src/backend/channel-board-service.ts`, `src/backend/migrations/0098-board-outside-starts.ts` (schema 102),
+  `src/backend/agent/board-agent-tools.ts`, `src/backend/agent/openbot-tool-router.ts`, and the Board contracts,
+  routes and screens): a person can allow named scheduled agent routines to release or complete `external` cards
+  with a recorded check; the server spaces the starts. Off by default. Optional fork capability
+  `channel-board-outside-start-v1` (appended after `channel-board-pages-v1`). If upstream takes schema 102, renumber
+  this migration. Checked by `src/backend/channel-board-outside-starts.test.ts` and
+  `src/backend/agent/openbot-tool-router-board.test.ts`. See OBIP035.
 - Detach the debugger in the next task (`src/backend/browser-cdp.ts`): `#detachInNextTask` is the only call
   of `debugger.detach()`. It does nothing when the tab is gone, and each attach waits for a pending detach.
   `browser-cdp-detach.test.ts` covers it.

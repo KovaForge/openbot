@@ -45,6 +45,7 @@ Valuable features that add UI, Team API capabilities, migrations, or security bo
 | [OBIP030](OBIP030-key-card-handover-and-agent-close.md) | Hand a key to the agent, agent card close, and forms that close on save | Accepted | Issue first |
 | [OBIP031](OBIP031-typed-channel-requests-in-agent-threads.md) | Change channels from a typed message in an agent's or routine's thread | Accepted | Issue first |
 | [OBIP032](OBIP032-routine-questions-in-main-chat.md) | Routine questions are answered in the main chat | Accepted | Issue first |
+| [OBIP035](OBIP035-outside-card-safety-check.md) | Routines may start outside cards after a safety check | Accepted | Issue first |
 
 ## Group C: Already open upstream PRs
 

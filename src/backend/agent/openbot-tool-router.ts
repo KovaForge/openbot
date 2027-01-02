@@ -155,7 +155,7 @@ import { attachmentCall } from "../attachment-effects";
 import type { BrowserConnection } from "../browser-challenge";
 import { repairBrowserToolInput } from "../browser-tool-input";
 import { OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
-import type { ChannelBoardService } from "../channel-board-service";
+import type { BoardSafetyRoutine, ChannelBoardService } from "../channel-board-service";
 import { isChannelRoutineTool } from "../channel-management";
 import type { ChannelService } from "../channel-service";
 import { channelStopToolSchema } from "../channel-tools";
@@ -3839,7 +3839,13 @@ export class OpenBotToolRouter {
       return yield* handleBoardAgentTool(params, senderAgentId, {
         board,
         channels: this.#channels,
-        access: { localPerson, routineRun, externalChat, outsideBoard },
+        access: {
+          localPerson,
+          routineRun,
+          externalChat,
+          outsideBoard,
+          safetyRoutine: !channelId && routineRun ? this.#safetyRoutine(board, senderAgentId, params.turnId) : null,
+        },
       });
     }
     if (params.tool === "send_to_channel") {
@@ -6464,6 +6470,23 @@ export class OpenBotToolRouter {
       }) &&
       (!this.#conversation.isExecutionThread(executionThreadId) || this.#tasks.isRoutineThreadId(executionThreadId))
     );
+  }
+
+  #safetyRoutine(board: ChannelBoardService, agentId: string, turnId: string): BoardSafetyRoutine | null {
+    let first: BoardSafetyRoutine | null = null;
+    for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
+      const run = this.#routines.runForDelivery(delivery.id);
+      if (!run || run.agentId !== agentId || !board.outsideStartTrusts(run.routineId, run.instruction)) return null;
+      if (this.#routines.startedByOutsideWork(run.id)) return null;
+      first ??= {
+        routineId: run.routineId,
+        routineName: run.routineName,
+        runId: run.id,
+        agentId,
+        agentName: this.#hooks.listAgents().find((agent) => agent.id === agentId)?.name ?? agentId,
+      };
+    }
+    return first;
   }
 
   #postSystemCard(

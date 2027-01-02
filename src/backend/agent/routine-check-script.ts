@@ -1,4 +1,5 @@
 import { type ExecFileException, execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { chmod, realpath, stat } from "node:fs/promises";
 import { extname, join, win32 } from "node:path";
 import { type AgentSummary, isRoutineCheckScriptName, workspaceAccessEnforced } from "@openbot/contracts/ipc";
@@ -207,6 +208,15 @@ export function describeCheckScriptFailure(
   if (typeof signal === "string" && signal.length > 0) return `stopped by signal ${signal}`;
   const summary = redact(error.message).replace(/\s+/gu, " ").trim();
   return summary.length > FAILURE_REASON_LIMIT ? `${summary.slice(0, FAILURE_REASON_LIMIT - 3)}...` : summary;
+}
+
+export function readRoutineCheckScript(workspacePath: string, checkScript: string): string | null {
+  if (!isRoutineCheckScriptName(checkScript)) return null;
+  try {
+    return readFileSync(join(workspacePath, ROUTINE_CHECK_SCRIPT_FOLDER, checkScript), "base64");
+  } catch {
+    return null;
+  }
 }
 
 const resolveScript = Effect.fn("routineCheckScript.resolve")(function* (workspacePath: string, checkScript: string) {

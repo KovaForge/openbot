@@ -9,11 +9,13 @@ import {
   parseReorderBoardCardsInput,
   parseRetryBoardCardInput,
   parseSetBoardCardMyDayInput,
+  parseSetBoardOutsideStartInput,
   parseStopBoardCardInput,
   parseUpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
 import {
   CHANNEL_BOARD_CAPABILITY,
+  CHANNEL_BOARD_OUTSIDE_START_CAPABILITY,
   CHANNEL_BOARD_PAGES_CAPABILITY,
   CHANNEL_BOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/channel-board-v1";
@@ -23,7 +25,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiOptions } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { readJson } from "./request-helpers";
+import { readJson, requireAdmin } from "./request-helpers";
 
 export function memberSeesBoardChannel(
   channels: TeamApiOptions["channels"],
@@ -98,6 +100,18 @@ export async function routeChannelBoard(
           throw new HttpError(400, sourceText("error.team.boardUnsupported"));
         }
         return json(200, board.cardDetails(parseGetBoardCardDetailsInput(body).cardId, actor, { channelVisible }));
+      case CHANNEL_BOARD_ROUTES.outsideStart:
+      case CHANNEL_BOARD_ROUTES.setOutsideStart:
+        if (!capabilities.has(CHANNEL_BOARD_OUTSIDE_START_CAPABILITY)) {
+          throw new HttpError(400, sourceText("error.team.boardUnsupported"));
+        }
+        requireAdmin(member);
+        return json(
+          200,
+          url.pathname === CHANNEL_BOARD_ROUTES.outsideStart
+            ? board.outsideStartSettings()
+            : board.setOutsideStartSettings(parseSetBoardOutsideStartInput(body), actor),
+        );
       case CHANNEL_BOARD_ROUTES.create:
         return json(200, await runCauseEffect(board.create(parseCreateBoardCardInput(body), actor)));
       case CHANNEL_BOARD_ROUTES.update:

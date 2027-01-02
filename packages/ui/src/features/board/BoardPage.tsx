@@ -36,6 +36,7 @@ import {
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { BoardOutsideStartButton, type BoardOutsideStartProps, BoardSafetyRecord } from "./BoardOutsideStart";
 
 export interface BoardChannelOption {
   id: string;
@@ -66,6 +67,7 @@ export interface BoardPageProps {
   onStop: (input: StopBoardCardInput) => Promise<void>;
   onRetry: (input: RetryBoardCardInput) => Promise<void>;
   onOpenChannel: (channelId: string) => void;
+  outsideStart?: BoardOutsideStartProps | undefined;
 }
 
 type BoardViewMode = "all" | "my_day";
@@ -629,6 +631,10 @@ export function BoardPage(props: BoardPageProps) {
           )}
         </Show>
 
+        <Show when={card.safetyCheck}>
+          {(check) => <BoardSafetyRecord check={check()} time={formatBoardTimestamp(check().checkedAt, timeZone())} />}
+        </Show>
+
         <Show when={card.source}>
           {(source) => (
             <a
@@ -803,6 +809,7 @@ export function BoardPage(props: BoardPageProps) {
               </Badge>
             </Button>
           </Show>
+          <Show when={props.outsideStart}>{(options) => <BoardOutsideStartButton {...options()} />}</Show>
           <Button size="sm" onClick={() => openCreateDialog(null)} disabled={props.channels.length === 0}>
             <Plus class="size-4" />
             <span>{t("board.page.newCard")}</span>

@@ -81,6 +81,8 @@ describe("BoardView", () => {
       cancel: unused,
       stop: unused,
       retry: unused,
+      outsideStart: unused,
+      setOutsideStart: unused,
       list,
       listDone,
       onChanged: (_serverId, listener) => {

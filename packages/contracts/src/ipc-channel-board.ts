@@ -26,6 +26,48 @@ export interface BoardCardPart {
   needsYouKind: BoardNeedsYouKind | null;
 }
 
+export type BoardSafetyCheckVoidReason = "changed" | "source_changed" | "not_allowed";
+export type BoardSafetyCheckHoldReason = "busy" | "load_unknown" | "quota_low" | "quota_unknown";
+
+export interface BoardSafetyCheck {
+  checkedByName: string;
+  routineName: string;
+  checkedAt: string;
+  verdict: "pass";
+  reason: string;
+  voidedAt: string | null;
+  voidReason: BoardSafetyCheckVoidReason | null;
+  holdReason: BoardSafetyCheckHoldReason | null;
+}
+
+export const MAX_BOARD_SAFETY_REASON = 500;
+export const MAX_BOARD_OUTSIDE_ROUTINES = 32;
+export const MAX_BOARD_ROUTINE_OPTIONS = 500;
+
+export interface BoardOutsideStartRoutine {
+  id: string;
+  name: string;
+  agentName: string;
+  hash: string;
+  changed: boolean;
+}
+
+export interface BoardOutsideStartChoice {
+  id: string;
+  hash: string;
+}
+
+export interface BoardOutsideStartSettings {
+  enabled: boolean;
+  routineIds: string[];
+  routines: BoardOutsideStartRoutine[];
+}
+
+export interface SetBoardOutsideStartInput {
+  enabled: boolean;
+  routines: BoardOutsideStartChoice[];
+}
+
 export interface BoardCard {
   id: string;
   parentId: string | null;
@@ -70,6 +112,7 @@ export interface BoardCard {
   canRetry: boolean;
   source?: BoardCardSource;
   external?: boolean;
+  safetyCheck?: BoardSafetyCheck;
 }
 
 export interface BoardSnapshot {
@@ -252,9 +295,99 @@ export function isBoardCardPart(value: unknown): value is BoardCardPart {
   );
 }
 
+function isBoardSafetyCheck(value: unknown): value is BoardSafetyCheck {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.checkedByName, 256) &&
+    isBoundedString(value.routineName, 256) &&
+    isIsoTimestamp(value.checkedAt) &&
+    value.verdict === "pass" &&
+    isBoundedString(value.reason, MAX_BOARD_SAFETY_REASON) &&
+    (value.voidedAt === null || isIsoTimestamp(value.voidedAt)) &&
+    (value.voidReason === null ||
+      value.voidReason === "changed" ||
+      value.voidReason === "source_changed" ||
+      value.voidReason === "not_allowed") &&
+    (value.holdReason === null ||
+      value.holdReason === "busy" ||
+      value.holdReason === "load_unknown" ||
+      value.holdReason === "quota_low" ||
+      value.holdReason === "quota_unknown")
+  );
+}
+
+function isRoutineIdList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_BOARD_OUTSIDE_ROUTINES &&
+    value.every((id) => isBoundedString(id, INPUT_LIMITS.identifier) && id.length > 0)
+  );
+}
+
+function isRoutineChoice(value: unknown): value is BoardOutsideStartChoice {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.id, INPUT_LIMITS.identifier) &&
+    value.id.length > 0 &&
+    isBoundedString(value.hash, INPUT_LIMITS.identifier) &&
+    value.hash.length > 0
+  );
+}
+
+export function isSetBoardOutsideStartInput(value: unknown): value is SetBoardOutsideStartInput {
+  return (
+    isDynamicRecord(value) &&
+    typeof value.enabled === "boolean" &&
+    Array.isArray(value.routines) &&
+    value.routines.length <= MAX_BOARD_OUTSIDE_ROUTINES &&
+    value.routines.every(isRoutineChoice)
+  );
+}
+
+export function parseSetBoardOutsideStartInput(value: unknown): SetBoardOutsideStartInput {
+  if (!isSetBoardOutsideStartInput(value)) throw new Error("Invalid outside card setting.");
+  return { enabled: value.enabled, routines: value.routines.map(({ id, hash }) => ({ id, hash })) };
+}
+
+export function decodeBoardOutsideStartSettings(value: unknown): BoardOutsideStartSettings {
+  if (
+    isDynamicRecord(value) &&
+    typeof value.enabled === "boolean" &&
+    isRoutineIdList(value.routineIds) &&
+    Array.isArray(value.routines) &&
+    value.routines.length <= MAX_BOARD_ROUTINE_OPTIONS
+  ) {
+    const routines = value.routines.map((routine) => {
+      if (
+        !isDynamicRecord(routine) ||
+        !isBoundedString(routine.id, INPUT_LIMITS.identifier) ||
+        !isBoundedString(routine.name, 256) ||
+        !isBoundedString(routine.agentName, 256) ||
+        !isBoundedString(routine.hash, INPUT_LIMITS.identifier) ||
+        typeof routine.changed !== "boolean"
+      )
+        throw new Error("Invalid outside card setting.");
+      return {
+        id: routine.id,
+        name: routine.name,
+        agentName: routine.agentName,
+        hash: routine.hash,
+        changed: routine.changed,
+      };
+    });
+    return { enabled: value.enabled, routineIds: [...value.routineIds], routines };
+  }
+  throw new Error("Invalid outside card setting.");
+}
+
+export function decodeOptionalBoardOutsideStartSettings(value: unknown): BoardOutsideStartSettings | null {
+  return value === null ? null : decodeBoardOutsideStartSettings(value);
+}
+
 export function isBoardCard(value: unknown): value is BoardCard {
   return (
     isDynamicRecord(value) &&
+    (value.safetyCheck === undefined || isBoardSafetyCheck(value.safetyCheck)) &&
     isBoundedString(value.id, INPUT_LIMITS.identifier) &&
     value.id.length > 0 &&
     isNullableBoundedString(value.parentId, INPUT_LIMITS.identifier) &&

@@ -5229,6 +5229,12 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         nextCursor: null,
       }),
       cardDetails: async () => null,
+      outsideStart: async () => ({ enabled: false, routineIds: [], routines: [] }),
+      setOutsideStart: async (input) => ({
+        enabled: input.enabled,
+        routineIds: input.routines.map((routine) => routine.id),
+        routines: [],
+      }),
       create: async (input) => ({
         id: "mock-board-card",
         parentId: input.parentId ?? null,
