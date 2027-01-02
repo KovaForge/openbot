@@ -124,7 +124,7 @@ to read the value from standard input. A switch takes `on` or `off`. A list or o
 Only the settings in `src/main/automation-settings.ts` exist here. The command line can change:
 `atomicCommits`, `timezone`, `busyMessageMode`, `memoryLimit`, `skillLimit`, `memoryReview`,
 `skillLearning`, `promptCacheTtl`, `ownerNotificationLevel`, `cacheExpiryCompaction`,
-`backgroundCompaction`, `promptSuggestions`, `contextCompactionSizes`,
+`backgroundCompaction`, `promptSuggestions`, `sideThreads`, `contextCompactionSizes`,
 `turnLimits`, `channelTaskRecovery`, `mixedModels:<channel>` and the three
 `freeResetMode.<option>` settings. It can run the configuration backup.
 

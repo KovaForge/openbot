@@ -908,7 +908,7 @@ function taskReportFraming(
           ...(report?.outcome === "stopped" || report?.continues
             ? []
             : [
-                "Continue the routine task from this report now: do its next steps, such as the next openbot.start_task, before you end this turn. Then give the result to the user.",
+                "Continue the routine task from this report now: do its next steps, such as the next openbot.start_task if you have that tool, before you end this turn. Then give the result to the user.",
               ]),
         ]
       : []),

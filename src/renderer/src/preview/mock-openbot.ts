@@ -153,6 +153,7 @@ import {
   DEFAULT_REMOTE_NETWORK_ROUTE,
   DEFAULT_REMOTE_SESSION_REUSE_PREFERENCE,
   DEFAULT_RETENTION_POLICY,
+  DEFAULT_SIDE_THREADS,
   DEFAULT_SKILL_LEARNING_MODE,
   DEFAULT_TRANSPARENT_WINDOW,
   type DirectConversationSnapshot,
@@ -238,6 +239,7 @@ import {
   SIDEBAR_UNASSIGNED_SECTION_ID,
   type SidebarLayoutSnapshot,
   type SidebarPinsSnapshot,
+  type SideThreadsSetting,
   type SkillLearningPreference,
   sameCustomProviderOrigin,
   samePlacement,
@@ -659,6 +661,7 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
   let backgroundCompaction: BackgroundCompactionSetting = { ...DEFAULT_BACKGROUND_COMPACTION };
   let appStudio: AppStudioSetting = { ...DEFAULT_APP_STUDIO };
   let promptSuggestions: PromptSuggestionsSetting = { ...DEFAULT_PROMPT_SUGGESTIONS };
+  let sideThreads: SideThreadsSetting = { ...DEFAULT_SIDE_THREADS };
   let voiceAudioProviders: string[] = [];
   let defaultMeetModel: MeetModelId = DEFAULT_MEET_MODEL_ID;
   const callModels = new Map<string, MeetModelId>();
@@ -4981,6 +4984,11 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         return clone(appStudio);
       },
       getPromptSuggestions: async () => clone(promptSuggestions),
+      getSideThreads: async () => clone(sideThreads),
+      setSideThreads: async (enabled: boolean) => {
+        sideThreads = { enabled };
+        return clone(sideThreads);
+      },
       setPromptSuggestions: async (enabled) => {
         if (typeof enabled !== "boolean") throw new Error("Invalid prompt suggestions setting.");
         promptSuggestions = { enabled };

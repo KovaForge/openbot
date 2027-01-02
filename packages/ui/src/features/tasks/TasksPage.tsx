@@ -59,6 +59,7 @@ interface TasksTook {
 }
 
 interface TasksPageProps {
+  startHidden?: boolean | undefined;
   hostName: string;
   onBack?: (() => void) | undefined;
   frame?: PageHeaderFrame | undefined;
@@ -545,7 +546,9 @@ export function TasksPage(props: TasksPageProps) {
           <Show when={empty()}>
             <TasksEmptyPitch />
           </Show>
-          <TasksComposer {...props} />
+          <Show when={!props.startHidden}>
+            <TasksComposer {...props} />
+          </Show>
           <div class="tasks-page-took-slot" aria-live="polite">
             <Show when={props.took}>{(took) => <TaskTookLine {...props} took={took()} />}</Show>
           </div>

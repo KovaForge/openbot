@@ -202,6 +202,7 @@ export const messages = {
     "Deze verbinding ondersteunt comprimeren voordat de cache verloopt niet.",
   "error.team.appStudioUnsupported": "Deze verbinding ondersteunt de App Studio-instelling niet.",
   "error.team.backgroundCompactionUnsupported": "Deze verbinding ondersteunt comprimeren op de achtergrond niet.",
+  "error.team.sideThreadsUnsupported": "Wijzig de instelling voor zijthreads op de computer waarop de server draait.",
   "error.team.promptSuggestionsUnsupported": "Deze verbinding ondersteunt geen suggesties voor het volgende bericht.",
   "error.team.mediaApprovalCreditsUnsupported": "Deze verbinding ondersteunt de creditgoedkeuringsgrens niet.",
   "error.team.mediaApprovalCreditsInvalid": "Voer een geheel aantal credits in van 0 tot 100.000.",

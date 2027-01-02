@@ -194,6 +194,7 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Toto připojení nepodporuje zhuštění před vypršením mezipaměti.",
   "error.team.appStudioUnsupported": "Toto připojení nepodporuje nastavení App Studio.",
   "error.team.backgroundCompactionUnsupported": "Toto připojení nepodporuje zhuštění na pozadí.",
+  "error.team.sideThreadsUnsupported": "Nastavení vedlejších vláken změňte na počítači, na kterém server běží.",
   "error.team.promptSuggestionsUnsupported": "Toto připojení nepodporuje návrhy další zprávy.",
   "error.team.mediaApprovalCreditsUnsupported": "Toto připojení nepodporuje limit kreditů pro schvalování.",
   "error.team.mediaApprovalCreditsInvalid": "Zadejte celé číslo kreditů od 0 do 100 000.",

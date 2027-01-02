@@ -470,6 +470,10 @@ export const messages = defineMessages("server", {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Show the CRM page to owners and admins, let agents read the CRM, and sync Stripe. When you turn it off, the data stays.",
+  "server.settings.sideThreads": "Side threads",
+  "server.settings.sideThreadsDescription":
+    "Let people and agents start threads beside the main chat. Turn this off to keep all work in chats and channels.",
+  "server.settings.sideThreadsLoadFailed": "Could not load the side threads setting.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Show App Studio to all members of this server. They can make apps by chat. When you turn it off, the apps stay. Members on other computers see the change when they connect again.",

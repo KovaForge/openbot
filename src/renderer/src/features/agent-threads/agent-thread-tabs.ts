@@ -179,6 +179,7 @@ export function createAgentThreadTabs(options: AgentThreadTabsOptions) {
   }
 
   function startNew(agentId: string): void {
+    if (!tasks.startable()) return;
     setDraft(agentId, true);
     writeTabs(agentId, { open: keptIds(agentId), active: DRAFT_THREAD_ID });
   }

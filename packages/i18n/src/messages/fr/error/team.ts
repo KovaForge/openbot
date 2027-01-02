@@ -227,6 +227,8 @@ export const messages = {
     "Cette connexion ne prend pas en charge le compactage avant l’expiration du cache.",
   "error.team.appStudioUnsupported": "Cette connexion ne prend pas en charge le réglage App Studio.",
   "error.team.backgroundCompactionUnsupported": "Cette connexion ne prend pas en charge le compactage en arrière-plan.",
+  "error.team.sideThreadsUnsupported":
+    "Modifiez le réglage des fils secondaires sur l'ordinateur qui exécute le serveur.",
   "error.team.promptSuggestionsUnsupported":
     "Cette connexion ne prend pas en charge les suggestions de message suivant.",
   "error.team.mediaApprovalCreditsUnsupported":

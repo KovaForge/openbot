@@ -789,6 +789,8 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "Este agente tem {count} tópicos abertos. Arquive um tópico e depois inicie ou restaure outro.",
   "error.backend.threadRemoteUnsupported": "Os tópicos só estão disponíveis para agentes neste computador.",
+  "error.backend.sideThreadsOff":
+    "Os tópicos paralelos estão desativados neste servidor. Envie a sua mensagem no chat.",
   "error.backend.branchSourceBusy": "Interrompa o turno atual antes de criar uma ramificação deste chat.",
   "error.backend.branchMessageNotFound":
     "Só é possível criar uma ramificação a partir de uma resposta concluída do agente.",

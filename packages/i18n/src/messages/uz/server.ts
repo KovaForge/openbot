@@ -487,6 +487,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Egalar va maʼmurlarga CRM sahifasini koʻrsatish, agentlarga CRM ni oʻqishga ruxsat berish va Stripe ni sinxronlash. Uni oʻchirganingizda maʼlumotlar saqlanib qoladi.",
+  "server.settings.sideThreads": "Yon mavzular",
+  "server.settings.sideThreadsDescription":
+    "Odamlar va agentlarga asosiy chat yonida mavzu boshlashga ruxsat beradi. Barcha ish chat va kanallarda qolishi uchun o‘chiring.",
+  "server.settings.sideThreadsLoadFailed": "Yon mavzular sozlamasini yuklab bo‘lmadi.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Bu serverning barcha aʼzolariga App Studio ni koʻrsatish. Ular chat orqali ilovalar yaratishi mumkin. Uni oʻchirganingizda ilovalar qoladi. Boshqa kompyuterlardagi aʼzolar qayta ulanganida oʻzgarishni koʻradi.",

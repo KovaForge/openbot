@@ -202,6 +202,7 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Esta conexión no admite compactar antes de que caduque la caché.",
   "error.team.appStudioUnsupported": "Esta conexión no admite el ajuste de App Studio.",
   "error.team.backgroundCompactionUnsupported": "Esta conexión no admite la compactación en segundo plano.",
+  "error.team.sideThreadsUnsupported": "Cambia el ajuste de hilos secundarios en el ordenador que ejecuta el servidor.",
   "error.team.promptSuggestionsUnsupported": "Esta conexión no admite sugerencias del siguiente mensaje.",
   "error.team.mediaApprovalCreditsUnsupported": "Esta conexión no admite el límite de aprobación de créditos.",
   "error.team.mediaApprovalCreditsInvalid": "Introduce un número entero de créditos entre 0 y 100.000.",

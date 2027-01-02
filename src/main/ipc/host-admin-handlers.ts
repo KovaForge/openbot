@@ -293,6 +293,7 @@ import {
   type ServerSharedInstructionsPreferenceStore,
 } from "../server-shared-instructions-preference-store";
 import { parseServerTimezone, type ServerTimezonePreferenceStore } from "../server-timezone-preference-store";
+import type { SideThreadsControl } from "../side-threads-preference-store";
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import type { VoiceAudioControl } from "../voice-audio-preference-store";
@@ -351,6 +352,7 @@ interface HostAdminIpcDependencies {
   backgroundCompaction: BackgroundCompactionControl;
   appStudio: AppStudioControl;
   promptSuggestions: PromptSuggestionsControl;
+  sideThreads: SideThreadsControl;
   voiceAudio: Pick<VoiceAudioControl, "read" | "set">;
   mediaApprovalCredits: MediaApprovalCreditsControl;
   googleAppsUsage: GoogleAppsUsageControl;
@@ -399,6 +401,7 @@ export function hostAdminIpcHandlers({
   backgroundCompaction,
   appStudio,
   promptSuggestions,
+  sideThreads,
   voiceAudio,
   mediaApprovalCredits,
   googleAppsUsage,
@@ -608,6 +611,9 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, APP_STUDIO_SETTING_CAPABILITY))
       throw new Error(sourceText("error.team.appStudioUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, route, decodeAppStudioSetting, { method: "POST", body }));
+  }
+  function remoteSideThreads(): never {
+    throw new Error(sourceText("error.team.sideThreadsUnsupported"));
   }
   function remotePromptSuggestions(serverId: string, route: string, body: { enabled?: boolean }) {
     if (!remoteServers.supportsCapability(serverId, PROMPT_SUGGESTION_CAPABILITY))
@@ -1087,6 +1093,14 @@ export function hostAdminIpcHandlers({
       setAppStudio: scopedHandler(booleanPayload("Invalid App Studio setting."), {
         local: (enabled) => runCauseEffect(appStudio.set(enabled)),
         remote: (enabled, serverId) => remoteAppStudio(serverId, APP_STUDIO_SETTING_ROUTES.update, { enabled }),
+      }),
+      getSideThreads: scopedQueryHandler({
+        local: () => sideThreads.get(),
+        remote: () => remoteSideThreads(),
+      }),
+      setSideThreads: scopedHandler(booleanPayload("Invalid side threads setting."), {
+        local: (enabled) => runCauseEffect(sideThreads.set(enabled)),
+        remote: () => remoteSideThreads(),
       }),
       getPromptSuggestions: scopedQueryHandler({
         local: () => promptSuggestions.get(),

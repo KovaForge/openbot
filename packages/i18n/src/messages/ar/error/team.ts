@@ -192,6 +192,7 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "هذا الاتصال لا يدعم الضغط قبل انتهاء ذاكرة التخزين المؤقت.",
   "error.team.appStudioUnsupported": "هذا الاتصال لا يدعم إعداد App Studio.",
   "error.team.backgroundCompactionUnsupported": "هذا الاتصال لا يدعم الضغط في الخلفية.",
+  "error.team.sideThreadsUnsupported": "غيّر إعداد المحادثات الجانبية على الكمبيوتر الذي يشغّل الخادم.",
   "error.team.promptSuggestionsUnsupported": "هذا الاتصال لا يدعم اقتراحات الرسالة التالية.",
   "error.team.mediaApprovalCreditsUnsupported": "هذا الاتصال لا يدعم حد الموافقة على الأرصدة.",
   "error.team.mediaApprovalCreditsInvalid": "أدخل عددًا صحيحًا من الأرصدة من 0 إلى 100,000.",

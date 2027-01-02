@@ -729,6 +729,7 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "לסוכן הזה יש {count} שרשורים פתוחים. יש להעביר שרשור לארכיון ואז להתחיל או לשחזר אחר.",
   "error.backend.threadRemoteUnsupported": "שרשורים זמינים רק לסוכנים שנמצאים במחשב הזה.",
+  "error.backend.sideThreadsOff": "השרשורים הצדדיים כבויים בשרת הזה. שלחו את ההודעה בצ'אט.",
   "error.backend.branchSourceBusy": "יש לעצור את התור הנוכחי לפני שמפצלים את הצ'אט הזה.",
   "error.backend.branchMessageNotFound": "אפשר לפצל רק מתשובה שהסוכן סיים.",
   "error.backend.branchRemoteUnsupported": "פיצולים זמינים רק לסוכנים שנמצאים במחשב הזה.",

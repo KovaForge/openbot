@@ -1429,7 +1429,7 @@ export class OpenBotToolRouter {
               let result: ReturnType<typeof discoverTools>;
               try {
                 this.#requireAgent(agentId);
-                result = discoverTools(apps?.params ?? params, client.provider);
+                result = discoverTools(apps?.params ?? params, client.provider, this.#tasks.allowsSideThreads());
               } catch (error) {
                 if (error instanceof UnknownToolNamesError && apps) {
                   client.respond(
@@ -7391,7 +7391,7 @@ export class OpenBotToolRouter {
         );
       const sentTaskId = () => this.#mailbox.taskIdForKey(messageKey);
       const started =
-        threadAgentId === undefined
+        threadAgentId === undefined || !this.#tasks.allowsSideThreads()
           ? null
           : newThreadTitle !== undefined
             ? yield* this.#tasks

@@ -890,6 +890,7 @@ export interface AgentServiceOptions {
   cacheExpiryCompaction?: () => boolean;
   backgroundCompaction?: () => boolean;
   promptSuggestions?: () => boolean;
+  sideThreads?: () => boolean;
   contextCompactionSize?: (provider: AgentProvider) => number | null;
   providerIdleRelease?: ProviderIdleRelease;
   mediaApprovalCredits?: () => MediaApprovalCreditsSetting;
@@ -1710,6 +1711,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         sideProgress: (taskId) => this.#meet?.taskProgress(taskId),
         sideSessionActive: (taskId) => this.#meet?.hasWorkThread(taskId) ?? false,
+        sideThreadsAllowed: () => options.sideThreads?.() !== false,
         archived: Effect.fn("AgentService.archivedTasks")(function* (
           this: AgentService,
           agentId: string,
@@ -2942,6 +2944,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : { asksFirst: (agentId: string) => !approvalAutomation.autoApproves(agentId) }),
       hooks: {
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
+        sideThreadsAllowed: () => this.#tasks.allowsSideThreads(),
         threadAgent: (agent, threadId) => this.#threadAgent(agent, threadId),
         continuesSession: (sessionId) => this.#runners?.continuesSession(sessionId) === true,
         sessionRunner: (sessionId) => this.#runners?.store.sessionRunner(sessionId) ?? null,
@@ -14235,7 +14238,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const unsavedThread = taskId ? this.#tasks.unsavedThread(agent.id, taskId) : null;
     const openTask =
       taskId && !unsavedThread
-        ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
+        ? yield* lifecycleStep("find message task", () => {
+            const task = this.#tasks.requireOpen(agent.id, taskId);
+            if (!lateAnswer && !this.#tasks.takesTyping(task))
+              throw new Error(sourceText("error.backend.sideThreadsOff"));
+            return task;
+          })
         : null;
     const receipt = yield* this.#mailbox
       .enqueue({

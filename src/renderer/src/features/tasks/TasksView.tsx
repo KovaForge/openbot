@@ -105,6 +105,7 @@ export type TasksVoiceAdapter = Omit<TasksVoice, "stopNotice"> & {
 };
 
 interface TasksViewProps {
+  startHidden?: boolean | undefined;
   serverId: string;
   hostName: string;
   failureText?: ((error: string) => string) | undefined;
@@ -1005,6 +1006,7 @@ export function TasksView(props: TasksViewProps) {
         onChange={(event) => attachFiles(pickerKey, Array.from(event.currentTarget.files ?? []))}
       />
       <TasksPage
+        startHidden={props.startHidden}
         hostName={props.hostName}
         onBack={props.onBack}
         frame={headerFrame()}

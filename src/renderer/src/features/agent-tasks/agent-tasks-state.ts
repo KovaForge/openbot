@@ -111,6 +111,7 @@ export interface AgentTasksOptions {
   activeAgentId: () => string | undefined;
   queuedMessageMovable: () => boolean;
   available: () => boolean;
+  startable: () => boolean;
   editable: () => boolean;
   routineCards: () => boolean;
   readable: () => boolean;
@@ -134,6 +135,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
     activeAgentId,
     queuedMessageMovable,
     available,
+    startable,
     editable,
     readable,
     branchable,
@@ -1322,6 +1324,7 @@ export function createAgentTasks(options: AgentTasksOptions) {
   }
 
   return {
+    startable,
     available,
     editable,
     queuedMessageMovable,

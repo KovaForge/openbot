@@ -184,6 +184,7 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "การเชื่อมต่อนี้ไม่รองรับการบีบอัดก่อนแคชหมดอายุ",
   "error.team.appStudioUnsupported": "การเชื่อมต่อนี้ไม่รองรับการตั้งค่า App Studio",
   "error.team.backgroundCompactionUnsupported": "การเชื่อมต่อนี้ไม่รองรับการบีบอัดเบื้องหลัง",
+  "error.team.sideThreadsUnsupported": "เปลี่ยนการตั้งค่าเธรดข้างเคียงบนคอมพิวเตอร์ที่รันเซิร์ฟเวอร์",
   "error.team.promptSuggestionsUnsupported": "การเชื่อมต่อนี้ไม่รองรับการแนะนำข้อความถัดไป",
   "error.team.mediaApprovalCreditsUnsupported": "การเชื่อมต่อนี้ไม่รองรับขีดจำกัดการอนุมัติเครดิต",
   "error.team.mediaApprovalCreditsInvalid": "ป้อนจำนวนเครดิตเป็นจำนวนเต็มตั้งแต่ 0 ถึง 100,000",

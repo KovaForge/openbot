@@ -705,6 +705,7 @@ export const messages = {
   "error.backend.threadTitleRequired": "ตั้งชื่อสั้น ๆ ให้เธรด",
   "error.backend.threadOpenLimitReached": "เอเจนต์นี้มีเธรดที่เปิดอยู่ {count} เธรด เก็บถาวรเธรดหนึ่ง แล้วเริ่มหรือกู้คืนเธรดอื่น",
   "error.backend.threadRemoteUnsupported": "เธรดใช้ได้เฉพาะกับเอเจนต์บนคอมพิวเตอร์เครื่องนี้",
+  "error.backend.sideThreadsOff": "เธรดข้างเคียงถูกปิดในเซิร์ฟเวอร์นี้ โปรดส่งข้อความในแชต",
   "error.backend.branchSourceBusy": "หยุดรอบปัจจุบันก่อนแยกสาขาแชทนี้",
   "error.backend.branchMessageNotFound": "คุณแยกสาขาได้เฉพาะจากคำตอบที่เสร็จแล้วของเอเจนต์",
   "error.backend.branchRemoteUnsupported": "การแยกสาขาใช้ได้เฉพาะกับเอเจนต์บนคอมพิวเตอร์เครื่องนี้",

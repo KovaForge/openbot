@@ -68,6 +68,7 @@ function preferencePort(): TransferServerPreferencePort {
     backgroundCompaction: preference(false),
     appStudio: preference(false),
     promptSuggestions: preference(true),
+    sideThreads: preference(true),
     mediaApprovalCredits: preference({
       agents: false,
       askWhenBlocked: true,

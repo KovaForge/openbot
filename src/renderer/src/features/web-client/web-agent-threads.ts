@@ -1,5 +1,6 @@
 import { FEEDBACK_CHECK_CAPABILITY } from "@openbot/contracts/feedback";
 import type { ConversationMessage, ConversationSnapshot } from "@openbot/contracts/ipc";
+import { sideThreadsOffByCapabilities } from "@openbot/contracts/ipc";
 import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
 import { AGENT_ARCHIVED_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-archived-threads-v1";
 import { AGENT_QUEUE_TASK_CAPABILITY } from "@openbot/contracts/team-protocol/agent-queue-task-v1";
@@ -59,6 +60,7 @@ import { Effect } from "effect";
 import { onCleanup, untrack } from "solid-js";
 import type { AgentTasksPort } from "../agent-tasks/agent-tasks-port";
 import { createAgentTasks, isAgentTaskEvent } from "../agent-tasks/agent-tasks-state";
+import { sideThreadsOn } from "../agent-tasks/side-threads-switch";
 import { createAgentThreadTabs } from "../agent-threads/agent-thread-tabs";
 import { threadReadingPlaces } from "../conversation/reading-places";
 import type { WebWorkspace } from "./web-client-context";
@@ -170,7 +172,8 @@ export function createWebAgentThreads(options: {
   request: () => TeamApiRequest;
 }) {
   const { workspace, hostId } = options;
-  const branchable = () => workspace.state.capabilities.includes(AGENT_THREAD_BRANCHES_CAPABILITY);
+  const startable = () => sideThreadsOn(hostId) && !sideThreadsOffByCapabilities(workspace.state.capabilities);
+  const branchable = () => startable() && workspace.state.capabilities.includes(AGENT_THREAD_BRANCHES_CAPABILITY);
   const queued = () => workspace.state.capabilities.includes(AGENT_THREAD_QUEUE_CAPABILITY);
   const requested = () => workspace.state.capabilities.includes(AGENT_THREAD_REQUESTS_CAPABILITY);
   const routineCards = () => workspace.state.capabilities.includes(ROUTINE_CARDS_CAPABILITY);
@@ -184,8 +187,9 @@ export function createWebAgentThreads(options: {
   const tasks = createAgentTasks({
     port: () => port,
     activeAgentId: () => workspace.state.selectedId ?? undefined,
-    queuedMessageMovable: () => workspace.state.capabilities.includes(AGENT_QUEUE_TASK_CAPABILITY),
+    queuedMessageMovable: () => startable() && workspace.state.capabilities.includes(AGENT_QUEUE_TASK_CAPABILITY),
     available: () => workspace.state.capabilities.includes(AGENT_TASKS_CAPABILITY),
+    startable,
     routineCards,
     editable: () => workspace.state.capabilities.includes(AGENT_THREADS_CAPABILITY),
     readable: () => workspace.state.capabilities.includes(AGENT_THREAD_READS_CAPABILITY),

@@ -134,6 +134,7 @@ export * from "./ipc-selection-speech";
 export * from "./ipc-server-audit";
 export * from "./ipc-server-recap";
 export * from "./ipc-shared-tables";
+export * from "./ipc-side-threads";
 export * from "./ipc-sidebar-layout";
 export * from "./ipc-sidebar-pins";
 export * from "./ipc-skills";

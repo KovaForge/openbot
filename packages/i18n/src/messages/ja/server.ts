@@ -387,6 +387,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "オーナーと管理者に CRM ページを表示し、エージェントが CRM を読めるようにして、Stripe と同期します。オフにしてもデータは残ります。",
+  "server.settings.sideThreads": "サイドスレッド",
+  "server.settings.sideThreadsDescription":
+    "ユーザーとエージェントがメインチャットとは別のスレッドを開始できるようにします。オフにすると、すべての作業はチャットとチャンネルで行われます。",
+  "server.settings.sideThreadsLoadFailed": "サイドスレッドの設定を読み込めませんでした。",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "このサーバーのすべてのメンバーに App Studio を表示します。チャットでアプリを作れます。オフにしてもアプリは残ります。ほかのコンピューターのメンバーには、次に接続したときに反映されます。",

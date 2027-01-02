@@ -394,6 +394,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "CRM sayfasını sahiplere ve yöneticilere gösterin, ajanların CRM'i okumasına izin verin ve Stripe'ı eşitleyin. Kapattığınızda veriler kalır.",
+  "server.settings.sideThreads": "Yan ileti dizileri",
+  "server.settings.sideThreadsDescription":
+    "Kişilerin ve ajanların ana sohbetin yanında ileti dizisi başlatmasına izin verir. Tüm işin sohbetlerde ve kanallarda kalması için kapatın.",
+  "server.settings.sideThreadsLoadFailed": "Yan ileti dizisi ayarı yüklenemedi.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "App Studio'yu bu sunucunun tüm üyelerine gösterin. Üyeler sohbetle uygulama yapabilir. Kapattığınızda uygulamalar kalır. Diğer bilgisayarlardaki üyeler değişikliği yeniden bağlandıklarında görür.",

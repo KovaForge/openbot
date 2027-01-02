@@ -204,6 +204,7 @@ export const messages = defineMessages("error.team", {
     "This connection does not support compaction before the cache expires.",
   "error.team.appStudioUnsupported": "This connection does not support the App Studio setting.",
   "error.team.backgroundCompactionUnsupported": "This connection does not support background compaction.",
+  "error.team.sideThreadsUnsupported": "Change the side threads setting on the computer that runs the server.",
   "error.team.promptSuggestionsUnsupported": "This connection does not support next message suggestions.",
   "error.team.mediaApprovalCreditsUnsupported": "This connection does not support the credit approval limit.",
   "error.team.mediaApprovalCreditsInvalid": "Enter a whole number of credits from 0 to 100,000.",

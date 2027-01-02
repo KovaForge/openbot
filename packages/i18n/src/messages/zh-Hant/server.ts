@@ -387,6 +387,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "向所有者和管理員顯示 CRM 頁面，允許智慧體讀取 CRM，並同步 Stripe。關閉後資料仍會保留。",
+  "server.settings.sideThreads": "支線會話",
+  "server.settings.sideThreadsDescription":
+    "允許使用者和智慧體在主聊天之外發起支線會話。關閉後，所有工作都保留在聊天和頻道中。",
+  "server.settings.sideThreadsLoadFailed": "無法載入支線會話設定。",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "向此伺服器的所有成員顯示 App Studio。他們可以透過聊天製作應用。關閉後應用仍會保留。其他電腦上的成員在重新連線後會看到更改。",

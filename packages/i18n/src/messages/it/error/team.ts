@@ -216,6 +216,7 @@ export const messages = {
     "Questa connessione non supporta la compattazione prima della scadenza della cache.",
   "error.team.appStudioUnsupported": "Questa connessione non supporta l'impostazione App Studio.",
   "error.team.backgroundCompactionUnsupported": "Questa connessione non supporta la compattazione in background.",
+  "error.team.sideThreadsUnsupported": "Modifica l'impostazione dei thread laterali sul computer che esegue il server.",
   "error.team.promptSuggestionsUnsupported": "Questa connessione non supporta i suggerimenti del messaggio successivo.",
   "error.team.mediaApprovalCreditsUnsupported":
     "Questa connessione non supporta la soglia di approvazione dei crediti.",

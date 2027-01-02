@@ -813,6 +813,7 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "Tento agent má {count} otevřených vláken. Archivujte některé vlákno a pak začněte nebo obnovte další.",
   "error.backend.threadRemoteUnsupported": "Vlákna jsou dostupná pouze pro agenty na tomto počítači.",
+  "error.backend.sideThreadsOff": "Vedlejší vlákna jsou na tomto serveru vypnutá. Pošlete zprávu v chatu.",
   "error.backend.branchSourceBusy": "Před rozvětvením tohoto chatu zastavte aktuální zpracování.",
   "error.backend.branchMessageNotFound": "Rozvětvit lze pouze z dokončené odpovědi agenta.",
   "error.backend.branchRemoteUnsupported": "Větve jsou dostupné pouze pro agenty na tomto počítači.",
