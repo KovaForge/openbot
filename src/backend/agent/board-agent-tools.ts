@@ -133,7 +133,7 @@ export const BOARD_AGENT_TOOL_DEFINITIONS = [
   {
     name: "board_update",
     description:
-      "Update or complete (completed: true) an unreleased Backlog or not-yet-dispatched Scheduled card in an open member channel. startAt: null clears Backlog start; releasing without startAt auto-schedules. Releasing, editing, or completing a scheduled card needs a local person turn or lead routine (external: true cards need a local person turn only); released, completed, and external cards cannot carry awaiting-mixed-models.",
+      "Update or complete (completed: true) an unreleased Backlog or not-yet-dispatched Scheduled card in an open member channel. startAt: null clears Backlog start; releasing without startAt auto-schedules. Releasing, editing, or completing a scheduled card needs a local person turn or lead routine (external: true cards need a local person turn only); released, completed, and external cards cannot carry awaiting-mixed-models. The channel lead may also pass only completed: true on a channel-stopped card with nothing running, which cancels its stopped tasks.",
     shape: boardUpdateToolSchema.shape,
   },
 ] as const;
@@ -387,7 +387,21 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
   const channel = requireMemberOpenChannel(channels, existingRow.channelId, senderAgentId);
   if (existingRow.cancelledAt !== null) throw new Error(sourceText("error.backend.boardCardCancelled"));
   if (existingRow.completedAt !== null) throw new Error("This card is already completed and cannot be edited here.");
-  if (existingRow.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
+  if (existingRow.requestMessageId !== null) {
+    // The one change a dispatched card takes: its channel lead closing it after the work stopped.
+    const completesOnly = args.completed === true && Object.values(args).filter((v) => v !== undefined).length === 2;
+    if (!completesOnly || !board.canLeadCloseStopped(existingRow.channelId, args.cardId, senderAgentId)) {
+      throw new Error(sourceText("error.backend.boardCardDispatched"));
+    }
+    const closed = yield* board
+      .closeStoppedForLead(existingRow.channelId, args.cardId, senderAgentId, actor)
+      .pipe(
+        Effect.mapError((failure) =>
+          failure.cause instanceof Error ? failure.cause : new Error(String(failure.cause)),
+        ),
+      );
+    return openBotToolResult({ result: "updated", card: toAgentBoardCard(closed, board.cardOrigins().get(closed.id)) });
+  }
 
   const parentRow = existingRow.parentId ? board.cardById(existingRow.parentId) : null;
   const isExternal = existingRow.external || Boolean(parentRow?.external);

@@ -615,6 +615,10 @@ whether it could go upstream as a pull request). Update its status when it merge
   or Scheduled leaf card complete (`status: "done"`), clearing `released`, `startAt`, and `awaiting-mixed-models`
   and rolling up parent completion when all required subtasks are done; scheduled cards require a local person
   turn or the channel lead's scheduled routine, and `external: true` cards require a local person turn only.
+  One dispatched case is allowed: the channel lead, in any turn that is not external, completes a
+  `channel-stopped` card with only stopped, completed or cancelled tasks, and nothing queued, running or waiting
+  anywhere in their task trees, because the cancel reaches the whole tree (`canLeadCloseStopped`). The
+  `lead-closed` tag stops reconciliation from deriving the card's status from its cancelled tasks.
 - Waiting cards stay open after a message (Mike, 2026-12-28). `ask_ui` cards, `ask_user` and Claude
   `AskUserQuestion` questions and API key forms are no longer closed by a new message
   (`staysOpenAfterMessage` in `src/backend/agent/attention-registry.ts`). The agent is told that the

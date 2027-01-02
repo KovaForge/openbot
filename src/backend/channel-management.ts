@@ -111,6 +111,13 @@ export interface ChannelBoardToolPort {
     actor: { personId: string; name: string },
     access?: ChannelBoardUpdateAccess,
   ): Effect.Effect<ChannelBoardToolCard, unknown>;
+  canLeadCloseStopped(channelId: string, cardId: string, agentId: string): boolean;
+  closeStoppedForLead(
+    channelId: string,
+    cardId: string,
+    agentId: string,
+    actor: { personId: string; name: string },
+  ): Effect.Effect<ChannelBoardToolCard, unknown>;
 }
 
 export type ChannelChangeNote = (agent: string, person: string) => string;

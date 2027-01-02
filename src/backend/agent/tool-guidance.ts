@@ -222,7 +222,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "board_list":
     case "board_create":
     case "board_update":
-      return "Use openbot.board_list to inspect non-cancelled Board cards in open member channels; filter by channelId, tag, status, or dedupeKeyPrefix before creating cards. Pass a stable dedupeKey to openbot.board_create to avoid duplicates. released: true needs a local person turn or lead routine and forbids awaiting-mixed-models. openbot.board_update edits Backlog/Scheduled cards or marks them done with completed: true (outside cards need a local person turn).";
+      return "Use openbot.board_list to inspect non-cancelled Board cards in open member channels; filter by channelId, tag, status, or dedupeKeyPrefix before creating cards. Pass a stable dedupeKey to openbot.board_create to avoid duplicates. released: true needs a local person turn or lead routine and forbids awaiting-mixed-models. openbot.board_update edits Backlog/Scheduled cards or marks them done with completed: true (outside cards need a local person turn). A channel's lead may also pass only completed: true for a channel-stopped card whose work has shipped and has nothing running.";
     default:
       return "";
   }

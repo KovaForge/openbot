@@ -190,6 +190,91 @@ describe("board agent tools", () => {
     expect(boardAgentToolErrorMessage("board_create", new Error("bad"))).toContain("bad");
   });
 
+  it("lets only the channel lead close a stopped dispatched card, without running it again", async () => {
+    const h = await createHarness();
+    const channelId = await h.createChannel("Gamma", ["lead-1", "member-2"]);
+    const task = (id: string, state: "paused" | "failed" | "running") => ({
+      id: `task-${id}`,
+      channelId,
+      parentTaskId: null,
+      rootTaskId: `task-${id}`,
+      ownerAgentId: "member-2",
+      requestMessageId: `msg-${id}`,
+      instruction: id,
+      attachmentDraftIds: [],
+      expectedResult: "Done",
+      sourceMessageIds: [`msg-${id}`],
+      dependencies: [],
+      resources: [],
+      state,
+      revision: 1,
+      assignmentCount: 0,
+      error: null,
+    });
+    const message = (id: string, sequence: number) => ({
+      id: `msg-${id}`,
+      channelId,
+      sequence,
+      author: { kind: "member" as const, id: "local-owner", name: "Owner" },
+      taskId: `task-${id}`,
+      superseded: false,
+      message: {
+        id: `msg-${id}`,
+        author: "user" as const,
+        text: id,
+        createdAt: "2026-12-25T01:00:00.000Z",
+        status: "completed" as const,
+      },
+    });
+    h.channels.store.update(h.channels.store.get(channelId), {
+      messages: [message("shipped", 1), message("live", 2)],
+      tasks: [task("shipped", "paused"), task("live", "paused")],
+    });
+    await Effect.runPromise(h.board.reconcileAll());
+    const owner = { personId: "local-owner", name: "Owner" };
+    const cardFor = (id: string) => {
+      const card = h.board.snapshot(owner).cards.find((item) => item.requestMessageId === `msg-${id}`);
+      if (!card) throw new Error(`No card for ${id}`);
+      return card;
+    };
+    const shipped = cardFor("shipped");
+    const live = cardFor("live");
+    expect(shipped.status).toBe("needs_you");
+    h.channels.store.update(h.channels.store.get(channelId), { tasks: [task("live", "running")] });
+
+    const complete = (cardId: string, sender: string, access: BoardAgentTurnAccess, extra: object = {}) =>
+      h.invoke("board_update", { cardId, completed: true, ...extra }, sender, access);
+    await expect(complete(shipped.id, "member-2", AGENT_ACCESS)).rejects.toThrow();
+    await expect(complete(shipped.id, "member-2", PERSON_ACCESS)).rejects.toThrow();
+    await expect(complete(shipped.id, "lead-1", EXTERNAL_ACCESS)).rejects.toThrow();
+    await expect(complete(shipped.id, "lead-1", { ...AGENT_ACCESS, outsideBoard: true })).rejects.toThrow();
+    await expect(complete(shipped.id, "lead-1", AGENT_ACCESS, { title: "Renamed" })).rejects.toThrow();
+    await expect(complete(live.id, "lead-1", AGENT_ACCESS)).rejects.toThrow();
+
+    // A follow-up gives the resumed root a new request while a stopped subtask keeps the card's.
+    const followUp = {
+      ...task("shipped", "running"),
+      id: "task-follow-up",
+      rootTaskId: "task-follow-up",
+      requestMessageId: "msg-live",
+    };
+    const subtask = { ...task("shipped", "paused"), parentTaskId: followUp.id, rootTaskId: followUp.id };
+    h.channels.store.update(h.channels.store.get(channelId), { tasks: [followUp, subtask] });
+    await expect(complete(shipped.id, "lead-1", AGENT_ACCESS)).rejects.toThrow();
+    expect(h.channels.store.tasks(channelId).find((item) => item.id === followUp.id)?.state).toBe("running");
+    h.channels.store.update(h.channels.store.get(channelId), { tasks: [{ ...followUp, state: "completed" }] });
+
+    const closed = parseOutput(await complete(shipped.id, "lead-1", AGENT_ACCESS));
+    expect(closed.card.status).toBe("done");
+
+    // Reconciling again must neither reopen nor cancel the card, and nothing is left to continue.
+    await Effect.runPromise(h.board.reconcileAll());
+    h.board.reconcileCompletions(channelId);
+    expect(cardFor("shipped").status).toBe("done");
+    expect(h.channels.store.tasks(channelId).find((item) => item.id === "task-shipped")?.state).toBe("cancelled");
+    expect(cardFor("live").status).toBe("in_progress");
+  });
+
   it("scopes board_list to non-archived member channels and filters cards", async () => {
     const h = await createHarness();
     const chA = await h.createChannel("Alpha", ["lead-1", "member-2"]);
