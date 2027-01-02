@@ -100,7 +100,7 @@ export const messages = {
   "conversation.sidePanel.pane.files": "檔案",
   "conversation.sidePanel.pane.threads": "討論串",
   "conversation.threads.routine.bar": "例行任務討論串：{name}",
-  "conversation.threads.routine.replyHere": "在此討論串回覆",
+  "conversation.threads.routine.replyHere": "在此討論串中回覆",
   "conversation.threads.routine.goMain": "前往主聊天",
   "conversation.threads.routine.mainPlaceholder": "傳送到主聊天",
   "conversation.threads.routine.reference": "關於例行任務討論串「{name}」：",
