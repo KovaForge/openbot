@@ -20,6 +20,28 @@ function when(value: string): string {
   return Number.isNaN(at) ? "" : DAY.format(at);
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+const DROP = "M10 1.4C13 6 18.2 10.8 18.2 16.2a8.2 8.2 0 0 1-16.4 0C1.8 10.8 7 6 10 1.4z";
+
+// A blood drop filled to the share of passed checks.
+function vial(filled: number): SVGSVGElement {
+  const shape = (name: string, attributes: Record<string, string>) => {
+    const node = document.createElementNS(SVG, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    return node;
+  };
+  const level = shape("path", { class: "level", d: "M-4 2c3-2 6-2 9 0s6 2 9 0 6-2 9 0v26H-4z" });
+  level.style.transform = `translateY(${filled === 1 ? -3 : (1 - filled) * 22 + 1}px)`;
+  const clip = shape("g", { "clip-path": "url(#bm-drop)" });
+  clip.append(level);
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", "vial");
+  svg.setAttribute("viewBox", "0 0 20 25");
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(clip, shape("path", { class: "out", d: DROP }));
+  return svg;
+}
+
 export function passed(outcome: BloodOutcome): number {
   return outcome.checks.filter((check) => check.passed).length;
 }
@@ -188,8 +210,7 @@ export function createSide(api: BloodMissionApi, names: SideNames, open: (decisi
   function outcomeRow(outcome: BloodOutcome): HTMLElement {
     const done = passed(outcome);
     const total = outcome.checks.length;
-    const level = el("i");
-    level.style.transform = `scaleY(${outcome.state === "delivered" ? 1 : total ? done / total : 0})`;
+    const filled = outcome.state === "delivered" ? 1 : total ? done / total : 0;
     const status =
       outcome.state === "delivered"
         ? `${outcome.owner}, delivered ${when(outcome.deliveredAt ?? outcome.updatedAt)}`
@@ -197,7 +218,7 @@ export function createSide(api: BloodMissionApi, names: SideNames, open: (decisi
     const button = el(
       "button",
       { type: "button", "data-outcome": outcome.id, "aria-expanded": String(expanded === outcome.id) },
-      el("span", { class: "vial", "aria-hidden": "true" }, level),
+      vial(filled),
       el(
         "span",
         {},

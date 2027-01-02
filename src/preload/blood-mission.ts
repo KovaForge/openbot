@@ -31,15 +31,6 @@ import {
 } from "./conversation-decoding";
 import { decodeServers, decodeTeamMembers } from "./team-decoding";
 
-if (window.localStorage.getItem("openbot:blood-mission:blood") === "off") {
-  const mark = new MutationObserver(() => {
-    if (!document.documentElement) return;
-    document.documentElement.setAttribute("data-plain", "");
-    mark.disconnect();
-  });
-  mark.observe(document, { childList: true });
-}
-
 const query = new URLSearchParams(window.location.search);
 const serverId = query.get("server") ?? LOCAL_SERVER_ID;
 const agent = IPC_ENDPOINTS.agent;

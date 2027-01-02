@@ -6,29 +6,49 @@
     <title>OpenBot Blood</title>
   </head>
   <body data-layout="mission" data-tab="chat">
+    <svg class="defs" aria-hidden="true">
+      <clipPath id="bm-drop"><path d="M10 1.4C13 6 18.2 10.8 18.2 16.2a8.2 8.2 0 0 1-16.4 0C1.8 10.8 7 6 10 1.4z" /></clipPath>
+    </svg>
     <header class="top">
       <div class="brand">
-        <button type="button" class="drop" data-drop aria-pressed="true" aria-label="Blood Mode" title="Blood Mode">
-          <svg viewBox="0 0 20 25" aria-hidden="true"><path class="out" d="M10 1.4C13 6 18.2 10.8 18.2 16.2a8.2 8.2 0 0 1-16.4 0C1.8 10.8 7 6 10 1.4z" /></svg>
+        <button type="button" class="drop" data-drop popovertarget="server" aria-label="Server status" title="Server status">
+          <svg viewBox="0 0 20 25" aria-hidden="true">
+            <g clip-path="url(#bm-drop)"><path class="level" d="M-4 2c3-2 6-2 9 0s6 2 9 0 6-2 9 0v26H-4z" /></g>
+            <path class="out" d="M10 1.4C13 6 18.2 10.8 18.2 16.2a8.2 8.2 0 0 1-16.4 0C1.8 10.8 7 6 10 1.4z" />
+          </svg>
         </button>
         <span>Mission Control</span>
       </div>
       <p class="connection" role="status" data-connection>Connecting</p>
+      <button type="button" class="find" data-search aria-label="Search everything" title="Search everything (Ctrl+K)">
+        <i data-glyph="search"></i><span>Search everything</span><kbd>Ctrl K</kbd>
+      </button>
       <button type="button" class="need-pill" data-pill hidden></button>
-      <button type="button" class="motion" data-search title="Search (Ctrl+K)">Search</button>
       <nav class="seg layouts" aria-label="Layout">
-        <button type="button" data-lay="overview" aria-pressed="false">Overview</button>
-        <button type="button" data-lay="mission" aria-pressed="true">Mission</button>
-        <button type="button" data-lay="focus" aria-pressed="false">Focus</button>
+        <button type="button" data-lay="overview" aria-pressed="false" aria-label="Overview"><i data-glyph="network"></i><span>Overview</span></button>
+        <button type="button" data-lay="mission" aria-pressed="true" aria-label="Mission"><i data-glyph="heart-pulse"></i><span>Mission</span></button>
+        <button type="button" data-lay="focus" aria-pressed="false" aria-label="Focus"><i data-glyph="message-square"></i><span>Focus</span></button>
       </nav>
-      <button type="button" class="motion" data-motion aria-pressed="false">Motion off</button>
+      <button type="button" class="tool" data-menu popovertarget="menu" aria-label="Look and effects" title="Look and effects"><i data-glyph="settings"></i></button>
     </header>
+    <div id="server" popover></div>
+    <div id="menu" popover>
+      <fieldset class="seg">
+        <legend>Theme</legend>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+      </fieldset>
+      <button type="button" class="item" data-motion aria-pressed="false">Circulation motion<span></span></button>
+      <button type="button" class="item" data-hold-typing aria-pressed="true">Pause event flow while typing<span></span></button>
+    </div>
+    <p class="hidden-status" role="status" data-heat-status></p>
     <main>
       <nav class="map" data-map aria-label="Agents and channels">
         <div class="map-scroll">
           <div class="map-page" data-map-page>
             <svg class="vessels" data-vessels aria-hidden="true"></svg>
             <div class="heart" data-heart aria-hidden="true"><canvas data-atria></canvas><canvas data-ventricles></canvas></div>
+            <button type="button" class="server-hit" data-server-hit popovertarget="server" aria-label="Open server status" title="Server status"></button>
             <div class="vitals" data-vitals></div>
             <div class="rows" data-map-rows></div>
             <div class="cells" data-cells aria-hidden="true"></div>
@@ -51,10 +71,11 @@
           <button type="button" class="latest" data-latest hidden>Latest</button>
           <div class="files" data-files hidden></div>
           <form class="comp">
-            <button type="button" class="tool" data-attach aria-label="Attach files" title="Attach files"></button>
-            <button type="button" class="tool" data-mic aria-label="Dictate" title="Dictate" aria-pressed="false"></button>
             <textarea rows="1" aria-label="Message"></textarea>
             <div class="tools">
+              <button type="button" class="tool" data-attach aria-label="Attach files" title="Attach files"></button>
+              <button type="button" class="tool" data-mic aria-label="Dictate" title="Dictate" aria-pressed="false"></button>
+              <div class="picker" data-picker></div>
               <button type="button" class="stop" data-stop hidden></button>
               <button type="submit" class="send">Send</button>
             </div>

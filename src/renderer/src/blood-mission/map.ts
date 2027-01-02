@@ -53,11 +53,14 @@ export function createMap({ open, decide, outcome }: MapActions) {
   const rows = required<HTMLElement>("[data-map-rows]");
   const vitals = required<HTMLElement>("[data-vitals]");
   const vessels = required<SVGSVGElement>("[data-vessels]");
+  const serverHit = required<HTMLElement>("[data-server-hit]");
   const heart = required<HTMLElement>("[data-heart]");
   const ventricles = required<HTMLCanvasElement>("[data-ventricles]");
   const atria = required<HTMLCanvasElement>("[data-atria]");
   const light = matchMedia("(prefers-color-scheme: light)");
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  // The theme chosen in the window wins over the system one.
+  const isLight = () => (document.documentElement.style.colorScheme || (light.matches ? "light" : "dark")) === "light";
 
   const packets = createPackets(required<HTMLElement>("[data-cells]"));
   const shown = new Map<string, { status: BloodWorkStatus; streaming: boolean }>();
@@ -282,17 +285,21 @@ export function createMap({ open, decide, outcome }: MapActions) {
     const band = overview ? Math.max(320, Math.min(500, width * 0.4)) : 96;
     map.style.setProperty("--band", `${band}px`);
     const tops = [...rows.querySelectorAll<HTMLElement>(".ch, .ag")].map((element) => element.offsetTop);
-    const key = [width, page.offsetHeight, devicePixelRatio, light.matches, layout, ...tops].join();
+    const key = [width, page.offsetHeight, devicePixelRatio, isLight(), layout, ...tops].join();
     const scale = overview ? (band > 415 ? 1.4 : 1.2) : spine ? 0.3 : 0.78;
     const hx = overview ? 25 : 5;
     const hy = overview ? 98 : spine ? 17 : 6;
     heart.style.width = `${220 * scale}px`;
     heart.style.height = `${240 * scale}px`;
     heart.style.transform = `translate(${hx}px, ${hy}px)`;
-    const art = [scale, light.matches, devicePixelRatio].join();
+    serverHit.style.left = `${hx + 28 * scale}px`;
+    serverHit.style.top = `${hy + 30 * scale}px`;
+    serverHit.style.width = `${132 * scale}px`;
+    serverHit.style.height = `${143 * scale}px`;
+    const art = [scale, isLight(), devicePixelRatio].join();
     if (art !== painted) {
       painted = art;
-      paintHeart(scale, ventricles, atria, light.matches);
+      paintHeart(scale, ventricles, atria, isLight());
     }
     if (key === geometry) {
       recolor();

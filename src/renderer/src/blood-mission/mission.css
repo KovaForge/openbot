@@ -101,13 +101,14 @@ time {
   width: 20px;
   height: 25px;
 }
-.drop .out {
+.drop .level {
   fill: var(--bm-blood);
+  transform: translateY(calc(16px - 4px * var(--bm-level)));
+}
+.drop .out {
+  fill: none;
   stroke: currentcolor;
   stroke-width: 1.6px;
-}
-:root[data-plain] .drop .out {
-  fill: none;
 }
 .connection {
   color: var(--bm-muted);
@@ -158,12 +159,6 @@ main > * {
   contain: strict;
   --artery: var(--bm-artery);
   --wall: var(--bm-wall);
-  --active: var(--bm-active);
-  --active-wall: var(--bm-active-wall);
-  --pipe: 6px;
-  --tip: 3.5px;
-}
-:root:not([data-plain]) .map {
   --pipe: 9px;
   --tip: 5px;
   --active: var(--bm-active-blood);
@@ -190,6 +185,15 @@ main > * {
 }
 .vessels {
   overflow: visible;
+}
+.server-hit {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bm-radius-round);
+  background: transparent;
+  cursor: pointer;
 }
 .heart {
   transform-origin: 0 0;
@@ -961,22 +965,20 @@ main > * {
   color: var(--bm-bruise);
 }
 .vial {
-  position: relative;
   flex: none;
-  width: 14px;
-  height: 22px;
-  border: 1.5px solid var(--vessel);
-  border-radius: var(--bm-radius-round);
-  overflow: hidden;
+  width: 20px;
+  height: 25px;
 }
-.vial i {
-  position: absolute;
-  inset: 0;
-  background: var(--vessel);
-  transform-origin: 50% 100%;
+.vial .out {
+  fill: none;
+  stroke: var(--vessel);
+  stroke-width: 1.7px;
+}
+.vial .level {
+  fill: var(--vessel);
 }
 .more {
-  padding: 0 4px 12px 29px;
+  padding: 0 4px 12px 35px;
   color: var(--bm-muted);
   font-size: var(--bm-size-detail);
 }
@@ -1135,13 +1137,19 @@ main > * {
   color: var(--bm-on-blood);
 }
 .stop {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
   height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--bm-blood);
-  border-radius: var(--bm-radius);
+  background: var(--bm-blood);
+  border-radius: var(--bm-radius-round);
+}
+.stop i {
+  width: 11px;
+  height: 11px;
+  background: var(--bm-on-blood);
+  border-radius: var(--bm-radius-small);
 }
 .files {
   display: flex;
@@ -1251,4 +1259,169 @@ dialog input {
 }
 .cell[data-kind="delivered"] {
   background: var(--bm-done);
+}
+
+.defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.hidden-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.connection[data-state="online"] {
+  visibility: hidden;
+  width: 0;
+  margin: 0;
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  width: min(420px, 34vw);
+  height: 34px;
+  margin-inline: auto;
+  padding: 0 10px;
+  color: var(--bm-muted);
+  border: 1px solid var(--bm-line-strong);
+  border-radius: var(--bm-radius);
+}
+.find:hover {
+  color: var(--bm-text);
+  border-color: var(--bm-faint);
+}
+.find span {
+  flex: 1;
+}
+kbd {
+  padding: 0 5px;
+  color: var(--bm-muted);
+  background: var(--bm-raise);
+  border-radius: var(--bm-radius-small);
+  font: 500 var(--bm-size-tiny) / 18px var(--bm-mono);
+}
+.connection[data-state="offline"] ~ .find {
+  margin-inline: 0;
+}
+.layouts button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+[popover] {
+  inset: auto;
+  top: 56px;
+  margin: 0;
+  width: 290px;
+  padding: 10px;
+  color: var(--bm-text);
+  background: var(--bm-panel);
+  border: 1px solid var(--bm-line-strong);
+  border-radius: var(--bm-radius-large);
+}
+#menu {
+  right: 12px;
+}
+#server {
+  left: 12px;
+}
+[popover] p {
+  margin-bottom: 8px;
+  color: var(--bm-muted);
+}
+#server strong {
+  display: block;
+  margin-bottom: 8px;
+}
+[popover] .seg {
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+  border: 0;
+  background: var(--bm-bg);
+}
+[popover] legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  color: var(--bm-muted);
+}
+[popover] .seg button {
+  flex: 1;
+  text-align: center;
+}
+.item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--bm-radius);
+}
+.item:hover {
+  background: var(--bm-raise);
+}
+.item span {
+  color: var(--bm-muted);
+  font-family: var(--bm-mono);
+}
+.ava {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--bm-on-blood);
+  background: var(--bm-blood);
+  border-radius: var(--bm-radius-round);
+  font-weight: 700;
+}
+.picker {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  margin-inline-start: auto;
+}
+.picker select {
+  min-width: 0;
+  max-width: 180px;
+  padding: 4px 2px;
+  font: inherit;
+  font-size: var(--bm-size-detail);
+  color: var(--bm-muted);
+  background: var(--bm-panel);
+  border: 0;
+  border-radius: var(--bm-radius);
+}
+.comp {
+  flex-direction: column;
+  align-items: stretch;
+}
+.comp textarea {
+  flex: none;
+  width: 100%;
+}
+@media (max-width: 1179px) {
+  .layouts span {
+    display: none;
+  }
+}
+@media (max-width: 859px) {
+  .find {
+    width: 34px;
+    margin-inline: auto 0;
+    padding: 0 8px;
+    border: 0;
+  }
+  .find span,
+  .find kbd {
+    display: none;
+  }
+  .picker select {
+    max-width: 90px;
+  }
 }
