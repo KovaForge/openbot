@@ -32,6 +32,9 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   (`openbot-fork-switch delay [seconds]`, default `OPENBOT_FORK_DELAY_SECONDS=300`) and **Reload now**
   (`openbot-fork-switch proceed`) actions. New agent activity during the countdown pauses the reload
   and waits for idle again; `--now` skips both the idle wait and the countdown.
+- **Board rows-read guard.** `src/backend/channel-board-rows-read.test.ts` fails when a Board read returns
+  more rows as the channel history grows, or when its query plan walks the messages, tasks, assignments or
+  events of a channel. A new narrow index for those tables must be added to `NARROW_SEARCH` in the test.
 - **Side threads setting (OBIP034).** `sideThreads` preference, on by default. Off: `AgentTasks` refuses
   create, prepare and branch, `sendMessage` refuses typing into an ordinary thread, agents lose `start_task`,
   and the server drops `agent-queue-task-v1` and the branch capability, which other clients read as off

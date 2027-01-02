@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
+import type { StallStackEpisodeSettings } from "./main-stall-stack-episodes";
 
 const BEAT_INTERVAL_MS = 250;
 const STACKS_FILE = "main-stall-stacks.ndjson";
@@ -9,25 +10,21 @@ const GIB = 1024 ** 3;
 
 const logger = createOpenBotLogger("main-stall-stack");
 
-export interface MainStallStackThresholds {
-  stallMs: number;
-  stalledRssBytes: number;
-  runawayRssBytes: number;
-  samples: number;
-  sampleGapMs: number;
-  episodeGapMs: number;
-  maxEpisodes: number;
+export interface MainStallStackThresholds extends StallStackEpisodeSettings {
   maxBytes: number;
 }
 
 const MAIN_STALL_STACK_DEFAULTS: MainStallStackThresholds = {
-  stallMs: 3_000,
+  stallMs: 1_000,
   stalledRssBytes: 0,
   runawayRssBytes: 3 * GIB,
-  samples: 5,
-  sampleGapMs: 1_000,
+  stallSamples: 2,
+  stallSampleGapMs: 250,
+  memorySamples: 5,
+  memorySampleGapMs: 1_000,
   // A day with many freezes must still be recorded. The file rotates at maxBytes.
-  episodeGapMs: 30_000,
+  stallEpisodeGapMs: 30_000,
+  memoryEpisodeGapMs: 10 * 60_000,
   maxEpisodes: 200,
   maxBytes: 256 * 1024,
 };

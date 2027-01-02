@@ -12,18 +12,19 @@ const NEVER_BYTES = Number.MAX_SAFE_INTEGER;
 const RECORD_DEADLINE_MS = 20_000;
 const QUIET_WINDOW_MS = 4_000;
 const BLOCK_MS = 5_000;
+const SHORT_BLOCK_MS = 1_800;
 const WARM_UP_MS = 300;
 const CALIBRATION_MS = 1_000;
 
-type Scenario = "stall" | "memory" | "quiet";
+type Scenario = "stall" | "short" | "memory" | "quiet";
 
 const [scenarioArgument, workerPath, logsDirectory, marker] = process.argv.slice(2);
 if (!workerPath || !logsDirectory || !marker)
   throw new Error("Pass a scenario, a worker path, a logs folder and a marker.");
 
 function readScenario(value: string | undefined): Scenario {
-  if (value === "stall" || value === "memory" || value === "quiet") return value;
-  throw new Error("The scenario must be stall, memory or quiet.");
+  if (value === "stall" || value === "short" || value === "memory" || value === "quiet") return value;
+  throw new Error("The scenario must be stall, short, memory or quiet.");
 }
 
 const scenario = readScenario(scenarioArgument);
@@ -32,22 +33,24 @@ const THRESHOLDS: Record<Scenario, Partial<MainStallStackThresholds>> = {
   stall: {
     stallMs: 1_000,
     runawayRssBytes: NEVER_BYTES,
-    samples: 3,
-    sampleGapMs: 300,
+    stallSamples: 3,
+    stallSampleGapMs: 300,
+    maxEpisodes: 1,
+  },
+  short: {
+    runawayRssBytes: NEVER_BYTES,
     maxEpisodes: 1,
   },
   memory: {
     stallMs: NEVER_BYTES,
     stalledRssBytes: NEVER_BYTES,
     runawayRssBytes: 0,
-    samples: 3,
-    sampleGapMs: 300,
+    memorySamples: 3,
+    memorySampleGapMs: 300,
     maxEpisodes: 1,
   },
   quiet: {
-    stallMs: 3_000,
-    samples: 1,
-    sampleGapMs: 0,
+    stallSamples: 1,
     maxEpisodes: 1,
   },
 };
@@ -64,10 +67,10 @@ function growHeapInTightLoop(maxIterations: number, maxMs: number) {
   return iterations;
 }
 
-function iterationsForBlock(): number {
+function iterationsForBlock(blockMs: number): number {
   growHeapInTightLoop(Number.POSITIVE_INFINITY, WARM_UP_MS);
   const iterations = growHeapInTightLoop(Number.POSITIVE_INFINITY, CALIBRATION_MS);
-  return Math.round((iterations * BLOCK_MS) / CALIBRATION_MS);
+  return Math.round((iterations * blockMs) / CALIBRATION_MS);
 }
 
 function countTimerTicks(state: { ticks: number }): ReturnType<typeof setInterval> {
@@ -85,7 +88,8 @@ async function waitForRecord(path: string, windowMs: number): Promise<void> {
   }
 }
 
-const blockIterations = scenario === "stall" ? iterationsForBlock() : 0;
+const blockMs = { stall: BLOCK_MS, short: SHORT_BLOCK_MS, memory: 0, quiet: 0 }[scenario];
+const blockIterations = blockMs > 0 ? iterationsForBlock(blockMs) : 0;
 const capture = MainStallStackCapture.start({
   workerPath,
   logsDirectory,
