@@ -217,4 +217,6 @@ export interface SetMessageReactionInput {
 export interface RespondToPromptInput {
   requestId: string | number;
   answers: Record<string, string[]>;
+  /** An API key form only: the person asks the agent to get the key itself. Not an answer. */
+  handOver?: true;
 }

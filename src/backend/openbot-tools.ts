@@ -303,6 +303,11 @@ export const removeApiKeyToolSchema = z.strictObject({
   confirm: z.string().optional(),
 });
 
+export const closeCardToolSchema = z.strictObject({
+  blockId: z.string().min(1).max(128).describe("Card ID from the card's result or open-card note."),
+  reason: z.string().trim().min(1).max(80).describe("Short plain text in the user's language, e.g. Done another way."),
+});
+
 export const sendGmailDraftToolSchema = z.strictObject({
   draftId: z
     .string()
@@ -997,6 +1002,12 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
     name: "remove_api_key",
     description: "Delete a saved API key on user request.",
     shape: removeApiKeyToolSchema.shape,
+  },
+  {
+    name: "close_card",
+    description:
+      "Close a card that you opened in this chat and that is no longer needed (key form, ask_ui or question card). The card shows your reason. It is not an answer and not an approval.",
+    shape: closeCardToolSchema.shape,
   },
   {
     name: "suggest_marketplace_app",

@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/uiBlock";
 
 export const messages = {
+  "uiBlock.handOver": "代わりに取得して",
   "uiBlock.status.waiting": "対応待ち",
   "uiBlock.outcome.autoAllowed": "{outcome}（許可どおり確認なし）",
   "uiBlock.confirm.autoActionClock": "{action} · {time}",

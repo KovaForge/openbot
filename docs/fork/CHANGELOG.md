@@ -21,6 +21,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+| [Key forms can hand the job to the agent, and finished cards go away](#key-forms-can-hand-the-job-to-the-agent-and-finished-cards-go-away) | [OBIP030](../proposals/OBIP030-key-card-handover-and-agent-close.md) | Merged | Issue first |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
@@ -99,6 +100,14 @@ staying stuck on an unreachable port.
 - Status: Merged
 - Upstream PR: Not sent yet. Upstream `main` has no local daemon client, so the fix belongs in
   [#20658](https://github.com/openbot-hub/openbot/pull/20658) once that branch is rebased.
+
+## Key forms can hand the job to the agent, and finished cards go away
+
+2027-01-01. A form that asks for an API key has a button, "Get it for me": the card closes and the agent
+gets the key itself, leaving sign-in steps to you and never showing the value. An agent can close a card
+of its own that is no longer needed, with a reason on the card, which never counts as your answer or
+approval. A key form also closes by itself when the key is saved another way. Status: Merged.
+Upstream PR: Issue first. Details: [OBIP030](../proposals/OBIP030-key-card-handover-and-agent-close.md).
 
 ## Fork pages and the sidebar activity pill have their styling again
 

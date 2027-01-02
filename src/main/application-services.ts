@@ -4715,6 +4715,7 @@ export async function createApplicationServices({
   });
   service.armRoutines();
   vault.onChanged(() => service.notifyVaultChanged());
+  vault.onPersonSavedApiKey(() => service.closeSavedKeyForms());
   let sentNearStatus = "";
   nearWallet.onChanged((status) => {
     const next = JSON.stringify(status);

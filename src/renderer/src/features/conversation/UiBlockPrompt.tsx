@@ -85,7 +85,13 @@ function createSubmission(props: UiBlockPromptProps) {
   };
   const busy = () => submission()?.phase === "sending";
   let sending = sent !== undefined;
-  async function send(answers: Parameters<PromptAnswer>[0], state: UiBlockState, vault = false, skipped = false) {
+  async function send(
+    answers: Parameters<PromptAnswer>[0],
+    state: UiBlockState,
+    vault = false,
+    skipped = false,
+    handOver = false,
+  ) {
     if (sending || !props.onAnswer || current().status !== "pending") return;
     sending = true;
     change({ phase: "sending" });
@@ -94,6 +100,7 @@ function createSubmission(props: UiBlockPromptProps) {
     try {
       accepted = await props.onAnswer(answers, {
         skipped,
+        handOver,
         state,
         onError(cause) {
           failure = cause;
@@ -174,11 +181,25 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
     if (busy() || error() !== undefined) props.onUnsentPreviewChange?.(unsentPreview());
   }
 
-  function skip() {
-    const cancelled: Parameters<PromptAnswer>[0] = {};
-    for (const { id } of uiBlockFallbackQuestions(props.block.spec)) cancelled[id] = [];
-    void send(cancelled, { status: "closed" }, false, true);
+  function noAnswers(): Parameters<PromptAnswer>[0] {
+    const empty: Parameters<PromptAnswer>[0] = {};
+    for (const { id } of uiBlockFallbackQuestions(props.block.spec)) empty[id] = [];
+    return empty;
   }
+  function skip() {
+    void send(noAnswers(), { status: "closed" }, false, true);
+  }
+  function handOver() {
+    const agent = props.agents.find((entry) => entry.id === props.agentId)?.name ?? "";
+    void send(
+      noAnswers(),
+      { status: "closed", outcome: t("status.agent.apiKeyHandedOver", { agent }) },
+      false,
+      false,
+      true,
+    );
+  }
+  const offerHandOver = () => (props.block.handOver && props.onAnswer ? handOver : undefined);
   const decline = () => (props.onAnswer ? skip : undefined);
   const apiKeyRequest = createMemo(() => apiKeyRequestOf(props.block));
 
@@ -266,6 +287,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
             busy={busy()}
             onSave={props.onAnswer ? saveVaultItem : undefined}
             onSkip={decline()}
+            onHandOver={offerHandOver()}
             onUnsavedKeyChange={props.onUnsavedKeyChange}
             elementRef={register}
           />
@@ -331,6 +353,7 @@ export function UiBlockPrompt(props: UiBlockPromptProps) {
         confirmingActionId={props.confirmingActionId}
         onConfirmingChange={props.onConfirmingChange}
         onSkip={decline()}
+        onHandOver={offerHandOver()}
         elementRef={register}
         renderPreview={renderPreview}
       />

@@ -878,6 +878,7 @@ function QuestionPromptCard(props: QuestionPromptBubbleProps) {
 
   const statusTitle = () => {
     const closed = resolution();
+    if (closed?.status === "cancelled" && closed.closedNote) return sourceText(closed.closedNote);
     if (closed?.status === "cancelled")
       return t(closed.closedBy === "message" ? "status.agent.uiBlockClosedByMessage" : "prompt.question.cancelled");
     if (closed?.status === "expired") return t("prompt.question.expired");
@@ -900,6 +901,7 @@ function QuestionPromptCard(props: QuestionPromptBubbleProps) {
       if (answered()) return givenText(question()) ?? t("prompt.question.skipped");
       const closed = resolution();
       if (closed?.status === "expired") return t("uiBlock.outcome.expired");
+      if (closed?.status === "cancelled" && closed.closedNote) return sourceText(closed.closedNote);
       return closed?.status === "cancelled" && closed.closedBy === "message"
         ? t("status.agent.uiBlockClosedByMessage")
         : t("uiBlock.outcome.closed");

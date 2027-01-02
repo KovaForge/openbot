@@ -187,6 +187,8 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "message_task":
     case "close_task":
       return "start_task per independent multi-step/background job (not immediate work or conflicting file edits). Pass repository (absolute git repo path) for parallel code edits in one repo so each task gets its own worktree and branch. Reuse via message_task; summarize in 1 line, end turn (no polling). Don't repeat shown reports; link via chatLink.";
+    case "close_card":
+      return "Close only your own card in this chat, when the matter no longer needs the user. A closed card is never an answer or an approval.";
     case "request_api_key":
     case "list_api_keys":
     case "save_api_key":

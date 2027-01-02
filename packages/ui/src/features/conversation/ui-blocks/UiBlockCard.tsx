@@ -24,6 +24,8 @@ export interface UiBlockCardProps extends Pick<UiBlockState, "status"> {
   outcomeIcon?: JSX.Element | undefined;
   error?: string | undefined;
   onSkip?: (() => void) | undefined;
+  /** Asks the agent to get what the card asks for. */
+  onHandOver?: (() => void) | undefined;
   onOpen?: ((trigger: HTMLElement) => void) | undefined;
   openLabel?: string | undefined;
   actions?: JSX.Element | undefined;
@@ -74,7 +76,8 @@ export function UiBlockCard(props: UiBlockCardProps) {
   const settled = () => openedPending && !pending();
   const hasDetails = () => !live() && (subtitle.present() || body.present());
   const detailsShown = () => live() || expanded();
-  const footerShown = () => live() && (actions.present() || footerStart.present() || Boolean(props.onSkip));
+  const footerShown = () =>
+    live() && (actions.present() || footerStart.present() || Boolean(props.onSkip) || Boolean(props.onHandOver));
   const sending = () => props.busy === true && live();
   return (
     <Bubble
@@ -205,6 +208,21 @@ export function UiBlockCard(props: UiBlockCardProps) {
                 </Show>
               }
             >
+              <Show when={props.onHandOver}>
+                {(handOver) => (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    class="ui-block-hand-over"
+                    aria-describedby={labelId()}
+                    disabled={props.busy === true}
+                    onClick={() => handOver()()}
+                  >
+                    {t("uiBlock.handOver")}
+                  </Button>
+                )}
+              </Show>
               {actions.content()}
             </UiBlockActions>
           </footer>

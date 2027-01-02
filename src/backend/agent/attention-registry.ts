@@ -37,6 +37,7 @@ import {
   NEAR_PAYMENT_ITEM_TYPE,
   NEAR_WALLET_LIMITS,
   openRequestId,
+  PROMPT_CLOSED_NOTE_LIMIT,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { normalizeTwoStepKey, twoStepKeySecret } from "@openbot/contracts/two-step-code";
@@ -138,6 +139,8 @@ import {
   API_KEY_FIELD_ID,
   API_KEY_SCOPE_AGENT,
   answersOutsideChoices,
+  apiKeyHandOverLateText,
+  apiKeyHandOverResult,
   apiKeyLateAnswerText,
   apiKeyPromptResult,
   apiKeyWaitingResult,
@@ -153,6 +156,8 @@ import {
   CONFIRM_CARD_OPEN_NOTE,
   CONFIRMED_ACTION_OPEN_NOTE,
   type ConfirmedActionOutput,
+  closeCardHint,
+  closedCardResult,
   closedQuestionTitle,
   codexAppReconnectText,
   codexAppSignInKey,
@@ -330,6 +335,19 @@ function staysOpenAfterMessage(pending: PendingPrompt): boolean {
   const block = pending.uiBlock;
   return !block?.confirmed && !block?.vault && !block?.location && !block?.health;
 }
+
+/** The cards that an agent may close itself: no press runs an action, and no other person waits on them. */
+function agentMayClose(pending: PendingPrompt): boolean {
+  return staysOpenAfterMessage(pending) && !pending.uiBlock?.requester && !pending.uiBlock?.archiveThreads;
+}
+
+function cardId(pending: PendingPrompt): string {
+  return pending.uiBlock?.blockId ?? pending.messageId;
+}
+
+export type AgentCardClose = "closed" | "unknown" | "answered" | "saving" | "kept";
+
+const CLOSE_REASON_LIMIT = 80;
 
 function replacedByMatterOnly(pending: PendingPrompt): boolean {
   return pending.keptAfterMessage === true && !pending.uiBlock?.apiKey && staysOpenAfterMessage(pending);
@@ -550,7 +568,7 @@ export interface SurfacedUiBlock {
   blockId: string;
   spec: UiBlockSpec;
   note?: string;
-  apiKey?: { name: string; vault?: boolean };
+  apiKey?: { name: string; vault?: boolean; before?: string | null };
   vault?: { kind: UiVaultRequestKind };
   archiveThreads?: UiArchiveThread[];
   /** Only this member can answer the card, also when an admin, a teammate or a timer tries. */
@@ -1859,6 +1877,10 @@ export class AttentionRegistry {
         throw new ForbiddenAttentionAnswer(sourceText("error.backend.uiBlockRequesterOnly"));
     });
     const responder = this.#memberConfirmResponder(input.requestId, person);
+    if (input.handOver) {
+      yield* attentionStep(() => this.#handOverApiKey(input.requestId, responder));
+      return;
+    }
     const saved = yield* this.#saveApiKeyAnswer(input, responder);
     const savedItem = yield* this.#saveVaultAnswer(input, responder);
     const done = yield* this.#runConfirmedAction(input, responder, person);
@@ -2025,7 +2047,119 @@ export class AttentionRegistry {
       if (typedTarget) this.#sendLateAnswer(pending.agentId, typedTarget, typedText, responder?.sender);
       this.#emitRuntimeSnapshot();
     });
+    if (saved) yield* this.closeSavedKeyForms();
   }).bind(this);
+
+  /** The person asks the agent to get the key itself. Typed text is never read. */
+  #handOverApiKey(requestId: RequestId, responder: PromptResponder | undefined): void {
+    if (responder?.automatic || responder?.teammate)
+      throw new ForbiddenAttentionAnswer(sourceText("error.backend.uiBlockRequesterOnly"));
+    const pending = this.#prompts.get(requestId);
+    if (!pending?.uiBlock) throw new InactiveAttentionRequest(sourceText("error.backend.promptInactive"));
+    const { apiKey, blockId, spec } = pending.uiBlock;
+    if (!apiKey) throw new Error(sourceText("error.backend.uiBlockAnswerInvalid"));
+    if (pending.saving) throw new Error(sourceText("error.backend.apiKeySaving"));
+    this.#routineQuestionsSince.delete(closedQuestionKey(pending.agentId, pending.publicThreadId));
+    this.#closeByOpenBot(requestId, pending, {
+      result: apiKeyHandOverResult(blockId, apiKey.name),
+      outcome: sourceText("status.agent.apiKeyHandedOver", { agent: this.#cardAgentName(pending.agentId) }),
+      lateText: apiKeyHandOverLateText(spec.title ?? "", apiKey.name),
+      sender: responder?.sender,
+    });
+  }
+
+  /** Closes a card with no answer. It never counts as an approval and never as an answer of the person. */
+  #closeByOpenBot(
+    requestId: RequestId,
+    pending: PendingPrompt,
+    close: { result: unknown; outcome: string; lateText?: string; sender?: PromptResponder["sender"] },
+  ): void {
+    this.#routines.markRunningForTurn(pending.turnId);
+    const heldStepId = pending.detached ? this.#heldWorkflowStep(pending) : null;
+    if (heldStepId && close.lateText) this.#stepAnswersOnTheWay.add(heldStepId);
+    if (!pending.detached && pending.client.running) this.#answerCalls(pending, close.result);
+    this.#prompts.delete(requestId);
+    clearTimeout(pending.autoAnswer?.timer);
+    clearTimeout(pending.detach?.timer);
+    clearTimeout(pending.expiry);
+    this.#emitInputResolved("prompt", requestId, pending.agentId);
+    const outcome = close.outcome.slice(0, PROMPT_CLOSED_NOTE_LIMIT);
+    try {
+      this.#resolvePersistedPrompt(
+        pending,
+        { status: "cancelled", closedNote: outcome },
+        pending.uiBlock ? { status: "closed", outcome } : undefined,
+      );
+    } catch (error) {
+      this.#emitError("prompt_persistence_failed", error, pending.agentId);
+    }
+    if (pending.detached && close.lateText)
+      this.#sendLateAnswer(
+        pending.agentId,
+        { ...pending.detached, ...(heldStepId ? { workflowStepId: heldStepId } : {}) },
+        close.lateText,
+        close.sender,
+      );
+    this.#emitRuntimeSnapshot();
+  }
+
+  #cardAgentName(agentId: string): string {
+    return this.#agentName(agentId) ?? agentId;
+  }
+
+  /** The agent closes a card that it opened in this chat. */
+  closeCardForAgent(agentId: string, publicThreadId: string, id: string, reason: string): AgentCardClose {
+    const found = [...this.#prompts].findLast(
+      ([, pending]) =>
+        pending.agentId === agentId && pending.publicThreadId === publicThreadId && cardId(pending) === id,
+    );
+    if (!found) {
+      const answered = this.#conversation
+        .ensureSnapshot(agentId, publicThreadId)
+        .messages.findLast((message) => (message.uiBlock?.blockId ?? message.id) === id && message.questionPrompt);
+      return answered?.questionPrompt?.resolution?.status === "answered" ? "answered" : "unknown";
+    }
+    const [requestId, pending] = found;
+    if (pending.saving) return "saving";
+    const stepWaits =
+      pending.workflowStepId ?? (pending.subagent ? null : this.#routines.workflowStepOfTurn?.(pending.turnId));
+    if (!agentMayClose(pending) || stepWaits) return "kept";
+    const text = redactText(reason).replace(/\s+/gu, " ").trim().slice(0, CLOSE_REASON_LIMIT);
+    this.#closeByOpenBot(requestId, pending, {
+      result: pending.responseKind === "ui-block" ? closedCardResult(id) : expiredPromptResult(pending.responseKind),
+      outcome: sourceText("status.agent.cardClosedByAgent", { agent: this.#cardAgentName(agentId), reason: text }),
+    });
+    return "closed";
+  }
+
+  /**
+   * Closes the API key forms whose key the asking agent can read now and could not before.
+   * `saver` is the agent that saved it itself: its own form closes with no message.
+   */
+  readonly closeSavedKeyForms = Effect.fn("AttentionRegistry.closeSavedKeyForms")(function* (
+    this: AttentionRegistry,
+    saver?: { agentId: string; publicThreadId: string },
+  ) {
+    const apiKeys = this.#apiKeys;
+    if (!apiKeys) return;
+    for (const [requestId, pending] of [...this.#prompts]) {
+      const apiKey = pending.uiBlock?.apiKey;
+      if (!apiKey || pending.saving) continue;
+      const current = yield* apiKeys.readable(pending.agentId, apiKey.name).pipe(Effect.orElseSucceed(() => null));
+      if (!current || current.digest === apiKey.before) continue;
+      if (this.#prompts.get(requestId) !== pending || pending.saving) continue;
+      const own = saver?.agentId === pending.agentId && saver.publicThreadId === pending.publicThreadId;
+      yield* attentionStep(() =>
+        this.#closeByOpenBot(requestId, pending, {
+          result: apiKeyPromptResult(pending.uiBlock?.blockId ?? "", current.key),
+          outcome: sourceText("status.agent.vaultAdded", { name: apiKey.name }),
+          ...(own && !this.#heldWorkflowStep(pending)
+            ? {}
+            : { lateText: apiKeyLateAnswerText(pending.uiBlock?.spec.title ?? "", current.key) }),
+        }),
+      );
+    }
+  });
 
   readonly #saveApiKeyAnswer = Effect.fn("AttentionRegistry.saveApiKeyAnswer")(function* (
     this: AttentionRegistry,
@@ -4440,7 +4574,11 @@ export class AttentionRegistry {
   openCardTitles(publicThreadId: string | null): string[] {
     return [...this.#prompts.values()].flatMap((pending) =>
       pending.publicThreadId === publicThreadId && pending.keptAfterMessage && staysOpenAfterMessage(pending)
-        ? [closedQuestionTitle(pending.questions, pending.uiBlock !== undefined)]
+        ? [
+            `${closedQuestionTitle(pending.questions, pending.uiBlock !== undefined)}${
+              agentMayClose(pending) ? ` (card ID ${cardId(pending)})` : ""
+            }`,
+          ]
         : [],
     );
   }
@@ -4812,11 +4950,18 @@ export class AttentionRegistry {
     this.#routines.markRunningForTurn(pending.turnId);
     if (pending.client.running) {
       try {
+        const closeHint =
+          agentMayClose(pending) && !pending.workflowStepId ? closeCardHint(cardId(pending)) : undefined;
         pending.client.respond(
           pending.id,
           pending.uiBlock?.apiKey
-            ? apiKeyWaitingResult(pending.uiBlock.blockId)
-            : detachedPromptResult(pending.responseKind, note ?? openCardNote(pending), pending.uiBlock?.note),
+            ? apiKeyWaitingResult(pending.uiBlock.blockId, closeHint)
+            : detachedPromptResult(
+                pending.responseKind,
+                note ?? openCardNote(pending),
+                pending.uiBlock?.note,
+                closeHint,
+              ),
         );
       } catch (error) {
         logger.warn("Unable to answer a detached prompt", { error: toLogValue(error) });
@@ -5487,6 +5632,7 @@ function pendingUiBlock(block: SurfacedUiBlock, autoAnswer?: UiBlockAutoAnswer) 
   if (location) visible.location = true;
   if (vault) visible.vault = { kind: vault.kind };
   if (apiKey?.vault) visible.apiKey = true;
+  if (apiKey) visible.handOver = true;
   if (archiveThreads) visible.archiveThreads = archiveThreads;
   const adminOnly = adminActionIds(block);
   if (adminOnly.length > 0) visible.adminActionIds = adminOnly;

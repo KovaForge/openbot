@@ -142,7 +142,11 @@ export function createWebConversationView(options: {
     const submission = { prompt: current, presented: false };
     setAnsweredPrompt(submission);
     try {
-      await workspace.answer({ answers, requestId: current.requestId });
+      await workspace.answer({
+        answers,
+        requestId: current.requestId,
+        ...(callbacks?.handOver ? { handOver: true } : {}),
+      });
       return true;
     } catch (cause) {
       setAnsweredPrompt((active) => (active?.prompt === current ? undefined : active));
