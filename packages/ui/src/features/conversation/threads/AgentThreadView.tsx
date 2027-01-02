@@ -16,7 +16,7 @@ import { latestTurnFailureNotice } from "@openbot/contracts/ipc";
 import { type AppTextKey, sourceTextValues } from "@openbot/i18n";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
 import type { WholeApprovalControls } from "@openbot/team-client/whole-approval-reads";
-import { Button, CopyButton, toast } from "@openbot/ui";
+import { Button, CopyButton, Switch, toast } from "@openbot/ui";
 import { createScrollFades } from "@openbot/ui/components/createScrollFades";
 import type {
   AgentMessage,
@@ -332,6 +332,10 @@ export interface AgentThreadViewProps {
   voiceCall?: AgentThreadVoiceCall | undefined;
   focusRequest?: number | undefined;
   sending?: boolean | undefined;
+  /** Set in a routine thread: where the next typed message goes. */
+  routineReply?:
+    | { name: string; inThread: boolean; onInThreadChange: (inThread: boolean) => void; onGoMain: () => void }
+    | undefined;
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
   onOpenLink: (url: string, options?: { ownBrowser: true }) => void;
@@ -858,6 +862,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const deleteMessage = (messageId: string) => props.onDeleteMessage?.(messageId) ?? Promise.resolve();
   const title = () => props.task?.title ?? t("conversation.threads.new");
   const placeholder = () => {
+    // A routine thread's message goes to the main chat even when the thread is archived.
+    if (props.routineReply && !props.routineReply.inThread) return t("conversation.threads.routine.mainPlaceholder");
     if (props.task?.state === "closed") return t("conversation.threads.view.restorePlaceholder");
     return props.task
       ? t("conversation.threads.view.placeholder", { name: props.channel?.name ?? props.agent.name })
@@ -1820,6 +1826,26 @@ export function AgentThreadView(props: AgentThreadViewProps) {
             )}
           </ComposerStackCard>
         </div>
+        <Show when={props.routineReply}>
+          {(routine) => (
+            <div class="agent-thread-routine-bar">
+              <span class="agent-thread-routine-name">
+                {t("conversation.threads.routine.bar", { name: routine().name })}
+              </span>
+              <div class="agent-thread-routine-switch">
+                <Switch
+                  checked={routine().inThread}
+                  onChange={(inThread) => routine().onInThreadChange(inThread)}
+                  aria-label={t("conversation.threads.routine.replyHere")}
+                />
+                <span>{t("conversation.threads.routine.replyHere")}</span>
+              </div>
+              <Button variant="outline" size="sm" type="button" onClick={() => routine().onGoMain()}>
+                {t("conversation.threads.routine.goMain")}
+              </Button>
+            </div>
+          )}
+        </Show>
         <form
           ref={draftRows.form}
           class="composer agent-thread-composer"

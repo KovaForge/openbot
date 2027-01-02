@@ -116,6 +116,13 @@ for a confirm card marked as dangerous. An answered, skipped or closed card look
 `attention` on `UiBlockCard`. The agent's chat color does not change these colors. The bar that leads to a waiting
 card uses the same yellow and counts a card as out of view while its buttons are.
 
+## Routine questions in the main chat
+
+A chat routine's waiting card shows in the main chat (`RoutineRequestCards.tsx`), and a message typed in a routine
+thread goes to the main chat (`conversationThreads`, `sendTyped`). After an upstream merge, check that the
+controller still passes `onSendMain` and `onAnswerThreadPrompt` on desktop and web, and that the message box still
+sends through `onSendTyped`. See OBIP032.
+
 ## Optional Windows client
 
 For external users or a wider fleet, use a dedicated Windows x64 signing host and a separate

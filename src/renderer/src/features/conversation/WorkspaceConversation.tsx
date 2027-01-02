@@ -16,6 +16,7 @@ import { MESSAGE_DELETE_CAPABILITY } from "@openbot/contracts/team-protocol/mess
 import { MESSAGE_PINS_CAPABILITY } from "@openbot/contracts/team-protocol/message-pins-v1";
 import { THREAD_MESSAGE_SEARCH_CAPABILITY } from "@openbot/contracts/team-protocol/thread-message-search-v1";
 import { withWholePromptText } from "@openbot/team-client/runtime-attention";
+import { toast } from "@openbot/ui";
 import type { AgentMessage, AgentProfile } from "@openbot/ui/data";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
 import { unloadedHistory } from "@openbot/ui/features/conversation/ChatScrollRail";
@@ -141,6 +142,7 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
     turnProgress,
     turnStepLines,
     answerPrompt,
+    answerPromptRequest,
     respondToApproval,
     respondToApprovalRequest,
     respondToBrowserTakeover,
@@ -501,6 +503,16 @@ export function WorkspaceConversation(props: { account: () => CentralAuthUser })
       onCompactContext: compactContext && ((taskId) => compactContext(agent.id, taskId)),
       onOpenMainMessage: (messageId) => openAgentMessage(agent.id, messageId),
       chatLinks: platform.landingPreview ? undefined : chatLinks(),
+      onAnswerThreadPrompt: (threadId, requestId, answers, options) =>
+        answerPromptRequest(agent.id, threadId, requestId, answers, options?.onError),
+      onSendMain: async (text, attachmentDraftIds) => {
+        const serverId = activeServer()?.id;
+        if (!serverId) return false;
+        const result = await sendMessage(text, attachmentDraftIds, null, { agentId: agent.id, serverId });
+        if (!("error" in result)) return true;
+        toast.error(result.error);
+        return false;
+      },
     });
   };
   const threads = createMemo(() => threadsOf(activeAgent()));

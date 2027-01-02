@@ -24,6 +24,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Key forms can hand the job to the agent, and finished cards go away](#key-forms-can-hand-the-job-to-the-agent-and-finished-cards-go-away) | [OBIP030](../proposals/OBIP030-key-card-handover-and-agent-close.md) | Merged | Issue first |
 | [Typed requests in an agent's thread can change channels](#typed-requests-in-an-agents-thread-can-change-channels) | [OBIP031](../proposals/OBIP031-typed-channel-requests-in-agent-threads.md) | Merged | Issue first |
+| [Routine questions are answered in the main chat](#routine-questions-are-answered-in-the-main-chat) | [OBIP032](../proposals/OBIP032-routine-questions-in-main-chat.md) | Merged | Issue first |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
@@ -128,6 +129,11 @@ can now create or update a channel from it. Before, it refused and sent you to t
 agent messages, card answers, reactions, relayed voice requests, linked chat apps and other members are still
 refused. Status: Merged. Upstream PR: Issue first. Details:
 [OBIP031](../proposals/OBIP031-typed-channel-requests-in-agent-threads.md).
+
+## Routine questions are answered in the main chat
+
+A routine that reports in the chat now asks its questions right there. A message typed in a routine thread goes to
+the main chat, unless you turn on "Reply in this thread". Permission and payment approvals still open their thread.
 
 ## Fork pages and the sidebar activity pill have their styling again
 

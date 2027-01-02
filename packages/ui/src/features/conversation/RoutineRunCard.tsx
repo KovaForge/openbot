@@ -84,8 +84,8 @@ export function routineGroupModel(
         status,
         stateLabel,
         ...activity(),
-        description: controls?.onOpenThread ? t("chat.marker.openRoutineThread") : undefined,
-        onOpen: controls?.onOpenThread,
+        description: controls?.onOpenThread && !controls.answerInChat ? t("chat.marker.openRoutineThread") : undefined,
+        onOpen: controls?.answerInChat ?? controls?.onOpenThread,
         onShow: !details && !completed && status !== "queued" ? controls?.onExpand : undefined,
       };
     }),
@@ -163,7 +163,7 @@ export function RoutineMenu(props: {
   const { t } = useText();
   const request = () => props.controls?.request;
   const openLabel = () => {
-    const kind = request();
+    const kind = props.controls?.answerInChat ? undefined : request();
     return t(kind ? REQUEST[kind][1] : "chat.marker.openRoutineThread");
   };
   const openSettings = () => {
