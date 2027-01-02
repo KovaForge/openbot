@@ -82,4 +82,9 @@ export const messages = {
   "update.required.download": "Unduh OpenBot",
   "update.required.continue": "Lanjutkan tanpa memperbarui",
   "update.required.failed": "Pembaruan tidak selesai.",
+  "update.installHold.version":
+    "OpenBot menahan pekerjaan agen dan rutinitas baru untuk memasang {version}. Giliran yang sedang berjalan diselesaikan dulu dan pesan Anda tetap dimulai. Penahanan berakhir paling lambat {time}.",
+  "update.installHold.unnamed":
+    "OpenBot menahan pekerjaan agen dan rutinitas baru untuk memasang pembaruan. Giliran yang sedang berjalan diselesaikan dulu dan pesan Anda tetap dimulai. Penahanan berakhir paling lambat {time}.",
+  "update.installHold.cancel": "Batalkan penahanan",
 } as const satisfies PartialTranslation<typeof source>;

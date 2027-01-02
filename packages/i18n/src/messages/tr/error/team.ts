@@ -113,6 +113,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "Rutin takvimi isteği geçersiz.",
   "error.team.threadQueueUnsupported": "Bu bağlantı bir yan konunun kuyruğunu gösteremez.",
   "error.team.threadRequestsUnsupported": "Bu bağlantı bir yan konunun diğer ajanlara gönderdiği istekleri gösteremez.",
+  "error.team.installHoldUnsupported": "Bu sunucu kurulum için işleri bekletemiyor.",
   "error.team.hostTurnLimitsUnsupported":
     "Bu bağlantı sunucunun mesaj dizisi sınırlarını gösteremez veya değiştiremez.",
   "error.team.hostAgentLimitUnsupported": "Bu bağlantı sunucunun ajan sınırını gösteremez veya değiştiremez.",
@@ -195,6 +196,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Bu bağlantı önbelleğin süresi dolmadan sıkıştırmayı desteklemiyor.",
   "error.team.appStudioUnsupported": "Bu bağlantı App Studio ayarını desteklemiyor.",
   "error.team.backgroundCompactionUnsupported": "Bu bağlantı arka planda sıkıştırmayı desteklemiyor.",
+  "error.team.sideThreadsUnsupported":
+    "Yan ileti dizilerini değiştirmek için sunucu bilgisayarında openbot-cli setting set sideThreads on|off komutunu çalıştırın, sonra uygulamayı yeniden açın.",
   "error.team.promptSuggestionsUnsupported": "Bu bağlantı sonraki mesaj önerilerini desteklemiyor.",
   "error.team.mediaApprovalCreditsUnsupported": "Bu bağlantı kredi onay sınırını desteklemiyor.",
   "error.team.mediaApprovalCreditsInvalid": "0 ile 100.000 arasında tam sayı olarak kredi girin.",

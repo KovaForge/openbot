@@ -41,6 +41,8 @@ export const messages = {
     "Übersprungen: Die letzte Ausführung wartet auf das Ende des Nutzungslimits",
   "status.agent.routineSkippedRunWaitsSignIn":
     "Übersprungen: Die letzte Ausführung wartet auf eine Anmeldung beim Anbieter",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Übersprungen: Der letzte Lauf wartet, während OpenBot ein Update installiert",
   "status.agent.routineSkippedRunWaitsComputer":
     "Übersprungen: Die letzte Ausführung wartet auf freie Kapazität auf dem Computer, auf dem OpenBot läuft",
   "status.agent.routineSkippedRunWaitsProvider":

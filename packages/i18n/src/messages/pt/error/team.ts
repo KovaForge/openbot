@@ -115,6 +115,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Esta conexão não pode mostrar a fila de uma thread paralela.",
   "error.team.threadRequestsUnsupported":
     "Esta conexão não pode mostrar os pedidos de uma thread paralela para outros agentes.",
+  "error.team.installHoldUnsupported": "Este servidor não pode reter trabalho para uma instalação.",
   "error.team.hostTurnLimitsUnsupported":
     "Esta conexão não pode mostrar nem alterar os limites de tópicos do servidor.",
   "error.team.hostAgentLimitUnsupported": "Esta conexão não pode mostrar nem alterar o limite de agentes do servidor.",
@@ -200,6 +201,8 @@ export const messages = {
     "Esta conexão não oferece suporte à compactação antes de o cache expirar.",
   "error.team.appStudioUnsupported": "Esta conexão não oferece suporte à configuração do App Studio.",
   "error.team.backgroundCompactionUnsupported": "Esta conexão não oferece suporte à compactação em segundo plano.",
+  "error.team.sideThreadsUnsupported":
+    "Para alterar os tópicos paralelos, execute openbot-cli setting set sideThreads on|off no computador do servidor e reabra a aplicação.",
   "error.team.promptSuggestionsUnsupported": "Esta conexão não oferece suporte a sugestões da próxima mensagem.",
   "error.team.mediaApprovalCreditsUnsupported": "Esta conexão não oferece suporte ao limite de aprovação de créditos.",
   "error.team.mediaApprovalCreditsInvalid": "Digite um número inteiro de créditos de 0 a 100.000.",

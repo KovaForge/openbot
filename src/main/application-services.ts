@@ -736,6 +736,11 @@ import { electronFetch, sessionFetch } from "./session-fetch";
 import { readSetupState, startupDatabaseState, writeSetupState } from "./setup-store";
 import { SHARED_GAMES_FILE, SharedGamesStore } from "./shared-games-store";
 import { holdShortcut, watchKeyDown, watchModifierChordState, watchTalkKey } from "./shortcut-key-state";
+import {
+  createSideThreadsPreferenceStore,
+  type SideThreadsControl,
+  sideThreadsControl,
+} from "./side-threads-preference-store";
 import { OWNER_PIN_KEY, SidebarPinStore, sidebarPinKeyForPerson } from "./sidebar-pin-store";
 import { SignInRelayClient } from "./sign-in-relay-client";
 import { agentPrintedLink, SignInRelayHost } from "./sign-in-relay-host";
@@ -1188,6 +1193,7 @@ export interface ApplicationServices extends RemoteSessionServices {
   backgroundCompaction: BackgroundCompactionControl;
   appStudio: AppStudioControl;
   promptSuggestions: PromptSuggestionsControl;
+  sideThreads: SideThreadsControl;
   voiceAudio: VoiceAudioControl;
   mediaApprovalCredits: MediaApprovalCreditsControl;
   googleAppsUsage: GoogleAppsUsageControl;
@@ -3211,6 +3217,7 @@ export async function createApplicationServices({
   const promptSuggestions = createPromptSuggestionsPreferenceStore(
     join(app.getPath("userData"), PROMPT_SUGGESTIONS_PREFERENCE_FILE),
   );
+  const sideThreads = createSideThreadsPreferenceStore(join(app.getPath("userData"), "side-threads.json"));
   const voiceAudioPreference = createVoiceAudioPreferenceStore(
     join(app.getPath("userData"), VOICE_AUDIO_PREFERENCE_FILE),
   );
@@ -3303,6 +3310,7 @@ export async function createApplicationServices({
       backgroundCompaction.load(),
       appStudio.load(),
       promptSuggestions.load(),
+      sideThreads.load(),
       voiceAudioPreference.load(),
       mediaApprovalCredits.load(),
       googleAppsAllowance.load(),
@@ -3930,6 +3938,7 @@ export async function createApplicationServices({
     cacheExpiryCompaction: () => cacheExpiryCompaction.get().enabled,
     backgroundCompaction: () => backgroundCompaction.get().enabled,
     promptSuggestions: () => promptSuggestions.get().enabled,
+    sideThreads: () => sideThreads.get().enabled,
     contextCompactionSize: (provider) => openBotContextCompactionSize(contextCompactionSizes, provider),
     mediaApprovalCredits: () => mediaApprovalCredits.get(),
     creditAsks,
@@ -4343,6 +4352,7 @@ export async function createApplicationServices({
   );
   const appStudioSetting = appStudioControl(appStudio);
   const promptSuggestionsSetting = promptSuggestionsControl(promptSuggestions);
+  const sideThreadsSetting = sideThreadsControl(sideThreads);
   const voiceAudio = voiceAudioControl(
     voiceAudioPreference,
     () => service.listModels(),
@@ -5415,6 +5425,10 @@ export async function createApplicationServices({
       get: () => appStudio.get().enabled,
       set: (enabled) => appStudioSetting.set(enabled),
     },
+    sideThreads: {
+      get: () => sideThreads.get().enabled,
+      set: (enabled) => sideThreadsSetting.set(enabled),
+    },
     promptSuggestions: {
       get: () => promptSuggestions.get().enabled,
       set: (enabled) => promptSuggestionsSetting.set(enabled),
@@ -6078,6 +6092,7 @@ export async function createApplicationServices({
           }
         : {}),
       turnLimits: hostTurnLimits,
+      installHold: { status: () => service.installHoldStatus(), cancel: () => service.cancelInstallHold() },
       configSync,
       ballast,
       freeResetMode,
@@ -6110,6 +6125,7 @@ export async function createApplicationServices({
       backgroundCompaction: backgroundCompactionSetting,
       appStudio: appStudioSetting,
       promptSuggestions: promptSuggestionsSetting,
+      sideThreads: sideThreadsSetting,
       voiceAudio,
       mediaApprovalCredits: mediaApprovalCreditsSetting,
       googleAppsUsage: googleAppsAllowance,
@@ -7687,6 +7703,7 @@ export async function createApplicationServices({
           turnLimit: () => hostTurnLimits.turnLimit() ?? hostMemory.turnLimit(),
         },
         userDataPath: app.getPath("userData"),
+        installHold: service,
         onError: (message, error) => logger.warn(message, toLogValue(error)),
       })
     : null;
@@ -7841,6 +7858,7 @@ export async function createApplicationServices({
     backgroundCompaction: backgroundCompactionSetting,
     appStudio: appStudioSetting,
     promptSuggestions: promptSuggestionsSetting,
+    sideThreads: sideThreadsSetting,
     voiceAudio,
     mediaApprovalCredits: mediaApprovalCreditsSetting,
     googleAppsUsage: googleAppsAllowance,

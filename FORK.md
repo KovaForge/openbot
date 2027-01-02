@@ -32,6 +32,16 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   (`openbot-fork-switch delay [seconds]`, default `OPENBOT_FORK_DELAY_SECONDS=300`) and **Reload now**
   (`openbot-fork-switch proceed`) actions. New agent activity during the countdown pauses the reload
   and waits for idle again; `--now` skips both the idle wait and the countdown.
+- **Side threads setting (OBIP034).** `sideThreads` preference, on by default. Off: `AgentTasks` refuses
+  create, prepare and branch, `sendMessage` refuses typing into an ordinary thread, agents lose `start_task`,
+  and the server drops `agent-queue-task-v1` and the branch capability, which other clients read as off
+  (`sideThreadsOffByCapabilities`).
+  Routine, channel and meeting sessions are not touched. `src/main/side-threads.test.ts` checks both states.
+- **Install hold (OBIP033).** After a staged build has waited `OPENBOT_FORK_HOLD_AFTER` (2 h), `switch`
+  asks the daemon to hold new agent and routine turns (`openbot-daemon hold`), for at most
+  `OPENBOT_FORK_HOLD_MAX` (45 min, `0` turns it off). Running turns end, messages from people still start,
+  and the app shows a line with **Cancel hold**. The hold ends by itself when the script stops renewing it,
+  and a restart clears it. The first install of this change still needs an idle moment.
 - A turn that only waits for an answer does not count as working: it has unanswered cards, all older than
   `OPENBOT_FORK_CARD_GRACE_MINUTES` (10), with no agent message after them, nothing streaming and no running
   subagent. A switch may close such a card. A card that OpenBot acts on itself (send email, archive threads,

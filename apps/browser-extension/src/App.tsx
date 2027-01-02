@@ -563,7 +563,7 @@ function ServerView(props: { session: ExtensionSession; onSignOut: () => void; o
   function startThread(agentId: string, text: string) {
     const current = workspace();
     if (!current) return;
-    if (current.threadsAvailable()) current.newThread(agentId);
+    if (current.canStartThreads()) current.newThread(agentId);
     else current.openChat(agentId, null);
     push("chat");
     const key = current.state.chat && conversationKey(current.state.chat);

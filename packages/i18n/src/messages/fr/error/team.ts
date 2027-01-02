@@ -124,6 +124,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Cette connexion ne peut pas afficher la file d’attente d’un fil annexe.",
   "error.team.threadRequestsUnsupported":
     "Cette connexion ne peut pas afficher les demandes d’un fil annexe aux autres agents.",
+  "error.team.installHoldUnsupported": "Ce serveur ne peut pas retenir les tâches pour une installation.",
   "error.team.hostTurnLimitsUnsupported":
     "Cette connexion ne peut pas afficher ni modifier les limites de fils du serveur.",
   "error.team.hostAgentLimitUnsupported":
@@ -226,6 +227,8 @@ export const messages = {
     "Cette connexion ne prend pas en charge le compactage avant l’expiration du cache.",
   "error.team.appStudioUnsupported": "Cette connexion ne prend pas en charge le réglage App Studio.",
   "error.team.backgroundCompactionUnsupported": "Cette connexion ne prend pas en charge le compactage en arrière-plan.",
+  "error.team.sideThreadsUnsupported":
+    "Pour modifier les fils secondaires, exécutez openbot-cli setting set sideThreads on|off sur l'ordinateur du serveur, puis rouvrez l'application.",
   "error.team.promptSuggestionsUnsupported":
     "Cette connexion ne prend pas en charge les suggestions de message suivant.",
   "error.team.mediaApprovalCreditsUnsupported":

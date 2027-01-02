@@ -896,9 +896,7 @@ export class ChannelBoardService implements RoutineDueSource {
     const myDay = this.#store.listMyDay(actor.personId);
 
     const viewData = this.#readBoardViewData(doneLimit, includeCancelled, channelVisible);
-    const activeRows = channelVisible
-      ? viewData.activeRows.filter((row) => channelVisible(row.channelId))
-      : viewData.activeRows;
+    const activeRows = viewData.activeRows;
     const extraParentIds = new Set<string>();
     const activeRowIdSet = new Set(activeRows.map((row) => row.id));
     for (const row of activeRows) {
@@ -921,6 +919,7 @@ export class ChannelBoardService implements RoutineDueSource {
       linkedTasks: viewData.linkedTasks,
       origins: viewData.origins,
       skipTasksForCancelled: true,
+      channelVisible,
     });
 
     const activeSubtasksByParent = new Map<string, BoardCard[]>();
@@ -963,7 +962,7 @@ export class ChannelBoardService implements RoutineDueSource {
     const selectedPageRows: BoardCardRow[] = [...takenPersistedRows, ...cancelledTopRows];
     for (const sub of viewData.pageSubtasks) {
       if (sub.parentId !== null && (takenPersistedIds.has(sub.parentId) || cancelledTopIds.has(sub.parentId))) {
-        if (!channelVisible || channelVisible(sub.channelId)) selectedPageRows.push(sub);
+        selectedPageRows.push(sub);
       }
     }
 
@@ -977,12 +976,7 @@ export class ChannelBoardService implements RoutineDueSource {
         .filter((row) => row.cancelledAt === null && (!channelVisible || channelVisible(row.channelId)));
       const fetchedIds = new Set(fetched.map((row) => row.id));
       const fetchedTopIds = fetched.filter((row) => row.parentId === null).map((row) => row.id);
-      const fetchedSubs =
-        fetchedTopIds.length > 0
-          ? this.#store
-              .listSubtasksOfParents(fetchedTopIds)
-              .filter((row) => !channelVisible || channelVisible(row.channelId))
-          : [];
+      const fetchedSubs = fetchedTopIds.length > 0 ? this.#store.listSubtasksOfParents(fetchedTopIds) : [];
       const missingParentIds = [
         ...new Set(
           fetched
@@ -1013,6 +1007,7 @@ export class ChannelBoardService implements RoutineDueSource {
             linkedTasks: viewData.linkedTasks,
             origins: viewData.origins,
             skipTasksForCancelled: true,
+            channelVisible,
           })
         : [];
 
@@ -1026,6 +1021,7 @@ export class ChannelBoardService implements RoutineDueSource {
             extraParents: extraMyDayParents,
             channelInfos,
             skipTasksForCancelled: true,
+            channelVisible,
           })
         : [];
 
@@ -1126,18 +1122,14 @@ export class ChannelBoardService implements RoutineDueSource {
         };
         const slice = this.#readVisibleDoneSlice(cursor, limit, channelVisible);
         const topRows = slice.rows;
-        const subRows =
-          topRows.length > 0
-            ? this.#store
-                .listSubtasksOfParents(topRows.map((row) => row.id))
-                .filter((row) => !channelVisible || channelVisible(row.channelId))
-            : [];
+        const subRows = topRows.length > 0 ? this.#store.listSubtasksOfParents(topRows.map((row) => row.id)) : [];
         const cards = this.#projectRows([...topRows, ...subRows], actor, {
           includeMessages: false,
           includeViewMeta: true,
           nowMs,
           myDay,
           skipTasksForCancelled: true,
+          channelVisible,
         });
         return {
           revision: this.#revision,
@@ -1150,13 +1142,13 @@ export class ChannelBoardService implements RoutineDueSource {
     }
 
     const activeRows = this.#store.listActiveCards();
-    const visibleActiveRows = channelVisible ? activeRows.filter((row) => channelVisible(row.channelId)) : activeRows;
-    const activeProjected = this.#projectRows(visibleActiveRows, actor, {
+    const activeProjected = this.#projectRows(activeRows, actor, {
       includeMessages: false,
       includeViewMeta: true,
       nowMs,
       myDay,
       skipTasksForCancelled: true,
+      channelVisible,
     });
     const activeSubsByParent = new Map<string, BoardCard[]>();
     const unreconciledDone: BoardCard[] = [];
@@ -1184,11 +1176,7 @@ export class ChannelBoardService implements RoutineDueSource {
         ? this.#readVisibleDoneSlice(null, remaining, channelVisible)
         : { rows: [], hasMore: persistedDoneTotal > 0 };
     const subRows =
-      persistedSlice.rows.length > 0
-        ? this.#store
-            .listSubtasksOfParents(persistedSlice.rows.map((row) => row.id))
-            .filter((row) => !channelVisible || channelVisible(row.channelId))
-        : [];
+      persistedSlice.rows.length > 0 ? this.#store.listSubtasksOfParents(persistedSlice.rows.map((row) => row.id)) : [];
     const persistedProjected =
       persistedSlice.rows.length > 0
         ? this.#projectRows([...persistedSlice.rows, ...subRows], actor, {
@@ -1197,6 +1185,7 @@ export class ChannelBoardService implements RoutineDueSource {
             nowMs,
             myDay,
             skipTasksForCancelled: true,
+            channelVisible,
           })
         : [];
 
@@ -1254,9 +1243,10 @@ export class ChannelBoardService implements RoutineDueSource {
       if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
       return { card, subtasks: [] };
     }
-    const subRows = this.#store.listSubtasks(row.id).filter((sub) => !channelVisible || channelVisible(sub.channelId));
+    const subRows = this.#store.listSubtasks(row.id);
     const projected = this.#projectRows([row, ...subRows], actor, {
       includeMessages,
+      channelVisible,
       includeViewMeta: true,
       nowMs,
       myDay,
@@ -1404,6 +1394,8 @@ export class ChannelBoardService implements RoutineDueSource {
       linkedMessages?: Map<string, ChannelMessage[]> | null;
       origins?: Map<string, BoardCardOrigin> | null;
       skipTasksForCancelled?: boolean;
+      // Hidden cards are left out of the result, but still count in their parent's roll-up.
+      channelVisible?: (channelId: string) => boolean;
     },
   ): BoardCard[] {
     if (rows.length === 0) return [];
@@ -1496,7 +1488,14 @@ export class ChannelBoardService implements RoutineDueSource {
       const subs = projectedSubtasks.get(row.id) ?? [];
       const card =
         subs.length > 0
-          ? this.#projectRollupCard(row, subs, channelInfoOf(row.channelId), myDay, options.nowMs)
+          ? this.#projectRollupCard(
+              row,
+              subs,
+              options.channelVisible ? subs.filter((sub) => options.channelVisible?.(sub.channelId)) : subs,
+              channelInfoOf(row.channelId),
+              myDay,
+              options.nowMs,
+            )
           : this.#projectExecutableCard(
               row,
               null,
@@ -1530,7 +1529,8 @@ export class ChannelBoardService implements RoutineDueSource {
       }
     }
 
-    return cards;
+    const { channelVisible } = options;
+    return channelVisible ? cards.filter((card) => channelVisible(card.channelId)) : cards;
   }
 
   #readSnapshotData(includeMessages: boolean) {
@@ -2567,6 +2567,8 @@ export class ChannelBoardService implements RoutineDueSource {
   #projectRollupCard(
     row: BoardCardRow,
     subtasks: readonly BoardCard[],
+    // Text is taken only from these, so a hidden channel's words never reach the parent.
+    visibleSubtasks: readonly BoardCard[],
     channelInfo: { title: string | null; accessible: boolean },
     myDay: ReadonlyMap<string, string>,
     nowMs: number,
@@ -2608,8 +2610,9 @@ export class ChannelBoardService implements RoutineDueSource {
         Date.parse(quotaResetAt) > Date.parse(row.dueAt));
 
     const myDayAddedAt = myDay.get(row.id) ?? null;
-    const evidenceLinks = required.flatMap((sub) => sub.evidenceLinks).slice(0, 16);
-    const lastUpdate = required.find((sub) => sub.lastUpdate !== null)?.lastUpdate ?? null;
+    const readable = visibleSubtasks.filter((sub) => sub.status !== "cancelled");
+    const evidenceLinks = readable.flatMap((sub) => sub.evidenceLinks).slice(0, 16);
+    const lastUpdate = readable.find((sub) => sub.lastUpdate !== null)?.lastUpdate ?? null;
 
     return {
       id: row.id,
@@ -2643,7 +2646,7 @@ export class ChannelBoardService implements RoutineDueSource {
       quotaResetAt,
       quotaResetUnknown,
       needsYouKind: needsSub?.needsYouKind ?? null,
-      needsYouReason: needsSub?.needsYouReason ?? null,
+      needsYouReason: readable.find((sub) => sub.status === "needs_you")?.needsYouReason ?? null,
       assignedAgentIds,
       lastUpdate,
       evidenceLinks,

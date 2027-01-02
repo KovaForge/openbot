@@ -6883,6 +6883,7 @@ export function claudeOpenBotTools(
   const openBotCaps: DirectToolCapabilities = {
     ...(directTools.memories === false ? { memories: false } : {}),
     ...(directTools.reaction === false ? { reaction: false } : {}),
+    ...(directTools.sideThreads === false ? { sideThreads: false } : {}),
   };
   return [
     ...visibleToolDefinitions("claude", openBotCaps)

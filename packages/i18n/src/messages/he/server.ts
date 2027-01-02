@@ -404,6 +404,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "הצג את דף ה-CRM לבעלים ולמנהלים, אפשר לסוכנים לקרוא את ה-CRM וסנכרן את Stripe. כשמכבים אותו, הנתונים נשארים.",
+  "server.settings.sideThreads": "שרשורים צדדיים",
+  "server.settings.sideThreadsDescription":
+    "מאפשר לאנשים ולסוכנים לפתוח שרשורים לצד הצ'אט הראשי. כבו כדי שכל העבודה תישאר בצ'אטים ובערוצים.",
+  "server.settings.sideThreadsLoadFailed": "לא ניתן לטעון את הגדרת השרשורים הצדדיים.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "הצג את App Studio לכל החברים בשרת הזה. הם יכולים ליצור אפליקציות בצ'אט. כשמכבים אותו, האפליקציות נשארות. חברים במחשבים אחרים רואים את השינוי כשהם מתחברים שוב.",

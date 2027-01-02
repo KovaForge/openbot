@@ -6,6 +6,7 @@ import {
   type CancelBoardCardInput,
   type CreateBoardCardInput,
   DEFAULT_BOARD_DONE_PAGE_LIMIT,
+  MAX_BOARD_DONE_PAGE_LIMIT,
   type ReorderBoardCardsInput,
   type RetryBoardCardInput,
   type SetBoardCardMyDayInput,
@@ -37,6 +38,10 @@ interface BoardViewState {
   error: string | null;
 }
 
+function topLevelCount(cards: readonly BoardCard[]): number {
+  return cards.filter((card) => card.parentId === null).length;
+}
+
 export function BoardView(props: BoardViewProps) {
   const [state, setState] = createStore<BoardViewState>({
     outsideStart: null,
@@ -60,12 +65,30 @@ export function BoardView(props: BoardViewProps) {
     try {
       const snapshot = await props.port.list(serverId);
       if (current !== generation) return;
+      // Fetch the extra Done pages again before the view changes, so a change does not drop them.
+      const extra: BoardCard[] = [];
+      let total = snapshot.doneTotalCount ?? null;
+      let hasMore = snapshot.doneHasMore ?? false;
+      let cursor = snapshot.doneNextCursor ?? null;
+      while (hasMore && cursor) {
+        const missing = topLevelCount(state.extraDoneCards) - topLevelCount(extra);
+        if (missing <= 0) break;
+        const page = await props.port.listDone(
+          { after: cursor, limit: Math.min(missing, MAX_BOARD_DONE_PAGE_LIMIT) },
+          serverId,
+        );
+        if (current !== generation) return;
+        extra.push(...page.cards);
+        total = page.totalCount;
+        hasMore = page.hasMore;
+        cursor = page.nextCursor;
+      }
       setState((draft) => {
         draft.snapshot = snapshot;
-        draft.extraDoneCards = [];
-        draft.doneTotalCount = snapshot.doneTotalCount ?? null;
-        draft.doneHasMore = snapshot.doneHasMore ?? false;
-        draft.doneNextCursor = snapshot.doneNextCursor ?? null;
+        draft.extraDoneCards = extra;
+        draft.doneTotalCount = total;
+        draft.doneHasMore = hasMore;
+        draft.doneNextCursor = cursor;
         draft.loadingMoreDone = false;
         draft.loading = false;
         draft.error = null;
@@ -75,6 +98,7 @@ export function BoardView(props: BoardViewProps) {
       const message = error instanceof Error ? error.message : String(error);
       setState((draft) => {
         draft.loading = false;
+        draft.loadingMoreDone = false;
         draft.error = message;
       });
     }

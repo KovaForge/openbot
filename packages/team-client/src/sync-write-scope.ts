@@ -102,6 +102,7 @@ import { GEMINI_LIVE_VOICE_ROUTES } from "@openbot/contracts/team-protocol/gemin
 import { GOOGLE_APPS_USAGE_ROUTES } from "@openbot/contracts/team-protocol/google-apps-usage-v1";
 import { HERMES_IMPORT_ROUTES } from "@openbot/contracts/team-protocol/hermes-import-v1";
 import { HOST_AGENT_LIMIT_ROUTES } from "@openbot/contracts/team-protocol/host-agent-limit-v1";
+import { HOST_INSTALL_HOLD_ROUTES } from "@openbot/contracts/team-protocol/host-install-hold-v1";
 import { HOST_MEMBER_UPDATE_ROUTES } from "@openbot/contracts/team-protocol/host-member-update-v1";
 import { HOST_PERSONALITY_ROUTES } from "@openbot/contracts/team-protocol/host-personality-v1";
 import { HOST_RELEASE_ROUTES } from "@openbot/contracts/team-protocol/host-release-v1";
@@ -259,6 +260,7 @@ const PASSIVE_READ_POSTS: readonly string[] = [
   HOST_VOICE_MODEL_ROUTES.settings,
   HOST_SIGNAL_HOME_ROUTES.settings,
   HOST_TURN_LIMITS_ROUTES.settings,
+  HOST_INSTALL_HOLD_ROUTES.status,
   CONFIG_SYNC_ROUTES.status,
   FREE_RESET_MODE_ROUTES.status,
   BALLAST_ROUTES.status,

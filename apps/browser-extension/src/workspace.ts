@@ -34,6 +34,7 @@ import {
   sidebarFolderAncestors,
   sidebarFolderParents,
   sidebarFolderTreeOrder,
+  sideThreadsOffByCapabilities,
   type TeamRole,
 } from "@openbot/contracts/ipc";
 import { guardedListDecoder } from "@openbot/contracts/ipc-decoding";
@@ -1303,6 +1304,7 @@ export function createWorkspace(
     answerApproval,
     wholeApproval,
     threadsAvailable: () => has(AGENT_TASKS_CAPABILITY),
+    canStartThreads: () => has(AGENT_TASKS_CAPABILITY) && !sideThreadsOffByCapabilities(capabilities),
     transcribe: has(VOICE_TRANSCRIPTION_CAPABILITY) ? transcribe : null,
     uploadImage,
     discardImage,

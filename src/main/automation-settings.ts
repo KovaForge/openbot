@@ -57,6 +57,7 @@ const PREFERENCE_RULES: Record<PreferenceName, PreferenceRule> = {
   cacheExpiryCompaction: { allowed: SWITCH },
   backgroundCompaction: { allowed: SWITCH },
   promptSuggestions: { allowed: SWITCH },
+  sideThreads: { allowed: SWITCH },
   contextCompactionSizes: {
     allowed: `a JSON list of {provider, tokens} objects; providers: ${CONTEXT_COMPACTION_SIZE_PROVIDERS.join(", ")}`,
   },

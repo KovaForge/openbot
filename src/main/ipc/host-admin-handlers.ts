@@ -38,6 +38,7 @@ import {
   decodeHostUpdateEarlyAccess,
   decodeHostUpdateStatus,
   decodeHostVoiceModel,
+  decodeInstallHoldStatus,
   decodeMachineAlertSettings,
   decodeMediaApprovalCreditsSetting,
   decodePromptCacheTtlSetting,
@@ -63,6 +64,7 @@ import {
   hostAgentSkillLimit,
   hostMemoryReview,
   hostSkillLearning,
+  type InstallHoldStatus,
   isPromptCacheTtl,
   isProviderEnvironmentProvider,
   isSkillLearningMode,
@@ -161,6 +163,10 @@ import {
   HOST_APPEARANCE_CAPABILITY,
   HOST_APPEARANCE_ROUTES,
 } from "@openbot/contracts/team-protocol/host-appearance-v1";
+import {
+  HOST_INSTALL_HOLD_CAPABILITY,
+  HOST_INSTALL_HOLD_ROUTES,
+} from "@openbot/contracts/team-protocol/host-install-hold-v1";
 import {
   HOST_KEY_ROTATION_CAPABILITY,
   HOST_KEY_ROTATION_ROUTES,
@@ -287,6 +293,7 @@ import {
   type ServerSharedInstructionsPreferenceStore,
 } from "../server-shared-instructions-preference-store";
 import { parseServerTimezone, type ServerTimezonePreferenceStore } from "../server-timezone-preference-store";
+import type { SideThreadsControl } from "../side-threads-preference-store";
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
 import type { VoiceAudioControl } from "../voice-audio-preference-store";
@@ -313,6 +320,7 @@ interface HostAdminIpcDependencies {
   serverTimezone: Pick<ServerTimezonePreferenceStore, "get" | "set">;
   voiceModel: Pick<HostVoiceModelService, "snapshot" | "change" | "setLanguage">;
   signalHome: Pick<HostSignalHomeService, "snapshot" | "set">;
+  installHold: { status(): InstallHoldStatus; cancel(): InstallHoldStatus };
   hostTurnLimits: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
   ballast: {
@@ -344,6 +352,7 @@ interface HostAdminIpcDependencies {
   backgroundCompaction: BackgroundCompactionControl;
   appStudio: AppStudioControl;
   promptSuggestions: PromptSuggestionsControl;
+  sideThreads: SideThreadsControl;
   voiceAudio: Pick<VoiceAudioControl, "read" | "set">;
   mediaApprovalCredits: MediaApprovalCreditsControl;
   googleAppsUsage: GoogleAppsUsageControl;
@@ -367,6 +376,7 @@ export function hostAdminIpcHandlers({
   serverTimezone,
   voiceModel,
   signalHome,
+  installHold,
   hostTurnLimits,
   configSync,
   ballast,
@@ -391,6 +401,7 @@ export function hostAdminIpcHandlers({
   backgroundCompaction,
   appStudio,
   promptSuggestions,
+  sideThreads,
   voiceAudio,
   mediaApprovalCredits,
   googleAppsUsage,
@@ -460,6 +471,13 @@ export function hostAdminIpcHandlers({
         method: "POST",
         body: input,
       }),
+    );
+  }
+  // A server without the capability holds nothing for an install.
+  function remoteInstallHold(serverId: string, route: string) {
+    if (!remoteServers.supportsCapability(serverId, HOST_INSTALL_HOLD_CAPABILITY)) return { hold: null };
+    return runCauseEffect(
+      remoteServers.request(serverId, route, decodeInstallHoldStatus, { method: "POST", body: {} }),
     );
   }
   function remoteTurnLimits(serverId: string, route: string, body: Record<string, never> | HostTurnLimitsInput) {
@@ -593,6 +611,9 @@ export function hostAdminIpcHandlers({
     if (!remoteServers.supportsCapability(serverId, APP_STUDIO_SETTING_CAPABILITY))
       throw new Error(sourceText("error.team.appStudioUnsupported"));
     return runCauseEffect(remoteServers.request(serverId, route, decodeAppStudioSetting, { method: "POST", body }));
+  }
+  function remoteSideThreads(): never {
+    throw new Error(sourceText("error.team.sideThreadsUnsupported"));
   }
   function remotePromptSuggestions(serverId: string, route: string, body: { enabled?: boolean }) {
     if (!remoteServers.supportsCapability(serverId, PROMPT_SUGGESTION_CAPABILITY))
@@ -827,6 +848,14 @@ export function hostAdminIpcHandlers({
       setSignalHome: scopedHandler(parseSignalHomeChoice, {
         local: (home) => runCauseEffect(signalHome.set(home)),
         remote: (home, serverId) => remoteSignalHome(serverId, HOST_SIGNAL_HOME_ROUTES.update, { home }),
+      }),
+      getInstallHold: scopedQueryHandler({
+        local: () => installHold.status(),
+        remote: (serverId) => remoteInstallHold(serverId, HOST_INSTALL_HOLD_ROUTES.status),
+      }),
+      cancelInstallHold: scopedQueryHandler({
+        local: () => installHold.cancel(),
+        remote: (serverId) => remoteInstallHold(serverId, HOST_INSTALL_HOLD_ROUTES.cancel),
       }),
       getTurnLimits: scopedQueryHandler({
         local: () => hostTurnLimits.get(),
@@ -1064,6 +1093,14 @@ export function hostAdminIpcHandlers({
       setAppStudio: scopedHandler(booleanPayload("Invalid App Studio setting."), {
         local: (enabled) => runCauseEffect(appStudio.set(enabled)),
         remote: (enabled, serverId) => remoteAppStudio(serverId, APP_STUDIO_SETTING_ROUTES.update, { enabled }),
+      }),
+      getSideThreads: scopedQueryHandler({
+        local: () => sideThreads.get(),
+        remote: () => remoteSideThreads(),
+      }),
+      setSideThreads: scopedHandler(booleanPayload("Invalid side threads setting."), {
+        local: (enabled) => runCauseEffect(sideThreads.set(enabled)),
+        remote: () => remoteSideThreads(),
       }),
       getPromptSuggestions: scopedQueryHandler({
         local: () => promptSuggestions.get(),

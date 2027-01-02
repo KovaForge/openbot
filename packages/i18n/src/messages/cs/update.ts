@@ -92,4 +92,9 @@ export const messages = {
   "update.required.download": "Stáhnout OpenBot",
   "update.required.continue": "Pokračovat bez aktualizace",
   "update.required.failed": "Aktualizace se nedokončila.",
+  "update.installHold.version":
+    "OpenBot pozdržuje novou práci agentů a rutin, aby nainstaloval {version}. Běžící kroky se nejdřív dokončí a vaše zprávy se spouštějí dál. Pozdržení skončí nejpozději v {time}.",
+  "update.installHold.unnamed":
+    "OpenBot pozdržuje novou práci agentů a rutin, aby nainstaloval aktualizaci. Běžící kroky se nejdřív dokončí a vaše zprávy se spouštějí dál. Pozdržení skončí nejpozději v {time}.",
+  "update.installHold.cancel": "Zrušit pozdržení",
 } as const satisfies PartialTranslation<typeof source>;

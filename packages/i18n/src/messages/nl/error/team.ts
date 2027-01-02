@@ -117,6 +117,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Deze verbinding kan de wachtrij van een zijthread niet tonen.",
   "error.team.threadRequestsUnsupported":
     "Deze verbinding kan de verzoeken van een zijthread aan andere agents niet tonen.",
+  "error.team.installHoldUnsupported": "Deze server kan geen werk vasthouden voor een installatie.",
   "error.team.hostTurnLimitsUnsupported": "Deze verbinding kan de threadlimieten van de server niet tonen of wijzigen.",
   "error.team.hostAgentLimitUnsupported": "Deze verbinding kan de agentlimiet van de server niet tonen of wijzigen.",
   "error.team.usageLimitUnsupported": "Deze verbinding kan de gebruikslimieten van agents niet tonen of wijzigen.",
@@ -201,6 +202,8 @@ export const messages = {
     "Deze verbinding ondersteunt comprimeren voordat de cache verloopt niet.",
   "error.team.appStudioUnsupported": "Deze verbinding ondersteunt de App Studio-instelling niet.",
   "error.team.backgroundCompactionUnsupported": "Deze verbinding ondersteunt comprimeren op de achtergrond niet.",
+  "error.team.sideThreadsUnsupported":
+    "Voer openbot-cli setting set sideThreads on|off uit op de servercomputer om zijthreads te wijzigen en open de app daarna opnieuw.",
   "error.team.promptSuggestionsUnsupported": "Deze verbinding ondersteunt geen suggesties voor het volgende bericht.",
   "error.team.mediaApprovalCreditsUnsupported": "Deze verbinding ondersteunt de creditgoedkeuringsgrens niet.",
   "error.team.mediaApprovalCreditsInvalid": "Voer een geheel aantal credits in van 0 tot 100.000.",

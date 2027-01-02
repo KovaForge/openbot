@@ -115,6 +115,7 @@ export const messages = defineMessages("error.team", {
   "error.team.routineCalendarInvalid": "The routine schedule request is invalid.",
   "error.team.threadQueueUnsupported": "This connection cannot show the queue of a side thread.",
   "error.team.threadRequestsUnsupported": "This connection cannot show the requests of a side thread to other agents.",
+  "error.team.installHoldUnsupported": "This server cannot hold work for an install.",
   "error.team.hostTurnLimitsUnsupported": "This connection cannot show or change the thread limits of the server.",
   "error.team.hostAgentLimitUnsupported": "This connection cannot show or change the agent limit of the server.",
   "error.team.usageLimitUnsupported": "This connection cannot show or change the usage limits of agents.",
@@ -203,6 +204,8 @@ export const messages = defineMessages("error.team", {
     "This connection does not support compaction before the cache expires.",
   "error.team.appStudioUnsupported": "This connection does not support the App Studio setting.",
   "error.team.backgroundCompactionUnsupported": "This connection does not support background compaction.",
+  "error.team.sideThreadsUnsupported":
+    "To change side threads, run openbot-cli setting set sideThreads on|off on the computer that runs the server, then reopen the app.",
   "error.team.promptSuggestionsUnsupported": "This connection does not support next message suggestions.",
   "error.team.mediaApprovalCreditsUnsupported": "This connection does not support the credit approval limit.",
   "error.team.mediaApprovalCreditsInvalid": "Enter a whole number of credits from 0 to 100,000.",

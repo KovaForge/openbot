@@ -413,6 +413,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Toon de CRM-pagina aan eigenaren en beheerders, laat agents het CRM lezen en synchroniseer Stripe. Als je het uitzet, blijven de gegevens bewaard.",
+  "server.settings.sideThreads": "Zijthreads",
+  "server.settings.sideThreadsDescription":
+    "Laat mensen en agents threads naast de hoofdchat starten. Zet dit uit om al het werk in chats en kanalen te houden.",
+  "server.settings.sideThreadsLoadFailed": "Kan de instelling voor zijthreads niet laden.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Toon App Studio aan alle leden van deze server. Ze kunnen er via chat apps maken. Als je het uitzet, blijven de apps bewaard. Leden op andere computers zien de wijziging als ze opnieuw verbinden.",

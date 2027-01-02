@@ -578,6 +578,7 @@ import type {
   HostedSiteSummary,
   SetHostedSiteLiveBudgetInput,
 } from "./ipc-hosted-sites";
+import type { InstallHoldStatus } from "./ipc-install-hold";
 import type {
   ApplyInstanceTransferInput,
   CopyInstanceAgentsInput,
@@ -803,6 +804,7 @@ import type {
 import type { ServerAuditLog } from "./ipc-server-audit";
 import type { ServerRecap, ServerRecapRequest } from "./ipc-server-recap";
 import type { DeleteSharedTableInput, ReadSharedTableInput, SharedTable, SharedTablePage } from "./ipc-shared-tables";
+import type { SideThreadsSetting } from "./ipc-side-threads";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
 import type {
@@ -1761,6 +1763,8 @@ export const IPC_ENDPOINTS = {
     setVoiceLanguage: scopedRequest<HostVoiceLanguageInput, HostVoiceModel, "required">()(
       "host-admin:set-voice-language",
     ),
+    getInstallHold: scopedQuery<InstallHoldStatus, "required">()("host-admin:get-install-hold"),
+    cancelInstallHold: scopedQuery<InstallHoldStatus, "required">()("host-admin:cancel-install-hold"),
     getTurnLimits: scopedQuery<HostTurnLimits, "required">()("host-admin:get-turn-limits"),
     setTurnLimits: scopedRequest<HostTurnLimitsInput, HostTurnLimits, "required">()("host-admin:set-turn-limits"),
     getConfigSync: scopedQuery<ConfigSyncStatus, "required">()("host-admin:get-config-sync"),
@@ -1831,6 +1835,8 @@ export const IPC_ENDPOINTS = {
     ),
     getAppStudio: scopedQuery<AppStudioSetting, "required">()("host-admin:get-app-studio"),
     setAppStudio: scopedRequest<boolean, AppStudioSetting, "required">()("host-admin:set-app-studio"),
+    getSideThreads: scopedQuery<SideThreadsSetting, "required">()("host-admin:get-side-threads"),
+    setSideThreads: scopedRequest<boolean, SideThreadsSetting, "required">()("host-admin:set-side-threads"),
     getPromptSuggestions: scopedQuery<PromptSuggestionsSetting, "required">()("host-admin:get-prompt-suggestions"),
     setPromptSuggestions: scopedRequest<boolean, PromptSuggestionsSetting, "required">()(
       "host-admin:set-prompt-suggestions",

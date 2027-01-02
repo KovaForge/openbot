@@ -292,6 +292,7 @@ export interface DirectToolCapabilities {
   readonly reaction?: boolean | undefined;
   readonly routineNoUpdate?: boolean | undefined;
   readonly savedLogins?: boolean | undefined;
+  readonly sideThreads?: boolean | undefined;
 }
 
 export function dynamicToolsKey(params: unknown): string | null {
@@ -313,6 +314,7 @@ function allowDirectOpenBotTool(name: string, capabilities?: DirectToolCapabilit
   if (capabilities.memories === false && MEMORY_DIRECT_TOOLS.has(name)) return false;
   if (capabilities.reaction === false && name === "react_to_user_message") return false;
   if (capabilities.routineNoUpdate === false && name === "routine_no_update") return false;
+  if (capabilities.sideThreads === false && name === "start_task") return false;
   return true;
 }
 
@@ -322,7 +324,8 @@ function hasToolRestrictions(capabilities?: DirectToolCapabilities): boolean {
     (capabilities.memories === false ||
       capabilities.reaction === false ||
       capabilities.routineNoUpdate === false ||
-      capabilities.savedLogins === false)
+      capabilities.savedLogins === false ||
+      capabilities.sideThreads === false)
   );
 }
 
@@ -832,8 +835,19 @@ function toolGuidanceFor(entries: readonly (typeof BUILTIN_TOOL_CATALOG)[number]
   return [...new Set(entries.flatMap((entry) => toolGuidance(entry.namespace, entry.tool)))];
 }
 
-export function discoverTools(params: DynamicToolCallParams, provider: AgentProviderId) {
-  const catalog = catalogFor(provider);
+function withoutThreadStarts(guidance: readonly string[]): string[] {
+  return guidance
+    .filter((line) => !line.startsWith("start_task "))
+    .map((line) => line.replace(" newThreadTitle per parallel job.", ""));
+}
+
+export function discoverTools(params: DynamicToolCallParams, provider: AgentProviderId, sideThreads = true) {
+  const all = catalogFor(provider);
+  const catalog = sideThreads
+    ? all
+    : all.filter((entry) => entry.namespace !== OPENBOT_DYNAMIC_TOOLS.name || entry.tool !== "start_task");
+  const guidanceFor = (entries: Parameters<typeof toolGuidanceFor>[0]) =>
+    sideThreads ? toolGuidanceFor(entries) : withoutThreadStarts(toolGuidanceFor(entries));
   if (params.tool === "tool_search") {
     const search = searchTerms(params);
     if (!search) throw new Error(sourceText("error.agent.toolRequestInvalid"));
@@ -902,7 +916,7 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
         ? { name: entry.name, description: entry.description, inputSchema: entry.inputSchema }
         : { name: entry.name, description: entry.description.slice(0, 180) },
     );
-    const guidance = toolGuidanceFor([...ready]);
+    const guidance = guidanceFor([...ready]);
     const result = {
       ...(ready.size > 0 ? { call: CALL_NOTE } : {}),
       tools,
@@ -926,7 +940,7 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
   return {
     call: CALL_NOTE,
     tools: [...entries].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
-    guidance: toolGuidanceFor([...entries]),
+    guidance: guidanceFor([...entries]),
     ...(notFound.length > 0 ? { notFound, note: unknownToolNamesText(notFound) } : {}),
   };
 }

@@ -394,6 +394,7 @@ import {
   HOST_APPEARANCE_EVENT,
   type HostAppearanceEvent,
 } from "@openbot/contracts/team-protocol/host-appearance-v1";
+import { HOST_INSTALL_HOLD_CAPABILITY } from "@openbot/contracts/team-protocol/host-install-hold-v1";
 import { HOST_PERSONALITY_CAPABILITY } from "@openbot/contracts/team-protocol/host-personality-v1";
 import { HOST_REMOTE_CONTROL_POLICY_CAPABILITY } from "@openbot/contracts/team-protocol/host-remote-control-policy-v1";
 import { HOST_SHARED_INSTRUCTIONS_CAPABILITY } from "@openbot/contracts/team-protocol/host-shared-instructions-v1";
@@ -875,6 +876,7 @@ import { routeHermesImport } from "./team-api/route-hermes-import";
 import { routeHostAdmin } from "./team-api/route-host-admin";
 import { routeHostAgentLimit } from "./team-api/route-host-agent-limit";
 import { routeHostAppearance } from "./team-api/route-host-appearance";
+import { routeHostInstallHold } from "./team-api/route-host-install-hold";
 import { routeHostKeyRotation } from "./team-api/route-host-key-rotation";
 import { routeHostPersonality } from "./team-api/route-host-personality";
 import { routeHostRemoteControlPolicy } from "./team-api/route-host-remote-control-policy";
@@ -2441,6 +2443,7 @@ export class TeamApiServer {
       if ((await routeHostTimezone(context, this.#options.admin)) === "handled") return;
       if ((await routeHostVoiceModel(context, this.#options.admin)) === "handled") return;
       if ((await routeHostSignalHome(context, this.#options.admin)) === "handled") return;
+      if ((await routeHostInstallHold(context, this.#options.admin)) === "handled") return;
       if ((await routeHostTurnLimits(context, this.#options.admin)) === "handled") return;
       if ((await routeConfigSync(context, this.#options.admin)) === "handled") return;
       if ((await routeBallast(context, this.#options.admin?.ballast)) === "handled") return;
@@ -5219,7 +5222,8 @@ export class TeamApiServer {
         if (capability === AGENT_REPORTING_CAPABILITY) return true;
         if (capability === AGENT_TASKS_CAPABILITY || capability === ROUTINE_CARDS_CAPABILITY)
           return this.#options.agentTasks !== undefined;
-        if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_QUEUE_TASK_CAPABILITY)
+          return this.#options.agentTasks !== undefined && this.#options.admin?.sideThreads?.get().enabled !== false;
         if (capability === AGENT_THREAD_QUEUE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_TASK_STEPS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -5240,7 +5244,8 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_FILES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === THREAD_MODELS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REPLIES_CAPABILITY) return this.#options.agentTasks !== undefined;
-        if (capability === AGENT_THREAD_BRANCHES_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_THREAD_BRANCHES_CAPABILITY)
+          return this.#options.agentTasks !== undefined && this.#options.admin?.sideThreads?.get().enabled !== false;
         if (capability === AGENT_THREAD_PAGES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_ARCHIVED_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREADS_ARCHIVE_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -5325,6 +5330,7 @@ export class TeamApiServer {
         if (capability === HOST_VOICE_MODEL_CAPABILITY || capability === HOST_VOICE_LANGUAGE_CAPABILITY)
           return this.#options.admin?.voiceModel !== undefined;
         if (capability === HOST_SIGNAL_HOME_CAPABILITY) return this.#options.admin?.signalHome !== undefined;
+        if (capability === HOST_INSTALL_HOLD_CAPABILITY) return this.#options.admin?.installHold !== undefined;
         if (capability === HOST_TURN_LIMITS_CAPABILITY || capability === HOST_TURN_LIMITS_EVENTS_CAPABILITY)
           return this.#options.admin?.turnLimits !== undefined;
         if (capability === CONFIG_SYNC_CAPABILITY) return this.#options.admin?.configSync !== undefined;

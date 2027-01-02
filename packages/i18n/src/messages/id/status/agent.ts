@@ -51,6 +51,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsUsageLimit":
     "Dilewati karena pelaksanaan terakhir menunggu batas penggunaan berakhir",
   "status.agent.routineSkippedRunWaitsSignIn": "Dilewati karena pelaksanaan terakhir menunggu Anda masuk ke penyedia",
+  "status.agent.routineSkippedRunWaitsInstall": "Dilewati: proses terakhir menunggu selama OpenBot memasang pembaruan",
   "status.agent.routineSkippedRunWaitsComputer":
     "Dilewati karena pelaksanaan terakhir menunggu kapasitas kosong di komputer yang menjalankan OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Dilewati karena pelaksanaan terakhir menunggu penyedia dimulai",

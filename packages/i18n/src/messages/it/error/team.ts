@@ -123,6 +123,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Questa connessione non può mostrare la coda di un thread secondario.",
   "error.team.threadRequestsUnsupported":
     "Questa connessione non può mostrare le richieste di un thread secondario ad altri agenti.",
+  "error.team.installHoldUnsupported": "Questo server non può trattenere il lavoro per un’installazione.",
   "error.team.hostTurnLimitsUnsupported":
     "Questa connessione non può mostrare né modificare i limiti dei thread del server.",
   "error.team.hostAgentLimitUnsupported":
@@ -215,6 +216,8 @@ export const messages = {
     "Questa connessione non supporta la compattazione prima della scadenza della cache.",
   "error.team.appStudioUnsupported": "Questa connessione non supporta l'impostazione App Studio.",
   "error.team.backgroundCompactionUnsupported": "Questa connessione non supporta la compattazione in background.",
+  "error.team.sideThreadsUnsupported":
+    "Per modificare i thread laterali, esegui openbot-cli setting set sideThreads on|off sul computer del server, poi riapri l'app.",
   "error.team.promptSuggestionsUnsupported": "Questa connessione non supporta i suggerimenti del messaggio successivo.",
   "error.team.mediaApprovalCreditsUnsupported":
     "Questa connessione non supporta la soglia di approvazione dei crediti.",

@@ -107,6 +107,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "Požadavek na plán rutin je neplatný.",
   "error.team.threadQueueUnsupported": "Toto připojení nemůže zobrazit frontu vedlejšího vlákna.",
   "error.team.threadRequestsUnsupported": "Toto připojení nemůže zobrazit požadavky vedlejšího vlákna na jiné agenty.",
+  "error.team.installHoldUnsupported": "Tento server nedokáže pozdržet práci kvůli instalaci.",
   "error.team.hostTurnLimitsUnsupported": "Toto připojení nemůže zobrazit ani změnit limity vláken serveru.",
   "error.team.hostAgentLimitUnsupported": "Toto připojení nemůže zobrazit ani změnit limit agentů serveru.",
   "error.team.usageLimitUnsupported": "Toto připojení nemůže zobrazit ani změnit limity využití agentů.",
@@ -193,6 +194,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Toto připojení nepodporuje zhuštění před vypršením mezipaměti.",
   "error.team.appStudioUnsupported": "Toto připojení nepodporuje nastavení App Studio.",
   "error.team.backgroundCompactionUnsupported": "Toto připojení nepodporuje zhuštění na pozadí.",
+  "error.team.sideThreadsUnsupported":
+    "Vedlejší vlákna změníte příkazem openbot-cli setting set sideThreads on|off na počítači, na kterém server běží. Potom aplikaci znovu otevřete.",
   "error.team.promptSuggestionsUnsupported": "Toto připojení nepodporuje návrhy další zprávy.",
   "error.team.mediaApprovalCreditsUnsupported": "Toto připojení nepodporuje limit kreditů pro schvalování.",
   "error.team.mediaApprovalCreditsInvalid": "Zadejte celé číslo kreditů od 0 do 100 000.",

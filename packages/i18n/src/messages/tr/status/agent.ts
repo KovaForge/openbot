@@ -37,6 +37,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsOtherWork": "Atlandı: son çalıştırma, ajanın diğer işinin bitmesini bekliyor",
   "status.agent.routineSkippedRunWaitsUsageLimit": "Atlandı: son çalıştırma, kullanım sınırının bitmesini bekliyor",
   "status.agent.routineSkippedRunWaitsSignIn": "Atlandı: son çalıştırma, sağlayıcıda oturum açılmasını bekliyor",
+  "status.agent.routineSkippedRunWaitsInstall": "Atlandı: OpenBot bir güncelleme yüklerken son çalıştırma bekliyor",
   "status.agent.routineSkippedRunWaitsComputer":
     "Atlandı: son çalıştırma, OpenBot'u çalıştıran bilgisayarda boş kapasite bekliyor",
   "status.agent.routineSkippedRunWaitsProvider": "Atlandı: son çalıştırma, sağlayıcının başlamasını bekliyor",

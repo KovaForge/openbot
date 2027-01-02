@@ -135,6 +135,7 @@ export interface ChannelHooks {
   fromChrome?(deliveryId: string, personIds: ReadonlySet<string>, chrome: string): void;
   steeredByOther?(deliveryId: string, personId: string): void;
   busy(agentId: string, channelId: string): boolean;
+  installHoldActive?(): boolean;
   channelTurnLimit?(agentId: string): number;
   usageLimited?(agentId: string): boolean;
   memberReady?(agentId: string): boolean;
@@ -1727,7 +1728,7 @@ export class ChannelService {
   #waiterReady(waiter: ChannelTask, assignments: readonly ChannelAssignment[]): boolean {
     const ownerAgentId = waiter.ownerAgentId;
     if (waiter.state !== "queued" || !ownerAgentId || this.#deletedChannels.has(waiter.channelId)) return false;
-    if (this.#waitsForWork(waiter, assignments)) return false;
+    if (this.#heldForInstall(waiter) || this.#waitsForWork(waiter, assignments)) return false;
     if (this.hooks.busy(ownerAgentId, waiter.channelId) || this.hooks.usageLimited?.(ownerAgentId)) return false;
     const channel = this.store.get(waiter.channelId);
     return (
@@ -2522,7 +2523,7 @@ export class ChannelService {
         yield* channelSync(() => this.#heldByLimit(channelId, task, owner));
         continue;
       }
-      if (!task.ownerAgentId) continue;
+      if (!task.ownerAgentId || this.#heldForInstall(task)) continue;
       if (this.hooks.busy(task.ownerAgentId, channelId)) {
         this.#waitingForAgents.add(channelId);
         continue;
@@ -2667,6 +2668,15 @@ export class ChannelService {
     }).pipe(Effect.mapError(channelFailure));
     return resolved.flatMap((item) => (item ? [item.path] : []));
   });
+
+  installHoldEnded(): void {
+    this.#dispatchEvent(this.wake());
+  }
+
+  // Only a person's request gets an assignment during an install hold. Other tasks stay queued.
+  #heldForInstall(task: ChannelTask): boolean {
+    return this.hooks.installHoldActive?.() === true && !this.#answersPerson(task);
+  }
 
   mayDrain(agentId: string): boolean {
     return !this.store.hasAgentAssignmentInState(agentId, ACTIVE_ASSIGNMENT_STATES);

@@ -11,6 +11,7 @@ import type {
   DirectTypingRealtimeEvent,
   FreeResetModeSettings,
   FreeResetModeStatus,
+  InstallHoldStatus,
   McpAccessLevel,
   NotificationDefaults,
   NotificationException,
@@ -137,6 +138,7 @@ import type { ServerAuditStore } from "../server-audit-store";
 import type { ServerPersonalityPreferenceStore } from "../server-personality-preference-store";
 import type { ServerSharedInstructionsPreferenceStore } from "../server-shared-instructions-preference-store";
 import type { ServerTimezonePreferenceStore } from "../server-timezone-preference-store";
+import type { SideThreadsControl } from "../side-threads-preference-store";
 import type { SignInRelayHost } from "../sign-in-relay-host";
 import type { SkillLearningPreferenceStore } from "../skill-learning-preference-store";
 import type { SkillMarketplaceService } from "../skill-marketplace-service";
@@ -659,6 +661,7 @@ export interface TeamApiAdmin {
   timezone?: Pick<ServerTimezonePreferenceStore, "get" | "set">;
   voiceModel?: Pick<HostVoiceModelService, "snapshot" | "change" | "setLanguage">;
   signalHome?: Pick<HostSignalHomeService, "snapshot" | "set">;
+  installHold?: { status(): InstallHoldStatus; cancel(): InstallHoldStatus };
   turnLimits?: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync?: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
   ballast?: {
@@ -698,6 +701,7 @@ export interface TeamApiAdmin {
   backgroundCompaction?: BackgroundCompactionControl;
   appStudio?: AppStudioControl;
   promptSuggestions?: PromptSuggestionsControl;
+  sideThreads?: SideThreadsControl;
   voiceAudio?: Pick<VoiceAudioControl, "read" | "set">;
   mediaApprovalCredits?: MediaApprovalCreditsControl;
   googleAppsUsage?: GoogleAppsUsageControl;

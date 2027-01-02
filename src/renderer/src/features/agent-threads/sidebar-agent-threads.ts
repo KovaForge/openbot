@@ -17,7 +17,7 @@ export interface SidebarAgentThreadsInput {
 
 export function sidebarAgentThreads(input: SidebarAgentThreadsInput): SidebarAgentThreads | undefined {
   const { tasks, tabs } = input;
-  if (!tasks.available()) return undefined;
+  if (!tasks.available() || !tasks.startable()) return undefined;
   const reading = new Set<string>();
   const editable = tasks.editable();
   return {

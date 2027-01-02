@@ -62,6 +62,8 @@ export const messages = {
     "Oʻtkazib yuborildi: oldingi ishga tushirish foydalanish limiti tugashini kutmoqda",
   "status.agent.routineSkippedRunWaitsSignIn":
     "Oʻtkazib yuborildi: oldingi ishga tushirish provayderga kirishni kutmoqda",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "O‘tkazib yuborildi: OpenBot yangilanishni o‘rnatayotgani uchun oxirgi ishga tushirish kutmoqda",
   "status.agent.routineSkippedRunWaitsComputer":
     "Oʻtkazib yuborildi: oldingi ishga tushirish OpenBot ishlayotgan kompyuterda boʻsh quvvatni kutmoqda",
   "status.agent.routineSkippedRunWaitsProvider":

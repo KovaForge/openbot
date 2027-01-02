@@ -321,6 +321,35 @@ describe("board agent tools", () => {
     ).rejects.toThrow(/dedupeKey/i);
   });
 
+  it("returns an older finished card for a repeated dedupeKey", async () => {
+    const h = await createHarness();
+    const channelId = await h.createChannel("Feed", ["lead-1"]);
+    const ids: string[] = [];
+    for (let i = 0; i < 55; i += 1) {
+      const result = parseOutput(
+        await h.invoke(
+          "board_create",
+          { channelId, title: `Item ${i}`, dedupeKey: `feed:${i}` },
+          "lead-1",
+          PERSON_ACCESS,
+        ),
+      );
+      ids.push(result.card.id);
+      await Effect.runPromise(h.board.update({ cardId: result.card.id, completed: true }, h.board.localActor()));
+    }
+    for (let i = 0; i < 55; i += 1) {
+      const again = parseOutput(
+        await h.invoke(
+          "board_create",
+          { channelId, title: `Item ${i}`, dedupeKey: `feed:${i}` },
+          "lead-1",
+          PERSON_ACCESS,
+        ),
+      );
+      expect(again).toMatchObject({ result: "existing", card: { id: ids[i] } });
+    }
+  });
+
   it("enforces release guardrails on board_create", async () => {
     const h = await createHarness();
     const chA = await h.createChannel("Alpha", ["lead-1", "member-2"], "lead-1");

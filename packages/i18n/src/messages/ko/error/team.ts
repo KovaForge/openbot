@@ -111,6 +111,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "이 연결에서는 사이드 스레드의 대기열을 표시할 수 없어요.",
   "error.team.threadRequestsUnsupported":
     "이 연결에서는 사이드 스레드가 다른 에이전트에게 보낸 요청을 표시할 수 없어요.",
+  "error.team.installHoldUnsupported": "이 서버는 설치를 위해 작업을 보류할 수 없습니다.",
   "error.team.hostTurnLimitsUnsupported": "이 연결에서는 서버의 스레드 제한을 표시하거나 변경할 수 없습니다.",
   "error.team.hostAgentLimitUnsupported": "이 연결에서는 서버의 에이전트 제한을 표시하거나 변경할 수 없습니다.",
   "error.team.usageLimitUnsupported": "이 연결에서는 에이전트의 사용 한도를 표시하거나 변경할 수 없어요.",
@@ -190,6 +191,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "이 연결은 캐시가 만료되기 전 압축을 지원하지 않아요.",
   "error.team.appStudioUnsupported": "이 연결은 App Studio 설정을 지원하지 않아요.",
   "error.team.backgroundCompactionUnsupported": "이 연결은 백그라운드 압축을 지원하지 않아요.",
+  "error.team.sideThreadsUnsupported":
+    "보조 스레드를 변경하려면 서버 컴퓨터에서 openbot-cli setting set sideThreads on|off를 실행한 뒤 앱을 다시 여세요.",
   "error.team.promptSuggestionsUnsupported": "이 연결은 다음 메시지 제안을 지원하지 않습니다.",
   "error.team.mediaApprovalCreditsUnsupported": "이 연결은 크레딧 승인 한도를 지원하지 않아요.",
   "error.team.mediaApprovalCreditsInvalid": "0에서 100,000 사이의 정수로 크레딧을 입력해 주세요.",

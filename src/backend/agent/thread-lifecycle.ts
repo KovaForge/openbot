@@ -394,6 +394,7 @@ function onRunnerOf(agent: AgentSummary, placed: AgentSummary): AgentSummary {
 
 export interface ThreadLifecycleHooks {
   isRoutineThread(threadId: string): boolean;
+  sideThreadsAllowed(): boolean;
   threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
   sessionRunner?(externalThreadId: string): string | null;
   sessionStarted?(externalThreadId: string, runnerId: string | null): void;
@@ -2059,6 +2060,7 @@ export class ThreadLifecycle {
           "codex-computer-use-off",
           ...(agentOpenBotMemoryActive(agent) ? [] : [`memory-${agentMemoryChoice(agent)}`]),
           ...(this.#passwordVaultConnected() ? ["password-vault"] : []),
+          ...(this.#hooks.sideThreadsAllowed() ? [] : ["side-threads-off"]),
         ]),
       )
       .digest("hex");
@@ -2073,6 +2075,7 @@ export class ThreadLifecycle {
       reaction: !execution,
       routineNoUpdate: routine,
       savedLogins,
+      sideThreads: this.#hooks.sideThreadsAllowed(),
     };
   }
 
@@ -2082,6 +2085,7 @@ export class ThreadLifecycle {
       memories: capabilities.memories,
       reaction: capabilities.reaction,
       savedLogins: capabilities.savedLogins,
+      sideThreads: capabilities.sideThreads,
     };
     return {
       dynamicTools: visibleDynamicTools(client.provider, dynamicCaps, client.openCodeExecute?.(agent.model) === true),

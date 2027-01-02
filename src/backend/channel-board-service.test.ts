@@ -310,6 +310,70 @@ describe("ChannelBoardService (OBIP006)", () => {
     }
   });
 
+  it("counts hidden subtasks in the parent's status without showing them or their words", async () => {
+    const h = await createHarness();
+    const visible = await h.createChannel("Visible");
+    const hidden = await h.createChannel("Hidden");
+    const parent = await Effect.runPromise(
+      h.board.create({ title: "Parent", description: "", channelId: visible.id }, h.actor),
+    );
+    const shown = await Effect.runPromise(
+      h.board.create({ title: "Shown", description: "", channelId: visible.id, parentId: parent.id }, h.actor),
+    );
+    const secret = await Effect.runPromise(
+      h.board.create({ title: "Secret", description: "", channelId: hidden.id, parentId: parent.id }, h.actor),
+    );
+    // A started card gives a real channel message to copy.
+    await Effect.runPromise(
+      h.board.create(
+        {
+          title: "Started",
+          description: "",
+          channelId: hidden.id,
+          startAt: "2026-12-13T10:00:00.000Z",
+          released: true,
+        },
+        h.actor,
+      ),
+    );
+    await Effect.runPromise(h.board.update({ cardId: shown.id, completed: true }, h.actor));
+
+    const [message] = h.channels.store.messages(hidden.id);
+    if (!message) throw new Error("The card did not start.");
+    vi.spyOn(h.channels.store, "linkedAgentMessagesOfRequests").mockReturnValue(
+      new Map([
+        [
+          secret.id,
+          [
+            {
+              ...message,
+              author: { kind: "agent", id: "agent-1", name: "Alpha" },
+              message: { ...message.message, text: "Private [plan](https://example.com/private)" },
+            },
+          ],
+        ],
+      ]),
+    );
+    const channelVisible = (channelId: string) => channelId !== hidden.id;
+    const expected = { id: parent.id, subtaskCount: 2, completedSubtaskCount: 1, lastUpdate: null, evidenceLinks: [] };
+
+    const snapshot = h.board.snapshot(h.actor, { channelVisible });
+    expect(snapshot.cards.find((card) => card.id === parent.id)).toMatchObject(expected);
+    expect(snapshot.cards.find((card) => card.id === parent.id)?.status).not.toBe("done");
+    expect(snapshot.cards.some((card) => card.id === secret.id)).toBe(false);
+
+    const details = h.board.cardDetails(parent.id, h.actor, { channelVisible });
+    expect(details.card).toMatchObject(expected);
+    expect(details.card.status).not.toBe("done");
+    expect(details.subtasks.map((card) => card.id)).toEqual([shown.id]);
+    expect(h.board.cardDetails(parent.id, h.actor).card.lastUpdate).toContain("Private");
+
+    await Effect.runPromise(h.board.update({ cardId: secret.id, completed: true }, h.actor));
+    const done = h.board.donePage(h.actor, {}, { channelVisible });
+    expect(done.cards.find((card) => card.id === parent.id)).toMatchObject({ subtaskCount: 2, status: "done" });
+    expect(done.cards.some((card) => card.id === secret.id)).toBe(false);
+  });
+
   it("does not keep a Board read that a rollback undoes", async () => {
     const h = await createHarness();
     const channel = await h.createChannel("Rollback");

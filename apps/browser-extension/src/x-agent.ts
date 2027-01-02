@@ -1,5 +1,5 @@
 import { X_AGENT_LISTING_ID, type XReplyPayload } from "@openbot/contracts/browser-extension-x";
-import { type ClientAgentSummary, isQueuedMessageReceipt } from "@openbot/contracts/ipc";
+import { type ClientAgentSummary, isQueuedMessageReceipt, sideThreadsOffByCapabilities } from "@openbot/contracts/ipc";
 import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_TASKS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-tasks-v1";
 import { runTeamEffect } from "@openbot/team-client";
@@ -61,7 +61,7 @@ export async function xSend(target: XTarget, payload: XReplyPayload, clientMessa
     const text = xPostMessage(payload);
     let taskId: string | null = null;
     sending = true;
-    if (target.capabilities.includes(AGENT_TASKS_CAPABILITY)) {
+    if (target.capabilities.includes(AGENT_TASKS_CAPABILITY) && !sideThreadsOffByCapabilities(target.capabilities)) {
       taskId = (await runTeamEffect(startAgentTask(target.request, { agentId, text, clientMessageId }))).id;
     } else {
       await target.request(

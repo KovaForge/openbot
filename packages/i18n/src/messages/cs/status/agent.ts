@@ -64,6 +64,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsOtherWork": "Přeskočeno: poslední spuštění čeká na dokončení jiné práce agenta",
   "status.agent.routineSkippedRunWaitsUsageLimit": "Přeskočeno: poslední spuštění čeká na skončení limitu využití",
   "status.agent.routineSkippedRunWaitsSignIn": "Přeskočeno: poslední spuštění čeká na přihlášení k poskytovateli",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Přeskočeno: poslední spuštění čeká, než OpenBot nainstaluje aktualizaci",
   "status.agent.routineSkippedRunWaitsComputer":
     "Přeskočeno: poslední spuštění čeká na volnou kapacitu počítače, na kterém běží OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Přeskočeno: poslední spuštění čeká na spuštění poskytovatele",

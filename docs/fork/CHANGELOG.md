@@ -21,7 +21,9 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Routines may start outside cards after a safety check](#routines-may-start-outside-cards-after-a-safety-check) | [OBIP035](../proposals/OBIP035-outside-card-safety-check.md) | In review | Issue first (needs Board) |
-| [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
+| [Side threads can be turned off](#side-threads-can-be-turned-off) | [OBIP034](../proposals/OBIP034-side-threads-setting.md) | Merged | Issue first |
+| [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | Merged | No |
+| [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Merged | Issue first (needs Board) |
 | [A server no longer shows as disconnected after one failed request](#a-server-no-longer-shows-as-disconnected-after-one-failed-request) | None | Merged | No (carried by this fork) |
 | [Linux desktop windows open again while the background service runs](#linux-desktop-windows-open-again-while-the-background-service-runs) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
@@ -104,13 +106,33 @@ recorded safety check. The setting is off by default. Starts are at least 30 min
 - Status: In review
 - Upstream PR: Issue first (needs Board).
 
+## Side threads can be turned off
+
+A new server setting, **Side threads**, is on by default. Turn it off and neither people nor agents can start
+a thread beside the main chat, so all work stays in chats and channels. Old threads stay readable. The phone
+app still shows its New thread entries, and the server refuses them.
+
+- Status: Merged
+- OBIP: [OBIP034](../proposals/OBIP034-side-threads-setting.md)
+- Upstream: issue first
+
+## Updates install on a busy day
+
+A new build used to wait for a moment when no agent worked, which could take more than a day. Now, after
+2 hours of waiting, OpenBot stops starting new agent and routine turns, lets the running ones finish,
+installs the build, and then starts the held work in order. Your own messages start at once. A line in the
+app says that work is held, and **Cancel hold** starts it again. The hold lasts at most 45 minutes.
+
+- Status: Merged
+- OBIP: [OBIP033](../proposals/OBIP033-install-hold.md)
+
 ## Board loads without reading linked messages, pages Done cards, and loads details on open
 
 2027-01-02. Opening the Board no longer reads linked channel messages for every card. Done cards load in
 newest-first pages of 50 with a "Load more" button (keeping starred My Day Done cards available immediately),
 and a card's latest update and links load only when you open the card.
 
-- Status: In review
+- Status: Merged
 - Upstream PR: Issue first (needs Board).
 
 ## A server no longer shows as disconnected after one failed request

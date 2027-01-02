@@ -391,6 +391,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "소유자와 관리자에게 CRM 페이지를 보여 주고, 에이전트가 CRM을 읽게 하며, Stripe를 동기화합니다. 끄더라도 데이터는 남습니다.",
+  "server.settings.sideThreads": "보조 스레드",
+  "server.settings.sideThreadsDescription":
+    "사람과 에이전트가 기본 채팅 옆에 스레드를 시작할 수 있게 합니다. 끄면 모든 작업이 채팅과 채널에 남습니다.",
+  "server.settings.sideThreadsLoadFailed": "보조 스레드 설정을 불러올 수 없습니다.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "이 서버의 모든 멤버에게 App Studio를 보여 줍니다. 채팅으로 앱을 만들 수 있습니다. 끄더라도 앱은 남습니다. 다른 컴퓨터의 멤버는 다시 연결할 때 변경 사항을 봅니다.",

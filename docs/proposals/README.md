@@ -72,6 +72,7 @@ Tailored to this fork's multi-provider policies, Tailscale environment, or gover
 | Number | Title | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [OBIP027](OBIP027-fork-updates-packaging-and-distribution.md) | Fork updates, A/B slot switching, packaging, and distribution infrastructure | Done | Never PR |
+| [OBIP033](OBIP033-install-hold.md) | Hold new work so that a staged build can be installed | Accepted | No |
 
 ## Group F: Draft research and unbuilt proposals
 

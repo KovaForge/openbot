@@ -84,4 +84,9 @@ export const messages = defineMessages("update", {
   "update.required.download": "Download OpenBot",
   "update.required.continue": "Continue without updating",
   "update.required.failed": "The update did not finish.",
+  "update.installHold.version":
+    "OpenBot holds new agent and routine work to install {version}. Running turns finish first and your messages still start. The hold ends by {time}.",
+  "update.installHold.unnamed":
+    "OpenBot holds new agent and routine work to install an update. Running turns finish first and your messages still start. The hold ends by {time}.",
+  "update.installHold.cancel": "Cancel hold",
 });

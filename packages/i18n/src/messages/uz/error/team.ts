@@ -112,6 +112,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Ushbu ulanish yon tarmoq navbatini koʻrsata olmaydi.",
   "error.team.threadRequestsUnsupported":
     "Ushbu ulanish yon tarmoqning boshqa agentlarga yuborgan soʻrovlarini koʻrsata olmaydi.",
+  "error.team.installHoldUnsupported": "Bu server o‘rnatish uchun ishlarni ushlab tura olmaydi.",
   "error.team.hostTurnLimitsUnsupported":
     "Ushbu ulanish serverning tarmoq cheklovlarini koʻrsata olmaydi yoki oʻzgartira olmaydi.",
   "error.team.hostAgentLimitUnsupported":
@@ -213,6 +214,8 @@ export const messages = {
     "Ushbu ulanish kesh muddati tugashidan oldin ixchamlashtirishni qoʻllab-quvvatlamaydi.",
   "error.team.appStudioUnsupported": "Ushbu ulanish App Studio sozlamasini qoʻllab-quvvatlamaydi.",
   "error.team.backgroundCompactionUnsupported": "Ushbu ulanish fon ixchamlashtirishini qoʻllab-quvvatlamaydi.",
+  "error.team.sideThreadsUnsupported":
+    "Yon mavzularni o‘zgartirish uchun server kompyuterida openbot-cli setting set sideThreads on|off buyrug‘ini bajaring, so‘ng ilovani qayta oching.",
   "error.team.promptSuggestionsUnsupported": "Ushbu ulanish keyingi xabar takliflarini qoʻllab-quvvatlamaydi.",
   "error.team.mediaApprovalCreditsUnsupported": "Ushbu ulanish kredit tasdiqlash cheklovini qoʻllab-quvvatlamaydi.",
   "error.team.mediaApprovalCreditsInvalid": "0 dan 100,000 gacha boʻlgan butun kreditlar sonini kiriting.",

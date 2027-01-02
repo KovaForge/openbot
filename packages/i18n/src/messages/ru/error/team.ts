@@ -119,6 +119,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "Запрос расписания рутин недопустим.",
   "error.team.threadQueueUnsupported": "Это подключение не может показать очередь побочной ветки.",
   "error.team.threadRequestsUnsupported": "Это подключение не может показать запросы побочной ветки к другим агентам.",
+  "error.team.installHoldUnsupported": "Этот сервер не может задерживать работу ради установки.",
   "error.team.hostTurnLimitsUnsupported": "Это подключение не может показать или изменить ограничения веток сервера.",
   "error.team.hostAgentLimitUnsupported":
     "Это подключение не может показать или изменить ограничение числа агентов сервера.",
@@ -200,6 +201,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Это подключение не поддерживает сжатие до истечения кэша.",
   "error.team.appStudioUnsupported": "Это подключение не поддерживает настройку App Studio.",
   "error.team.backgroundCompactionUnsupported": "Это подключение не поддерживает фоновое сжатие.",
+  "error.team.sideThreadsUnsupported":
+    "Чтобы изменить боковые ветки, выполните openbot-cli setting set sideThreads on|off на компьютере сервера и откройте приложение заново.",
   "error.team.promptSuggestionsUnsupported": "Это подключение не поддерживает подсказки следующего сообщения.",
   "error.team.mediaApprovalCreditsUnsupported": "Это подключение не поддерживает порог подтверждения кредитов.",
   "error.team.mediaApprovalCreditsInvalid": "Введите целое число кредитов от 0 до 100 000.",

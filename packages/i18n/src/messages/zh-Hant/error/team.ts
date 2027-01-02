@@ -107,6 +107,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "例行任務日程請求無效。",
   "error.team.threadQueueUnsupported": "目前連線無法顯示支線對話的佇列。",
   "error.team.threadRequestsUnsupported": "目前連線無法顯示支線對話發給其他智慧體的請求。",
+  "error.team.installHoldUnsupported": "此伺服器無法為安裝暫緩工作。",
   "error.team.hostTurnLimitsUnsupported": "此連線無法顯示或更改伺服器的討論串數限制。",
   "error.team.hostAgentLimitUnsupported": "此連線無法顯示或更改伺服器的助手數限制。",
   "error.team.usageLimitUnsupported": "目前連線無法顯示或更改助手的用量限制。",
@@ -180,6 +181,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "此連線不支援在快取過期前壓縮。",
   "error.team.appStudioUnsupported": "此連線不支援 App Studio 設定。",
   "error.team.backgroundCompactionUnsupported": "此連線不支援背景壓縮。",
+  "error.team.sideThreadsUnsupported":
+    "要更改支線會話，請在執行伺服器的電腦上執行 openbot-cli setting set sideThreads on|off，然後重新開啟應用。",
   "error.team.promptSuggestionsUnsupported": "此連線不支援下一條訊息建議。",
   "error.team.mediaApprovalCreditsUnsupported": "此連線不支援點數審批額度。",
   "error.team.mediaApprovalCreditsInvalid": "請輸入 0 到 100,000 之間的整數點數。",

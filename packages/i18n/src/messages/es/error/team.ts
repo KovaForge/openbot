@@ -116,6 +116,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Esta conexión no puede mostrar la cola de un hilo lateral.",
   "error.team.threadRequestsUnsupported":
     "Esta conexión no puede mostrar las solicitudes de un hilo lateral a otros agentes.",
+  "error.team.installHoldUnsupported": "Este servidor no puede retener trabajo para una instalación.",
   "error.team.hostTurnLimitsUnsupported":
     "Esta conexión no puede mostrar ni cambiar los límites de hilos del servidor.",
   "error.team.hostAgentLimitUnsupported":
@@ -201,6 +202,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Esta conexión no admite compactar antes de que caduque la caché.",
   "error.team.appStudioUnsupported": "Esta conexión no admite el ajuste de App Studio.",
   "error.team.backgroundCompactionUnsupported": "Esta conexión no admite la compactación en segundo plano.",
+  "error.team.sideThreadsUnsupported":
+    "Para cambiar los hilos secundarios, ejecuta openbot-cli setting set sideThreads on|off en el ordenador del servidor y vuelve a abrir la app.",
   "error.team.promptSuggestionsUnsupported": "Esta conexión no admite sugerencias del siguiente mensaje.",
   "error.team.mediaApprovalCreditsUnsupported": "Esta conexión no admite el límite de aprobación de créditos.",
   "error.team.mediaApprovalCreditsInvalid": "Introduce un número entero de créditos entre 0 y 100.000.",

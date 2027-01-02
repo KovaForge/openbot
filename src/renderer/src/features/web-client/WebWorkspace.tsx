@@ -5933,6 +5933,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 {(target) => (
                   <LatePage onClose={closeHostPage}>
                     <TasksView
+                      startHidden={!agentThreads()?.tasks.startable()}
                       serverId={target().id}
                       hostName={target().name}
                       onBack={closeHostPage}

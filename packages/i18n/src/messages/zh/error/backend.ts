@@ -671,6 +671,7 @@ export const messages = {
   "error.backend.threadTitleRequired": "请给话题起一个简短的标题。",
   "error.backend.threadOpenLimitReached": "该助手有 {count} 个未归档的话题。请归档一个话题，再启动或恢复其他话题。",
   "error.backend.threadRemoteUnsupported": "话题仅适用于本电脑上的助手。",
+  "error.backend.sideThreadsOff": "此服务器已关闭支线会话。请在聊天中发送消息。",
   "error.backend.branchSourceBusy": "请先停止当前回合，再为此聊天创建分支。",
   "error.backend.branchMessageNotFound": "只能从助手已完成的回答创建分支。",
   "error.backend.branchRemoteUnsupported": "分支仅适用于本电脑上的助手。",

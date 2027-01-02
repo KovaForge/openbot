@@ -106,6 +106,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "例行任务日程请求无效。",
   "error.team.threadQueueUnsupported": "当前连接无法显示支线对话的队列。",
   "error.team.threadRequestsUnsupported": "当前连接无法显示支线对话发给其他智能体的请求。",
+  "error.team.installHoldUnsupported": "此服务器无法为安装暂缓工作。",
   "error.team.hostTurnLimitsUnsupported": "此连接无法显示或更改服务器的话题数限制。",
   "error.team.hostAgentLimitUnsupported": "此连接无法显示或更改服务器的助手数限制。",
   "error.team.usageLimitUnsupported": "当前连接无法显示或更改助手的用量限制。",
@@ -179,6 +180,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "此连接不支持在缓存过期前压缩。",
   "error.team.appStudioUnsupported": "此连接不支持 App Studio 设置。",
   "error.team.backgroundCompactionUnsupported": "此连接不支持后台压缩。",
+  "error.team.sideThreadsUnsupported":
+    "要更改支线会话，请在运行服务器的电脑上执行 openbot-cli setting set sideThreads on|off，然后重新打开应用。",
   "error.team.promptSuggestionsUnsupported": "此连接不支持下一条消息建议。",
   "error.team.mediaApprovalCreditsUnsupported": "此连接不支持积分审批额度。",
   "error.team.mediaApprovalCreditsInvalid": "请输入 0 到 100,000 之间的整数积分。",

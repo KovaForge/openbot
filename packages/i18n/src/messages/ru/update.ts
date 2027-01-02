@@ -91,4 +91,9 @@ export const messages = {
   "update.required.download": "Скачать OpenBot",
   "update.required.continue": "Продолжить без обновления",
   "update.required.failed": "Обновление не завершилось.",
+  "update.installHold.version":
+    "OpenBot задерживает новую работу агентов и рутин, чтобы установить {version}. Сначала завершатся текущие ходы, а ваши сообщения запускаются как обычно. Задержка закончится не позднее {time}.",
+  "update.installHold.unnamed":
+    "OpenBot задерживает новую работу агентов и рутин, чтобы установить обновление. Сначала завершатся текущие ходы, а ваши сообщения запускаются как обычно. Задержка закончится не позднее {time}.",
+  "update.installHold.cancel": "Отменить задержку",
 } as const satisfies PartialTranslation<typeof source>;

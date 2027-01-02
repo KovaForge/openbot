@@ -106,6 +106,7 @@ import type {
   HiddenAgentsSnapshot,
   HostAnalytics,
   HostAnalyticsInput,
+  InstallHoldStatus,
   LayeredVoiceAsk,
   LayeredVoiceEvent,
   LayeredVoiceSession,
@@ -430,6 +431,7 @@ import {
   imageGenerationUsageLimited,
 } from "./agent/image-generation";
 import type { ImageFitter } from "./agent/image-reader";
+import { INSTALL_HOLD_FILE, InstallHold, type InstallHoldAnswer, type InstallHoldRequest } from "./agent/install-hold";
 import { InstructionsChanges } from "./agent/instructions-changes";
 import type { LaneModelHooks, LaneModels } from "./agent/lane-models";
 import { LayeredVoice, type ShownVoiceLine } from "./agent/layered-voice";
@@ -890,6 +892,7 @@ export interface AgentServiceOptions {
   cacheExpiryCompaction?: () => boolean;
   backgroundCompaction?: () => boolean;
   promptSuggestions?: () => boolean;
+  sideThreads?: () => boolean;
   contextCompactionSize?: (provider: AgentProvider) => number | null;
   providerIdleRelease?: ProviderIdleRelease;
   mediaApprovalCredits?: () => MediaApprovalCreditsSetting;
@@ -1282,6 +1285,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
   readonly #lowUsage: LowUsageSwitch;
   readonly #ballast: AgentServiceOptions["ballast"];
   readonly #drain: DrainScheduler;
+  readonly #installHold: InstallHold;
   readonly #sessionSettings: SessionSettings;
   readonly #liveVoice: LiveVoice;
   readonly #geminiLive: GeminiLiveVoice;
@@ -1709,6 +1713,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         },
         sideProgress: (taskId) => this.#meet?.taskProgress(taskId),
         sideSessionActive: (taskId) => this.#meet?.hasWorkThread(taskId) ?? false,
+        sideThreadsAllowed: () => options.sideThreads?.() !== false,
         archived: Effect.fn("AgentService.archivedTasks")(function* (
           this: AgentService,
           agentId: string,
@@ -2941,6 +2946,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         : { asksFirst: (agentId: string) => !approvalAutomation.autoApproves(agentId) }),
       hooks: {
         isRoutineThread: (threadId) => this.#tasks.isRoutineThreadId(threadId),
+        sideThreadsAllowed: () => this.#tasks.allowsSideThreads(),
         threadAgent: (agent, threadId) => this.#threadAgent(agent, threadId),
         continuesSession: (sessionId) => this.#runners?.continuesSession(sessionId) === true,
         sessionRunner: (sessionId) => this.#runners?.store.sessionRunner(sessionId) ?? null,
@@ -3347,11 +3353,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       loadedSnapshot: (threadId) => this.#conversation.loadedExecutionSnapshot(threadId),
       selfStartedOrigins: (turnId) => this.#turn.selfStartedOrigins(turnId),
       channelTurnLimit: (agentId) => this.#drain.channelTurnLimit(agentId),
+      installHoldActive: () => this.#installHold.active(),
       busy: (agentId, channelId) =>
         this.#channelHeld(agentId) ||
         this.#drain.channelTurnFull(agentId, channelId) ||
         (this.#tasks.oneTurnAtATime(agentId) &&
-          (Boolean(this.#conversation.workingSnapshot(agentId)?.activeTurnId || this.#mailbox.nextQueued(agentId)) ||
+          (Boolean(
+            this.#conversation.workingSnapshot(agentId)?.activeTurnId || this.#drain.hasQueuedMainWork(agentId),
+          ) ||
             this.#mailbox.laneActive(agentId, null) ||
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
@@ -3884,7 +3893,16 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
       chatGuidance: (...args) => this.followUps.chatGuidance(...args),
     };
+    this.#installHold = new InstallHold(
+      () => {
+        if (this.#stopping) return;
+        this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id));
+        this.channels.installHoldEnded();
+      },
+      join(store.userDataPath, INSTALL_HOLD_FILE),
+    );
     this.#drain = new DrainScheduler({
+      installHold: this.#installHold,
       channels: this.channels,
       messaging: this.messaging,
       store,
@@ -5548,6 +5566,23 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
 
   backgroundCompactionChanged(enabled: boolean): void {
     this.#compaction.backgroundCompactionChanged(enabled);
+  }
+
+  installHoldStatus(): InstallHoldStatus {
+    return this.#installHold.status();
+  }
+
+  holdForInstall(request: InstallHoldRequest): InstallHoldAnswer {
+    return this.#installHold.request(request);
+  }
+
+  releaseInstallHold(): void {
+    this.#installHold.release();
+  }
+
+  cancelInstallHold(): InstallHoldStatus {
+    this.#installHold.cancel();
+    return this.#installHold.status();
   }
 
   turnLimitsChanged(): void {
@@ -12223,6 +12258,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     yield* this.#turn.dispose();
     this.#attention.disposePrompts();
     yield* this.#usageLimits.dispose();
+    this.#installHold.dispose();
     this.#drain.dispose();
     yield* this.#channelComputerHandoff.flush();
     this.#channelComputerHandoff.dispose();
@@ -13232,6 +13268,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#waits.cancel(agentId, waitId);
   }
 
+  allowsSideThreads(): boolean {
+    return this.#tasks.allowsSideThreads();
+  }
+
   listTasks(agentId: string): AgentTasksSnapshot {
     return this.#tasks.snapshot(agentId);
   }
@@ -14233,7 +14273,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     const unsavedThread = taskId ? this.#tasks.unsavedThread(agent.id, taskId) : null;
     const openTask =
       taskId && !unsavedThread
-        ? yield* lifecycleStep("find message task", () => this.#tasks.requireOpen(agent.id, taskId))
+        ? yield* lifecycleStep("find message task", () => {
+            const task = this.#tasks.requireOpen(agent.id, taskId);
+            if (!lateAnswer && !this.#tasks.takesTyping(task))
+              throw new Error(sourceText("error.backend.sideThreadsOff"));
+            return task;
+          })
         : null;
     const receipt = yield* this.#mailbox
       .enqueue({

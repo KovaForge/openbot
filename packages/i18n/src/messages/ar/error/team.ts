@@ -116,6 +116,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "طلب جدول الروتينات غير صالح.",
   "error.team.threadQueueUnsupported": "لا يمكن لهذا الاتصال عرض قائمة انتظار محادثة جانبية.",
   "error.team.threadRequestsUnsupported": "لا يمكن لهذا الاتصال عرض طلبات محادثة جانبية إلى الوكلاء الآخرين.",
+  "error.team.installHoldUnsupported": "لا يستطيع هذا الخادم تأجيل العمل من أجل تثبيت.",
   "error.team.hostTurnLimitsUnsupported": "لا يمكن لهذا الاتصال عرض حدود السلاسل للخادم أو تغييرها.",
   "error.team.hostAgentLimitUnsupported": "لا يمكن لهذا الاتصال عرض حد الوكلاء للخادم أو تغييره.",
   "error.team.usageLimitUnsupported": "لا يمكن لهذا الاتصال عرض حدود استخدام الوكلاء أو تغييرها.",
@@ -191,6 +192,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "هذا الاتصال لا يدعم الضغط قبل انتهاء ذاكرة التخزين المؤقت.",
   "error.team.appStudioUnsupported": "هذا الاتصال لا يدعم إعداد App Studio.",
   "error.team.backgroundCompactionUnsupported": "هذا الاتصال لا يدعم الضغط في الخلفية.",
+  "error.team.sideThreadsUnsupported":
+    "لتغيير المحادثات الجانبية، شغّل openbot-cli setting set sideThreads on|off على الكمبيوتر الذي يشغّل الخادم، ثم أعد فتح التطبيق.",
   "error.team.promptSuggestionsUnsupported": "هذا الاتصال لا يدعم اقتراحات الرسالة التالية.",
   "error.team.mediaApprovalCreditsUnsupported": "هذا الاتصال لا يدعم حد الموافقة على الأرصدة.",
   "error.team.mediaApprovalCreditsInvalid": "أدخل عددًا صحيحًا من الأرصدة من 0 إلى 100,000.",

@@ -159,7 +159,7 @@ export function WorkspaceSidebar(props: {
     () => new Set(agentList().flatMap((agent) => ((agentUnreadReplies()[agent.id] ?? 0) > 0 ? [agent.id] : []))),
   );
   const newAgentThread = () =>
-    agentTasks.available() && !platform.secondaryWindow
+    agentTasks.available() && agentTasks.startable() && !platform.secondaryWindow
       ? (agentId: string) => {
           if (selectAgent(agentId)) agentThreads.startNew(agentId);
         }

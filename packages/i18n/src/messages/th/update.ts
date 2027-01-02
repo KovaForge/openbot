@@ -78,4 +78,9 @@ export const messages = {
   "update.required.download": "ดาวน์โหลด OpenBot",
   "update.required.continue": "ใช้งานต่อโดยไม่อัปเดต",
   "update.required.failed": "การอัปเดตไม่เสร็จสมบูรณ์",
+  "update.installHold.version":
+    "OpenBot กำลังพักงานใหม่ของเอเจนต์และรูทีนเพื่อติดตั้ง {version} เทิร์นที่กำลังทำงานจะจบก่อน และข้อความของคุณยังเริ่มได้ การพักจะสิ้นสุดภายใน {time}",
+  "update.installHold.unnamed":
+    "OpenBot กำลังพักงานใหม่ของเอเจนต์และรูทีนเพื่อติดตั้งอัปเดต เทิร์นที่กำลังทำงานจะจบก่อน และข้อความของคุณยังเริ่มได้ การพักจะสิ้นสุดภายใน {time}",
+  "update.installHold.cancel": "ยกเลิกการพัก",
 } as const satisfies PartialTranslation<typeof source>;

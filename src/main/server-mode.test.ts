@@ -5,10 +5,11 @@ import { join } from "node:path";
 import type { CentralAuthState, HostStatus } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { InstallHold } from "../backend/agent/install-hold";
 import { parseServerControlLines } from "./local-daemon-client";
 import { ServerMode, takeServerModeEnvironment } from "./server-mode";
 
-async function sendSocketRequest(socketPath: string, method: "GET" | "POST", path: string) {
+async function sendSocketRequest(socketPath: string, method: "GET" | "POST", path: string, body = "") {
   return await new Promise<{ status: number; lines: Record<string, string> }>((resolve, reject) => {
     const req = httpRequest({ socketPath, method, path }, (res) => {
       const chunks: Buffer[] = [];
@@ -21,7 +22,7 @@ async function sendSocketRequest(socketPath: string, method: "GET" | "POST", pat
       });
     });
     req.on("error", reject);
-    req.end();
+    req.end(body);
   });
 }
 
@@ -195,5 +196,41 @@ describe("ServerMode local daemon endpoints", () => {
     const connectRes = await sendSocketRequest(socketPath, "POST", "/v1/local-connect");
     expect(connectRes.status).toBe(409);
     expect(connectRes.lines.error).toBe("not_configured");
+  });
+
+  it("takes, reports and releases an install hold on the control socket", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "openbot-sm-"));
+    await chmod(dir, 0o700);
+    const socketPath = join(dir, "control.sock");
+    const { host, centralAuth } = createHarness({ configured: true, signedIn: true });
+    const installHold = new InstallHold(() => undefined);
+    const mode = new ServerMode({
+      environment: { controlSocketPath: socketPath, setupPagePort: null },
+      version: "0.99.0",
+      centralAuth,
+      host,
+      memory: null,
+      installHold: {
+        installHoldStatus: () => installHold.status(),
+        holdForInstall: (request) => installHold.request(request),
+        releaseInstallHold: () => installHold.release(),
+      },
+      onError: () => undefined,
+    });
+    await Effect.runPromise(mode.listen());
+    cleanups.push(async () => {
+      installHold.dispose();
+      await Effect.runPromise(mode.close());
+      await rm(dir, { recursive: true, force: true });
+    });
+    const hold = (body: string) => sendSocketRequest(socketPath, "POST", "/v1/install-hold", body);
+
+    expect((await hold("lease=-1&limit=2700")).status).toBe(400);
+    expect((await hold("lease=180&limit=2700&version=0.100.0")).lines.held).toBe("1");
+    const status = await sendSocketRequest(socketPath, "GET", "/v1/status");
+    expect(Number(status.lines.install_hold_until)).toBeGreaterThan(Date.now());
+    const released = await sendSocketRequest(socketPath, "POST", "/v1/install-hold/release");
+    expect(released.lines.install_hold_until).toBeUndefined();
+    expect((await hold("lease=180&limit=2700")).lines.held).toBe("0");
   });
 });

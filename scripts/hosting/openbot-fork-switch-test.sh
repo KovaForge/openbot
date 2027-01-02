@@ -62,6 +62,15 @@ EOF
 S=$FAKE/svc
 [ "$(cat "$S/active" 2>/dev/null)" = 1 ] || exit 1
 mode=$(cat "$S/mode")
+if [ "$1" = hold ]; then
+  echo "$*" >>"$FAKE/holds"
+  [ "$2" = release ] && exit 0
+  # hold_answer: what the daemon says. turn_ends: the running turn ends while new work is held.
+  [ -e "$FAKE/turn_ends" ] && echo 0 >"$FAKE/busy"
+  cat "$FAKE/hold_answer" 2>/dev/null || echo held=1
+  exit 0
+fi
+[ -f "$FAKE_DATA/install-hold.json" ] && echo "$(cat "$S/version")" >>"$FAKE/held_starts"
 [ "$mode" = noanswer ] && exit 1
 echo "version=$(cat "$S/version")"
 if [ "$mode" = signedout ]; then echo account=signed_out; else echo account=signed_in; fi
@@ -738,6 +747,91 @@ for id in $(grep -rhoE '[A-Z_]+_ACTION_ID = "[^"]+"' "$REPO/src/backend" | sed '
 done
 check "OpenBot runs card actions in five places; check a new one" \
   eq "$(grep -cE '^ +confirmed: \{$' "$REPO/src/backend/agent/openbot-tool-router.ts")" 5
+
+echo "41. A build that has waited too long holds new work, and switches when the running turn ends"
+setup hold
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+touch "$FAKE/turn_ends"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >"$T/out.log"
+check "switch exit 0" eq "$?" 0
+check "asked for a hold with lease, limit and version" grep -qx "hold 180 2700 0.85.0" "$FAKE/holds"
+check "said that work is held" grep -q "holds new agent and routine turns" "$T/out.log"
+check "runs 0.85.0" running 0.85.0
+check "waiting time cleared" absent "$STATE/waiting_since"
+
+echo "42. No hold before the waiting time, and none when turned off"
+setup hold-young
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+"$SWITCH" switch >/dev/null
+check "switch waits" eq "$?" 3
+check "no hold yet" absent "$FAKE/holds"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_MAX=0 "$SWITCH" switch >/dev/null
+check "no hold when off" absent "$FAKE/holds"
+
+echo "43. A switch that gives up releases the hold and pauses before the next one"
+setup hold-release
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 "$SWITCH" switch >/dev/null
+check "switch waits" eq "$?" 3
+check "hold released" grep -qx "hold release" "$FAKE/holds"
+rm "$FAKE/holds"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 "$SWITCH" switch >/dev/null
+check "no new hold during the pause" absent "$FAKE/holds"
+
+echo "44. A refused hold (cancelled, or past its limit) leaves work running"
+setup hold-refused
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+echo held=0 >"$FAKE/hold_answer"
+OPENBOT_FORK_HOLD_AFTER=0 "$SWITCH" switch >/dev/null
+check "asked once" eq "$(grep -c . "$FAKE/holds")" 1
+check "nothing to release" eq "$(grep -c release "$FAKE/holds")" 0
+
+echo "45. A script that is stopped releases the hold"
+setup hold-killed
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >/dev/null &
+pid=$!
+for _ in $(seq 100); do
+  [ -e "$FAKE/holds" ] && break
+  sleep 0.1
+done
+kill -TERM "$pid"
+wait "$pid"
+check "hold released on stop" grep -qx "hold release" "$FAKE/holds"
+
+echo "46. A switch that held work keeps it held until the new version passed its check"
+setup hold-trial
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+touch "$FAKE/turn_ends"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >/dev/null
+check "switch exit 0" eq "$?" 0
+check "the new version starts with the hold" grep -qx 0.85.0 "$FAKE/held_starts"
+check "hold file removed" absent "$FAKE_DATA/install-hold.json"
+check "hold released after the check" grep -qx "hold release" "$FAKE/holds"
+
+echo "47. A rollback starts the old version without the hold"
+setup hold-rollback
+fake_appimage "$NEW" 0.85.0 noanswer
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+touch "$FAKE/turn_ends"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >/dev/null
+check "switch rolls back" eq "$?" 2
+check "the old version runs" running 0.84.0
+check "the old version starts without the hold" eq "$(grep -cx 0.84.0 "$FAKE/held_starts")" 0
+check "no hold file left" absent "$FAKE_DATA/install-hold.json"
 
 echo
 echo "$passed passed, $failed failed"
