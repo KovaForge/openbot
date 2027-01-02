@@ -27,11 +27,22 @@ function startedByUpdateOfClosingApp(): boolean {
   return process.env.APPIMAGE_SILENT_INSTALL === "true";
 }
 
-function handOverToOpenApp(): void {
+async function belongsToWindowlessServer(userDataPath: string): Promise<boolean> {
+  const { detectLocalDaemonClient } = await import("./local-daemon-client");
+  const server = await detectLocalDaemonClient({
+    environment: process.env,
+    platform: process.platform,
+    targetUserDataPath: userDataPath,
+    explicitConnect: app.commandLine.hasSwitch("connect-daemon") || process.env.OPENBOT_DAEMON_CLIENT === "1",
+  });
+  return server !== null;
+}
+
+async function handOverToOpenApp(): Promise<void> {
   if (!app.isPackaged || process.platform !== "linux") return;
   if (runsAsServer() || startedByUpdateOfClosingApp() || app.commandLine.hasSwitch("user-data-dir")) return;
   const ownerPid = singleInstanceOwnerPid(app.getPath("userData"));
-  if (ownerPid === null) return;
+  if (ownerPid === null || (await belongsToWindowlessServer(app.getPath("userData")))) return;
   leaveUnusableWorkingDirectory();
   if (app.requestSingleInstanceLock()) {
     app.releaseSingleInstanceLock();
@@ -59,7 +70,7 @@ if (__OPENBOT_PERF_PROBES__ && !app.isPackaged && process.env.OPENBOT_PERF_PROBE
   installPerfProbes();
 }
 
-handOverToOpenApp();
+await handOverToOpenApp();
 
 try {
   await import("./index");

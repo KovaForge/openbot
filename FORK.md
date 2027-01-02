@@ -249,6 +249,11 @@ whether it could go upstream as a pull request). Update its status when it merge
   signed `/v1/identity` proof, persists the updated `apiUrl` and sealed session token, and reconnects with a
   5-second max backoff cap. `scripts/default-server-e2e.ts` checks port change, token rotation, mismatched-key
   rejection, and startup-reload retry recovery.
+- Linux desktop start beside the background service (`src/main/start.ts`, `src/main/start.test.ts`):
+  upstream's early hand-over to an open app exits when a live process holds `SingletonLock`. The fork's
+  background service holds that lock without a window, so a start first asks the control socket. When a server
+  answers for the same data folder, or `--connect-daemon` asks for it, the start goes on as a client. Keep this
+  check when upstream changes `handOverToOpenApp`.
 - Fork capabilities travel in one protocol 10 list entry
   (`packages/contracts/src/team-protocol/current.ts`). `kovaforge-caps-<hex>` is a bit mask over
   `TEAM_FORK_CAPABILITIES`, and stock peers ignore it. The capability list holds 256 entries and stock
