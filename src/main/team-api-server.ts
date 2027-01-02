@@ -131,6 +131,7 @@ import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protoco
 import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
 import {
   CHANNEL_BOARD_CAPABILITY,
+  CHANNEL_BOARD_OUTSIDE_START_CAPABILITY,
   CHANNEL_BOARD_PAGES_CAPABILITY,
 } from "@openbot/contracts/team-protocol/channel-board-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
@@ -5194,6 +5195,7 @@ export class TeamApiServer {
         if (
           capability === CHANNEL_BOARD_CAPABILITY ||
           capability === CHANNEL_BOARD_PAGES_CAPABILITY ||
+          capability === CHANNEL_BOARD_OUTSIDE_START_CAPABILITY ||
           capability === BOARD_NOTICES_CAPABILITY
         )
           return this.#options.board !== undefined;

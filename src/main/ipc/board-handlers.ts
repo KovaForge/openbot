@@ -2,6 +2,7 @@ import {
   decodeBoardCard,
   decodeBoardCardDetails,
   decodeBoardDonePage,
+  decodeBoardOutsideStartSettings,
   decodeBoardSnapshot,
   decodeCancelBoardCardResult,
   isCancelBoardCardInput,
@@ -11,12 +12,14 @@ import {
   isReorderBoardCardsInput,
   isRetryBoardCardInput,
   isSetBoardCardMyDayInput,
+  isSetBoardOutsideStartInput,
   isStopBoardCardInput,
   isUpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
 import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
 import {
   CHANNEL_BOARD_CAPABILITY,
+  CHANNEL_BOARD_OUTSIDE_START_CAPABILITY,
   CHANNEL_BOARD_PAGES_CAPABILITY,
   CHANNEL_BOARD_ROUTES,
 } from "@openbot/contracts/team-protocol/channel-board-v1";
@@ -33,6 +36,7 @@ import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
 const parseListDone = guardedDecoder(isListBoardDonePageInput, "board done page input");
 const parseCardDetails = guardedDecoder(isGetBoardCardDetailsInput, "board card details input");
+const parseOutsideStart = guardedDecoder(isSetBoardOutsideStartInput, "board outside card setting input");
 const parseCreate = guardedDecoder(isCreateBoardCardInput, "board card create input");
 const parseUpdate = guardedDecoder(isUpdateBoardCardInput, "board card update input");
 const parseReorder = guardedDecoder(isReorderBoardCardsInput, "board reorder input");
@@ -116,6 +120,33 @@ export function boardIpcHandlers({
           }
           return runCauseEffect(
             remoteServers.request(serverId, CHANNEL_BOARD_ROUTES.cardDetails, decodeBoardCardDetails, {
+              method: "POST",
+              body: input,
+            }),
+          );
+        },
+      }),
+      outsideStart: scopedQueryHandler({
+        local: () => service.board.outsideStartSettings(),
+        remote: (serverId) => {
+          requireRemoteBoard(remoteServers, serverId);
+          if (!remoteServers.supportsCapability(serverId, CHANNEL_BOARD_OUTSIDE_START_CAPABILITY)) {
+            return Promise.resolve(null);
+          }
+          return runCauseEffect(
+            remoteServers.request(serverId, CHANNEL_BOARD_ROUTES.outsideStart, decodeBoardOutsideStartSettings, {
+              method: "POST",
+              body: {},
+            }),
+          );
+        },
+      }),
+      setOutsideStart: scopedHandler(parseOutsideStart, {
+        local: (input) => service.board.setOutsideStartSettings(input, localActor()),
+        remote: (input, serverId) => {
+          requireRemoteBoard(remoteServers, serverId);
+          return runCauseEffect(
+            remoteServers.request(serverId, CHANNEL_BOARD_ROUTES.setOutsideStart, decodeBoardOutsideStartSettings, {
               method: "POST",
               body: input,
             }),

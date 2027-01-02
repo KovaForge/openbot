@@ -92,6 +92,7 @@ import { migration as workflowConcurrencyChosenMigration } from "./0094-workflow
 import { migration as browserProxyEveryProfileMigration } from "./0095-browser-proxy-every-profile";
 import { migration as privateAgentThreadsMigration } from "./0096-private-agent-threads";
 import { migration as channelBoardLinkIndexesMigration } from "./0097-channel-board-link-indexes";
+import { migration as boardOutsideStartsMigration } from "./0098-board-outside-starts";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -190,4 +191,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...workflowConcurrencyChosenMigration, version: 99 },
   { ...browserProxyEveryProfileMigration, version: 100 },
   channelBoardLinkIndexesMigration,
+  boardOutsideStartsMigration,
 ];

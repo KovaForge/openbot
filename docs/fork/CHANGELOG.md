@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Routines may start outside cards after a safety check](#routines-may-start-outside-cards-after-a-safety-check) | [OBIP035](../proposals/OBIP035-outside-card-safety-check.md) | In review | Issue first (needs Board) |
 | [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
 | [A server no longer shows as disconnected after one failed request](#a-server-no-longer-shows-as-disconnected-after-one-failed-request) | None | Merged | No (carried by this fork) |
 | [Linux desktop windows open again while the background service runs](#linux-desktop-windows-open-again-while-the-background-service-runs) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
@@ -94,6 +95,14 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+
+## Routines may start outside cards after a safety check
+
+2027-01-02. A person can allow named scheduled routines to start cards that came from outside OpenBot, after a
+recorded safety check. The setting is off by default. Starts are at least 30 minutes apart, at most 6 in 24 hours.
+
+- Status: In review
+- Upstream PR: Issue first (needs Board).
 
 ## Board loads without reading linked messages, pages Done cards, and loads details on open
 

@@ -1,14 +1,19 @@
-import { CHANNEL_BOARD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/channel-board-v1";
+import {
+  CHANNEL_BOARD_OUTSIDE_START_CAPABILITY,
+  CHANNEL_BOARD_PAGES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/channel-board-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   cancelBoardCard,
   createBoardCard,
   getBoardCardDetails,
+  getBoardOutsideStart,
   listBoard,
   listBoardDonePage,
   reorderBoardCards,
   retryBoardCard,
   setBoardCardMyDay,
+  setBoardOutsideStart,
   stopBoardCard,
   type TeamApiRequest,
   type TeamRequestError,
@@ -47,6 +52,11 @@ export function webBoardPort(
     cancel: (input, serverId) => run(cancelBoardCard(hostRequest(serverId), input)),
     stop: (input, serverId) => run(stopBoardCard(hostRequest(serverId), input)),
     retry: (input, serverId) => run(retryBoardCard(hostRequest(serverId), input)),
+    outsideStart: (serverId) =>
+      workspace.state.capabilities.includes(CHANNEL_BOARD_OUTSIDE_START_CAPABILITY)
+        ? run(getBoardOutsideStart(hostRequest(serverId)))
+        : Promise.resolve(null),
+    setOutsideStart: (input, serverId) => run(setBoardOutsideStart(hostRequest(serverId), input)),
     onChanged(serverId, reload) {
       const stopEvents = workspace.onHostEvent((event) => {
         if (workspace.state.host?.hostId !== serverId) return;

@@ -79,4 +79,16 @@ export const messages = defineMessages("board", {
   "board.dialog.cancelConfirmBody": "The following active work will be stopped:",
   "board.dialog.cancelConfirmAction": "Stop and cancel",
   "board.dialog.keepRunning": "Keep running",
+  "board.outside.button": "Outside cards",
+  "board.outside.title": "Routines may start outside cards after a safety check",
+  "board.outside.description":
+    "Outside cards come from other tools. An allowed routine can start one only after it records a passing safety check. Starts are at least 30 minutes apart, with at most 6 in 24 hours.",
+  "board.outside.enable": "Allow routines to start outside cards",
+  "board.outside.routines": "Allowed routines",
+  "board.outside.noRoutines": "No scheduled agent routines yet.",
+  "board.outside.save": "Save",
+  "board.safety.passed": "Safety check passed by {name} ({routine}), {time}",
+  "board.safety.voidChanged": "Check void: the card changed.",
+  "board.safety.voidSourceChanged": "Check void: the source changed.",
+  "board.safety.voidNotAllowed": "Check void: the routine is no longer allowed.",
 });

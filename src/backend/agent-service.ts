@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
+import { availableParallelism, loadavg } from "node:os";
 import { dirname, join } from "node:path";
 import {
   AGENT_PROVIDERS,
@@ -663,6 +664,7 @@ import { AgentWaits } from "./agent-waits/agent-waits";
 import { APPROVALS_INBOX_FILE, ApprovalsInboxService, createApprovalsInboxFileStore } from "./approvals/service";
 import { automationRunCommand } from "./automation-command";
 import { BoardNotices } from "./channel-board-notices";
+import { OUTSIDE_START_LOW_QUOTA_PERCENT } from "./channel-board-outside-starts";
 import { ChannelBoardService } from "./channel-board-service";
 import { requestPerson } from "./channel-management";
 import { channelModelFamilyAvailability, channelModelFamilyStatus, modelFamilyOf } from "./channel-model-families";
@@ -3637,6 +3639,35 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             ? this.#channelFamilyAvailability(this.channels.store.get(channelId)).availableFamilies
             : [],
         freeResetPhase: () => this.#freeResetMode.phase(),
+        outsideStartRoutines: () =>
+          this.listAgents().flatMap((agent) =>
+            this.#routines
+              .listFor(agent.id)
+              .map((routine) => ({ id: routine.id, name: routine.name, agentName: agent.name })),
+          ),
+        computerOverloaded: () => (loadavg()[0] ?? 0) > availableParallelism(),
+        quotaLow: (channelId) => {
+          if (!this.channels.store.exists(channelId)) return { waiting: false, resetsAt: null };
+          const channel = this.channels.store.get(channelId);
+          const agentIds = channel.leadAgentId ? [channel.leadAgentId] : channel.members.map((m) => m.agentId);
+          const resets: (number | null)[] = [];
+          for (const agent of this.listAgents().filter((candidate) => agentIds.includes(candidate.id))) {
+            const low = this.#providers
+              .keptUsageWindows(agent.provider, agent.providerAccountId ?? undefined, agent.model)
+              ?.find(
+                (window) =>
+                  100 - window.usedPercent <= OUTSIDE_START_LOW_QUOTA_PERCENT &&
+                  (window.resetsAt === null || window.resetsAt * 1_000 > Date.now()),
+              );
+            if (!low && this.#usageLimits.mayDrain(agent.id)) return { waiting: false, resetsAt: null };
+            resets.push(low?.resetsAt ?? null);
+          }
+          const known = resets.filter((value): value is number => value !== null);
+          return {
+            waiting: resets.length > 0,
+            resetsAt: known.length > 0 ? new Date(Math.min(...known) * 1_000).toISOString() : null,
+          };
+        },
         localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
         ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),
         pendingAttention: (channelId, agentIds) => {
