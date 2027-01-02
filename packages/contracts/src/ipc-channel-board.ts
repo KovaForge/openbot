@@ -48,6 +48,13 @@ export interface BoardOutsideStartRoutine {
   id: string;
   name: string;
   agentName: string;
+  hash: string;
+  changed: boolean;
+}
+
+export interface BoardOutsideStartChoice {
+  id: string;
+  hash: string;
 }
 
 export interface BoardOutsideStartSettings {
@@ -58,7 +65,7 @@ export interface BoardOutsideStartSettings {
 
 export interface SetBoardOutsideStartInput {
   enabled: boolean;
-  routineIds: string[];
+  routines: BoardOutsideStartChoice[];
 }
 
 export interface BoardCard {
@@ -317,13 +324,29 @@ function isRoutineIdList(value: unknown): value is string[] {
   );
 }
 
+function isRoutineChoice(value: unknown): value is BoardOutsideStartChoice {
+  return (
+    isDynamicRecord(value) &&
+    isBoundedString(value.id, INPUT_LIMITS.identifier) &&
+    value.id.length > 0 &&
+    isBoundedString(value.hash, INPUT_LIMITS.identifier) &&
+    value.hash.length > 0
+  );
+}
+
 export function isSetBoardOutsideStartInput(value: unknown): value is SetBoardOutsideStartInput {
-  return isDynamicRecord(value) && typeof value.enabled === "boolean" && isRoutineIdList(value.routineIds);
+  return (
+    isDynamicRecord(value) &&
+    typeof value.enabled === "boolean" &&
+    Array.isArray(value.routines) &&
+    value.routines.length <= MAX_BOARD_OUTSIDE_ROUTINES &&
+    value.routines.every(isRoutineChoice)
+  );
 }
 
 export function parseSetBoardOutsideStartInput(value: unknown): SetBoardOutsideStartInput {
   if (!isSetBoardOutsideStartInput(value)) throw new Error("Invalid outside card setting.");
-  return { enabled: value.enabled, routineIds: [...value.routineIds] };
+  return { enabled: value.enabled, routines: value.routines.map(({ id, hash }) => ({ id, hash })) };
 }
 
 export function decodeBoardOutsideStartSettings(value: unknown): BoardOutsideStartSettings {
@@ -339,10 +362,18 @@ export function decodeBoardOutsideStartSettings(value: unknown): BoardOutsideSta
         !isDynamicRecord(routine) ||
         !isBoundedString(routine.id, INPUT_LIMITS.identifier) ||
         !isBoundedString(routine.name, 256) ||
-        !isBoundedString(routine.agentName, 256)
+        !isBoundedString(routine.agentName, 256) ||
+        !isBoundedString(routine.hash, INPUT_LIMITS.identifier) ||
+        typeof routine.changed !== "boolean"
       )
         throw new Error("Invalid outside card setting.");
-      return { id: routine.id, name: routine.name, agentName: routine.agentName };
+      return {
+        id: routine.id,
+        name: routine.name,
+        agentName: routine.agentName,
+        hash: routine.hash,
+        changed: routine.changed,
+      };
     });
     return { enabled: value.enabled, routineIds: [...value.routineIds], routines };
   }

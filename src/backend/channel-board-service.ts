@@ -117,7 +117,7 @@ export interface ChannelBoardHooks {
   localActor?(): { id: string; name: string };
   memberName?: MemberNameResolver;
   now?: () => Date;
-  outsideStartRoutines?(): BoardOutsideStartRoutine[];
+  outsideStartRoutines?(): Pick<BoardOutsideStartRoutine, "id" | "name" | "agentName">[];
   computerLoad?(): "ok" | "busy" | "unknown";
   quotaLow?(channelId: string): BoardQuotaHold & { unknown?: boolean };
   outsideStartRoutineHash?(routineId: string, instruction?: string): string | null;
@@ -543,20 +543,31 @@ export class ChannelBoardService implements RoutineDueSource {
   });
 
   outsideStartSettings(): BoardOutsideStartSettings {
-    const routines = (this.#hooks.outsideStartRoutines?.() ?? []).slice(0, MAX_BOARD_ROUTINE_OPTIONS);
     const setting = this.#outside.setting();
-    return { enabled: setting.enabled, routineIds: setting.routines.map((routine) => routine.id), routines };
+    const allowed = new Map(setting.routines.map((routine) => [routine.id, routine.hash]));
+    const routines = (this.#hooks.outsideStartRoutines?.() ?? [])
+      .slice(0, MAX_BOARD_ROUTINE_OPTIONS)
+      .flatMap((routine) => {
+        const hash = this.#hooks.outsideStartRoutineHash?.(routine.id);
+        if (!hash) return [];
+        const saved = allowed.get(routine.id);
+        return [{ ...routine, hash, changed: saved !== undefined && saved !== hash }];
+      });
+    return { enabled: setting.enabled, routineIds: [...allowed.keys()], routines };
   }
 
   setOutsideStartSettings(input: SetBoardOutsideStartInput, actor: BoardActor): BoardOutsideStartSettings {
     const nowIso = this.#now().toISOString();
     const known = new Set((this.#hooks.outsideStartRoutines?.() ?? []).map((routine) => routine.id));
-    const routineIds = [...new Set(input.routineIds)].filter((id) => known.has(id));
-    if (routineIds.length > MAX_BOARD_OUTSIDE_ROUTINES) throw new Error("Too many routines.");
-    const allowed = routineIds.flatMap((id) => {
-      const hash = this.#hooks.outsideStartRoutineHash?.(id);
-      return hash ? [{ id, hash }] : [];
+    const chosen = new Map(input.routines.map((routine) => [routine.id, routine.hash]));
+    const allowed = [...chosen].flatMap(([id, loaded]) => {
+      if (!known.has(id)) return [];
+      if (this.#hooks.outsideStartRoutineHash?.(id) !== loaded) {
+        throw new Error("A routine changed after you opened this dialog. Nothing was saved. Open Outside cards again.");
+      }
+      return [{ id, hash: loaded }];
     });
+    if (allowed.length > MAX_BOARD_OUTSIDE_ROUTINES) throw new Error("Too many routines.");
     this.#outside.saveSetting({ enabled: input.enabled, routines: allowed }, actor.personId, nowIso);
     for (const record of this.#outside.waiting()) {
       if (!this.#outside.allows(record.routineId)) this.#voidOutsideCheck(record.cardId, "not_allowed", nowIso);
@@ -703,10 +714,12 @@ export class ChannelBoardService implements RoutineDueSource {
     if (sameOutsideOriginal(record.original, incoming)) return false;
     const card = this.#store.getCard(cardId);
     if (!card || card.requestMessageId !== null || card.completedAt !== null || card.cancelledAt !== null) return false;
-    const parked = this.#voidOutsideCheck(cardId, "source_changed", nowIso) !== null || !card.released;
+    const showsOriginal = card.title === record.original.title && card.description === record.original.description;
+    const voided = this.#voidOutsideCheck(cardId, "source_changed", nowIso) !== null;
+    const replaced = voided || (!card.released && showsOriginal);
     const current = this.#outside.record(cardId);
     if (current) this.#outside.save({ ...current, original: incoming });
-    if (parked) {
+    if (replaced) {
       this.#store.updateCard(cardId, { title: incoming.title, description: incoming.description, nowIso });
     }
     return true;

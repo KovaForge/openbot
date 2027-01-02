@@ -1035,3 +1035,6 @@ whether it could go upstream as a pull request). Update its status when it merge
   `channel-board-outside-start-v1` (appended after `channel-board-pages-v1`). If upstream takes schema 102, renumber
   this migration. Checked by `src/backend/channel-board-outside-starts.test.ts` and
   `src/backend/agent/openbot-tool-router-board.test.ts`. See OBIP035.
+- Detach the debugger in the next task (`src/backend/browser-cdp.ts`): `#detachInNextTask` is the only call
+  of `debugger.detach()`. It does nothing when the tab is gone, and each attach waits for a pending detach.
+  `browser-cdp-detach.test.ts` covers it.

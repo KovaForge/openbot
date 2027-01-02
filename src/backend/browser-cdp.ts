@@ -1601,6 +1601,7 @@ export class BrowserCdpEngine {
   #ownsDebugger = false;
   #cancellations = 0;
   #idleDetach: NodeJS.Immediate | undefined;
+  #pendingDetach: Deferred.Deferred<void> | undefined;
   #idleFocusOff = false;
   #frozen = false;
   #closing = false;
@@ -4111,6 +4112,8 @@ export class BrowserCdpEngine {
     this.#activeLeases += 1;
     return yield* Effect.gen({ self: this }, function* () {
       while (!this.#contents.isDestroyed()) {
+        if (this.#pendingDetach) yield* Deferred.await(this.#pendingDetach);
+        if (this.#tabClosed()) return;
         if (!pageDebugger.isAttached()) {
           yield* browserSync(() => pageDebugger.attach("1.3"));
           this.#ownsDebugger = true;
@@ -4160,6 +4163,8 @@ export class BrowserCdpEngine {
   ): Effect.fn.Return<void, BrowserOperationError> {
     if ((!frozen && !this.#frozen) || this.#disposed || this.#closing || this.#contents.isDestroyed()) return;
     this.#frozen = frozen;
+    if (this.#pendingDetach) yield* Deferred.await(this.#pendingDetach);
+    if (this.#tabClosed()) return;
     if (!this.#contents.debugger.isAttached()) {
       yield* browserSync(() => this.#contents.debugger.attach("1.3"));
       this.#ownsDebugger = true;
@@ -4985,6 +4990,7 @@ export class BrowserCdpEngine {
     this.#lastSnapshot = null;
     this.#highlightSessionId = undefined;
     this.#uploadDocumentIds.clear();
+    if (this.#pendingDetach) yield* Deferred.await(this.#pendingDetach);
   });
 
   readonly waitFor = Effect.fn("BrowserCdp.waitFor")(function* (
@@ -6154,6 +6160,7 @@ export class BrowserCdpEngine {
     operation: (send: SendCommand) => Effect.Effect<T, BrowserOperationError>,
     attachFrames = true,
   ): Effect.fn.Return<T, BrowserOperationError> {
+    if (this.#pendingDetach) yield* Deferred.await(this.#pendingDetach);
     if (this.#tabClosed()) return yield* browserFailure(new Error("Browser tab was closed."));
     if (this.#contents.isCrashed())
       return yield* browserFailure(new Error("The page of this browser tab stopped. Load it again with navigate."));
@@ -6260,8 +6267,19 @@ export class BrowserCdpEngine {
     if (!this.#ownsDebugger) return;
     this.#ownsDebugger = false;
     this.#clearDebuggerSessions();
-    if (this.#closing || this.#contents.isDestroyed() || !this.#contents.debugger.isAttached()) return;
-    this.#contents.debugger.detach();
+    this.#detachInNextTask();
+  }
+
+  #detachInNextTask(): void {
+    if (this.#pendingDetach) return;
+    const detached = Deferred.makeUnsafe<void>();
+    this.#pendingDetach = detached;
+    setImmediate(() => {
+      this.#pendingDetach = undefined;
+      if (!this.#closing && !this.#contents.isDestroyed() && this.#contents.debugger.isAttached())
+        this.#contents.debugger.detach();
+      Deferred.doneUnsafe(detached, Effect.void);
+    });
   }
 
   #clearEmulationState(): void {

@@ -2301,6 +2301,26 @@
     "uz",
     "zh"
   ],
+  "board.outside.changed": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
+    "zh"
+  ],
   "board.outside.description": [
     "ar",
     "cs",

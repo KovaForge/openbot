@@ -55,6 +55,7 @@ it, when, the verdict and the reason.
 - The safety check is a judgment by the routine's model. The server enforces who may record it and what the
   started work is told, not whether the judgment is right.
 - The limits in the brief are instructions to the model, not a sandbox.
+- The saved hash covers a routine's instructions and check script, not its model or other files it reads.
 - The copy check stops copied text, not a hostile paraphrase.
 - The hash covers the check script file, not other files that the script or the instructions read.
 - A change to the source item is seen only when an outside tool imports it again.

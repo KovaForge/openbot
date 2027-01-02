@@ -427,7 +427,13 @@ describe("OpenBotToolRouter board autopilot turn-origin guardrails", () => {
 
   it("takes a safety check only from a scheduled run of an allowed agent routine", async () => {
     const h = await createRouterHarness();
-    h.board.setOutsideStartSettings({ enabled: true, routineIds: ["r-allowed"] }, h.board.localActor());
+    h.board.setOutsideStartSettings(
+      {
+        enabled: true,
+        routines: h.board.outsideStartSettings().routines.map(({ id, hash }) => ({ id, hash })),
+      },
+      h.board.localActor(),
+    );
     const [imported] = h.board.importCards([
       { dedupeKey: "issue-1", source: null, title: "Outside", description: "Text", channelId: h.channelId },
     ]);

@@ -1656,7 +1656,7 @@ export const setBoardOutsideStart = Effect.fn("TeamClient.setBoardOutsideStart")
   return yield* teamCall(() =>
     request("POST", CHANNEL_BOARD_ROUTES.setOutsideStart, decodeBoardOutsideStartSettings, {
       enabled: input.enabled,
-      routineIds: [...input.routineIds],
+      routines: input.routines.map(({ id, hash }) => ({ id, hash })),
     }),
   );
 });

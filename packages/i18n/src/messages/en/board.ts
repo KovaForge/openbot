@@ -87,6 +87,7 @@ export const messages = defineMessages("board", {
   "board.outside.routines": "Allowed routines",
   "board.outside.noRoutines": "No scheduled agent routines yet.",
   "board.outside.save": "Save",
+  "board.outside.changed": "Changed since you allowed it",
   "board.safety.passed": "Safety check passed by {name} ({routine}), {time}",
   "board.safety.voidChanged": "Check void: the card changed.",
   "board.safety.voidSourceChanged": "Check void: the source changed.",

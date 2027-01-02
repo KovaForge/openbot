@@ -104,12 +104,18 @@ function outsideStartJson(settings: BoardOutsideStartSettings): TeamProtocolV2Js
   return {
     enabled: settings.enabled,
     routineIds: [...settings.routineIds],
-    routines: settings.routines.map(({ id, name, agentName }) => ({ id, name, agentName })),
+    routines: settings.routines.map(({ id, name, agentName, hash, changed }) => ({
+      id,
+      name,
+      agentName,
+      hash,
+      changed,
+    })),
   };
 }
 
 function setOutsideStartInputJson(input: SetBoardOutsideStartInput): TeamProtocolV2Json {
-  return { enabled: input.enabled, routineIds: [...input.routineIds] };
+  return { enabled: input.enabled, routines: input.routines.map(({ id, hash }) => ({ id, hash })) };
 }
 
 function cardJson(card: BoardCard): TeamProtocolV2Json {

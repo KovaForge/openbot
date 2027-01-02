@@ -141,6 +141,16 @@ export function BoardView(props: BoardViewProps) {
     });
   }
 
+  async function refreshOutsideStart() {
+    const serverId = props.serverId;
+    const settings = await props.port.outsideStart(serverId);
+    if (serverId !== props.serverId) return null;
+    setState((draft) => {
+      draft.outsideStart = settings;
+    });
+    return settings;
+  }
+
   async function saveOutsideStart(input: SetBoardOutsideStartInput) {
     const serverId = props.serverId;
     const settings = await props.port.setOutsideStart(input, serverId);
@@ -238,7 +248,7 @@ export function BoardView(props: BoardViewProps) {
       onStop={(input: StopBoardCardInput) => runAction(() => props.port.stop(input, props.serverId)).then(() => {})}
       onRetry={(input: RetryBoardCardInput) => runAction(() => props.port.retry(input, props.serverId)).then(() => {})}
       onOpenChannel={props.onOpenChannel}
-      outsideStart={state.outsideStart ? { settings: state.outsideStart, onSave: saveOutsideStart } : undefined}
+      outsideStart={state.outsideStart ? { onOpen: refreshOutsideStart, onSave: saveOutsideStart } : undefined}
     />
   );
 }

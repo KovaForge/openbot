@@ -17,14 +17,15 @@ const meta = {
   title: "Features/BoardOutsideStart",
   component: BoardOutsideStartButton,
   args: {
-    settings: {
-      enabled: false,
-      routineIds: [],
-      routines: [
-        { id: "backlog", name: "Daily backlog clearing", agentName: "Vladislava" },
-        { id: "quota", name: "Quota check", agentName: "Milena" },
-      ],
-    },
+    onOpen: () =>
+      Promise.resolve({
+        enabled: false,
+        routineIds: ["quota"],
+        routines: [
+          { id: "backlog", name: "Daily backlog clearing", agentName: "Vladislava", hash: "a", changed: false },
+          { id: "quota", name: "Quota check", agentName: "Milena", hash: "b", changed: true },
+        ],
+      }),
     onSave: () => Promise.resolve(),
   },
   render: (args) => (
@@ -42,3 +43,11 @@ const meta = {
 
 export default meta;
 export const Default: StoryObj<typeof meta> = {};
+export const RefusedSave: StoryObj<typeof meta> = {
+  args: {
+    onSave: () =>
+      Promise.reject(
+        new Error("A routine changed after you opened this dialog. Nothing was saved. Open Outside cards again."),
+      ),
+  },
+};

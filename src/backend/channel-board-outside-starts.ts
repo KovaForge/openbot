@@ -91,7 +91,8 @@ export function copiesOutsideText(brief: { title: string; description: string },
   const written = comparable(brief.description);
   if (comparable(brief.title) === comparable(original.title)) return true;
   if (written === description) return true;
-  return description.length >= MIN_COPIED_BRIEF_LENGTH && written.includes(description);
+  if (description.length < MIN_COPIED_BRIEF_LENGTH) return false;
+  return written.includes(description) || comparable(brief.title).includes(description);
 }
 
 export interface OutsideAgentQuota {
