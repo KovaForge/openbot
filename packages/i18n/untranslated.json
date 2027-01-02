@@ -79,7 +79,28 @@
     "tr",
     "zh"
   ],
-  "app.rail.board": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
+  "app.rail.approvals": ["cs", "uz"],
+  "app.rail.approvalsPending": ["cs", "uz"],
+  "app.rail.board": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
+    "zh"
+  ],
   "app.rail.creditsAgentsSaveFailed": [
     "ar",
     "de",
@@ -98,6 +119,63 @@
   ],
   "app.rail.customAgentUsage": ["ko"],
   "app.rail.workflows": ["ko"],
+  "approvals.action.allow": ["cs", "uz"],
+  "approvals.action.approve": ["cs", "uz"],
+  "approvals.action.cancelTakeover": ["cs", "uz"],
+  "approvals.action.decline": ["cs", "uz"],
+  "approvals.action.deny": ["cs", "uz"],
+  "approvals.action.failed": ["cs", "uz"],
+  "approvals.action.markDone": ["cs", "uz"],
+  "approvals.action.openChat": ["cs", "uz"],
+  "approvals.action.openLink": ["cs", "uz"],
+  "approvals.badge.live": ["cs", "uz"],
+  "approvals.empty.approvalsDescription": ["cs", "uz"],
+  "approvals.empty.approvalsTitle": ["cs", "uz"],
+  "approvals.empty.decisionsDescription": ["cs", "uz"],
+  "approvals.empty.decisionsTitle": ["cs", "uz"],
+  "approvals.empty.pendingDescription": ["cs", "uz"],
+  "approvals.empty.pendingTitle": ["cs", "uz"],
+  "approvals.empty.resolvedDescription": ["cs", "uz"],
+  "approvals.empty.resolvedTitle": ["cs", "uz"],
+  "approvals.field.directory": ["cs", "uz"],
+  "approvals.field.network": ["cs", "uz"],
+  "approvals.field.note": ["cs", "uz"],
+  "approvals.field.read": ["cs", "uz"],
+  "approvals.field.recommendation": ["cs", "uz"],
+  "approvals.field.write": ["cs", "uz"],
+  "approvals.filter.approvals": ["cs", "uz"],
+  "approvals.filter.decisions": ["cs", "uz"],
+  "approvals.filter.label": ["cs", "uz"],
+  "approvals.filter.pending": ["cs", "uz"],
+  "approvals.filter.resolved": ["cs", "uz"],
+  "approvals.kind.approval": ["cs", "uz"],
+  "approvals.kind.browserTakeover": ["cs", "uz"],
+  "approvals.kind.decision": ["cs", "uz"],
+  "approvals.kind.question": ["cs", "uz"],
+  "approvals.kind.toolApproval": ["cs", "uz"],
+  "approvals.live.commandTitle": ["cs", "uz"],
+  "approvals.live.fileChangeTitle": ["cs", "uz"],
+  "approvals.live.moreQuestions": ["cs", "uz"],
+  "approvals.live.openChatHint": ["cs", "uz"],
+  "approvals.live.permissionsTitle": ["cs", "uz"],
+  "approvals.live.questionTitle": ["cs", "uz"],
+  "approvals.live.secretHint": ["cs", "uz"],
+  "approvals.live.takeoverDescription": ["cs", "uz"],
+  "approvals.live.takeoverSignInBlocked": ["cs", "uz"],
+  "approvals.live.takeoverTitle": ["cs", "uz"],
+  "approvals.page.inboxUnsupported": ["cs", "uz"],
+  "approvals.page.label": ["cs", "uz"],
+  "approvals.page.loadFailed": ["cs", "uz"],
+  "approvals.page.loading": ["cs", "uz"],
+  "approvals.page.refresh": ["cs", "uz"],
+  "approvals.page.retry": ["cs", "uz"],
+  "approvals.page.subtitle": ["cs", "uz"],
+  "approvals.page.title": ["cs", "uz"],
+  "approvals.status.approved": ["cs", "uz"],
+  "approvals.status.declined": ["cs", "uz"],
+  "approvals.status.done": ["cs", "uz"],
+  "approvals.status.pending": ["cs", "uz"],
+  "approvals.time.justNow": ["cs", "uz"],
   "billing.credits.activity.added": [
     "ar",
     "de",
@@ -865,6 +943,7 @@
   "billing.referral.unavailable": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "board.card.addSubtask": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -879,10 +958,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.card.addToMyDay": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -897,11 +978,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.card.cancel": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.card.channelDeleted": [
+  "board.card.cancel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -916,10 +998,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
+    "zh"
+  ],
+  "board.card.channelDeleted": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
     "zh"
   ],
   "board.card.completedLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -934,10 +1038,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.card.dueLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -952,11 +1058,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.card.edit": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.card.moveDown": [
+  "board.card.edit": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -971,10 +1078,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
+    "zh"
+  ],
+  "board.card.moveDown": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
     "zh"
   ],
   "board.card.moveToBacklog": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -989,11 +1118,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.card.moveUp": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
+  "board.card.moveUp": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
+    "zh"
+  ],
   "board.card.openChannel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1008,11 +1158,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.card.parts": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.card.release": [
+  "board.card.parts": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1027,10 +1178,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
+    "zh"
+  ],
+  "board.card.release": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
     "zh"
   ],
   "board.card.removeFromMyDay": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1045,11 +1218,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.card.retry": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
+  "board.card.retry": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
+    "zh"
+  ],
   "board.card.startLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1064,11 +1258,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.card.stop": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.card.subtaskProgress": [
+  "board.card.stop": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1083,10 +1278,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
+    "zh"
+  ],
+  "board.card.subtaskProgress": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
     "zh"
   ],
   "board.card.unassigned": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1101,10 +1318,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.column.backlog": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1119,10 +1338,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.column.cancelled": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1137,11 +1358,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.column.done": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.column.in_progress": [
+  "board.column.done": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1156,10 +1378,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
+    "zh"
+  ],
+  "board.column.in_progress": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
     "zh"
   ],
   "board.column.needs_you": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1174,10 +1418,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.column.ready": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1192,10 +1438,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.column.scheduled": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1210,10 +1458,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.cancel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1228,10 +1478,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.cancelConfirmAction": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1246,10 +1498,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.cancelConfirmBody": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1264,10 +1518,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.cancelConfirmTitle": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1282,10 +1538,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.channelLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1300,10 +1558,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.createSubtaskTitle": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1318,10 +1578,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.createTitle": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1336,10 +1598,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.descriptionLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1354,10 +1618,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.descriptionPlaceholder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1372,10 +1638,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.dueBeforeStartError": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1390,10 +1658,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.dueDateLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1408,10 +1678,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.dueTimeLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1426,10 +1698,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.editTitle": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1444,10 +1718,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.keepRunning": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1462,10 +1738,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.saveBacklog": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1480,10 +1758,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.saveChanges": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1498,10 +1778,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.saveSchedule": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1516,10 +1798,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.startDateLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1534,10 +1818,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.startDateRequiredError": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1552,10 +1838,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.startHint": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1570,10 +1858,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.startTimeLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1588,10 +1878,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.tagsLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1606,10 +1898,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.tagsPlaceholder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1624,10 +1918,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.titleLabel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1642,10 +1938,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.dialog.titlePlaceholder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1660,10 +1958,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.filter.agent": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1678,10 +1978,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.filter.channel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1696,10 +1998,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.filter.clear": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1714,10 +2018,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.filter.needsYou": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1732,12 +2038,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.filter.tag": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.flag.atRisk": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.flag.external": [
+  "board.filter.tag": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1752,10 +2058,52 @@
     "ru",
     "th",
     "tr",
+    "uz",
+    "zh"
+  ],
+  "board.flag.atRisk": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
+    "zh"
+  ],
+  "board.flag.external": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
     "zh"
   ],
   "board.flag.overdue": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1770,10 +2118,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.flag.quotaResetUnknown": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1788,10 +2138,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.flag.quotaResetsAt": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1806,10 +2158,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.flag.waitingForQuota": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1824,10 +2178,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.needsYou.approval": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1842,10 +2198,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.needsYou.channel_unavailable": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1860,10 +2218,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.needsYou.failure": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1878,10 +2238,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.needsYou.question": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1896,10 +2258,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.needsYou.stopped": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1914,10 +2278,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.page.allCards": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1932,10 +2298,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.page.completedToday": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1950,10 +2318,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.page.loading": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1968,11 +2338,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.page.myDay": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
-  "board.page.myDayEmpty": [
+  "board.page.myDay": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -1987,10 +2358,32 @@
     "ru",
     "th",
     "tr",
+    "uz",
+    "zh"
+  ],
+  "board.page.myDayEmpty": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
     "zh"
   ],
   "board.page.newCard": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2005,10 +2398,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.page.overdueOutsideMyDay": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2023,10 +2418,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.page.showCompleted": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2041,10 +2438,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.page.subtitle": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2059,10 +2458,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "board.page.timeZone": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2077,15 +2478,37 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "board.page.title": ["ar", "de", "es", "fr", "he", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
+  "board.page.title": [
+    "ar",
+    "cs",
+    "de",
+    "es",
+    "fr",
+    "he",
+    "id",
+    "it",
+    "ja",
+    "ko",
+    "nl",
+    "pl",
+    "pt",
+    "ru",
+    "th",
+    "tr",
+    "uz",
+    "zh"
+  ],
   "browser.secret.saveBlockedRole": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "browser.secret.saveBlockedVersion": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "browser.secret.saveHintLocal": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "browser.secret.saveHintRemote": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "browser.secret.saveToVaultLocal": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "browser.secret.saveToVaultOn": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
+  "channel.settings.requireMixedModelFamilies": ["cs", "uz"],
+  "channel.settings.requireMixedModelFamiliesDescription": ["cs", "uz"],
   "chat.marker.mcpSignIn": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "chat.mcpSignIn.continue": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "chat.mcpSignIn.continueNamed": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
@@ -2156,8 +2579,17 @@
     "tr",
     "zh"
   ],
+  "chat.sendToChannel.note": ["cs", "uz"],
+  "chat.sendToChannel.send": ["cs", "uz"],
+  "chat.sendToChannel.title": ["cs", "uz"],
+  "chat.sendToChannel.tooLong": ["cs", "uz"],
+  "chat.taskReport.source": ["cs", "uz"],
+  "chat.taskReport.sourceUnknown": ["cs", "uz"],
+  "chat.waitingCards.body": ["cs", "uz"],
+  "chat.waitingCards.show": ["cs", "uz"],
   "composer.answerNotice.last": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2172,10 +2604,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "composer.answerNotice.single": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2190,10 +2624,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "composer.answerNotice.step": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2208,10 +2644,72 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "composer.placeholder.answer": ["ko", "nl", "zh"],
   "composer.send.answer": ["ko", "nl", "zh"],
+  "computers.action.sharingSettings": ["cs", "uz"],
+  "computers.activity.empty": ["cs", "uz"],
+  "computers.activity.fromChannel": ["cs", "uz"],
+  "computers.activity.title": ["cs", "uz"],
+  "computers.activity.viaBackground": ["cs", "uz"],
+  "computers.activity.viaDirect": ["cs", "uz"],
+  "computers.activity.viaOwner": ["cs", "uz"],
+  "computers.activity.viaRoutine": ["cs", "uz"],
+  "computers.activity.viaTeammateReply": ["cs", "uz"],
+  "computers.activity.viaWait": ["cs", "uz"],
+  "computers.badge.server": ["cs", "uz"],
+  "computers.badge.thisComputer": ["cs", "uz"],
+  "computers.empty.description": ["cs", "uz"],
+  "computers.empty.title": ["cs", "uz"],
+  "computers.field.access": ["cs", "uz"],
+  "computers.field.accessAsk": ["cs", "uz"],
+  "computers.field.accessFull": ["cs", "uz"],
+  "computers.field.address": ["cs", "uz"],
+  "computers.field.computerUse": ["cs", "uz"],
+  "computers.field.computerUseOff": ["cs", "uz"],
+  "computers.field.computerUseOn": ["cs", "uz"],
+  "computers.field.lastSeen": ["cs", "uz"],
+  "computers.field.sharedByYou": ["cs", "uz"],
+  "computers.field.sharedNoNetworkOnly": ["cs", "uz"],
+  "computers.field.sharedWithAgents": ["cs", "uz"],
+  "computers.field.sharedYes": ["cs", "uz"],
+  "computers.filter.all": ["cs", "uz"],
+  "computers.filter.label": ["cs", "uz"],
+  "computers.filter.network": ["cs", "uz"],
+  "computers.filter.networkEmptyDescription": ["cs", "uz"],
+  "computers.filter.networkEmptyTitle": ["cs", "uz"],
+  "computers.filter.shared": ["cs", "uz"],
+  "computers.page.label": ["cs", "uz"],
+  "computers.page.loadFailed": ["cs", "uz"],
+  "computers.page.loading": ["cs", "uz"],
+  "computers.page.refresh": ["cs", "uz"],
+  "computers.page.retry": ["cs", "uz"],
+  "computers.page.subtitle": ["cs", "uz"],
+  "computers.page.title": ["cs", "uz"],
+  "computers.platform.android": ["cs", "uz"],
+  "computers.platform.darwin": ["cs", "uz"],
+  "computers.platform.ios": ["cs", "uz"],
+  "computers.platform.linux": ["cs", "uz"],
+  "computers.platform.other": ["cs", "uz"],
+  "computers.platform.win32": ["cs", "uz"],
+  "computers.policy.agentCount": ["cs", "uz"],
+  "computers.policy.allAgents": ["cs", "uz"],
+  "computers.policy.continueDescription": ["cs", "uz"],
+  "computers.policy.continueEmpty": ["cs", "uz"],
+  "computers.policy.continueTitle": ["cs", "uz"],
+  "computers.policy.selectedCount": ["cs", "uz"],
+  "computers.policy.shareWithOwner": ["cs", "uz"],
+  "computers.policy.shareWithOwnerDescription": ["cs", "uz"],
+  "computers.policy.updateFailed": ["cs", "uz"],
+  "computers.rail": ["cs", "uz"],
+  "computers.state.offline": ["cs", "uz"],
+  "computers.state.online": ["cs", "uz"],
+  "computers.state.sharingOffline": ["cs", "uz"],
+  "connector.github.postAsAccount": ["cs", "uz"],
+  "connector.github.postAsAccountDescription": ["cs", "uz"],
+  "connector.github.postingTitle": ["cs", "uz"],
   "connector.whatsappAgent.addKey": [
     "ar",
     "de",
@@ -2705,6 +3203,22 @@
     "tr",
     "zh"
   ],
+  "conversation.header.freeReset": ["cs", "uz"],
+  "conversation.header.freeResetDetail": ["cs", "uz"],
+  "conversation.header.freeResetEnding": ["cs", "uz"],
+  "conversation.header.freeResetEndingDetail": ["cs", "uz"],
+  "conversation.header.freeResetOpenDetail": ["cs", "uz"],
+  "conversation.header.mixedModels": ["cs", "uz"],
+  "conversation.header.mixedModelsDetail": ["cs", "uz"],
+  "conversation.header.oneModelFamily": ["cs", "uz"],
+  "conversation.header.oneModelFamilyDetail": ["cs", "uz"],
+  "conversation.header.oneModelFamilyUntilDetail": ["cs", "uz"],
+  "conversation.threads.routine.asks": ["cs"],
+  "conversation.threads.routine.bar": ["cs"],
+  "conversation.threads.routine.goMain": ["cs"],
+  "conversation.threads.routine.mainPlaceholder": ["cs"],
+  "conversation.threads.routine.reference": ["cs"],
+  "conversation.threads.routine.replyHere": ["cs"],
   "customProvider.acp.error.usagePromptInvalid": ["ko"],
   "customProvider.acp.usagePrompt": ["ko"],
   "customProvider.acp.usagePromptHint": ["ko"],
@@ -2773,6 +3287,7 @@
   "error.agent.mcpServerUnknown": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.agent.reportingInvalid": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2787,10 +3302,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.agent.reportingUnknown": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2805,10 +3322,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.agent.reportingUnsupported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2823,6 +3342,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.auth.browserExtensionNotListed": [
@@ -2873,6 +3393,7 @@
   "error.backend.approvalOwnerOnly": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "error.backend.boardCardCancelled": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2887,10 +3408,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardCardCannotRetry": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2905,10 +3428,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardCardCannotStop": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2923,10 +3448,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardCardDispatched": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2941,10 +3468,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardCardNoActiveWork": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2959,10 +3488,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardCardNotFound": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2977,10 +3508,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardChannelRequired": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -2995,10 +3528,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardChannelUnavailable": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -3013,10 +3548,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardDueBeforeStart": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -3031,10 +3568,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardParentDispatched": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -3049,10 +3588,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardParentNotFound": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -3067,10 +3608,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardStartRequired": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -3085,10 +3628,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.boardSubtaskDepth": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -3103,6 +3648,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.backend.browserClickMoved": [
@@ -3153,6 +3699,7 @@
     "tr",
     "zh"
   ],
+  "error.backend.channelTaskStalled": ["cs", "uz"],
   "error.backend.googleItemsWithheld": [
     "ar",
     "de",
@@ -3378,12 +3925,13 @@
     "zh"
   ],
   "error.backend.replyReferenceUnknown": ["ar", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "error.backend.taskRepositoryInvalid": ["id"],
-  "error.backend.taskRepositoryNotAllowed": ["id"],
-  "error.backend.taskRepositoryUnconfined": ["id"],
-  "error.backend.taskWorktreeFailed": ["id"],
+  "error.backend.taskRepositoryInvalid": ["cs", "id", "uz"],
+  "error.backend.taskRepositoryNotAllowed": ["cs", "id", "uz"],
+  "error.backend.taskRepositoryUnconfined": ["cs", "id", "uz"],
+  "error.backend.taskWorktreeFailed": ["cs", "id", "uz"],
   "error.backend.uiBlockActionNotAllowed": ["de", "es", "fr", "it", "ja", "pl", "pt", "tr"],
   "error.backend.uiBlockAnswerInvalid": ["de", "es", "fr", "it", "ja", "pl", "pt", "tr"],
+  "error.backend.uiBlockRequesterOnly": ["cs", "uz"],
   "error.backend.vaultItemSaving": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "error.backend.webhookTestFailed": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.backend.webhookTestUnavailable": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
@@ -3707,6 +4255,7 @@
   "error.connector.linkUnreachable": ["de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "error.host.configSyncTarget": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -3721,6 +4270,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.import.hermesClosed": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
@@ -4145,6 +4695,7 @@
   "error.provider.removeWhileOn": ["nl"],
   "error.remote.atomicCommitsInvalid": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4159,10 +4710,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.remote.atomicCommitsUnsupported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4177,10 +4730,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.remote.cliSettingsInvalid": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4195,10 +4750,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.remote.cliSettingsUnsupported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4213,6 +4770,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.remote.localServerLimit": ["de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
@@ -4853,8 +5411,12 @@
   "error.team.agentAccessUnsupported": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.team.agentManageDenied": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.team.agentViewOnly": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
+  "error.team.approvalsInboxInvalid": ["cs", "uz"],
+  "error.team.approvalsInboxNotFound": ["cs", "uz"],
+  "error.team.approvalsInboxUnsupported": ["cs", "uz"],
   "error.team.boardUnsupported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4869,6 +5431,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.team.clientBrowserCommandUnknown": [
@@ -4903,8 +5466,11 @@
     "tr",
     "zh"
   ],
+  "error.team.computerPolicyNotFound": ["cs", "uz"],
+  "error.team.computersUnsupported": ["cs", "uz"],
   "error.team.configSyncUnsupported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4919,10 +5485,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.team.freeResetModeInvalid": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4937,10 +5505,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "error.team.freeResetModeUnsupported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -4955,8 +5525,13 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
+  "error.team.memberNameInvalid": ["cs", "uz"],
+  "error.team.memberNameTooLong": ["cs", "uz"],
+  "error.team.memberNameTooShort": ["cs", "uz"],
+  "error.team.memberNameUnsupported": ["cs", "uz"],
   "error.team.promptCacheTtlUnsupported": ["ko"],
   "error.team.serverAuditUnsupported": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "error.team.serverRecapUnavailable": [
@@ -9837,6 +10412,7 @@
   "mobile.server.acpRegistry.versions": ["de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "mobile.server.audit.cliSetting": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -9851,10 +10427,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "mobile.server.audit.cliSettingFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -9869,10 +10447,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "mobile.server.audit.cliSettingRequested": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -9887,10 +10467,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "mobile.server.audit.filterSettings": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -9905,8 +10487,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
+  "mobile.server.audit.memberNameChanged": ["cs", "uz"],
+  "mobile.server.audit.memberNameCleared": ["cs", "uz"],
+  "mobile.server.audit.memberNameSet": ["cs", "uz"],
   "mobile.server.connectors.bitwarden.clientId": ["nl"],
   "mobile.server.connectors.bitwarden.clientSecret": ["nl"],
   "mobile.server.connectors.bitwarden.connect": ["nl"],
@@ -14450,6 +15036,15 @@
     "tr",
     "zh"
   ],
+  "notification.boardChannelUnavailable": ["cs", "uz"],
+  "notification.boardDone": ["cs", "uz"],
+  "notification.boardFailed": ["cs", "uz"],
+  "notification.boardStarted": ["cs", "uz"],
+  "notification.boardStopped": ["cs", "uz"],
+  "notification.configSync.failedBody": ["cs", "uz"],
+  "notification.configSync.failedTitle": ["cs", "uz"],
+  "notification.configSync.recoveredBody": ["cs", "uz"],
+  "notification.configSync.recoveredTitle": ["cs", "uz"],
   "notification.workflowApproval": ["ko"],
   "notification.workflowOutput": ["ko"],
   "provider.claudeKey.description": ["zh"],
@@ -14550,6 +15145,7 @@
   "server.add.use.work": ["nl"],
   "server.atomicCommits.description": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14564,10 +15160,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.atomicCommits.invalid": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14582,10 +15180,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.atomicCommits.loadFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14600,10 +15200,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.atomicCommits.owners": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14618,10 +15220,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.atomicCommits.placeholder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14636,10 +15240,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.atomicCommits.save": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14654,10 +15260,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.atomicCommits.title": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14672,12 +15280,14 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.audit.agentLevel": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.changes": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.cliSetting": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14692,10 +15302,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.audit.cliSettingFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14710,10 +15322,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.audit.cliSettingRequested": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14728,6 +15342,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.audit.empty": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
@@ -14738,6 +15353,7 @@
   "server.audit.filterRoles": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.filterSettings": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14752,11 +15368,15 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.audit.loadFailed": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.memberJoined": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.memberLeft": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
+  "server.audit.memberNameChanged": ["cs", "uz"],
+  "server.audit.memberNameCleared": ["cs", "uz"],
+  "server.audit.memberNameSet": ["cs", "uz"],
   "server.audit.memberRemoved": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.memberRole": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.noMatch": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
@@ -14768,8 +15388,39 @@
   "server.audit.search": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.to": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.audit.unknownActor": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
+  "server.ballast.apply": ["cs", "uz"],
+  "server.ballast.auto": ["cs", "uz"],
+  "server.ballast.balanced": ["cs", "uz"],
+  "server.ballast.burn": ["cs", "uz"],
+  "server.ballast.cooldown": ["cs", "uz"],
+  "server.ballast.cooling": ["cs", "uz"],
+  "server.ballast.decisions": ["cs", "uz"],
+  "server.ballast.description": ["cs", "uz"],
+  "server.ballast.diversity": ["cs", "uz"],
+  "server.ballast.emergency": ["cs", "uz"],
+  "server.ballast.exhausted": ["cs", "uz"],
+  "server.ballast.hysteresis": ["cs", "uz"],
+  "server.ballast.keep": ["cs", "uz"],
+  "server.ballast.mode": ["cs", "uz"],
+  "server.ballast.no-headroom": ["cs", "uz"],
+  "server.ballast.noDecisions": ["cs", "uz"],
+  "server.ballast.noReadings": ["cs", "uz"],
+  "server.ballast.off": ["cs", "uz"],
+  "server.ballast.pinned": ["cs", "uz"],
+  "server.ballast.queue": ["cs", "uz"],
+  "server.ballast.recommend": ["cs", "uz"],
+  "server.ballast.refused": ["cs", "uz"],
+  "server.ballast.runway": ["cs", "uz"],
+  "server.ballast.score": ["cs", "uz"],
+  "server.ballast.shadow": ["cs", "uz"],
+  "server.ballast.share": ["cs", "uz"],
+  "server.ballast.short": ["cs", "uz"],
+  "server.ballast.surge": ["cs", "uz"],
+  "server.ballast.title": ["cs", "uz"],
+  "server.ballast.weekly": ["cs", "uz"],
   "server.cliSettings.description": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14784,10 +15435,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.cliSettings.enabled": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14802,10 +15455,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.cliSettings.loadFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14820,10 +15475,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.cliSettings.title": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14838,6 +15495,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.companySignIn.badgeOff": ["de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
@@ -14880,6 +15538,7 @@
   "server.companySignIn.turnOn": ["de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "server.configSync.branch": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14894,10 +15553,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.branchPlaceholder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14912,10 +15573,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.description": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14930,10 +15593,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.enabled": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14948,10 +15613,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.blockedSecret": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14966,10 +15633,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.conflict": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -14984,10 +15653,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.failed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15002,10 +15673,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.invalidTarget": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15020,10 +15693,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.noAccess": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15038,10 +15713,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.notConnected": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15056,10 +15733,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.notPrivate": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15074,10 +15753,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.repositoryChanged": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15092,10 +15773,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.error.unreachable": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15110,10 +15793,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.folder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15128,10 +15813,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.folderPlaceholder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15146,10 +15833,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.lastSynced": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15164,10 +15853,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.loadFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15182,10 +15873,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.neverSynced": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15200,10 +15893,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.openInstall": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15218,10 +15913,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.repository": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15236,10 +15933,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.repositoryPlaceholder": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15254,10 +15953,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.save": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15272,10 +15973,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.state.off": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15290,10 +15993,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.state.pending": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15308,10 +16013,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.state.syncing": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15326,10 +16033,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.state.unsaved": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15344,10 +16053,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.status": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15362,10 +16073,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.syncNow": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15380,10 +16093,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.configSync.title": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15398,6 +16113,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.desktop.serviceAvailablePolicyDescription": [
@@ -15417,6 +16133,7 @@
   ],
   "server.freeResetMode.autoCrossModelReview": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15431,10 +16148,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.autoCrossModelReviewDescription": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15449,10 +16168,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.excludeAgent": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15467,10 +16188,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.excludedAgents": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15485,10 +16208,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.excludedAgentsDescription": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15503,10 +16228,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.excludedAgentsEmpty": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15521,10 +16248,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.family.anthropic": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15539,10 +16268,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.family.google": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15557,10 +16288,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.family.openai": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15575,10 +16308,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.loadFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15593,10 +16328,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.overrideMixedModels": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15611,10 +16348,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.overrideMixedModelsDescription": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15629,10 +16368,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.status": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15647,10 +16388,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.statusActive": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15665,10 +16408,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.statusDamaged": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15683,10 +16428,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.statusOff": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15701,10 +16448,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.statusProblems": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15719,10 +16468,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.statusRestoring": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15737,10 +16488,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.stop": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15755,10 +16508,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.freeResetMode.title": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15773,6 +16528,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.links.asleep": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
@@ -15870,13 +16626,20 @@
   "server.mcp.tasksShort": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
   "server.mcp.title": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
   "server.mcp.workflows": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "th", "tr", "zh"],
+  "server.members.clearName": ["cs", "uz"],
+  "server.members.displayNameLabel": ["cs", "uz"],
+  "server.members.displayNamePlaceholder": ["cs", "uz"],
   "server.members.roles": ["de", "es", "fr", "it", "ja", "pt", "ru", "tr"],
   "server.members.rolesOf": ["de", "es", "fr", "it", "ja", "pt", "ru", "tr"],
   "server.members.serverRole": ["de", "es", "fr", "it", "ja", "pt", "ru", "tr"],
+  "server.members.setName": ["cs", "uz"],
+  "server.members.setNameDescription": ["cs", "uz"],
+  "server.members.setNameTitle": ["cs", "uz"],
   "server.settings.auditDescription": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.settings.auditTitle": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.settings.channelTaskRecovery": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15891,10 +16654,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.settings.channelTaskRecovery.ask": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15909,10 +16674,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.settings.channelTaskRecovery.continue": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15927,10 +16694,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.settings.channelTaskRecovery.reassign": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15945,10 +16714,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.settings.channelTaskRecoveryDescription": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -15963,6 +16734,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "server.settings.vaultDescription": ["de", "es", "fr", "it", "ja", "ko", "pt", "ru", "tr"],
@@ -16003,8 +16775,13 @@
   "server.upsell.notice.title.remote": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.upsell.offline": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
   "server.upsell.seePlans": ["de", "es", "fr", "it", "ja", "pl", "pt", "ru", "tr"],
+  "settings.boardNotifications.description": ["cs", "uz"],
+  "settings.boardNotifications.title": ["cs", "uz"],
   "settings.hostedServers.plan.license.starter": ["nl"],
   "settings.hostedServers.plan.license.team": ["nl"],
+  "settings.profile.serverName.description": ["cs", "uz"],
+  "settings.profile.serverName.thisServer": ["cs", "uz"],
+  "settings.profile.serverName.title": ["cs", "uz"],
   "settings.tab.referral.description": [
     "ar",
     "de",
@@ -16289,6 +17066,18 @@
     "zh"
   ],
   "settings.voice.speech.serverVoice": ["de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
+  "sidebar.activity.activeCount": ["cs", "uz"],
+  "sidebar.activity.allCaughtUp": ["cs", "uz"],
+  "sidebar.activity.background": ["cs", "uz"],
+  "sidebar.activity.channelTasks": ["cs", "uz"],
+  "sidebar.activity.directChat": ["cs", "uz"],
+  "sidebar.activity.feedLabel": ["cs", "uz"],
+  "sidebar.activity.feedPosition": ["cs", "uz"],
+  "sidebar.activity.jumpTo": ["cs", "uz"],
+  "sidebar.activity.openList": ["cs", "uz"],
+  "sidebar.activity.openListMultiple": ["cs", "uz"],
+  "sidebar.activity.popoverTitle": ["cs", "uz"],
+  "sidebar.activity.subagent": ["cs", "uz"],
   "sitePage.mcpInstall.config": [
     "ar",
     "de",
@@ -16680,6 +17469,12 @@
     "tr",
     "zh"
   ],
+  "status.agent.channelTaskStopped": ["cs", "uz"],
+  "status.agent.computerHandoff.approve": ["cs", "uz"],
+  "status.agent.computerHandoff.preview": ["cs", "uz"],
+  "status.agent.computerHandoff.stay": ["cs", "uz"],
+  "status.agent.computerHandoff.title": ["cs", "uz"],
+  "status.agent.computerHandoff.workHere": ["cs", "uz"],
   "status.agent.creditImageLateShown": [
     "ar",
     "de",
@@ -18006,11 +18801,12 @@
   "status.agent.vaultField.website": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "status.agent.vaultSave": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
   "status.agent.vaultUpdated": ["de", "es", "fr", "it", "ja", "ko", "pl", "pt", "ru", "tr"],
-  "teamPage.backups.asks": ["id"],
-  "teamPage.backups.automatic": ["id"],
-  "teamPage.backups.none": ["id"],
+  "teamPage.backups.asks": ["cs", "id", "uz"],
+  "teamPage.backups.automatic": ["cs", "id", "uz"],
+  "teamPage.backups.none": ["cs", "id", "uz"],
   "teamPage.chart.cancel": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18025,10 +18821,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.conflict.restart": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18043,10 +18841,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.conflict.row": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18061,10 +18861,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.conflict.title": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18079,10 +18881,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.dottedLineTo": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18097,10 +18901,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.edit": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18115,10 +18921,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.editor.label": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18133,10 +18941,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.editor.picker": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18151,10 +18961,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.editor.rows": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18169,10 +18981,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.editor.title": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18187,10 +19001,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.fold.hide": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18205,10 +19021,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.fold.show": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18223,10 +19041,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.label": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18241,10 +19061,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.loadFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18259,10 +19081,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.noLines": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18277,10 +19101,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.noLinesEdit": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18295,10 +19121,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.place.dotted": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18313,10 +19141,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.place.top": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18331,10 +19161,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.place.under": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18349,10 +19181,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.place.unplaced": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18367,10 +19201,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.preview.none": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18385,10 +19221,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.preview.row": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18403,10 +19241,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.preview.title": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18421,10 +19261,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.reports": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18439,10 +19281,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.reportsTo": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18457,10 +19301,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.retry": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18475,10 +19321,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.save": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18493,10 +19341,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.saveFailed": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18511,10 +19361,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.saving": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18529,10 +19381,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.titleNotSet": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18547,10 +19401,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.unplaced": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18565,10 +19421,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.view.chart": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18583,10 +19441,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.view.label": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18601,10 +19461,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.chart.view.list": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18619,10 +19481,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.list.columns.auto": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18637,10 +19501,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.list.columns.label": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18655,10 +19521,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.list.sort.hierarchy": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18673,10 +19541,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.list.sort.label": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18691,10 +19561,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.list.sort.model": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18709,10 +19581,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.list.sort.name": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18727,10 +19601,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.list.sort.status": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18745,16 +19621,18 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "teamPage.model.next": ["id"],
-  "teamPage.model.returnsTo": ["id"],
-  "teamPage.page.empty": ["id"],
-  "teamPage.page.label": ["id"],
-  "teamPage.page.title": ["id"],
-  "teamPage.quota.apiKey": ["id"],
+  "teamPage.model.next": ["cs", "id", "uz"],
+  "teamPage.model.returnsTo": ["cs", "id", "uz"],
+  "teamPage.page.empty": ["cs", "id", "uz"],
+  "teamPage.page.label": ["cs", "id", "uz"],
+  "teamPage.page.title": ["cs", "id", "uz"],
+  "teamPage.quota.apiKey": ["cs", "id", "uz"],
   "teamPage.quota.notReported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18769,10 +19647,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.quota.providerNotReported": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18787,10 +19667,12 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "teamPage.quota.unavailable": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18805,20 +19687,21 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
-  "teamPage.rail": ["id"],
-  "teamPage.state.idle": ["id"],
-  "teamPage.state.limited": ["id"],
-  "teamPage.state.limitedUntil": ["id"],
-  "teamPage.state.onBackup": ["id"],
-  "teamPage.state.working": ["id"],
-  "teamPage.summary.label": ["id"],
-  "teamPage.summary.limited": ["id"],
-  "teamPage.summary.lowQuota": ["id"],
-  "teamPage.summary.members": ["id"],
-  "teamPage.summary.onBackup": ["id"],
-  "teamPage.summary.working": ["id"],
+  "teamPage.rail": ["cs", "id", "uz"],
+  "teamPage.state.idle": ["cs", "id", "uz"],
+  "teamPage.state.limited": ["cs", "id", "uz"],
+  "teamPage.state.limitedUntil": ["cs", "id", "uz"],
+  "teamPage.state.onBackup": ["cs", "id", "uz"],
+  "teamPage.state.working": ["cs", "id", "uz"],
+  "teamPage.summary.label": ["cs", "id", "uz"],
+  "teamPage.summary.limited": ["cs", "id", "uz"],
+  "teamPage.summary.lowQuota": ["cs", "id", "uz"],
+  "teamPage.summary.members": ["cs", "id", "uz"],
+  "teamPage.summary.onBackup": ["cs", "id", "uz"],
+  "teamPage.summary.working": ["cs", "id", "uz"],
   "uiBlock.choice.shortcutHint": ["de", "es", "fr", "it", "ja", "pt", "tr"],
   "uiBlock.choice.submit": ["de", "es", "fr", "it", "ja", "pt", "tr"],
   "uiBlock.confirm.accept": ["de", "es", "fr", "it", "ja", "pt", "tr"],
@@ -18843,6 +19726,7 @@
   "uiBlock.status.answered": ["de", "es", "fr", "it", "ja", "pt", "tr"],
   "uiBlock.status.needsAnswer": [
     "ar",
+    "cs",
     "de",
     "es",
     "fr",
@@ -18857,6 +19741,7 @@
     "ru",
     "th",
     "tr",
+    "uz",
     "zh"
   ],
   "vault.actionsFor": ["de", "es", "fr", "it", "ja", "ko", "ru", "tr"],
@@ -19011,7 +19896,7 @@
   "webClient.extension.done": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "webClient.extension.failed": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
   "webClient.extension.title": ["ar", "de", "es", "fr", "he", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh"],
-  "workflow.node.retryAt": ["id"],
+  "workflow.node.retryAt": ["cs", "id", "uz"],
   "wrapped.activeWeeks.after": [
     "ar",
     "de",
