@@ -161,6 +161,14 @@ describe("RemoteServerConnections.reportError", () => {
     expect(connections.issueFor("server")?.code).toBe("protocol_error");
   });
 
+  it("reports a network error while still connecting even though the event socket is open", () => {
+    const connections = createConnections({ hasOpenEventSocket: true });
+    connections.setState("server", "connecting");
+    connections.reportError("server", new TypeError("fetch failed"));
+    expect(connections.stateFor("server")).toBe("offline");
+    expect(connections.issueFor("server")?.code).toBe("network_unavailable");
+  });
+
   it("sets a server without an open socket offline and logs the error type", () => {
     const writes: string[] = [];
     vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
@@ -197,8 +205,18 @@ describe("RemoteEventStream.verifyAfterNetworkError", () => {
     socket.open();
     expect(stream.hasOpenEventSocket("server")).toBe(true);
 
+    // A frozen server never answers the close handshake: the socket stays CLOSING and sends no close event.
+    socket.close = () => {
+      socket.readyState = FakeWebSocket.CLOSING;
+    };
+    let closeEvents = 0;
+    socket.addEventListener("close", () => {
+      closeEvents += 1;
+    });
+
     stream.verifyAfterNetworkError("server");
-    await vi.waitFor(() => expect(socket.readyState).toBe(FakeWebSocket.CLOSED));
+    await vi.waitFor(() => expect(closeEvents).toBe(1));
+    expect(stream.hasOpenEventSocket("server")).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await Effect.runPromise(stream.stop());
   });

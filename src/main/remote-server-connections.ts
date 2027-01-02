@@ -167,7 +167,8 @@ export class RemoteServerConnections {
 
   reportError(serverId: string, error: unknown, fallbackState: ServerSummary["state"] | null = null): void {
     const outcome = classifyRemoteConnectionError(error);
-    if (outcome.state === "offline" && this.#hasOpenEventSocket(serverId)) {
+    // While connecting, a failed sign-in step must surface even though the event socket is already open.
+    if (outcome.state === "offline" && this.stateFor(serverId) !== "connecting" && this.#hasOpenEventSocket(serverId)) {
       this.#onOpenSocketNetworkError(serverId);
       return;
     }
