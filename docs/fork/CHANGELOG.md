@@ -26,7 +26,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
-| [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | In review | Issue first |
+| [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | Merged | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
 | [Agent Board card completion (`completed: true`)](#agent-board-card-completion-completed-true) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
@@ -168,7 +168,10 @@ workflow run reports), the person has access to the channel and stopped task bra
 agent is a channel member, and the target run is still active. Existing `channel_cancel` and
 `interrupt_agent` behavior is unchanged.
 
-- **Status**: In review (local branch `fix/openbot-stalls`).
+Fix (1 January 2027): the tool refused every request, because a thread with no linked chat app was read
+as a linked one. It now refuses only linked threads. Who may stop a run is unchanged. Not live yet.
+
+- **Status**: Merged.
 - **Upstream PR**: Issue first (widens direct-chat agent tool reach to pause a channel run).
 
 ### Stop runaway Antigravity invented-prompt answers
@@ -183,7 +186,7 @@ turn does not automatically retry or fail over to a backup model. Replaced the f
 code-fence rescan with incremental bounded state so normal text and text after a cut run in constant
 time with no growing buffer (an unclosed `<USER_REQUEST>` block is still held as on `main`).
 
-- **Status**: In review (local branch `fix/openbot-stalls`).
+- **Status**: Merged.
 - **Upstream PR**: Direct PR (self-contained bug fix and resilience improvement, no schema or API change).
 
 ### Per-routine model override in agent routine tools
