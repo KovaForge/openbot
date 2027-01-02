@@ -133,4 +133,20 @@ describe("debugger detach", () => {
     );
     expect(tab.pageDebugger.isAttached()).toBe(true);
   });
+
+  it.each([
+    { name: "freezing", wait: (tab: Tab) => tab.engine.setFrozen(true) },
+    { name: "a page check", wait: (tab: Tab) => tab.engine.pageAnswers().pipe(Effect.asVoid) },
+  ])("does not attach again for $name when the tab closes during a pending detach", async ({ wait }) => {
+    const tab = createTab();
+    await attachAndKeep(tab);
+
+    tab.engine.cancelPendingCommands();
+    const waiting = Effect.runPromise(wait(tab));
+    await Effect.runPromise(tab.engine.destroy());
+    await waiting;
+
+    expect(tab.pageDebugger.attach).toHaveBeenCalledTimes(1);
+    expect(tab.pageDebugger.isAttached()).toBe(false);
+  });
 });

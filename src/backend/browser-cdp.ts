@@ -4113,6 +4113,7 @@ export class BrowserCdpEngine {
     return yield* Effect.gen({ self: this }, function* () {
       while (!this.#contents.isDestroyed()) {
         if (this.#pendingDetach) yield* Deferred.await(this.#pendingDetach);
+        if (this.#tabClosed()) return;
         if (!pageDebugger.isAttached()) {
           yield* browserSync(() => pageDebugger.attach("1.3"));
           this.#ownsDebugger = true;
@@ -4163,6 +4164,7 @@ export class BrowserCdpEngine {
     if ((!frozen && !this.#frozen) || this.#disposed || this.#closing || this.#contents.isDestroyed()) return;
     this.#frozen = frozen;
     if (this.#pendingDetach) yield* Deferred.await(this.#pendingDetach);
+    if (this.#tabClosed()) return;
     if (!this.#contents.debugger.isAttached()) {
       yield* browserSync(() => this.#contents.debugger.attach("1.3"));
       this.#ownsDebugger = true;
