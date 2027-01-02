@@ -20,7 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | Open in [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+| [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
@@ -97,8 +97,8 @@ the server's identity, updates its saved address, and reconnects by itself withi
 staying stuck on an unreachable port.
 
 - Status: Merged
-- Upstream PR: Open in [#20658](https://github.com/openbot-hub/openbot/pull/20658) (belongs with the Linux
-  unified daemon PR; not in upstream `main` yet).
+- Upstream PR: Not sent yet. Upstream `main` has no local daemon client, so the fix belongs in
+  [#20658](https://github.com/openbot-hub/openbot/pull/20658) once that branch is rebased.
 
 ## Fork pages and the sidebar activity pill have their styling again
 
