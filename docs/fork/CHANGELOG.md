@@ -23,6 +23,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Side threads can be turned off](#side-threads-can-be-turned-off) | [OBIP034](../proposals/OBIP034-side-threads-setting.md) | Merged | Issue first |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | Merged | No |
 | [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Merged | Issue first (needs Board) |
+| [The debugger detaches in the next task](#the-debugger-detaches-in-the-next-task) | None | Merged | Maybe |
 | [A server no longer shows as disconnected after one failed request](#a-server-no-longer-shows-as-disconnected-after-one-failed-request) | None | Merged | No (carried by this fork) |
 | [Linux desktop windows open again while the background service runs](#linux-desktop-windows-open-again-while-the-background-service-runs) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
@@ -125,6 +126,14 @@ and a card's latest update and links load only when you open the card.
 
 - Status: Merged
 - Upstream PR: Issue first (needs Board).
+
+## The debugger detaches in the next task
+
+Browser tools now detach the debugger in the next task. They work as before. This may not cover the 07:17
+trigger.
+
+- Status: Merged
+- Upstream PR: Maybe
 
 ## A server no longer shows as disconnected after one failed request
 
