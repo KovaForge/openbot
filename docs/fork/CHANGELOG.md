@@ -20,7 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Side threads can be turned off](#side-threads-can-be-turned-off) | [OBIP034](../proposals/OBIP034-side-threads-setting.md) | In review | Issue first |
+| [Side threads can be turned off](#side-threads-can-be-turned-off) | [OBIP034](../proposals/OBIP034-side-threads-setting.md) | Merged | Issue first |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | Merged | No |
 | [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Merged | Issue first (needs Board) |
 | [A server no longer shows as disconnected after one failed request](#a-server-no-longer-shows-as-disconnected-after-one-failed-request) | None | Merged | No (carried by this fork) |
@@ -103,7 +103,7 @@ A new server setting, **Side threads**, is on by default. Turn it off and neithe
 a thread beside the main chat, so all work stays in chats and channels. Old threads stay readable. The phone
 app still shows its New thread entries, and the server refuses them.
 
-- Status: In review
+- Status: Merged
 - OBIP: [OBIP034](../proposals/OBIP034-side-threads-setting.md)
 - Upstream: issue first
 

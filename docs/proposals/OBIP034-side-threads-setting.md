@@ -1,6 +1,6 @@
 # OBIP034: A switch that turns side threads off
 
-Status: In review
+Status: Merged
 
 ## Problem
 
