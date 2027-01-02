@@ -5,6 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { HostKeyHandover } from "@openbot/contracts/host-key-handover";
+import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { verifyEd25519Base64Url } from "@openbot/team-client/ed25519";
 import { followHostKeyHandovers } from "@openbot/team-client/host-key-handover";
 import { rotateHostKey } from "@openbot/team-client/team-admin-requests";
@@ -212,6 +213,7 @@ async function check() {
   let accountId: string | null = "owner";
   const attachments: LocalServerAttachInput[] = [];
   let starts = 0;
+  let serverProcess: ReturnType<typeof spawn> | undefined;
   const locals = new LocalServers({
     registryPath,
     userDataRoot: join(root, "profiles"),
@@ -233,6 +235,7 @@ async function check() {
       starts++;
       const server = spawn(command, args, options);
       server.stderr?.pipe(process.stderr, { end: false });
+      serverProcess = server;
       return server;
     },
     account: {
@@ -278,6 +281,54 @@ async function check() {
     assert.ok(entry?.publicKey);
     assert.equal(entry.fingerprint, fingerprint(entry.publicKey));
     return entry.publicKey;
+  }
+  const stateOf = (id: string) => manager.list().find((entry) => entry.id === id)?.state;
+  async function until(check: () => boolean, message: string) {
+    const deadline = Date.now() + 30000;
+    while (!check()) {
+      assert.ok(Date.now() < deadline, message);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+  }
+  async function connectionCheck(id: string) {
+    const read = () =>
+      runCauseEffect(manager.request(id, TEAM_API_ROUTES.agents.all, (value) => value)).then(
+        () => "answered",
+        () => "failed",
+      );
+    let connected = stateOf(id) === "online" ? manager.list().find((entry) => entry.id === id) : undefined;
+    const sequence = connected?.connectionSequence ?? 0;
+    await runCauseEffect(manager.startEventConnections());
+    await until(() => {
+      connected = manager.list().find((entry) => entry.id === id);
+      return connected?.state === "online" && (connected.connectionSequence ?? 0) > sequence;
+    }, "The event socket did not open.");
+    const fetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(() => Promise.reject(new TypeError("fetch failed")), fetch);
+    try {
+      assert.equal(await read(), "failed");
+    } finally {
+      globalThis.fetch = fetch;
+    }
+    assert.equal(stateOf(id), "online", "One failed request set a server with an open event socket offline.");
+
+    const seen: (string | undefined)[] = [];
+    const record = () => seen.push(stateOf(id));
+    manager.on("changed", record);
+    if (process.platform !== "win32") {
+      assert.ok(serverProcess?.kill("SIGSTOP"));
+      const stalled = read();
+      await new Promise((resolve) => setTimeout(resolve, 15_000));
+      assert.equal(stateOf(id), "online", "A stalled local server showed as disconnected.");
+      serverProcess?.kill("SIGCONT");
+      await stalled;
+      assert.equal(await read(), "answered");
+      assert.ok(!seen.includes("offline"), "A stalled local server showed as disconnected.");
+    }
+    assert.ok(serverProcess?.kill("SIGKILL"));
+    await until(() => seen.includes("offline"), "A dead server still showed as online.");
+    await until(() => stateOf(id) === "online", "The server did not come back online by itself.");
+    manager.off("changed", record);
   }
   try {
     await runCauseEffect(manager.initialize());
@@ -382,9 +433,11 @@ async function check() {
     assert.equal(handovers.length, count + 1);
     assert.equal(starts, runningStarts);
     await runCauseEffect(manager.refreshIdentity(server.id));
+    await connectionCheck(server.id);
     const report = {
       passed: true,
       checks: [
+        "connection state through a failed request, a stall and a restart",
         "altered signature",
         "refusal",
         "owner key change",
