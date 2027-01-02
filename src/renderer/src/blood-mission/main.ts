@@ -10,7 +10,8 @@ import { createAttachmentTray, createDictation } from "./attachments";
 import { el, required } from "./dom";
 import { createFinder, type Hit } from "./finder";
 import { createHead } from "./head";
-import { icon } from "./icons";
+import { createHeat, HEAT_NAMES } from "./heat";
+import { icon, isIconName } from "./icons";
 import { createMap, rowKey } from "./map";
 import { mapSections, type Target } from "./model";
 import { addBlockTools, addFiles } from "./rich";
@@ -22,7 +23,8 @@ const OUTCOMES_EVERY_MS = 30_000;
 const STICK_PX = 80;
 const LOAD_OLDER_PX = 400;
 const ROW_ESTIMATE_PX = 96;
-const BLOOD_KEY = "openbot:blood-mission:blood";
+const THEME_KEY = "openbot:blood-mission:theme";
+const HOLD_KEY = "openbot:blood-mission:hold-typing";
 const MOTION_KEY = "openbot:blood-mission:motion";
 const TARGET_KEY = "openbot:blood-mission:target";
 const SEARCH_HITS = 30;
@@ -73,6 +75,7 @@ async function start(): Promise<void> {
   let frame = 0;
   let replaceAll = false;
   let jump = "";
+  let holdWhileTyping = true;
   const measured = new Map<string, number>();
   const deltas = new Map<string, string>();
   const heights = new Map<string, number>();
@@ -84,6 +87,7 @@ async function start(): Promise<void> {
     channel: channelName,
     show: (target) => show(target),
     changed: () => syncStop(),
+    find: () => finder.open("here"),
     say,
   });
   const view = createView(
@@ -445,29 +449,87 @@ async function start(): Promise<void> {
     }
   }
 
+  const workingCount = () =>
+    [
+      ...(state?.agents.map((agent) => agent.direct) ?? []),
+      ...(state?.channels.flatMap((item) => item.agents) ?? []),
+    ].filter((work) => work.status === "working").length;
+
+  function renderServer(): void {
+    const level = Number(document.documentElement.dataset.heat ?? 0);
+    const working = workingCount();
+    const text = `${HEAT_NAMES[level]} · ${working} working`;
+    const drop = required<HTMLElement>("[data-drop]");
+    drop.title = text;
+    drop.setAttribute("aria-label", `${text}. Open server status`);
+    required<HTMLElement>("#server").replaceChildren(
+      el("strong", {}, `OpenBot server · ${connected ? "Online" : "Disconnected"}`),
+      el("p", {}, text),
+      el("p", {}, "Blood Mode deepens from 3 working and is full at 6. It calms down after a quiet minute."),
+    );
+  }
+
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const heat = createHeat(
+    (level) => {
+      const root = document.documentElement;
+      const was = Number(root.dataset.heat ?? 0);
+      root.dataset.heat = String(level);
+      const full = HEAT_NAMES.length - 1;
+      if (was !== level && (was === full || level === full)) {
+        required<HTMLElement>("[data-heat-status]").textContent =
+          level === full ? `Full Blood Mode, ${workingCount()} working` : "Calming down";
+      }
+      renderServer();
+    },
+    () => reducedMotion.matches,
+  );
+
   function setUpPresentation(): void {
-    const drop = required<HTMLButtonElement>("[data-drop]");
-    const motionButton = required<HTMLButtonElement>("[data-motion]");
-    let motion = localStorage.getItem(MOTION_KEY) === "on";
+    for (const slot of document.querySelectorAll<HTMLElement>("[data-glyph]")) {
+      const name = slot.dataset.glyph ?? "";
+      if (isIconName(name)) slot.replaceWith(icon(name));
+    }
     const root = document.documentElement;
-    drop.setAttribute("aria-pressed", String(!root.hasAttribute("data-plain")));
-    drop.addEventListener("click", () => {
-      const plain = root.toggleAttribute("data-plain");
-      localStorage.setItem(BLOOD_KEY, plain ? "off" : "on");
-      drop.setAttribute("aria-pressed", String(!plain));
-      map.repaint();
-    });
-    const showMotion = () => {
-      motionButton.textContent = motion ? "Motion on" : "Motion off";
-      motionButton.setAttribute("aria-pressed", String(motion));
-      map.setMotion(motion);
+    const lightSystem = matchMedia("(prefers-color-scheme: light)");
+    const choices = [...document.querySelectorAll<HTMLElement>("[data-theme-choice]")];
+    const showTheme = () => {
+      const shown = root.style.colorScheme || (lightSystem.matches ? "light" : "dark");
+      for (const button of choices) button.setAttribute("aria-pressed", String(button.dataset.themeChoice === shown));
     };
-    motionButton.addEventListener("click", () => {
-      motion = !motion;
-      localStorage.setItem(MOTION_KEY, motion ? "on" : "off");
-      showMotion();
+    root.style.colorScheme = localStorage.getItem(THEME_KEY) ?? "";
+    for (const button of choices) {
+      button.addEventListener("click", () => {
+        root.style.colorScheme = button.dataset.themeChoice ?? "";
+        localStorage.setItem(THEME_KEY, root.style.colorScheme);
+        showTheme();
+        map.repaint();
+      });
+    }
+    lightSystem.addEventListener("change", showTheme);
+    showTheme();
+
+    const toggle = (selector: string, key: string, fallback: boolean, apply: (on: boolean) => void) => {
+      const button = required<HTMLButtonElement>(selector);
+      let on = (localStorage.getItem(key) ?? (fallback ? "on" : "off")) === "on";
+      const show = () => {
+        required<HTMLElement>(`${selector} span`).textContent = on ? "On" : "Off";
+        button.setAttribute("aria-pressed", String(on));
+        apply(on);
+      };
+      button.addEventListener("click", () => {
+        on = !on;
+        localStorage.setItem(key, on ? "on" : "off");
+        show();
+      });
+      show();
+    };
+    toggle("[data-motion]", MOTION_KEY, false, (on) => map.setMotion(on));
+    toggle("[data-hold-typing]", HOLD_KEY, true, (on) => {
+      holdWhileTyping = on;
     });
-    showMotion();
+    document.addEventListener("keydown", heat.typed, true);
+    renderServer();
     for (const button of document.querySelectorAll<HTMLElement>("[data-lay]")) {
       button.addEventListener("click", () => setLayout(button.dataset.lay ?? "mission"));
     }
@@ -513,8 +575,10 @@ async function start(): Promise<void> {
     schedule();
   });
   createDictation(api, () => (open ? draftKey(open.target) : ""), say);
-  createFinder(search);
-  stopButton.append(icon("x"), "Stop");
+  const finder = createFinder(search);
+  stopButton.append(el("i"));
+  stopButton.setAttribute("aria-label", "Stop");
+  stopButton.title = "Stop";
   stopButton.addEventListener("click", () => {
     const stop = workingTurn();
     if (!stop) return;
@@ -528,7 +592,9 @@ async function start(): Promise<void> {
   window.addEventListener("focus", schedule);
   new ResizeObserver(() => schedule()).observe(scroller);
   setUpPresentation();
-  textarea.addEventListener("input", map.hold);
+  textarea.addEventListener("input", () => {
+    if (holdWhileTyping) map.hold();
+  });
   required(".send").replaceChildren(icon("arrow-up"));
   required(".send").setAttribute("aria-label", "Send");
 
@@ -553,11 +619,15 @@ async function start(): Promise<void> {
     connected = next;
     connection.textContent = next ? "Online" : "Disconnected. Showing the last known state.";
     connection.dataset.state = next ? "online" : "offline";
+    if (!next) heat.lost();
+    renderServer();
     renderMap();
     if (back) read();
   });
   api.onState((next) => {
     state = next;
+    if (connected) heat.update(workingCount(), next.activityComplete);
+    renderServer();
     if (!open) {
       const wanted = savedTarget(api.agentId);
       const known =

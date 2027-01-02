@@ -3,6 +3,8 @@ import drawings from "./assets/icons.json";
 export type IconName = keyof typeof drawings;
 export type IconClass = "blood-icon" | "bi-ink" | "bi-blood" | "bi-wet" | "bi-dry";
 
+export const isIconName = (name: string): name is IconName => Object.hasOwn(drawings, name);
+
 export function icon(name: IconName, extra = ""): SVGElement {
   const template = document.createElement("template");
   template.innerHTML = drawings[name];
