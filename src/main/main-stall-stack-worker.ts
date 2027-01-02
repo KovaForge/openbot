@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { workerData } from "node:worker_threads";
 import { Schema } from "effect";
 import { profileFrameLabel } from "./main-loop-profile";
+import { type StallStackEpisode, type StallStackTrigger, stallStackEpisodes } from "./main-stall-stack-episodes";
 
 const CHECK_INTERVAL_MS = 250;
 const PAUSE_TIMEOUT_MS = 2_000;
@@ -19,15 +20,16 @@ const CaptureSettings = Schema.Struct({
   stallMs: Schema.Finite,
   stalledRssBytes: Schema.Finite,
   runawayRssBytes: Schema.Finite,
-  samples: Schema.Finite,
-  sampleGapMs: Schema.Finite,
-  episodeGapMs: Schema.Finite,
+  stallSamples: Schema.Finite,
+  stallSampleGapMs: Schema.Finite,
+  memorySamples: Schema.Finite,
+  memorySampleGapMs: Schema.Finite,
+  stallEpisodeGapMs: Schema.Finite,
+  memoryEpisodeGapMs: Schema.Finite,
   maxEpisodes: Schema.Finite,
 });
 
 const decodeHeapUsage = Schema.decodeUnknownSync(Schema.Struct({ usedSize: Schema.Finite, totalSize: Schema.Finite }));
-
-type Trigger = "stall" | "memory";
 
 type CaptureStep = "connect" | "enable" | "heap" | "resume" | "disable";
 
@@ -52,7 +54,7 @@ type StackSample =
 
 interface StackRecord {
   at: string;
-  trigger: Trigger;
+  trigger: StallStackTrigger;
   stalledMs: number;
   rssMb: number;
   rssAfterMb: number;
@@ -165,7 +167,7 @@ async function sampleStack(
   }
 }
 
-async function collectSamples(samples: StackSample[], startedAt: number): Promise<void> {
+async function collectSamples(samples: StackSample[], startedAt: number, episode: StallStackEpisode): Promise<void> {
   const session = new Session();
   const scriptUrls = new Map<string, string>();
   session.on("Debugger.scriptParsed", (message: { params: { scriptId: string; url: string } }) => {
@@ -179,8 +181,8 @@ async function collectSamples(samples: StackSample[], startedAt: number): Promis
       throw new CaptureStepFailed("connect");
     }
     await withDeadline("enable", session.post("Debugger.enable"));
-    for (let index = 0; index < settings.samples; index += 1) {
-      if (index > 0) await delay(settings.sampleGapMs);
+    for (let index = 0; index < episode.samples; index += 1) {
+      if (index > 0) await delay(episode.sampleGapMs);
       samples.push(await sampleStack(session, nextPause, scriptUrls, startedAt));
     }
   } finally {
@@ -189,16 +191,16 @@ async function collectSamples(samples: StackSample[], startedAt: number): Promis
   }
 }
 
-async function captureEpisode(trigger: Trigger, stalledMs: number, rssBytes: number): Promise<void> {
+async function captureEpisode(episode: StallStackEpisode, stalledMs: number, rssBytes: number): Promise<void> {
   const startedAt = Date.now();
   const samples: StackSample[] = [];
-  const failed = await collectSamples(samples, startedAt).then(
+  const failed = await collectSamples(samples, startedAt, episode).then(
     () => null,
     (cause: unknown) => (cause instanceof CaptureStepFailed ? cause.step : "unknown"),
   );
   appendRecord({
     at: new Date(startedAt).toISOString(),
-    trigger,
+    trigger: episode.trigger,
     stalledMs,
     rssMb: megabytes(rssBytes),
     rssAfterMb: megabytes(process.memoryUsage.rss()),
@@ -207,17 +209,10 @@ async function captureEpisode(trigger: Trigger, stalledMs: number, rssBytes: num
   });
 }
 
+const nextEpisode = stallStackEpisodes(settings);
 let lastBeat = Atomics.load(settings.beat, 0);
 let lastBeatChangeAt = Date.now();
-let lastEpisodeAt = Number.NEGATIVE_INFINITY;
-let episodes = 0;
 let capturing = false;
-
-function triggerFor(stalledMs: number, rssBytes: number): Trigger | null {
-  if (stalledMs >= settings.stallMs && rssBytes >= settings.stalledRssBytes) return "stall";
-  if (rssBytes >= settings.runawayRssBytes) return "memory";
-  return null;
-}
 
 setInterval(() => {
   const now = Date.now();
@@ -226,15 +221,13 @@ setInterval(() => {
     lastBeat = beat;
     lastBeatChangeAt = now;
   }
-  if (capturing || episodes >= settings.maxEpisodes || now - lastEpisodeAt < settings.episodeGapMs) return;
+  if (capturing) return;
   const stalledMs = now - lastBeatChangeAt;
   const rssBytes = process.memoryUsage.rss();
-  const trigger = triggerFor(stalledMs, rssBytes);
-  if (trigger === null) return;
+  const episode = nextEpisode(now, stalledMs, rssBytes);
+  if (episode === null) return;
   capturing = true;
-  episodes += 1;
-  lastEpisodeAt = now;
-  captureEpisode(trigger, stalledMs, rssBytes)
+  captureEpisode(episode, stalledMs, rssBytes)
     .catch(() => undefined)
     .finally(() => {
       capturing = false;

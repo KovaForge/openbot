@@ -5228,6 +5228,23 @@ export class ChannelService {
       const board = this.hooks.board;
       if (!board) return yield* channelFailure(new Error("Channel Board tools are unavailable on this computer."));
       const person = requester();
+      // The channel lead may close a stopped, dispatched card from any turn but an outside card's.
+      const cardId = args.cardId;
+      if (
+        tool === "channel_board_update" &&
+        isString(cardId) &&
+        args.completed === true &&
+        Object.keys(args).length === 2 &&
+        board.canLeadCloseStopped(channelId, cardId, agentId) &&
+        !(yield* this.requestedByOutsideBoard(channelId, agentId, turnId).pipe(
+          Effect.catch(() => Effect.succeed(true)),
+        ))
+      ) {
+        const closer = person ?? this.hooks.localActor?.() ?? { id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" };
+        return yield* board
+          .closeStoppedForLead(channelId, cardId, agentId, { personId: closer.id, name: closer.name })
+          .pipe(Effect.mapError(channelFailure));
+      }
       const root = person ? null : tasks.find((item) => item.id === task.rootTaskId);
       const request =
         !person && !isReplyTask(task) && root

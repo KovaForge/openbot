@@ -11,7 +11,7 @@ const logger = createOpenBotLogger(NAME);
 const ROOT = join(import.meta.dirname, "..");
 const BUILD_DIRECTORY = join(ROOT, ".openbot-build", NAME);
 const BUNDLE_DIRECTORY = join(BUILD_DIRECTORY, "bundle");
-const SCENARIOS = ["stall", "memory", "quiet"] as const;
+const SCENARIOS = ["stall", "short", "memory", "quiet"] as const;
 const MAX_PAUSE_COST_MS = 2_000;
 const BLOCK_MS = 5_000;
 
@@ -115,7 +115,7 @@ async function runChecks(bundles: { process: string; worker: string }): Promise<
     }
     check(`${scenario}: one stack record is written`, 1, records.length);
     check(`${scenario}: the capture does not fail`, "none", record?.failed ?? "none");
-    check(`${scenario}: the trigger`, scenario, record?.trigger);
+    check(`${scenario}: the trigger`, scenario === "memory" ? "memory" : "stall", record?.trigger);
     check(`${scenario}: at least one sample paused the main thread`, true, pausedSamples.length > 0);
     check(
       `${scenario}: each paused sample has the main heap size`,
@@ -124,15 +124,21 @@ async function runChecks(bundles: { process: string; worker: string }): Promise<
     );
     check(`${scenario}: the main thread runs after the capture`, true, result.ticksAfter > result.ticksAtRecord);
     check(`${scenario}: the stack file has no data values`, false, text.includes(marker));
-    if (scenario === "stall") {
+    if (scenario === "short") check("short: the record has two samples", 2, record?.samples?.length);
+    if (scenario === "stall" || scenario === "short") {
       check(
-        "stall: a sample names the blocking function and its file",
+        `${scenario}: a sample names the blocking function and its file`,
         true,
         pausedSamples.some((sample) =>
           sample.frames?.[0]?.startsWith("growHeapInTightLoop app:main-stall-stack-e2e-process.mjs:"),
         ),
       );
-      check("stall: the pauses add less than 2 s to the block", true, result.blockedMs - BLOCK_MS < MAX_PAUSE_COST_MS);
+      if (scenario === "stall")
+        check(
+          "stall: the pauses add less than 2 s to the block",
+          true,
+          result.blockedMs - BLOCK_MS < MAX_PAUSE_COST_MS,
+        );
     }
   }
 }

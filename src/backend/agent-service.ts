@@ -3517,6 +3517,12 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
             Effect.map(compactBoardToolCard),
             Effect.mapError((failure) => failure.cause),
           ),
+        canLeadCloseStopped: (channelId, cardId, agentId) => this.board.canLeadCloseStopped(channelId, cardId, agentId),
+        closeStoppedForLead: (channelId, cardId, agentId, actor) =>
+          this.board.closeStoppedForLead(channelId, cardId, agentId, actor).pipe(
+            Effect.map(compactBoardToolCard),
+            Effect.mapError((failure) => failure.cause),
+          ),
       },
       outsideWork: (agentId, turnId) => turnWorkOrigin(this.#workOrigins, agentId, turnId) !== "inside",
       settleMissedRoutines: (channelId) => this.#channelRoutines.settleMissedOnRestore(channelId),

@@ -32,6 +32,9 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   (`openbot-fork-switch delay [seconds]`, default `OPENBOT_FORK_DELAY_SECONDS=300`) and **Reload now**
   (`openbot-fork-switch proceed`) actions. New agent activity during the countdown pauses the reload
   and waits for idle again; `--now` skips both the idle wait and the countdown.
+- **Board rows-read guard.** `src/backend/channel-board-rows-read.test.ts` fails when a Board read returns
+  more rows as the channel history grows, or when its query plan walks the messages, tasks, assignments or
+  events of a channel. A new narrow index for those tables must be added to `NARROW_SEARCH` in the test.
 - **Side threads setting (OBIP034).** `sideThreads` preference, on by default. Off: `AgentTasks` refuses
   create, prepare and branch, `sendMessage` refuses typing into an ordinary thread, agents lose `start_task`,
   and the server drops `agent-queue-task-v1` and the branch capability, which other clients read as off
@@ -612,6 +615,10 @@ whether it could go upstream as a pull request). Update its status when it merge
   or Scheduled leaf card complete (`status: "done"`), clearing `released`, `startAt`, and `awaiting-mixed-models`
   and rolling up parent completion when all required subtasks are done; scheduled cards require a local person
   turn or the channel lead's scheduled routine, and `external: true` cards require a local person turn only.
+  One dispatched case is allowed: the channel lead, in any turn that is not external, completes a
+  `channel-stopped` card with only stopped, completed or cancelled tasks, and nothing queued, running or waiting
+  anywhere in their task trees, because the cancel reaches the whole tree (`canLeadCloseStopped`). The
+  `lead-closed` tag stops reconciliation from deriving the card's status from its cancelled tasks.
 - Waiting cards stay open after a message (Mike, 2026-12-28). `ask_ui` cards, `ask_user` and Claude
   `AskUserQuestion` questions and API key forms are no longer closed by a new message
   (`staysOpenAfterMessage` in `src/backend/agent/attention-registry.ts`). The agent is told that the

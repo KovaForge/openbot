@@ -145,6 +145,12 @@ async function createHarness(options?: {
         if (!boardRef) return Effect.fail(new Error("Board missing"));
         return boardRef.updateForChannel(channelId, input, actor, access).pipe(Effect.map(compactCard));
       },
+      canLeadCloseStopped: (channelId, cardId, agentId) =>
+        boardRef?.canLeadCloseStopped(channelId, cardId, agentId) === true,
+      closeStoppedForLead: (channelId, cardId, agentId, actor) => {
+        if (!boardRef) throw new Error("Board is not ready.");
+        return boardRef.closeStoppedForLead(channelId, cardId, agentId, actor).pipe(Effect.map(compactCard));
+      },
     },
     changed: (channelId) => {
       boardRef?.reconcileCompletions(channelId);
@@ -1250,6 +1256,61 @@ describe("channel Board tools and automatic release of deferred cards", () => {
         }),
       ),
     ).rejects.toThrow(PERSON_REQUEST_REQUIRED);
+
+    // A stopped dispatched card: the lead may close it from a turn no person or routine started.
+    h.channels.store.update(h.channels.store.get("ch-a"), {
+      messages: [
+        {
+          id: "stopped-msg",
+          channelId: "ch-a",
+          sequence: 90,
+          author: { kind: "member", id: actor.id, name: actor.name },
+          taskId: "stopped-task",
+          superseded: false,
+          message: {
+            id: "stopped-msg",
+            author: "user",
+            text: "Shipped elsewhere",
+            createdAt: h.now.toISOString(),
+            status: "completed",
+          },
+        },
+      ],
+      tasks: [
+        {
+          id: "stopped-task",
+          channelId: "ch-a",
+          parentTaskId: null,
+          rootTaskId: "stopped-task",
+          ownerAgentId: "a-helium",
+          requestMessageId: "stopped-msg",
+          instruction: "Shipped elsewhere",
+          attachmentDraftIds: [],
+          expectedResult: "Done",
+          sourceMessageIds: ["stopped-msg"],
+          dependencies: [],
+          resources: [],
+          state: "paused",
+          revision: 1,
+          assignmentCount: 0,
+          error: null,
+        },
+      ],
+    });
+    await Effect.runPromise(h.board.reconcileAll());
+    const stoppedCard = h.board
+      .snapshot({ personId: actor.id, name: actor.name })
+      .cards.find((card) => card.requestMessageId === "stopped-msg");
+    if (!stoppedCard) throw new Error("No card for the stopped work");
+    const closeStopped = (agentId: string, turnId: string) =>
+      runCauseEffect(
+        h.channels.tool("ch-a", agentId, turnId, `call-close-${agentId}`, "channel_board_update", {
+          cardId: stoppedCard.id,
+          completed: true,
+        }),
+      );
+    await expect(closeStopped("a-helium", "turn-member")).rejects.toThrow();
+    expect(expectRecord(await closeStopped("a-opus", "turn-agent")).status).toBe("done");
   });
 
   it("auto-releases awaiting-mixed-models cards when mixed quota returns or guard turns off, never touching manual Backlog", async () => {

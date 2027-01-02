@@ -20,7 +20,8 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Routines may start outside cards after a safety check](#routines-may-start-outside-cards-after-a-safety-check) | [OBIP035](../proposals/OBIP035-outside-card-safety-check.md) | In review | Issue first (needs Board) |
+| [Routines may start outside cards after a safety check](#routines-may-start-outside-cards-after-a-safety-check) | [OBIP035](../proposals/OBIP035-outside-card-safety-check.md) | Merged | Issue first (needs Board) |
+| [Server freezes are recorded from 1 second, and a test guards Board reads](#server-freezes-are-recorded-from-1-second-and-a-test-guards-board-reads) | None | Merged | Maybe |
 | [Side threads can be turned off](#side-threads-can-be-turned-off) | [OBIP034](../proposals/OBIP034-side-threads-setting.md) | Merged | Issue first |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | Merged | No |
 | [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Merged | Issue first (needs Board) |
@@ -37,6 +38,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Stop a stuck channel run from direct chat](#stop-a-stuck-channel-run-from-direct-chat) | [OBIP029](../proposals/OBIP029-stop-channel-run-from-direct-chat.md) | Merged | Issue first |
 | [Stop runaway Antigravity invented-prompt answers](#stop-runaway-antigravity-invented-prompt-answers) | [OBIP028](../proposals/OBIP028-antigravity-runaway-invented-prompt-stop.md) | In review | Direct PR |
 | [Per-routine model override in agent routine tools](#per-routine-model-override-in-agent-routine-tools) | [OBIP026](../proposals/OBIP026-fork-governance-and-cli-settings.md) | Merged | Issue first |
+| [Channel lead closes a stopped Board card](#channel-lead-closes-a-stopped-board-card) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Merged | Issue first (needs Board) |
 | [Agent Board card completion (`completed: true`)](#agent-board-card-completion-completed-true) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
 | [Ballast in server agent settings](#ballast-in-server-agent-settings) | [OBIP023](../proposals/OBIP023-quota-orchestration-ballast-and-free-reset.md) | Live (NDJSON logging staged next) | After 2-week soak (generalize first) |
 | [Global agent activity status pill with CCTV-style active feed](#global-agent-activity-status-pill-with-cctv-style-active-feed) | [OBIP014](../proposals/OBIP014-global-agent-activity-pill.md) | Live | Issue first |
@@ -104,7 +106,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 2027-01-02. A person can allow named scheduled routines to start cards that came from outside OpenBot, after a
 recorded safety check. The setting is off by default. Starts are at least 30 minutes apart, at most 6 in 24 hours.
 
-- Status: In review
+- Status: Merged
 - Upstream PR: Issue first (needs Board).
 
 ## Side threads can be turned off
@@ -126,6 +128,15 @@ app says that work is held, and **Cancel hold** starts it again. The hold lasts 
 
 - Status: Merged
 - OBIP: [OBIP033](../proposals/OBIP033-install-hold.md)
+
+## Server freezes are recorded from 1 second, and a test guards Board reads
+
+2027-01-02. The stall recorder now starts when the server stops for 1 second (it was 3 seconds) and takes two
+samples. Recordings that only high memory starts are at least 10 minutes apart. A new test fails when a Board
+read returns more rows, or walks a channel history, as that history grows.
+
+- Status: Merged
+- Upstream PR: Maybe
 
 ## Board loads without reading linked messages, pages Done cards, and loads details on open
 
@@ -281,6 +292,17 @@ only (not channel routines).
 - **Upstream PR**: Issue first (tool-schema expansion over existing `RoutineModels`).
 
 ## 29 December 2026
+
+### Channel lead closes a stopped Board card
+
+A card for channel work that stopped (`channel-stopped`, in Needs You) could not be marked done, even after
+the work had shipped. The channel's lead can now pass only `completed: true` to `openbot.board_update` or
+`channel_board_update`. The card shows done with the tag `lead-closed`, and its stopped tasks are cancelled,
+so nothing runs them again. Refused for other members, cards with queued, running or waiting work, outside
+cards and turns from an outside card. `openbot.board_update` also refuses external chats, as before.
+
+- **Status**: Merged.
+- **Upstream PR**: Issue first (depends on the Channel Board suite in OBIP006).
 
 ### Agent Board card completion (`completed: true`)
 
