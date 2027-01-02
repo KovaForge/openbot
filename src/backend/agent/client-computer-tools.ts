@@ -185,15 +185,22 @@ function grantedNotReachable(name?: string): string {
   return `${which} that you may use without its owner's message is not reachable now, or its owner no longer lets you use it. Say in your result that OpenBot must be open on that computer. Do not try another way to reach it.`;
 }
 
-function failureReason(
-  code: ClientComputerFailureCode,
-  computer: ClientComputer,
-  { ownerMemberId, computer: target, unattended }: ComputerTarget,
-) {
-  if (code === "not-shared")
-    return unattended ? grantedNotReachable(target.name) : notReachable(computer, ownerMemberId, target.id);
+// Another member's computer: notReachable() would list all of that member's computers, also unshared ones.
+function sharedNotReachable(name: string): string {
+  return `The computer "${name}", shared with you by another member, is not reachable now. Its owner can check that OpenBot is open on it and that it is still shared with you. Do not try another way to reach it.`;
+}
+
+function targetNotReachable(computer: ClientComputer, target: ComputerTarget): string {
+  if (target.unattended) return grantedNotReachable(target.computer.name);
+  return target.isOwn
+    ? notReachable(computer, target.ownerMemberId, target.computer.id)
+    : sharedNotReachable(target.computer.name);
+}
+
+function failureReason(code: ClientComputerFailureCode, computer: ClientComputer, target: ComputerTarget) {
+  if (code === "not-shared") return targetNotReachable(computer, target);
   if (code !== "timeout") return FAILURES[code];
-  return unattended ? unattendedNoAnswer(target.name) : noAnswer(target.name);
+  return target.unattended ? unattendedNoAnswer(target.computer.name) : noAnswer(target.computer.name);
 }
 
 function failureText(error: ClientComputerFailed, computer: ClientComputer, target: ComputerTarget): string {
@@ -466,13 +473,14 @@ function computerUseBack(computer: ClientComputerInfo): string {
 
 const lostComputerUse = Effect.fn("lostComputerUse")(function* (
   computer: ClientComputer,
-  { ownerMemberId, computer: target, unattended }: ComputerTarget,
+  chosen: ComputerTarget,
   longestWaitMs: number,
 ) {
+  const { ownerMemberId, computer: target } = chosen;
   if (!computer.hadComputerUse(ownerMemberId, target.id)) return computerUseMissing(target);
   yield* computer.waitForComputerUse(ownerMemberId, target.id, longestWaitMs);
   const current = computer.computers(ownerMemberId).find((shared) => shared.id === target.id);
-  if (!current) return unattended ? grantedNotReachable(target.name) : notReachable(computer, ownerMemberId, target.id);
+  if (!current) return targetNotReachable(computer, chosen);
   return current.computerUse ? computerUseBack(current) : computerUseStopped(current);
 });
 
