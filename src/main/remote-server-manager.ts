@@ -560,7 +560,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     this.#pictures = new RemotePictureCache(join(dirname(path), REMOTE_PICTURES_DIRECTORY));
     this.#appVersion = options.appVersion ?? null;
     this.#connections = new RemoteServerConnections({
-      holdsLocalSocket: (serverId) => this.#events.holdsLocalSocket(serverId),
+      hasOpenEventSocket: (serverId) => this.#events.hasOpenEventSocket(serverId),
+      onOpenSocketNetworkError: (serverId) => this.#events.verifyAfterNetworkError(serverId),
       appVersion: this.#appVersion,
       onChanged: () => this.#emitChanged(),
       onReconnectSuspended: (serverId) => this.#suspendServer(serverId),

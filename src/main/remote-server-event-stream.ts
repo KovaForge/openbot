@@ -97,6 +97,7 @@ const REMOTE_HOST_RECENTLY_ONLINE_MS = 10 * 60_000;
 const HOSTED_SERVER_START_RETRY_MS = 5_000;
 const REMOTE_EVENT_HEALTHY_MS = 30_000;
 const REMOTE_EVENT_PAYLOAD_LIMIT = 1024 * 1024;
+const REMOTE_NETWORK_PROBE_TIMEOUT_MS = 5_000;
 const SNAPSHOT_REQUEST_WINDOW_MS = 10_000;
 const REMOTE_EVENT_INITIAL_BUFFER_LIMIT = 1_000;
 const REMOTE_EVENT_PROTOCOL = "openbot-events";
@@ -117,7 +118,7 @@ export interface RemoteEventCompatibilitySource {
 
 export interface RemoteEventConnectionSink {
   markConnected(serverId: string): void;
-  setState(serverId: string, state: ServerSummary["state"]): void;
+  setState(serverId: string, state: ServerSummary["state"], reason?: string): void;
   setCompatibility(serverId: string, compatibility: ServerCompatibility): void;
   compatibilityFor(serverId: string): ServerCompatibility | null;
   reportError(serverId: string, error: unknown): void;
@@ -206,6 +207,7 @@ export class RemoteEventStream {
   readonly #onSync: RemoteEventStreamOptions["onSync"];
   readonly #controllers = new Map<string, AbortController>();
   readonly #sockets = new Map<string, WebSocket>();
+  readonly #networkProbes = new Set<string>();
   readonly #reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #reconnectAttempts = new Map<string, number>();
   readonly #transportAttempts = new Set<string>();
@@ -513,11 +515,39 @@ export class RemoteEventStream {
     }
   }).bind(this);
 
-  /** Only loopback: a remote socket can stay open long after its network is gone. */
-  holdsLocalSocket(serverId: string): boolean {
-    const server = this.#servers.find(serverId);
-    if (!server || !isLocalDevelopmentApi(server.apiUrl)) return false;
+  hasOpenEventSocket(serverId: string): boolean {
     return this.#sockets.get(serverId)?.readyState === WebSocket.OPEN;
+  }
+
+  verifyAfterNetworkError(serverId: string): void {
+    const server = this.#servers.find(serverId);
+    if (!server || server.transport === "webrtc-v2") return;
+    if ((this.#isLocalDaemonServer?.(serverId) ?? false) || isLocalDevelopmentApi(server.apiUrl)) return;
+    const socket = this.#sockets.get(serverId);
+    if (!socket || socket.readyState !== WebSocket.OPEN || this.#networkProbes.has(serverId)) return;
+    this.#networkProbes.add(serverId);
+    const compatibility = this.#connections.compatibilityFor(serverId);
+    const probe = requestJson(server.apiUrl, TEAM_API_ROUTES.me, (value) => decodeRecord(value, "team member"), {
+      token: this.#servers.token(server),
+      ...(compatibility ? this.#client.requestProtocol(compatibility) : {}),
+      timeoutMs: REMOTE_NETWORK_PROBE_TIMEOUT_MS,
+    }).pipe(
+      Effect.mapError(toRemoteFailure),
+      Effect.catch(({ cause }) =>
+        Effect.sync(() => {
+          if (cause instanceof RemoteRequestError || cause instanceof RemoteProtocolError) return;
+          if (this.#sockets.get(serverId) === socket && socket.readyState === WebSocket.OPEN) {
+            socket.close(1000, "Remote server did not answer connectivity check");
+          }
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          this.#networkProbes.delete(serverId);
+        }),
+      ),
+    );
+    void Effect.runPromise(Effect.forkIn(probe, this.#scope, { startImmediately: true })).catch(() => undefined);
   }
 
   isReconnectSuspended(serverId: string): boolean {
@@ -534,6 +564,7 @@ export class RemoteEventStream {
     this.#controllers.get(serverId)?.abort();
     this.#controllers.delete(serverId);
     this.#sockets.delete(serverId);
+    this.#networkProbes.delete(serverId);
     this.#snapshotRequests.delete(serverId);
   }
 
@@ -545,6 +576,7 @@ export class RemoteEventStream {
     this.#transportConnectedAt.delete(serverId);
     this.#authenticationPaused.delete(serverId);
     this.#sockets.delete(serverId);
+    this.#networkProbes.delete(serverId);
     this.#snapshotRequests.delete(serverId);
   }
 
@@ -878,7 +910,11 @@ export class RemoteEventStream {
           });
         });
         if (!controller.signal.aborted && !protocolFailed) {
-          this.#connections.setState(serverId, "offline");
+          this.#connections.setState(
+            serverId,
+            "offline",
+            closed.code === undefined ? "event_socket_closed" : `ws_close_${closed.code}`,
+          );
           this.#onOffline(serverId);
           this.#onChanged();
         }
