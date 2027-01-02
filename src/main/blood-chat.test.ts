@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readBloodChatSwitch } from "./blood-chat";
+import { addDefaultBloodMissionSwitch, readBloodChatSwitch } from "./blood-chat";
 import {
   buildBloodChatPolicy,
   buildContentSecurityPolicy,
@@ -40,5 +43,25 @@ describe("Blood chat content security policy", () => {
     expect(buildBloodChatPolicy()).not.toContain("'unsafe-eval'");
     expect(buildBloodChatPolicy()).not.toContain("'unsafe-inline'");
     expect(stock).not.toContain("wasm");
+  });
+});
+
+describe("Blood mission default", () => {
+  it("adds the switch only with the marker file and no other Blood switch", () => {
+    const userData = mkdtempSync(join(tmpdir(), "openbot-blood-"));
+    try {
+      const add = (argv: string[]) => {
+        addDefaultBloodMissionSwitch(argv, userData);
+        return argv;
+      };
+      expect(add(["openbot"])).toEqual(["openbot"]);
+      writeFileSync(join(userData, "blood-mission-default"), "");
+      expect(add(["openbot", "openbot://join/x"])).toEqual(["openbot", "openbot://join/x", "--blood-mission"]);
+      expect(add(["openbot", "--blood-mission=a"])).toEqual(["openbot", "--blood-mission=a"]);
+      expect(add(["openbot", "--blood-chat"])).toEqual(["openbot", "--blood-chat"]);
+      expect(add(["openbot", "--no-blood-mission"])).toEqual(["openbot", "--no-blood-mission"]);
+    } finally {
+      rmSync(userData, { recursive: true, force: true });
+    }
   });
 });
