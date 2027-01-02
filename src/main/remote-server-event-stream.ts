@@ -538,6 +538,8 @@ export class RemoteEventStream {
           if (cause instanceof RemoteRequestError || cause instanceof RemoteProtocolError) return;
           if (this.#sockets.get(serverId) === socket && socket.readyState === WebSocket.OPEN) {
             socket.close(1000, "Remote server did not answer connectivity check");
+            // A frozen peer never answers the close handshake, so no close event would arrive.
+            socket.dispatchEvent(new CloseEvent("close", { code: 1006 }));
           }
         }),
       ),
