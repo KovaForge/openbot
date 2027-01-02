@@ -293,8 +293,7 @@ function toAgentBoardCard(card: BoardCard, origin: BoardCardOrigin | undefined) 
 }
 
 function projectedBoardCard(board: ChannelBoardService, actor: BoardActor, cardId: string) {
-  const card = board.snapshot(actor).cards.find((item) => item.id === cardId);
-  if (!card) return null;
+  const { card } = board.cardDetails(cardId, actor);
   const origin = board.cardOrigins().get(cardId);
   return toAgentBoardCard(card, origin);
 }
@@ -353,7 +352,6 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
           throw new Error("A Board card with that dedupeKey already exists in a channel you cannot access.");
         }
         const existing = projectedBoardCard(board, actor, existingId);
-        if (!existing) throw new Error(sourceText("error.backend.boardCardNotFound"));
         return openBotToolResult({ result: "existing", card: existing });
       }
     }
