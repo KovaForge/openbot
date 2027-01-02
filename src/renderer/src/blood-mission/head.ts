@@ -1,6 +1,7 @@
 import type { BloodMissionApi, BloodMissionState } from "@openbot/contracts/blood-chat";
 import type { AgentEvent, AgentTask, ChannelSideThread, ClientAgentModelOption } from "@openbot/contracts/ipc";
 import { el, required } from "./dom";
+import { icon } from "./icons";
 import { elapsed, STATUS_WORD, type Target } from "./model";
 import { spaced } from "./spaced";
 
@@ -10,20 +11,21 @@ interface HeadOptions {
   show: (target: Target) => void;
   changed: () => void;
   say: (text: string) => void;
+  find: () => void;
 }
 
 function option(value: string, label: string): HTMLOptionElement {
   return el("option", { value }, label);
 }
 
-function fill(select: HTMLSelectElement, items: [string, string][], chosen: string): void {
+function fill(select: HTMLSelectElement, items: [string, string][], chosen: string, fewest = 2): void {
   const signature = JSON.stringify(items);
   if (select.dataset.items !== signature) {
     select.dataset.items = signature;
     select.replaceChildren(...items.map(([value, label]) => option(value, label)));
   }
   select.value = chosen;
-  select.hidden = items.length < 2;
+  select.hidden = items.length < fewest;
 }
 
 export function createHead(api: BloodMissionApi, options: HeadOptions) {
@@ -32,7 +34,17 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
   const threads = el("select", { "aria-label": "Thread" });
   const models = el("select", { "aria-label": "Model" });
   const efforts = el("select", { "aria-label": "Reasoning effort" });
-  required("[data-head]").replaceChildren(el("div", { class: "ti" }, title, sub), threads, models, efforts);
+  const avatar = el("span", { class: "ava", "aria-hidden": "true" });
+  const find = el(
+    "button",
+    { type: "button", class: "tool", "aria-label": "Find in this chat", title: "Find in this chat (Ctrl+F)" },
+    icon("search"),
+  );
+  find.addEventListener("click", options.find);
+  // Nothing to choose from is shown as nothing, not as an empty box.
+  for (const control of [avatar, find, threads, models, efforts]) control.hidden = true;
+  required("[data-head]").replaceChildren(avatar, el("div", { class: "ti" }, title, sub), threads, find);
+  required("[data-picker]").replaceChildren(models, efforts);
 
   let target: Target | null = null;
   let state: BloodMissionState | null = null;
@@ -89,6 +101,11 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
       current.kind === "agent"
         ? options.agent(current.agentId)
         : [agentId && options.agent(agentId), options.channel(parentId)].filter(Boolean).join(" in ");
+    avatar.hidden = find.hidden = false;
+    required<HTMLTextAreaElement>("textarea").placeholder =
+      `Message ${agentId ? options.agent(agentId) : options.channel(parentId)}`;
+    if (agentId) avatar.textContent = options.agent(agentId).slice(0, 1).toUpperCase();
+    else avatar.replaceChildren(icon("messages-square"));
     const status =
       work && !task
         ? `${STATUS_WORD[work.status]}${work.startedAt ? ` ${elapsed(work.startedAt)}` : ""}${work.reason ? `: ${work.reason}` : ""}`
@@ -121,11 +138,16 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
       models,
       (available ?? []).map((item): [string, string] => [`${item.provider} ${item.id}`, item.name]),
       `${chosen.provider} ${chosen.id}`,
+      1,
     );
     fill(
       efforts,
-      chosen.supportedReasoningEfforts.map((value): [string, string] => [value, value]),
+      chosen.supportedReasoningEfforts.map((value): [string, string] => [
+        value,
+        value.charAt(0).toUpperCase() + value.slice(1),
+      ]),
       effort ?? chosen.defaultReasoningEffort,
+      1,
     );
   }
 

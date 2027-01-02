@@ -11,6 +11,7 @@ import { type BoardPendingAttention, type BoardQuotaHold, ChannelBoardService } 
 import { ChannelBoardStore } from "./channel-board-store";
 import { ChannelImages } from "./channel-images";
 import { ChannelService } from "./channel-service";
+import { withTransaction } from "./database/sqlite-transaction";
 import { MailboxStore } from "./mailbox-store";
 import { OpenBotDatabase } from "./openbot-database";
 
@@ -160,6 +161,243 @@ async function createHarness(options?: {
 }
 
 describe("ChannelBoardService (OBIP006)", () => {
+  it("reads only the messages of each card, without a whole channel history", async () => {
+    const h = await createHarness();
+    const channel = await h.createChannel("Linked reads");
+    const card = await Effect.runPromise(
+      h.board.create({ title: "Card", description: "", channelId: channel.id, released: true }, h.actor),
+    );
+    const [task] = h.channels.store.tasks(channel.id);
+    if (!task || !card.requestMessageId) throw new Error("The card was not dispatched.");
+    const insert = h.database.connection.prepare(
+      "INSERT INTO projection_channel_messages (channel_id, message_id, sequence, message_json) VALUES (?, ?, ?, ?)",
+    );
+    const [request] = h.channels.store.messages(channel.id);
+    if (!request) throw new Error("The request message is missing.");
+    const add = (id: string, sequence: number, text: string, taskId: string | null, deleted = false) =>
+      insert.run(
+        channel.id,
+        id,
+        sequence,
+        JSON.stringify({
+          ...request,
+          id,
+          sequence,
+          taskId,
+          author: { kind: "agent", id: "agent-1", name: "Alpha" },
+          message: { ...request.message, id, text },
+          ...(deleted ? { deleted: true } : {}),
+        }),
+      );
+    add("first", 100, "See [the plan](https://example.com/plan) and https://example.com/log.", task.id);
+    add("second", 101, "Finished the work.", task.id);
+    add("empty", 102, "   ", task.id);
+    add("deleted", 103, "Gone https://example.com/gone", task.id, true);
+    add("other", 104, "Other work https://example.com/other", "another-task");
+
+    const messages = vi.spyOn(h.channels.store, "messages");
+    const tasks = vi.spyOn(h.channels.store, "tasks");
+    const linkedMessages = vi.spyOn(h.channels.store, "linkedAgentMessagesOfRequests");
+    const tasksOfRequests = vi.spyOn(h.channels.store, "tasksOfRequests");
+    const getChannel = vi.spyOn(h.channels.store, "get");
+
+    const [notice] = h.board.noticeCards(false);
+    const [imported] = h.board.importedCards();
+    const [listed] = h.board.listChannelCards(channel.id, h.actor);
+    const [boardListed] = h.board.listCards(h.actor);
+    expect(linkedMessages).not.toHaveBeenCalled();
+
+    getChannel.mockClear();
+    tasksOfRequests.mockClear();
+    const [full] = h.board.snapshot(h.actor).cards;
+    expect(linkedMessages).toHaveBeenCalledTimes(1);
+    expect(tasksOfRequests).toHaveBeenCalledTimes(1);
+    expect(getChannel.mock.calls.length).toBeLessThanOrEqual(2);
+
+    const [cached] = h.board.snapshot(h.actor).cards;
+    expect(linkedMessages).toHaveBeenCalledTimes(1);
+    expect(tasksOfRequests).toHaveBeenCalledTimes(1);
+    expect(cached).toEqual(full);
+
+    expect(full?.lastUpdate).toBe("Finished the work.");
+    expect(full?.evidenceLinks).toEqual([
+      { label: "the plan", url: "https://example.com/plan" },
+      { label: "https://example.com/log", url: "https://example.com/log" },
+    ]);
+    expect(full?.parts.map((part) => part.taskId)).toEqual([task.id]);
+    expect(notice?.lastUpdate).toBeNull();
+    expect(notice?.evidenceLinks).toEqual([]);
+    expect(imported?.lastUpdate).toBeNull();
+    expect(imported?.evidenceLinks).toEqual([]);
+    expect(listed?.lastUpdate).toBeNull();
+    expect(boardListed?.lastUpdate).toBeNull();
+    if (!full || !imported) throw new Error("The card is missing.");
+    // The notice baseline and the cards that an API returns carry the same details as the full Board.
+    const [baseline] = h.board.noticeCards(true);
+    const [returned] = h.board.withDetails([imported]);
+    for (const card of [baseline, returned]) {
+      expect(card?.lastUpdate).toBe(full.lastUpdate);
+      expect(card?.evidenceLinks).toEqual(full.evidenceLinks);
+    }
+    expect(messages).not.toHaveBeenCalled();
+    expect(tasks).not.toHaveBeenCalled();
+  });
+
+  it("lists one channel with a subtask that is in another channel", async () => {
+    const h = await createHarness();
+    const home = await h.createChannel("Home");
+    const other = await h.createChannel("Other");
+    const parent = await Effect.runPromise(
+      h.board.create({ title: "Parent", description: "", channelId: home.id }, h.actor),
+    );
+    const child = await Effect.runPromise(
+      h.board.create({ title: "Child", description: "", channelId: other.id, parentId: parent.id }, h.actor),
+    );
+
+    for (const list of [
+      (channelId: string) => h.board.listCards(h.actor, channelId),
+      (channelId: string) => h.board.listChannelCards(channelId, h.actor),
+    ]) {
+      expect(list(home.id)).toMatchObject([{ id: parent.id, subtaskCount: 1 }]);
+      expect(list(other.id)).toMatchObject([{ id: child.id, status: "backlog" }]);
+    }
+  });
+
+  it("does not keep a Board read that a rollback undoes", async () => {
+    const h = await createHarness();
+    const channel = await h.createChannel("Rollback");
+    await Effect.runPromise(h.board.create({ title: "Kept", description: "", channelId: channel.id }, h.actor));
+    const db = h.database.connection;
+
+    expect(() =>
+      withTransaction(db, () => {
+        db.prepare("UPDATE board_cards SET title = ?").run("Undone");
+        expect(h.board.listCards(h.actor)[0]?.title).toBe("Undone");
+        throw new Error("rollback");
+      }),
+    ).toThrow("rollback");
+
+    expect(h.board.listCards(h.actor)[0]?.title).toBe("Kept");
+  });
+
+  it("snapshots 50,000 messages and 120 linked cards under 200 ms with identical results", {
+    timeout: 60_000,
+  }, async () => {
+    const CHANNELS = 10;
+    const CARDS = 120;
+    const MESSAGES = 50_000;
+    const h = await createHarness();
+    const channelIds: string[] = [];
+    for (let c = 0; c < CHANNELS; c += 1) channelIds.push((await h.createChannel(`Scale ${c}`)).id);
+    for (let i = 0; i < CARDS; i += 1) {
+      const channelId = channelIds[i % CHANNELS];
+      if (!channelId) throw new Error("Missing channel id.");
+      await Effect.runPromise(
+        h.board.create(
+          {
+            title: `Card ${i}`,
+            description: "",
+            channelId,
+            startAt: "2026-12-13T10:00:00.000Z",
+            released: true,
+          },
+          h.actor,
+        ),
+      );
+    }
+    const db = h.database.connection;
+    const seededCards = h.board.noticeCards(false);
+    const insertTask = db.prepare(
+      "INSERT INTO projection_channel_tasks (task_id, channel_id, task_json) VALUES (?, ?, ?)",
+    );
+    const insertMessage = db.prepare(
+      "INSERT INTO projection_channel_messages (channel_id, message_id, sequence, message_json) VALUES (?, ?, ?, ?)",
+    );
+    const expectedUpdate = new Map<string, string>();
+    const expectedLinks = new Map<string, { label: string; url: string }[]>();
+    const templates = channelIds.map((channelId) => {
+      const [template] = h.channels.store.tasks(channelId);
+      const [message] = h.channels.store.messages(channelId);
+      if (!template || !message) throw new Error("Missing seeded template.");
+      return { channelId, template, message };
+    });
+    withTransaction(db, () => {
+      const filler = "Progress detail for scale fixture. ".repeat(12);
+      for (const [c, { channelId, template, message }] of templates.entries()) {
+        const own = seededCards.filter((card) => card.channelId === channelId);
+        const cardTasks = new Map<string, string>();
+        for (const [index, card] of own.entries()) {
+          const taskId = `scale-task-${c}-${index}`;
+          cardTasks.set(card.id, taskId);
+          insertTask.run(
+            taskId,
+            channelId,
+            JSON.stringify({
+              ...template,
+              id: taskId,
+              rootTaskId: taskId,
+              state: "completed",
+              requestMessageId: card.requestMessageId,
+            }),
+          );
+        }
+        const perChannel = MESSAGES / CHANNELS;
+        for (let i = 0; i < perChannel; i += 1) {
+          const id = `scale-msg-${c}-${i}`;
+          const sequence = 1000 + i;
+          const linkedIndex = i < own.length * 4 ? Math.floor(i / 4) : -1;
+          const card = linkedIndex >= 0 ? own[linkedIndex] : undefined;
+          const taskId = (card ? cardTasks.get(card.id) : undefined) ?? `unlinked-task-${c}`;
+          const hasLink = card !== undefined && i % 4 === 1;
+          const text = hasLink
+            ? `Link [item ${c}-${i}](https://example.com/${c}/${i}) ${filler}`
+            : `${filler}${c}-${i}`;
+          if (card) {
+            expectedUpdate.set(card.id, text.slice(0, 400));
+            if (hasLink) {
+              const list = expectedLinks.get(card.id) ?? [];
+              list.push({ label: `item ${c}-${i}`, url: `https://example.com/${c}/${i}` });
+              expectedLinks.set(card.id, list);
+            }
+          }
+          insertMessage.run(
+            channelId,
+            id,
+            sequence,
+            JSON.stringify({
+              ...message,
+              id,
+              sequence,
+              taskId,
+              author: { kind: "agent", id: "agent-1", name: "Alpha" },
+              message: { ...message.message, id, text },
+            }),
+          );
+        }
+      }
+    });
+
+    const getChannel = vi.spyOn(h.channels.store, "get");
+    const messages = vi.spyOn(h.channels.store, "messages");
+    const tasks = vi.spyOn(h.channels.store, "tasks");
+    const linkedMessages = vi.spyOn(h.channels.store, "linkedAgentMessagesOfRequests");
+
+    const startedAt = performance.now();
+    const snapshot = h.board.snapshot(h.actor);
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(elapsedMs).toBeLessThan(200);
+    expect(snapshot.cards).toHaveLength(CARDS);
+    expect(getChannel.mock.calls.length).toBeLessThanOrEqual(CHANNELS * 2);
+    expect(linkedMessages).toHaveBeenCalledTimes(1);
+    expect(messages).not.toHaveBeenCalled();
+    expect(tasks).not.toHaveBeenCalled();
+    for (const card of snapshot.cards) {
+      expect(card.lastUpdate).toBe(expectedUpdate.get(card.id));
+      expect(card.evidenceLinks).toEqual(expectedLinks.get(card.id) ?? []);
+    }
+  });
+
   it("validates dates, edits before dispatch, cancels cleanly, and stays idle when nothing is scheduled", async () => {
     const h = await createHarness();
     const ch1 = await h.createChannel("Ops");

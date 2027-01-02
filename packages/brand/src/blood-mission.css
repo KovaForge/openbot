@@ -1,23 +1,62 @@
 :root {
   color-scheme: light dark;
-  --bm-bg: light-dark(#fbf6f3, #130b0b);
-  --bm-map: light-dark(#f5ebe6, #180d0e);
-  --bm-panel: light-dark(#fff, #211315);
-  --bm-raise: light-dark(#f3e6e0, #2c191b);
-  --bm-line: light-dark(rgb(80 16 20 / 0.12), rgb(255 214 206 / 0.09));
-  --bm-line-strong: light-dark(rgb(80 16 20 / 0.22), rgb(255 214 206 / 0.17));
+  /* Automatic Blood Mode: data-heat (1 to 4) on the root deepens every colour below in one plain change. */
+  --bm-heat: 0%;
+  --bm-level: 0;
+  --bm-bg: light-dark(
+    color-mix(in oklab, #fdeeec var(--bm-heat), #fbf6f3),
+    color-mix(in oklab, #1b0508 var(--bm-heat), #130b0b)
+  );
+  --bm-map: light-dark(
+    color-mix(in oklab, #f7cfcb var(--bm-heat), #f5ebe6),
+    color-mix(in oklab, #330810 var(--bm-heat), #180d0e)
+  );
+  --bm-panel: light-dark(
+    color-mix(in oklab, #fff4f2 var(--bm-heat), #fff),
+    color-mix(in oklab, #3f0c16 var(--bm-heat), #211315)
+  );
+  --bm-raise: light-dark(
+    color-mix(in oklab, #f4c0bb var(--bm-heat), #f3e6e0),
+    color-mix(in oklab, #54121e var(--bm-heat), #2c191b)
+  );
+  --bm-line: light-dark(
+    color-mix(in oklab, rgb(120 10 24 / 0.18) var(--bm-heat), rgb(80 16 20 / 0.12)),
+    color-mix(in oklab, rgb(255 190 184 / 0.13) var(--bm-heat), rgb(255 214 206 / 0.09))
+  );
+  --bm-line-strong: light-dark(
+    color-mix(in oklab, rgb(120 10 24 / 0.32) var(--bm-heat), rgb(80 16 20 / 0.22)),
+    color-mix(in oklab, rgb(255 190 184 / 0.25) var(--bm-heat), rgb(255 214 206 / 0.17))
+  );
   --bm-text: light-dark(#2b1113, #f5eae6);
-  --bm-muted: light-dark(#74544f, #b89f99);
-  --bm-faint: light-dark(#8d6d67, #8f7772);
+  --bm-muted: light-dark(
+    color-mix(in oklab, #6d2d34 var(--bm-heat), #74544f),
+    color-mix(in oklab, #dcb2ac var(--bm-heat), #b89f99)
+  );
+  --bm-faint: light-dark(
+    color-mix(in oklab, #8a464c var(--bm-heat), #8d6d67),
+    color-mix(in oklab, #b98983 var(--bm-heat), #8f7772)
+  );
   --bm-blood: light-dark(#b80f26, #d3152e);
   --bm-blood-bright: light-dark(#b80f26, #ff5160);
   --bm-on-blood: #fff;
-  --bm-mine: light-dark(#f3d3d0, #521019);
-  --bm-you: light-dark(#8f5a00, #f0bd4c);
-  --bm-bruise: light-dark(#6a48b4, #b79af0);
+  --bm-mine: light-dark(
+    color-mix(in oklab, #efaca8 var(--bm-heat), #f3d3d0),
+    color-mix(in oklab, #780f1f var(--bm-heat), #521019)
+  );
+  --bm-you: light-dark(
+    color-mix(in oklab, #734700 var(--bm-heat), #8f5a00),
+    color-mix(in oklab, #ffd05c var(--bm-heat), #f0bd4c)
+  );
+  --bm-bruise: light-dark(
+    color-mix(in oklab, #57369f var(--bm-heat), #6a48b4),
+    color-mix(in oklab, #cdb8ff var(--bm-heat), #b79af0)
+  );
   --bm-done: light-dark(#5a3f39, #eadcd3);
   --bm-ring: light-dark(#b80f26, #ff8a92);
-  --bm-code: light-dark(#fdf9f7, #170d0e);
+  --bm-code: light-dark(
+    color-mix(in oklab, #fff8f6 var(--bm-heat), #fdf9f7),
+    color-mix(in oklab, #200609 var(--bm-heat), #170d0e)
+  );
   --bm-code-keyword: light-dark(#a90f26, #ff7d86);
   --bm-code-string: light-dark(#865500, #f0bd4c);
   --bm-code-comment: light-dark(#8d6d67, #957d77);
@@ -39,4 +78,20 @@
   --bm-size-heading: 16px;
   --bm-sans: "Adwaita Sans", Inter, system-ui, sans-serif;
   --bm-mono: "Blood Mono", ui-monospace, monospace;
+}
+:root[data-heat="1"] {
+  --bm-heat: 25%;
+  --bm-level: 1;
+}
+:root[data-heat="2"] {
+  --bm-heat: 50%;
+  --bm-level: 2;
+}
+:root[data-heat="3"] {
+  --bm-heat: 75%;
+  --bm-level: 3;
+}
+:root[data-heat="4"] {
+  --bm-heat: 100%;
+  --bm-level: 4;
 }

@@ -10,7 +10,7 @@ type Scope = "here" | "everywhere";
 
 const SEARCH_DELAY_MS = 150;
 
-export function createFinder(search: (scope: Scope, query: string) => Promise<Hit[]>): void {
+export function createFinder(search: (scope: Scope, query: string) => Promise<Hit[]>) {
   const dialog = required<HTMLDialogElement>("dialog");
   const input = required<HTMLInputElement>("dialog input");
   const list = required<HTMLElement>("[data-hits]");
@@ -80,4 +80,5 @@ export function createFinder(search: (scope: Scope, query: string) => Promise<Hi
     openFinder(key === "f" ? "here" : "everywhere");
   });
   required("[data-search]").addEventListener("click", () => openFinder("everywhere"));
+  return { open: openFinder };
 }

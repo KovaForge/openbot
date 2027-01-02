@@ -4571,6 +4571,7 @@ export async function createApplicationServices({
       importCards: (inputs) => service.board.importCards(inputs),
       importedCards: () => service.board.importedCards(),
       activity: (after, limit) => service.board.activity(after, limit),
+      withDetails: (cards) => service.board.withDetails(cards),
     },
   });
   await Effect.runPromise(automation.removeStaleFiles());

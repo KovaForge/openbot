@@ -1,4 +1,5 @@
 import type { ServerCompatibility, ServerConnectionIssue, ServerSummary } from "@openbot/contracts/ipc";
+import { createOpenBotLogger } from "@openbot/logging";
 import {
   checkingCompatibility,
   classifyConnectFailure,
@@ -10,10 +11,14 @@ import {
   type RemoteServerConnectionStatus,
 } from "./remote-server-connection-status";
 
+const logger = createOpenBotLogger("remote-connections");
+
 export interface RemoteServerConnectionsOptions {
   appVersion: string | null;
   onChanged: () => void;
   onReconnectSuspended: (serverId: string) => void;
+  hasOpenEventSocket?: (serverId: string) => boolean;
+  onOpenSocketNetworkError?: (serverId: string) => void;
 }
 
 type MutableStatus = Omit<RemoteServerConnectionStatus, "hostedSleep"> & { hostedSleep: HostedSleep };
@@ -24,6 +29,8 @@ export class RemoteServerConnections {
   readonly #appVersion: string | null;
   readonly #onChanged: () => void;
   readonly #onReconnectSuspended: (serverId: string) => void;
+  readonly #hasOpenEventSocket: (serverId: string) => boolean;
+  readonly #onOpenSocketNetworkError: (serverId: string) => void;
   readonly #statuses = new Map<string, MutableStatus>();
   readonly #connectFailureIssues = new WeakSet<ServerConnectionIssue>();
 
@@ -31,6 +38,8 @@ export class RemoteServerConnections {
     this.#appVersion = options.appVersion;
     this.#onChanged = options.onChanged;
     this.#onReconnectSuspended = options.onReconnectSuspended;
+    this.#hasOpenEventSocket = options.hasOpenEventSocket ?? (() => false);
+    this.#onOpenSocketNetworkError = options.onOpenSocketNetworkError ?? (() => undefined);
   }
 
   statusFor(serverId: string): RemoteServerConnectionStatus {
@@ -103,8 +112,16 @@ export class RemoteServerConnections {
     return true;
   }
 
-  setState(serverId: string, state: ServerSummary["state"]): void {
-    this.#mutable(serverId).state = state;
+  setState(serverId: string, state: ServerSummary["state"], reason?: string): void {
+    const status = this.#mutable(serverId);
+    const previous = status.state;
+    status.state = state;
+    if (state === "offline" && previous !== "offline") {
+      logger.warn("Remote server went offline", {
+        serverId,
+        errorType: reason ?? "state_change",
+      });
+    }
   }
 
   setCompatibility(serverId: string, compatibility: ServerCompatibility): void {
@@ -149,7 +166,22 @@ export class RemoteServerConnections {
   }
 
   reportError(serverId: string, error: unknown, fallbackState: ServerSummary["state"] | null = null): void {
-    if (this.#apply(serverId, classifyRemoteConnectionError(error), fallbackState).changed) this.#onChanged();
+    const outcome = classifyRemoteConnectionError(error);
+    // While connecting, a failed sign-in step must surface even though the event socket is already open.
+    if (outcome.state === "offline" && this.stateFor(serverId) !== "connecting" && this.#hasOpenEventSocket(serverId)) {
+      this.#onOpenSocketNetworkError(serverId);
+      return;
+    }
+    const previous = this.stateFor(serverId);
+    const { changed } = this.#apply(serverId, outcome, fallbackState);
+    if (this.stateFor(serverId) === "offline" && previous !== "offline") {
+      logger.warn("Remote server went offline", {
+        serverId,
+        errorType: describeErrorType(error),
+        reference: outcome.issue?.reference ?? null,
+      });
+    }
+    if (changed) this.#onChanged();
   }
 
   reportTransportError(serverId: string, code: string, message: string): boolean {
@@ -159,15 +191,33 @@ export class RemoteServerConnections {
   }
 
   reportUnreachable(serverId: string, reference?: string, message?: string): void {
-    this.#apply(serverId, hostUnreachable(reference, message), null);
+    const previous = this.stateFor(serverId);
+    const outcome = hostUnreachable(reference, message);
+    this.#apply(serverId, outcome, null);
+    if (this.stateFor(serverId) === "offline" && previous !== "offline") {
+      logger.warn("Remote server went offline", {
+        serverId,
+        errorType: "unreachable",
+        reference: outcome.issue?.reference ?? null,
+      });
+    }
   }
 
   reportConnectFailure(serverId: string, failure: unknown): boolean {
     const current = this.issueFor(serverId);
     if (current && !this.#connectFailureIssues.has(current)) return false;
+    const previous = this.stateFor(serverId);
     const outcome = classifyConnectFailure(failure);
     if (outcome.issue) this.#connectFailureIssues.add(outcome.issue);
-    return this.#apply(serverId, outcome, null).changed;
+    const { changed } = this.#apply(serverId, outcome, null);
+    if (this.stateFor(serverId) === "offline" && previous !== "offline") {
+      logger.warn("Remote server went offline", {
+        serverId,
+        errorType: describeErrorType(failure),
+        reference: outcome.issue?.reference ?? null,
+      });
+    }
+    return changed;
   }
 
   forget(serverId: string): void {
@@ -221,6 +271,18 @@ export class RemoteServerConnections {
     this.#statuses.set(serverId, status);
     return status;
   }
+}
+
+function describeErrorType(error: unknown): string {
+  if (error instanceof Error) {
+    const cause = "cause" in error ? error.cause : undefined;
+    const causeCode =
+      cause && typeof cause === "object" && "code" in cause && typeof cause.code === "string" ? cause.code : null;
+    const causeName = cause instanceof Error ? cause.name : null;
+    const detail = causeCode ?? causeName;
+    return detail ? `${error.name}(${detail})` : error.name;
+  }
+  return typeof error;
 }
 
 function keepsDamagedDatabaseIssue(current: ServerConnectionIssue | null, next: ServerConnectionIssue): boolean {

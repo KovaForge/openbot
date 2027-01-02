@@ -21,6 +21,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | In review | No |
+| [Linux desktop windows open again while the background service runs](#linux-desktop-windows-open-again-while-the-background-service-runs) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Key forms can hand the job to the agent, and finished cards go away](#key-forms-can-hand-the-job-to-the-agent-and-finished-cards-go-away) | [OBIP030](../proposals/OBIP030-key-card-handover-and-agent-close.md) | Merged | Issue first |
 | [Typed requests in an agent's thread can change channels](#typed-requests-in-an-agents-thread-can-change-channels) | [OBIP031](../proposals/OBIP031-typed-channel-requests-in-agent-threads.md) | Merged | Issue first |
@@ -102,6 +103,16 @@ app says that work is held, and **Cancel hold** starts it again. The hold lasts 
 
 - Status: In review
 - OBIP: [OBIP033](../proposals/OBIP033-install-hold.md)
+
+## Linux desktop windows open again while the background service runs
+
+2027-01-02. With the Linux background service running, starting the app opened nothing: the new hand-over
+to an already open app took the service for a window and stopped. A start now goes on when the lock belongs
+to a service that answers for the same data folder. An open window still gets the hand-over.
+
+- Status: Merged
+- Upstream PR: Not applicable to upstream `main`, which has no local daemon client. It belongs in
+  [#20658](https://github.com/openbot-hub/openbot/pull/20658).
 
 ## Linux desktop client reconnects automatically after a local daemon restart
 

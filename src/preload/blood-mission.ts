@@ -17,6 +17,7 @@ import { decodeAgentModels } from "./agent-decoding";
 import { decodeScopedAgentEvent } from "./agent-event-decoding";
 import { missionPageEvent } from "./blood-chat-events";
 import { decisionBridge, missionBridge } from "./blood-mission-bridge";
+import { createBloodConnectionTracker } from "./blood-mission-connection";
 import { subscribeDecisions } from "./blood-mission-decisions";
 import { subscribeMissionState } from "./blood-mission-feed";
 import {
@@ -29,15 +30,6 @@ import {
   decodeTaskConversation,
 } from "./conversation-decoding";
 import { decodeServers, decodeTeamMembers } from "./team-decoding";
-
-if (window.localStorage.getItem("openbot:blood-mission:blood") === "off") {
-  const mark = new MutationObserver(() => {
-    if (!document.documentElement) return;
-    document.documentElement.setAttribute("data-plain", "");
-    mark.disconnect();
-  });
-  mark.observe(document, { childList: true });
-}
 
 const query = new URLSearchParams(window.location.search);
 const serverId = query.get("server") ?? LOCAL_SERVER_ID;
@@ -134,19 +126,16 @@ const api: BloodMissionApi = {
     return { memberId: members.find((member) => member.role === "owner")?.id ?? null, onOwnComputer };
   },
   onConnection: (listener) => {
-    let connected: boolean | undefined;
+    const track = createBloodConnectionTracker(serverId);
     let pushed = false;
     const apply = (value: unknown) => {
-      const server = decodeServers(value).find((item) => item.id === serverId);
-      const next = server?.state === "online";
-      if (next === connected) return;
-      const reconnected = connected === false && next;
-      connected = next;
-      if (reconnected) {
+      const update = track(decodeServers(value));
+      if (!update) return;
+      if (update.reconnected) {
         startFeed();
         startDecisions();
       }
-      listener(next);
+      listener(update.online);
     };
     ipcRenderer.on(IPC_ENDPOINTS.servers.event.channel, (_event, value: unknown) => {
       pushed = true;

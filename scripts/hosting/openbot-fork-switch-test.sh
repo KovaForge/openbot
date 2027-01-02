@@ -94,7 +94,19 @@ case " $* " in
   *" -p "*) echo "${FAKE_NOTIF_ID:-42}" ;;
 esac
 EOF
-  printf '#!/bin/bash\necho "$*" >>"$FAKE/desktop"\n' >"$bin/systemd-run"
+  cat >"$bin/systemd-run" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$FAKE/desktop"
+[ -e "$FAKE/app-exits" ] && exit 0
+mkdir -p "$FAKE_DATA-client"
+sleep 30 >/dev/null 2>&1 &
+echo $! >"$FAKE/client.pid"
+ln -sfn "$(uname -n)-$!" "$FAKE_DATA-client/SingletonLock"
+EOF
+  cat >"$bin/hyprctl" <<'EOF'
+#!/bin/bash
+[ -e "$FAKE/no-window" ] || printf '    "pid": %s,\n' "$(cat "$FAKE/client.pid" 2>/dev/null)"
+EOF
   cat >"$bin/installer" <<'EOF'
 #!/bin/bash
 mkdir -p "$HOME/.config/openbot-user-daemon" "$HOME/.local/libexec"
@@ -119,6 +131,7 @@ setup() {
   export OPENBOT_FORK_INSTALLER=$T/bin/installer
   export OPENBOT_FORK_IDLE_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=1 OPENBOT_FORK_HEALTH_START=5
   export OPENBOT_FORK_HEALTH_STABLE=1 OPENBOT_FORK_POLL=0.2 OPENBOT_FORK_STOP_WAIT=1 OPENBOT_FORK_KILL_WAIT=1
+  export OPENBOT_FORK_REOPEN_WAIT=2 OPENBOT_FORK_REOPEN_STABLE=0.2
   export OPENBOT_FORK_ONLINE_WAIT=1 OPENBOT_FORK_LOCK_WAIT=10 OPENBOT_FORK_COUNTDOWN=0
   fake_appimage "$HOME/Applications/OpenBot-kovaforge.AppImage" 0.84.0 good
   echo "$HOME/Applications/OpenBot-kovaforge.AppImage" >"$HOME/.config/openbot-user-daemon/binary"
@@ -499,6 +512,20 @@ systemctl --user stop openbot.service
 "$SWITCH" recover >/dev/null 2>&1
 check "recover exit 0" eq "$?" 0
 check "desktop app opened once" eq "$(wc -l <"$FAKE/desktop")" 1
+
+for broken in app-exits no-window; do
+  echo "30b. Desktop app started again without a window ($broken): not reported as opened"
+  setup "desktop-$broken"
+  open_client
+  touch "$FAKE/$broken"
+  fake_appimage "$NEW" 0.85.0 good
+  "$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+  "$SWITCH" switch >"$T/out.log"
+  check "switch exit 0" eq "$?" 0
+  check "log says it could not open" grep -q "Could not open the OpenBot desktop app again" "$T/out.log"
+  check "log does not claim a window" eq "$(grep -c "Opened the OpenBot desktop app again" "$T/out.log")" 0
+  close_client
+done
 
 echo "31. Outside the switch window: the build stays staged, agents idle or not"
 setup window-closed

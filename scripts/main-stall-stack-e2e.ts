@@ -110,7 +110,7 @@ async function runChecks(bundles: { process: string; worker: string }): Promise<
     const record = records[0];
     const pausedSamples = (record?.samples ?? []).filter((sample) => sample.paused !== false);
     if (scenario === "quiet") {
-      check("quiet: a stall with low memory writes no stack", 0, records.length);
+      check("quiet: no stall with low memory writes no stack", 0, records.length);
       continue;
     }
     check(`${scenario}: one stack record is written`, 1, records.length);

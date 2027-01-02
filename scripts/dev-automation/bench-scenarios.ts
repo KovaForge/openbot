@@ -1764,6 +1764,7 @@ function bloodChat(arm: "stock" | "blood" | "pulse" | "still" | "motion"): Scena
       const usableMs = Date.now() - openedAt;
       await chat.keyboard.press("Backspace");
       if (arm === "pulse" || arm === "motion") {
+        if (arm === "motion") await chat.locator("[data-menu]").click();
         await chat.locator(arm === "pulse" ? HEARTBEAT_TOGGLE : "[data-motion]").click();
         await composer.click();
       }
@@ -2143,11 +2144,18 @@ function bloodMission(): Scenario {
       const direct = mission.locator(`.ag[data-section="direct"][data-agent="${agentId}"]`);
 
       check("narrowBridge", await mission.evaluate<boolean>(`!("openbot" in window) && "bloodMission" in window`));
-      check("bloodByDefault", await mission.evaluate<boolean>(`!document.documentElement.hasAttribute("data-plain")`));
+      check("calmByDefault", (await mission.evaluate<string>(`document.documentElement.dataset.heat ?? "0"`)) === "0");
       check("motionOffByDefault", await mission.evaluate<boolean>(`document.getAnimations().length === 0`));
       await poll("the channels on the map", 20 * SECOND, 500, async () => (await mission.locator(".org").count()) >= 3);
       await messages.first().waitFor();
       await shot("1-mission");
+
+      await mission.locator("[data-server-hit]").click();
+      check(
+        "heartOpensServerStatus",
+        await mission.evaluate<boolean>(`document.querySelector("#server").matches(":popover-open")`),
+      );
+      await mission.keyboard.press("Escape");
 
       const channels = mission.locator('.ch:not([data-section="direct"])');
       const names = await channels.locator("span").allInnerTexts();
@@ -2235,7 +2243,7 @@ function bloodMission(): Scenario {
       await mission.locator("[data-outcomes] .seg button", { hasText: "Open" }).click();
 
       await direct.click();
-      const model = mission.locator('.chead select[aria-label="Model"]');
+      const model = mission.locator('.comp select[aria-label="Model"]');
       check("modelPicker", (await model.isVisible()) && (await model.locator("option").count()) > 1);
       const stop = mission.locator("[data-stop]");
       await mission.locator("textarea").fill("Write the long report.");
@@ -2290,7 +2298,11 @@ function bloodMission(): Scenario {
       await mission.locator("[data-latest]").click();
 
       await mission.locator("[data-drop]").click();
+      check("serverStatusOpens", (await mission.locator("#server").innerText()).includes("working"));
+      await mission.keyboard.press("Escape");
+      await mission.locator("[data-menu]").click();
       await mission.locator("[data-motion]").click();
+      await mission.keyboard.press("Escape");
       check("motionBeats", await mission.evaluate<boolean>(`document.getAnimations().length === 2`));
       await mission.evaluate(
         `(() => { window.__packets = []; new MutationObserver((changes) => { for (const change of changes) for (const node of change.addedNodes) window.__packets.push(node.dataset.kind); }).observe(document.querySelector("[data-cells]"), { childList: true }); })()`,
@@ -2324,15 +2336,20 @@ function bloodMission(): Scenario {
           [`blood.mission.${key}P95Ms`]: timing.p95,
         });
       }
+      await mission.locator("[data-menu]").click();
       await mission.locator("[data-motion]").click();
       check("motionStops", await mission.evaluate<boolean>(`document.getAnimations().length === 0`));
+      await mission.locator('[data-theme-choice="light"]').click();
       await mission.reload();
       await mission.locator(".ag").first().waitFor();
       check(
-        "plainSurvivesReload",
-        await mission.evaluate<boolean>(`document.documentElement.hasAttribute("data-plain")`),
+        "themeSurvivesReload",
+        (await mission.evaluate<string>(`document.documentElement.style.colorScheme`)) === "light",
       );
-      await mission.locator("[data-drop]").click();
+      await mission.locator("[data-menu]").click();
+      await shot("14-menu");
+      await mission.locator('[data-theme-choice="dark"]').click();
+      await mission.keyboard.press("Escape");
 
       await mission.locator('[data-lay="focus"]').click();
       await context.wait(SECOND);
@@ -2341,18 +2358,11 @@ function bloodMission(): Scenario {
       await context.wait(SECOND);
       await shot("6-overview");
       await mission.locator('[data-lay="mission"]').click();
-      await mission.emulateMedia({ colorScheme: "light" });
+      await shot("13-dark");
+      await mission.evaluate(`document.documentElement.style.colorScheme = "light"`);
       await context.wait(SECOND);
       await shot("7-light");
-      await mission.emulateMedia({ colorScheme: "dark" });
-      await context.wait(SECOND);
-      await shot("13-dark");
-      await mission.locator("[data-drop]").click();
-      await shot("14-dark-plain");
-      await mission.emulateMedia({ colorScheme: "light" });
-      await context.wait(SECOND);
-      await shot("15-light-plain");
-      await mission.locator("[data-drop]").click();
+      await mission.evaluate(`document.documentElement.style.colorScheme = "dark"`);
       await mission.setViewportSize({ width: 1000, height: 800 });
       await context.wait(SECOND);
       await mission.evaluate(`document.body.setAttribute("data-drawer", "")`);
@@ -2377,7 +2387,7 @@ function bloodMission(): Scenario {
       await poll("the side thread", 30 * SECOND, 250, async () =>
         (await mission.locator("[data-chat-search-message]").allInnerTexts()).join().includes("Side check."),
       );
-      check("sideThreadHidesModel", !(await mission.locator('[data-head] select[aria-label="Model"]').isVisible()));
+      check("sideThreadHidesModel", !(await mission.locator('.comp select[aria-label="Model"]').isVisible()));
       await shot("17-side-thread");
       await mission.locator('.ch:not([data-section="direct"])').first().click();
       const stopButton = mission.locator("[data-stop]");

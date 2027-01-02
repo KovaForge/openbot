@@ -274,7 +274,7 @@ function formatSource({ url, repo, number, action }: BoardCardSource): string {
   return [`Source: ${url}`, item ? `Item: ${item}` : "", action ? `Action: ${action}` : ""].filter(Boolean).join("\n");
 }
 
-function extractEvidenceLinks(messages: readonly ChannelMessage[]): BoardEvidenceLink[] {
+function extractEvidenceLinks(messages: Iterable<ChannelMessage>): BoardEvidenceLink[] {
   const seen = new Set<string>();
   const links: BoardEvidenceLink[] = [];
   for (const message of messages) {
@@ -306,7 +306,7 @@ function lastMeaningfulUpdate(
 ): string | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (!message || message.author.kind !== "agent") continue;
+    if (message?.author.kind !== "agent") continue;
     const text = message.message.text.trim();
     if (text) return text.slice(0, 400);
   }
@@ -323,6 +323,13 @@ export class ChannelBoardService implements RoutineDueSource {
   readonly #store: ChannelBoardStore;
   #revision = 0;
   readonly #cancelling = new Map<string, number>();
+  #snapshotReadCache: {
+    key: string;
+    rows: BoardCardRow[];
+    linkedTasks: Map<string, Map<string, ChannelTask[]>>;
+    linkedMessages: Map<string, ChannelMessage[]> | null;
+    channelMeta: Map<string, { exists: boolean; archived: boolean; title: string | null }>;
+  } | null = null;
 
   constructor(options: ChannelBoardServiceOptions) {
     this.#channels = options.channels;
@@ -365,7 +372,13 @@ export class ChannelBoardService implements RoutineDueSource {
   }
 
   listChannelCards(channelId: string, actor: BoardActor): BoardCard[] {
-    return this.snapshot(actor).cards.filter((card) => card.channelId === channelId && card.status !== "cancelled");
+    return this.listCards(actor, channelId).filter((card) => card.status !== "cancelled");
+  }
+
+  listCards(actor: BoardActor, channelId?: string): BoardCard[] {
+    // A subtask can be in another channel than its parent, so project all cards and then filter.
+    const { cards } = this.#snapshot(actor, false);
+    return channelId ? cards.filter((card) => card.channelId === channelId) : cards;
   }
 
   readonly updateForChannel = Effect.fn("ChannelBoardService.updateForChannel")(function* (
@@ -601,6 +614,7 @@ export class ChannelBoardService implements RoutineDueSource {
     return { created: true, cardId: created.id };
   }
 
+  /** Details are read once, for the notice baseline at start. Later checks read no message bodies. */
   noticeCards(includeDetails = false): BoardCard[] {
     return this.#snapshot(this.#localActor(), includeDetails).cards.filter(
       (card) => card.parentId === null && !(card.needsYouKind === "stopped" && this.#cancelling.has(card.id)),
@@ -611,21 +625,114 @@ export class ChannelBoardService implements RoutineDueSource {
     return this.#snapshot(actor, true);
   }
 
-  #snapshot(actor: BoardActor, includeDetails: boolean): BoardSnapshot {
+  /** Adds the last update and links to the cards that a caller returns, and reads only their messages. */
+  withDetails<T extends BoardCard>(cards: readonly T[]): T[] {
+    if (!cards.length) return [];
+    const cardIds = new Set(cards.map((card) => card.id));
+    const detailed = this.#snapshot(this.#localActor(), true, cardIds).cards;
+    const byId = new Map(detailed.map((card) => [card.id, card]));
+    return cards.map((card) => {
+      const details = byId.get(card.id);
+      return details ? { ...card, lastUpdate: details.lastUpdate, evidenceLinks: details.evidenceLinks } : card;
+    });
+  }
+
+  #readSnapshotData(includeDetails: boolean, cardIds?: ReadonlySet<string>) {
+    const key = `${this.#revision}:${this.#channels.store.databaseChangeToken()}`;
+    // A rolled-back change leaves the key as it is, so a read inside a transaction is neither used nor kept.
+    const cacheable = !cardIds && !this.#channels.store.inTransaction();
+    const cached = this.#snapshotReadCache;
+    if (cacheable && cached && cached.key === key && (!includeDetails || cached.linkedMessages !== null)) {
+      return cached;
+    }
+    const allRows = this.#store.listCards();
+    const rows = cardIds
+      ? allRows.filter((row) => cardIds.has(row.id) || (row.parentId !== null && cardIds.has(row.parentId)))
+      : allRows;
+    const channelMeta = new Map<string, { exists: boolean; archived: boolean; title: string | null }>();
+    for (const row of rows) {
+      if (channelMeta.has(row.channelId)) continue;
+      if (!this.#channels.store.exists(row.channelId)) {
+        channelMeta.set(row.channelId, { exists: false, archived: false, title: null });
+      } else {
+        const channel = this.#channels.store.get(row.channelId);
+        channelMeta.set(row.channelId, {
+          exists: true,
+          archived: channel.archived,
+          title: channel.name.trim() || channel.title.trim() || channel.id,
+        });
+      }
+    }
+    const linkedTasks = this.#channels.store.tasksOfRequests(
+      rows.flatMap((row) =>
+        row.requestMessageId && channelMeta.get(row.channelId)?.exists
+          ? [{ channelId: row.channelId, requestMessageId: row.requestMessageId }]
+          : [],
+      ),
+    );
+    const linkedMessages = includeDetails
+      ? this.#channels.store.linkedAgentMessagesOfRequests(
+          rows.flatMap((row) => {
+            if (!row.requestMessageId || !channelMeta.get(row.channelId)?.exists) return [];
+            const tasks = linkedTasks.get(row.channelId)?.get(row.requestMessageId) ?? [];
+            return [
+              {
+                cardId: row.id,
+                channelId: row.channelId,
+                requestMessageId: row.requestMessageId,
+                taskIds: tasks.map((task) => task.id),
+              },
+            ];
+          }),
+        )
+      : null;
+    const entry = { key, rows, linkedTasks, linkedMessages, channelMeta };
+    if (cacheable) this.#snapshotReadCache = entry;
+    return entry;
+  }
+
+  #snapshot(actor: BoardActor, includeDetails: boolean, cardIds?: ReadonlySet<string>): BoardSnapshot {
     const now = this.#now();
     const nowMs = now.getTime();
-    const rows = this.#store.listCards();
+    const { rows, linkedTasks, linkedMessages, channelMeta } = this.#readSnapshotData(includeDetails, cardIds);
     const myDay = includeDetails ? this.#store.listMyDay(actor.personId) : new Map<string, string>();
     const origins = includeDetails ? this.#store.origins() : null;
     const byId = new Map(rows.map((row) => [row.id, row]));
 
+    const channelInfos = new Map<string, { title: string | null; accessible: boolean }>();
+    const channelInfoOf = (id: string): { title: string | null; accessible: boolean } => {
+      const existing = channelInfos.get(id);
+      if (existing) return existing;
+      const meta = channelMeta.get(id);
+      const info = meta?.exists
+        ? { title: meta.title, accessible: !meta.archived && this.#hooks.canAccessChannel(actor.personId, id) }
+        : { title: null, accessible: false };
+      channelInfos.set(id, info);
+      return info;
+    };
+
+    const tasksOf = (row: BoardCardRow): readonly ChannelTask[] =>
+      (row.requestMessageId && channelMeta.get(row.channelId)?.exists
+        ? linkedTasks.get(row.channelId)?.get(row.requestMessageId)
+        : undefined) ?? [];
+    const messagesOf = (row: BoardCardRow): readonly ChannelMessage[] =>
+      (includeDetails ? linkedMessages?.get(row.id) : undefined) ?? [];
     const projectedSubtasks = new Map<string, BoardCard[]>();
     const cards: BoardCard[] = [];
 
     for (const row of rows) {
       if (!row.parentId) continue;
       const parent = byId.get(row.parentId) ?? null;
-      const card = this.#projectExecutableCard(row, parent, myDay, actor.personId, nowMs, includeDetails);
+      const card = this.#projectExecutableCard(
+        row,
+        parent,
+        channelInfoOf(row.channelId),
+        tasksOf(row),
+        messagesOf(row),
+        myDay,
+        nowMs,
+        includeDetails,
+      );
       const list = projectedSubtasks.get(row.parentId) ?? [];
       list.push(card);
       projectedSubtasks.set(row.parentId, list);
@@ -636,8 +743,17 @@ export class ChannelBoardService implements RoutineDueSource {
       const subs = projectedSubtasks.get(row.id) ?? [];
       const card =
         subs.length > 0
-          ? this.#projectRollupCard(row, subs, myDay, actor.personId, nowMs)
-          : this.#projectExecutableCard(row, null, myDay, actor.personId, nowMs, includeDetails);
+          ? this.#projectRollupCard(row, subs, channelInfoOf(row.channelId), myDay, nowMs)
+          : this.#projectExecutableCard(
+              row,
+              null,
+              channelInfoOf(row.channelId),
+              tasksOf(row),
+              messagesOf(row),
+              myDay,
+              nowMs,
+              includeDetails,
+            );
       cards.push(card);
     }
 
@@ -748,9 +864,11 @@ export class ChannelBoardService implements RoutineDueSource {
     });
     if (stored.some(({ result }) => result === "created")) this.#bump();
     const cards = new Map(this.importedCards().map((card) => [card.id, card]));
+    const returned = stored.flatMap((entry) => (entry.result === "failed" ? [] : (cards.get(entry.cardId) ?? [])));
+    const detailed = new Map(this.withDetails(returned).map((card) => [card.id, card]));
     return stored.map((entry) => {
       if (entry.result === "failed") return entry;
-      const card = cards.get(entry.cardId);
+      const card = detailed.get(entry.cardId);
       if (!card) return { result: "failed", error: sourceText("error.backend.boardCardNotFound") };
       return { result: entry.result, card };
     });
@@ -785,10 +903,14 @@ export class ChannelBoardService implements RoutineDueSource {
 
   importedCards(): ImportedBoardCard[] {
     const origins = this.#store.origins();
-    return this.snapshot(this.#localActor()).cards.map((card) => ({
-      ...card,
-      dedupeKey: origins.get(card.id)?.dedupeKey ?? null,
-    }));
+    return this.#snapshot(this.#localActor(), false).cards.map((card) => {
+      const origin = origins.get(card.id);
+      return {
+        ...card,
+        ...(origin?.source ? { source: origin.source } : {}),
+        dedupeKey: origin?.dedupeKey ?? null,
+      };
+    });
   }
 
   activity(after: number, limit: number): BoardActivityEvent[] {
@@ -798,8 +920,11 @@ export class ChannelBoardService implements RoutineDueSource {
         .map((card) => [card.id, card]),
     );
     this.#store.recordActivity(new Map([...cards].map(([id, card]) => [id, card.status])), this.#now().toISOString());
-    return this.#store.listActivity(after, limit).flatMap(({ cardId, ...event }) => {
-      const card = cards.get(cardId);
+    const events = this.#store.listActivity(after, limit);
+    const returned = [...new Set(events.map(({ cardId }) => cardId))].flatMap((id) => cards.get(id) ?? []);
+    const detailed = new Map(this.withDetails(returned).map((card) => [card.id, card]));
+    return events.flatMap(({ cardId, ...event }) => {
+      const card = detailed.get(cardId);
       return card ? [{ ...event, card }] : [];
     });
   }
@@ -1217,11 +1342,23 @@ export class ChannelBoardService implements RoutineDueSource {
         byParent.set(row.parentId, list);
       }
     }
+    const linkedTasks = this.#channels.store.tasksOfRequests(
+      rows.flatMap((row) => {
+        if (byParent.has(row.id)) return [];
+        if (channelId && row.channelId !== channelId) return [];
+        if (!row.requestMessageId || row.cancelledAt !== null) return [];
+        return [{ channelId: row.channelId, requestMessageId: row.requestMessageId }];
+      }),
+    );
     for (const row of rows) {
       if (byParent.has(row.id)) continue;
       if (channelId && row.channelId !== channelId) continue;
       if (!row.requestMessageId || row.cancelledAt !== null) continue;
-      const outcome = terminalOutcomeForTasks(this.#linkedTasks(row));
+      const tasks =
+        (this.#channels.store.exists(row.channelId)
+          ? linkedTasks.get(row.channelId)?.get(row.requestMessageId)
+          : undefined) ?? [];
+      const outcome = terminalOutcomeForTasks(tasks);
       if (outcome === "cancelled") {
         this.#store.markCancelled([row.id], nowIso);
         changed = true;
@@ -1347,10 +1484,9 @@ export class ChannelBoardService implements RoutineDueSource {
       if (!this.#channels.store.exists(id)) continue;
       const channel = this.#channels.store.get(id);
       if (channel.archived) continue;
-      const allTasks = this.#channels.store.tasks(id);
+      let allTasks: ChannelTask[] | null = null;
       const stoppedByRequest = new Map<string, ChannelTask[]>();
-      for (const task of allTasks) {
-        if (task.state !== "paused" && task.state !== "failed") continue;
+      for (const task of this.#channels.store.tasksInStates(id, ["paused", "failed"])) {
         if (!task.requestMessageId) continue;
         const list = stoppedByRequest.get(task.requestMessageId) ?? [];
         list.push(task);
@@ -1360,6 +1496,7 @@ export class ChannelBoardService implements RoutineDueSource {
         if (this.#store.cardByRequestMessageId(requestMessageId)) continue;
         const msg = this.#channels.store.message(id, requestMessageId);
         const isRoutine = msg?.author.kind === "member" && msg.author.id.startsWith("routine:");
+        allTasks ??= this.#channels.store.tasks(id);
         const { title, description } = mirroredCardCopy(msg, stoppedTasks, allTasks, isRoutine);
         const createdAt = msg?.message.createdAt;
         const createdMs = createdAt ? Date.parse(createdAt) : Number.NaN;
@@ -1447,40 +1584,26 @@ export class ChannelBoardService implements RoutineDueSource {
   }
 
   #linkedTasks(card: BoardCardRow): ChannelTask[] {
-    if (!card.requestMessageId || !this.#channels.store.exists(card.channelId)) return [];
-    return this.#channels.store.tasks(card.channelId).filter((task) => task.requestMessageId === card.requestMessageId);
-  }
-
-  #linkedMessages(card: BoardCardRow, tasks: readonly ChannelTask[]): ChannelMessage[] {
-    if (!card.requestMessageId || !this.#channels.store.exists(card.channelId)) return [];
-    const taskIds = new Set(tasks.map((task) => task.id));
-    return this.#channels.store
-      .messages(card.channelId)
-      .filter(
-        (message) => message.id === card.requestMessageId || (message.taskId !== null && taskIds.has(message.taskId)),
-      );
-  }
-
-  #channelInfo(channelId: string, viewerPersonId: string): { title: string | null; accessible: boolean } {
-    if (!this.#channels.store.exists(channelId)) return { title: null, accessible: false };
-    const channel = this.#channels.store.get(channelId);
-    const accessible = !channel.archived && this.#hooks.canAccessChannel(viewerPersonId, channelId);
-    return { title: channel.name.trim() || channel.title.trim() || channel.id, accessible };
+    const { channelId, requestMessageId } = card;
+    if (!requestMessageId || !this.#channels.store.exists(channelId)) return [];
+    return (
+      this.#channels.store.tasksOfRequests([{ channelId, requestMessageId }]).get(channelId)?.get(requestMessageId) ??
+      []
+    );
   }
 
   #projectExecutableCard(
     row: BoardCardRow,
     parent: BoardCardRow | null,
+    channelInfo: { title: string | null; accessible: boolean },
+    tasks: readonly ChannelTask[],
+    messages: readonly ChannelMessage[],
     myDay: ReadonlyMap<string, string>,
-    viewerPersonId: string,
     nowMs: number,
     includeDetails: boolean,
   ): BoardCard {
-    const channelInfo = this.#channelInfo(row.channelId, viewerPersonId);
     const effectiveStartAt = resolveEffectiveStartAt(row.startAt, parent?.startAt ?? null);
     const effectiveReleased = row.released && (!parent || (parent.released && parent.cancelledAt === null));
-    const tasks = this.#linkedTasks(row);
-    const messages = includeDetails ? this.#linkedMessages(row, tasks) : [];
     const assignedAgentIds = [
       ...new Set(tasks.map((task) => task.ownerAgentId).filter((id): id is string => Boolean(id))),
     ];
@@ -1613,8 +1736,8 @@ export class ChannelBoardService implements RoutineDueSource {
       needsYouKind,
       needsYouReason,
       assignedAgentIds,
-      lastUpdate: lastMeaningfulUpdate(messages, tasks, row.dispatchError),
-      evidenceLinks: extractEvidenceLinks(messages),
+      lastUpdate: includeDetails ? lastMeaningfulUpdate(messages, tasks, row.dispatchError) : null,
+      evidenceLinks: includeDetails ? extractEvidenceLinks(messages) : [],
       parts,
       subtaskCount: 0,
       completedSubtaskCount: 0,
@@ -1632,11 +1755,10 @@ export class ChannelBoardService implements RoutineDueSource {
   #projectRollupCard(
     row: BoardCardRow,
     subtasks: readonly BoardCard[],
+    channelInfo: { title: string | null; accessible: boolean },
     myDay: ReadonlyMap<string, string>,
-    viewerPersonId: string,
     nowMs: number,
   ): BoardCard {
-    const channelInfo = this.#channelInfo(row.channelId, viewerPersonId);
     const required = subtasks.filter((sub) => sub.status !== "cancelled");
     const completedSubtaskCount = required.filter((sub) => sub.status === "done").length;
     const assignedAgentIds = [...new Set(required.flatMap((sub) => sub.assignedAgentIds))];
