@@ -182,7 +182,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "此連線不支援 App Studio 設定。",
   "error.team.backgroundCompactionUnsupported": "此連線不支援背景壓縮。",
   "error.team.sideThreadsUnsupported":
-    "要更改支線會話，請在執行伺服器的電腦上執行 openbot-cli setting set sideThreads，然後重新開啟應用。",
+    "要更改支線會話，請在執行伺服器的電腦上執行 openbot-cli setting set sideThreads on|off，然後重新開啟應用。",
   "error.team.promptSuggestionsUnsupported": "此連線不支援下一條訊息建議。",
   "error.team.mediaApprovalCreditsUnsupported": "此連線不支援點數審批額度。",
   "error.team.mediaApprovalCreditsInvalid": "請輸入 0 到 100,000 之間的整數點數。",

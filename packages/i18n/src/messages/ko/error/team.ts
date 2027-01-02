@@ -192,7 +192,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "이 연결은 App Studio 설정을 지원하지 않아요.",
   "error.team.backgroundCompactionUnsupported": "이 연결은 백그라운드 압축을 지원하지 않아요.",
   "error.team.sideThreadsUnsupported":
-    "보조 스레드를 변경하려면 서버 컴퓨터에서 openbot-cli setting set sideThreads를 실행한 뒤 앱을 다시 여세요.",
+    "보조 스레드를 변경하려면 서버 컴퓨터에서 openbot-cli setting set sideThreads on|off를 실행한 뒤 앱을 다시 여세요.",
   "error.team.promptSuggestionsUnsupported": "이 연결은 다음 메시지 제안을 지원하지 않습니다.",
   "error.team.mediaApprovalCreditsUnsupported": "이 연결은 크레딧 승인 한도를 지원하지 않아요.",
   "error.team.mediaApprovalCreditsInvalid": "0에서 100,000 사이의 정수로 크레딧을 입력해 주세요.",

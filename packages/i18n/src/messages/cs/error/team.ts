@@ -195,7 +195,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "Toto připojení nepodporuje nastavení App Studio.",
   "error.team.backgroundCompactionUnsupported": "Toto připojení nepodporuje zhuštění na pozadí.",
   "error.team.sideThreadsUnsupported":
-    "Vedlejší vlákna změníte příkazem openbot-cli setting set sideThreads na počítači, na kterém server běží. Potom aplikaci znovu otevřete.",
+    "Vedlejší vlákna změníte příkazem openbot-cli setting set sideThreads on|off na počítači, na kterém server běží. Potom aplikaci znovu otevřete.",
   "error.team.promptSuggestionsUnsupported": "Toto připojení nepodporuje návrhy další zprávy.",
   "error.team.mediaApprovalCreditsUnsupported": "Toto připojení nepodporuje limit kreditů pro schvalování.",
   "error.team.mediaApprovalCreditsInvalid": "Zadejte celé číslo kreditů od 0 do 100 000.",

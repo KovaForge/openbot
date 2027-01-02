@@ -214,7 +214,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "Diese Verbindung unterstützt die App Studio-Einstellung nicht.",
   "error.team.backgroundCompactionUnsupported": "Diese Verbindung unterstützt die Komprimierung im Hintergrund nicht.",
   "error.team.sideThreadsUnsupported":
-    "Um Nebenthreads zu ändern, führe openbot-cli setting set sideThreads auf dem Server-Computer aus und öffne die App neu.",
+    "Um Nebenthreads zu ändern, führe openbot-cli setting set sideThreads on|off auf dem Server-Computer aus und öffne die App neu.",
   "error.team.promptSuggestionsUnsupported": "Diese Verbindung unterstützt keine Vorschläge für die nächste Nachricht.",
   "error.team.mediaApprovalCreditsUnsupported": "Diese Verbindung unterstützt die Credit-Freigabegrenze nicht.",
   "error.team.mediaApprovalCreditsInvalid": "Gib eine ganze Zahl an Credits von 0 bis 100.000 ein.",

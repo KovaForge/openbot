@@ -193,7 +193,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "هذا الاتصال لا يدعم إعداد App Studio.",
   "error.team.backgroundCompactionUnsupported": "هذا الاتصال لا يدعم الضغط في الخلفية.",
   "error.team.sideThreadsUnsupported":
-    "لتغيير المحادثات الجانبية، شغّل openbot-cli setting set sideThreads على الكمبيوتر الذي يشغّل الخادم، ثم أعد فتح التطبيق.",
+    "لتغيير المحادثات الجانبية، شغّل openbot-cli setting set sideThreads on|off على الكمبيوتر الذي يشغّل الخادم، ثم أعد فتح التطبيق.",
   "error.team.promptSuggestionsUnsupported": "هذا الاتصال لا يدعم اقتراحات الرسالة التالية.",
   "error.team.mediaApprovalCreditsUnsupported": "هذا الاتصال لا يدعم حد الموافقة على الأرصدة.",
   "error.team.mediaApprovalCreditsInvalid": "أدخل عددًا صحيحًا من الأرصدة من 0 إلى 100,000.",

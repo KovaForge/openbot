@@ -217,7 +217,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "Questa connessione non supporta l'impostazione App Studio.",
   "error.team.backgroundCompactionUnsupported": "Questa connessione non supporta la compattazione in background.",
   "error.team.sideThreadsUnsupported":
-    "Per modificare i thread laterali, esegui openbot-cli setting set sideThreads sul computer del server, poi riapri l'app.",
+    "Per modificare i thread laterali, esegui openbot-cli setting set sideThreads on|off sul computer del server, poi riapri l'app.",
   "error.team.promptSuggestionsUnsupported": "Questa connessione non supporta i suggerimenti del messaggio successivo.",
   "error.team.mediaApprovalCreditsUnsupported":
     "Questa connessione non supporta la soglia di approvazione dei crediti.",

@@ -203,7 +203,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "Deze verbinding ondersteunt de App Studio-instelling niet.",
   "error.team.backgroundCompactionUnsupported": "Deze verbinding ondersteunt comprimeren op de achtergrond niet.",
   "error.team.sideThreadsUnsupported":
-    "Voer openbot-cli setting set sideThreads uit op de servercomputer om zijthreads te wijzigen en open de app daarna opnieuw.",
+    "Voer openbot-cli setting set sideThreads on|off uit op de servercomputer om zijthreads te wijzigen en open de app daarna opnieuw.",
   "error.team.promptSuggestionsUnsupported": "Deze verbinding ondersteunt geen suggesties voor het volgende bericht.",
   "error.team.mediaApprovalCreditsUnsupported": "Deze verbinding ondersteunt de creditgoedkeuringsgrens niet.",
   "error.team.mediaApprovalCreditsInvalid": "Voer een geheel aantal credits in van 0 tot 100.000.",

@@ -543,7 +543,7 @@ export function TasksPage(props: TasksPageProps) {
             onBack={props.onBack}
             frame={props.frame}
           />
-          <Show when={empty()}>
+          <Show when={empty() && !props.startHidden}>
             <TasksEmptyPitch />
           </Show>
           <Show when={!props.startHidden}>
@@ -554,7 +554,12 @@ export function TasksPage(props: TasksPageProps) {
           </div>
           <TasksList {...props} />
           <Show when={empty()}>
-            <TasksEmptyBoard agents={props.agents} />
+            <Show
+              when={!props.startHidden}
+              fallback={<p class="tasks-page-off">{t("error.backend.sideThreadsOff")}</p>}
+            >
+              <TasksEmptyBoard agents={props.agents} />
+            </Show>
           </Show>
         </div>
       </div>

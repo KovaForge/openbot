@@ -185,7 +185,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "การเชื่อมต่อนี้ไม่รองรับการตั้งค่า App Studio",
   "error.team.backgroundCompactionUnsupported": "การเชื่อมต่อนี้ไม่รองรับการบีบอัดเบื้องหลัง",
   "error.team.sideThreadsUnsupported":
-    "หากต้องการเปลี่ยนเธรดข้างเคียง ให้รัน openbot-cli setting set sideThreads บนคอมพิวเตอร์ของเซิร์ฟเวอร์ แล้วเปิดแอปใหม่",
+    "หากต้องการเปลี่ยนเธรดข้างเคียง ให้รัน openbot-cli setting set sideThreads on|off บนคอมพิวเตอร์ของเซิร์ฟเวอร์ แล้วเปิดแอปใหม่",
   "error.team.promptSuggestionsUnsupported": "การเชื่อมต่อนี้ไม่รองรับการแนะนำข้อความถัดไป",
   "error.team.mediaApprovalCreditsUnsupported": "การเชื่อมต่อนี้ไม่รองรับขีดจำกัดการอนุมัติเครดิต",
   "error.team.mediaApprovalCreditsInvalid": "ป้อนจำนวนเครดิตเป็นจำนวนเต็มตั้งแต่ 0 ถึง 100,000",

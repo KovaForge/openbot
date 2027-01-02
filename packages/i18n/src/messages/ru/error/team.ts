@@ -202,7 +202,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "Это подключение не поддерживает настройку App Studio.",
   "error.team.backgroundCompactionUnsupported": "Это подключение не поддерживает фоновое сжатие.",
   "error.team.sideThreadsUnsupported":
-    "Чтобы изменить боковые ветки, выполните openbot-cli setting set sideThreads на компьютере сервера и откройте приложение заново.",
+    "Чтобы изменить боковые ветки, выполните openbot-cli setting set sideThreads on|off на компьютере сервера и откройте приложение заново.",
   "error.team.promptSuggestionsUnsupported": "Это подключение не поддерживает подсказки следующего сообщения.",
   "error.team.mediaApprovalCreditsUnsupported": "Это подключение не поддерживает порог подтверждения кредитов.",
   "error.team.mediaApprovalCreditsInvalid": "Введите целое число кредитов от 0 до 100 000.",

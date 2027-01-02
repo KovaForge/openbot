@@ -35,7 +35,7 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 - **Side threads setting (OBIP034).** `sideThreads` preference, on by default. Off: `AgentTasks` refuses
   create, prepare and branch, `sendMessage` refuses typing into an ordinary thread, agents lose `start_task`,
   and the server drops `agent-queue-task-v1` and the branch capability, which other clients read as off
-  (`sideThreadsOffByCapabilities`; no capability slot is free).
+  (`sideThreadsOffByCapabilities`).
   Routine, channel and meeting sessions are not touched. `src/main/side-threads.test.ts` checks both states.
 - **Install hold (OBIP033).** After a staged build has waited `OPENBOT_FORK_HOLD_AFTER` (2 h), `switch`
   asks the daemon to hold new agent and routine turns (`openbot-daemon hold`), for at most
