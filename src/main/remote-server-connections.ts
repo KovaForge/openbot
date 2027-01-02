@@ -14,6 +14,8 @@ export interface RemoteServerConnectionsOptions {
   appVersion: string | null;
   onChanged: () => void;
   onReconnectSuspended: (serverId: string) => void;
+  /** Whether a socket that cannot die unnoticed is open to the server, so one failed request says nothing about it. */
+  holdsLocalSocket?: (serverId: string) => boolean;
 }
 
 type MutableStatus = Omit<RemoteServerConnectionStatus, "hostedSleep"> & { hostedSleep: HostedSleep };
@@ -24,6 +26,7 @@ export class RemoteServerConnections {
   readonly #appVersion: string | null;
   readonly #onChanged: () => void;
   readonly #onReconnectSuspended: (serverId: string) => void;
+  readonly #holdsLocalSocket: (serverId: string) => boolean;
   readonly #statuses = new Map<string, MutableStatus>();
   readonly #connectFailureIssues = new WeakSet<ServerConnectionIssue>();
 
@@ -31,6 +34,7 @@ export class RemoteServerConnections {
     this.#appVersion = options.appVersion;
     this.#onChanged = options.onChanged;
     this.#onReconnectSuspended = options.onReconnectSuspended;
+    this.#holdsLocalSocket = options.holdsLocalSocket ?? (() => false);
   }
 
   statusFor(serverId: string): RemoteServerConnectionStatus {
@@ -149,7 +153,9 @@ export class RemoteServerConnections {
   }
 
   reportError(serverId: string, error: unknown, fallbackState: ServerSummary["state"] | null = null): void {
-    if (this.#apply(serverId, classifyRemoteConnectionError(error), fallbackState).changed) this.#onChanged();
+    const outcome = classifyRemoteConnectionError(error);
+    if (outcome.state === "offline" && this.#holdsLocalSocket(serverId)) return;
+    if (this.#apply(serverId, outcome, fallbackState).changed) this.#onChanged();
   }
 
   reportTransportError(serverId: string, code: string, message: string): boolean {

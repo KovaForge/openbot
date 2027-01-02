@@ -78,6 +78,7 @@ import { Effect, Exit, Result, Scope } from "effect";
 import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import { requestJson, toRemoteFailure } from "./remote-server-http";
 import type { RemoteServerDirectory, StoredRemoteServerView } from "./remote-server-store";
+import { isLocalDevelopmentApi } from "./remote-server-urls";
 import { RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 
 const REMOTE_EVENT_RECONNECT_BASE_MS = 500;
@@ -511,6 +512,13 @@ export class RemoteEventStream {
       yield* this.ensure(serverId);
     }
   }).bind(this);
+
+  /** Only loopback: a remote socket can stay open long after its network is gone. */
+  holdsLocalSocket(serverId: string): boolean {
+    const server = this.#servers.find(serverId);
+    if (!server || !isLocalDevelopmentApi(server.apiUrl)) return false;
+    return this.#sockets.get(serverId)?.readyState === WebSocket.OPEN;
+  }
 
   isReconnectSuspended(serverId: string): boolean {
     return this.#authenticationPaused.has(serverId);
