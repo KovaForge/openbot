@@ -22,6 +22,7 @@ lets the running turns end, switches, and starts the held work.
   45-minute limit, on release (the switch gave up), or on cancel in the app.
 - Messages from people start at once and pass held work in the same chat. Agent messages, channel tasks
   that agents started, reminders and routine runs wait. The switch also waits for the person's turn.
+- Queued Board cards wait too, also a card that a person started.
 - A held routine run is kept when late: it is not skipped or failed. A later occurrence of the same
   routine is skipped while the held run waits, as for any queued run, and says why.
 - A channel task that a person did not ask for gets no assignment during a hold, so it never keeps a
