@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [The send button in the Blood window is clear](#the-send-button-in-the-blood-window-is-clear) | None | Merged | No |
 | [Channels read only the tasks they need](#channels-read-only-the-tasks-they-need) | None | Merged | Maybe |
 | [Routines may start outside cards after a safety check](#routines-may-start-outside-cards-after-a-safety-check) | [OBIP035](../proposals/OBIP035-outside-card-safety-check.md) | Merged | Issue first (needs Board) |
 | [Server freezes are recorded from 1 second, and a test guards Board reads](#server-freezes-are-recorded-from-1-second-and-a-test-guards-board-reads) | None | Merged | Maybe |
@@ -252,6 +253,15 @@ not show the line.
 - Upstream PR: Open as [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561). The copy comes from upstream, so this is an upstream bug.
 
 ## 30 December 2026
+
+### The send button in the Blood window is clear
+
+The send arrow is white on the red disc. With an empty box, the button shows as switched off and the arrow stays
+readable. Stop is an outline button with a square. The send tooltip names the send key, and the Blood window now
+follows the send key setting.
+
+- **Status**: Merged.
+- **Upstream PR**: No. The Blood window is only in this fork.
 
 ### Stop a stuck channel run from direct chat
 

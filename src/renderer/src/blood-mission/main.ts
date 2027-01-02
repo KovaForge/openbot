@@ -2,7 +2,7 @@ import "@openbot/brand/blood-mission.css";
 import "./mission.css";
 import type { BloodDecision, BloodMissionApi, BloodMissionState, BloodOutcomes } from "@openbot/contracts/blood-chat";
 import type { AgentEvent } from "@openbot/contracts/ipc";
-import { createComposer } from "../blood-chat/composer";
+import { createComposer, sendTitle } from "../blood-chat/composer";
 import wasmUrl from "../blood-chat/generated/blood_chat.wasm?url";
 import { createView } from "../blood-chat/view";
 import { loadTranscriptModule } from "../blood-chat/wasm";
@@ -609,8 +609,15 @@ async function start(): Promise<void> {
   textarea.addEventListener("input", () => {
     if (holdWhileTyping) map.hold();
   });
-  required(".send").replaceChildren(icon("arrow-up"));
-  required(".send").setAttribute("aria-label", "Send");
+  const sendButton = required<HTMLButtonElement>(".send");
+  sendButton.replaceChildren(icon("arrow-up"));
+  sendButton.setAttribute("aria-label", "Send");
+  const nameSend = () => {
+    sendButton.title = sendTitle();
+  };
+  nameSend();
+  sendButton.addEventListener("pointerenter", nameSend);
+  sendButton.addEventListener("focus", nameSend);
 
   const pill = required<HTMLButtonElement>("[data-pill]");
   pill.addEventListener("click", () => openSide("need"));

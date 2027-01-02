@@ -1,3 +1,28 @@
+import {
+  parseSendShortcutMode,
+  resolveSendShortcut,
+  type SendShortcut,
+  submitsOnEnter,
+} from "@openbot/ui/features/conversation/send-shortcut";
+
+export function readSendShortcut(
+  stored = localStorage.getItem("openbot:send-shortcut-mode"),
+  platform = navigator.platform,
+): SendShortcut {
+  const device = /mac/i.test(platform) ? "darwin" : /win/i.test(platform) ? "win32" : "linux";
+  return resolveSendShortcut(parseSendShortcutMode(stored), device);
+}
+
+const sendTitles: Record<SendShortcut, string> = {
+  enter: "Send (Enter)",
+  "ctrl-enter": "Send (Ctrl+Enter)",
+  "meta-enter": "Send (⌘+Enter)",
+};
+
+export function sendTitle(shortcut = readSendShortcut()): string {
+  return sendTitles[shortcut];
+}
+
 interface ComposerOptions {
   draftKey: string;
   send: (text: string, clientMessageId: string, attachmentDraftIds: string[]) => Promise<string[]>;
@@ -56,7 +81,7 @@ export function createComposer(options: ComposerOptions) {
   const { signal } = listening;
   const save = () => localStorage.setItem(draftKey, textarea.value);
   const keydown = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || event.keyCode === 229 || !submitsOnEnter(event, readSendShortcut())) return;
     event.preventDefault();
     submit();
   };

@@ -1026,6 +1026,10 @@ whether it could go upstream as a pull request). Update its status when it merge
   `scripts/local-server-key-e2e.ts`. After an upstream merge, run
   `bun run test:desktop -- src/main/remote-server-connections.test.ts src/preload/blood-mission-connection.test.ts`
   and `bun scripts/local-server-key-e2e.ts`.
+- Blood window send and stop buttons (`src/renderer/src/blood-mission/mission.css`,
+  `src/renderer/src/blood-mission/main.ts`, `src/renderer/src/blood-chat/composer.ts`): the send arrow shows only
+  its solid layer, an empty box shows the button as off, Stop is an outline with a square, and Enter follows the
+  app send key setting. Checked by `src/renderer/src/blood-chat/composer.test.ts`.
 - Fast Board view with paged Done cards and on-demand card details (`src/backend/channel-board-store.ts`,
   `src/backend/channel-board-service.ts`, `packages/contracts/src/ipc-channel-board.ts`,
   `packages/contracts/src/ipc-endpoints.ts`, `packages/contracts/src/team-protocol/channel-board-v1.ts`,

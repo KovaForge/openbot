@@ -776,6 +776,25 @@ main > * {
   background: var(--bm-blood);
   color: var(--bm-on-blood);
 }
+.send .blood-icon {
+  width: 22px;
+  height: 22px;
+}
+.send .bi-wet {
+  display: none;
+}
+.send .bi-dry {
+  clip-path: none;
+}
+.send .bi-ink {
+  stroke-width: 1.4;
+}
+.foot .files[hidden] ~ .comp textarea:placeholder-shown ~ .tools .send {
+  background: none;
+  border: 1px dashed var(--bm-line-strong);
+  color: var(--bm-muted);
+  cursor: default;
+}
 .send .bi-blood,
 .oi .bi-blood {
   fill: var(--bm-on-blood);
@@ -1183,14 +1202,14 @@ main > * {
   flex: none;
   width: 34px;
   height: 34px;
-  background: var(--bm-blood);
+  border: 1px solid var(--bm-line-strong);
   border-radius: var(--bm-radius-round);
+  color: var(--bm-muted);
 }
 .stop i {
-  width: 11px;
-  height: 11px;
-  background: var(--bm-on-blood);
-  border-radius: var(--bm-radius-small);
+  width: 12px;
+  height: 12px;
+  background: currentcolor;
 }
 .files {
   display: flex;
