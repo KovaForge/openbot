@@ -720,8 +720,12 @@ describe("Ballast homes and busy agents", () => {
     };
   }
 
-  const read = (controller: BallastController, id: "claude" | "antigravity" | "codex", left: number) => {
-    const now = Date.now();
+  const read = (
+    controller: BallastController,
+    id: "claude" | "antigravity" | "codex",
+    left: number,
+    now = Date.now(),
+  ) => {
     controller.observe(
       { id, primary: window(300, left, now + HOUR), secondary: window(10_080, 90, now + 96 * HOUR) },
       now,
@@ -777,8 +781,9 @@ describe("Ballast homes and busy agents", () => {
     const sol = { provider: "codex" as const, model: "gpt-6.2-sol" };
     const host = server(opus({ backupModels: { automatic: true, order: [neon, sol] } }));
     const controller = host.start();
-    read(controller, "claude", 5);
-    read(controller, "antigravity", 90);
+    const first = Date.now() - 60_000;
+    read(controller, "claude", 5, first);
+    read(controller, "antigravity", 90, first);
     await settle();
     expect(host.agent()).toMatchObject(neon);
 
