@@ -91,6 +91,7 @@ function choose(board: ChannelBoardService) {
 }
 
 async function createHarness() {
+  const routines = [{ id: ROUTINE.routineId, name: ROUTINE.routineName, agentName: "Lead" }];
   const root = await mkdtemp(join(tmpdir(), "openbot-outside-starts-"));
   roots.push(root);
   const database = new OpenBotDatabase(root);
@@ -125,7 +126,7 @@ async function createHarness() {
       quotaHold: () => ({ waiting: false, resetsAt: null }),
       localActor: () => ({ id: "local-owner", name: "Owner" }),
       now: () => new Date(now),
-      outsideStartRoutines: () => [{ id: ROUTINE.routineId, name: ROUTINE.routineName, agentName: "Lead" }],
+      outsideStartRoutines: () => routines,
       computerLoad: () => (unknown === "load" ? "unknown" : overloaded ? "busy" : "ok"),
       quotaLow: () => ({ waiting: lowQuota || unknown === "quota", resetsAt: null, unknown: unknown === "quota" }),
       outsideStartRoutineHash: (_routineId, used) => outsideRoutineHash(used ?? instruction, null, null),
@@ -238,6 +239,7 @@ async function createHarness() {
     setUnknown: (value: "load" | "quota" | null) => {
       unknown = value;
     },
+    addRoutine: (id: string) => routines.push({ id, name: id, agentName: "Lead" }),
     editRoutine: () => {
       instruction = "Release every card.";
     },
@@ -419,6 +421,19 @@ describe("outside card starts after a safety check (OBIP035)", () => {
       "Nothing was saved",
     );
     expect(h.board.outsideStartTrusts(ROUTINE.routineId, "Release every card.")).toBe(false);
+  });
+
+  it("switches off and leaves out a routine that changed while the dialog was open", async () => {
+    const h = await createHarness();
+    h.enable();
+    const stale = choose(h.board);
+    h.editRoutine();
+    h.addRoutine("routine-unchanged");
+    const current = choose(h.board).filter((routine) => routine.id === "routine-unchanged");
+
+    const saved = h.board.setOutsideStartSettings({ enabled: false, routines: [...stale, ...current] }, h.actor);
+
+    expect(saved).toMatchObject({ enabled: false, routineIds: ["routine-unchanged"] });
   });
 
   it("keeps a person's own title and brief when the source changes after they parked the card", async () => {

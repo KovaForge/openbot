@@ -631,6 +631,7 @@ export class ChannelBoardService implements RoutineDueSource {
     const allowed = [...chosen].flatMap(([id, loaded]) => {
       if (!known.has(id)) return [];
       if (this.#hooks.outsideStartRoutineHash?.(id) !== loaded) {
+        if (!input.enabled) return [];
         throw new Error("A routine changed after you opened this dialog. Nothing was saved. Open Outside cards again.");
       }
       return [{ id, hash: loaded }];
