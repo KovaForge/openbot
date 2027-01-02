@@ -587,6 +587,64 @@ function nextWorkRevision() {
   return lastWorkRevision;
 }
 
+export const CHANNEL_TASKS_OF_REQUESTS_SQL = `SELECT t.channel_id, t.task_json FROM json_each(?) AS wanted
+  CROSS JOIN projection_channel_tasks AS t INDEXED BY channel_tasks_request
+    ON t.channel_id = json_extract(wanted.value, '$[0]')
+    AND json_extract(t.task_json, '$.requestMessageId') = json_extract(wanted.value, '$[1]')
+  ORDER BY t.rowid`;
+
+const LINKED_MESSAGE_SHOWN_SQL = SHOWN_MESSAGE_SQL.replaceAll("message_json", "m.message_json");
+const NON_EMPTY_MESSAGE_TEXT_SQL =
+  "trim(COALESCE(json_extract(message_json, '$.message.text'), ''), ' ' || char(9, 10, 13)) != ''";
+
+export const CHANNEL_LINKED_AGENT_MESSAGES_SQL = `WITH linked AS (
+  SELECT json_extract(wanted.value, '$[0]') AS card_id,
+    m.channel_id,
+    m.message_id,
+    m.sequence,
+    m.message_json
+  FROM json_each(?1) AS wanted
+  CROSS JOIN projection_channel_messages AS m INDEXED BY channel_messages_task
+    ON m.channel_id = json_extract(wanted.value, '$[1]')
+    AND json_extract(m.message_json, '$.taskId') = json_extract(wanted.value, '$[2]')
+    AND json_extract(m.message_json, '$.taskId') IS NOT NULL
+  WHERE json_extract(m.message_json, '$.author.kind') = 'agent'
+    AND ${LINKED_MESSAGE_SHOWN_SQL}
+  UNION
+  SELECT json_extract(wanted.value, '$[0]') AS card_id,
+    m.channel_id,
+    m.message_id,
+    m.sequence,
+    m.message_json
+  FROM json_each(?2) AS wanted
+  CROSS JOIN projection_channel_messages AS m
+    ON m.channel_id = json_extract(wanted.value, '$[1]')
+    AND m.message_id = json_extract(wanted.value, '$[2]')
+  WHERE json_extract(m.message_json, '$.author.kind') = 'agent'
+    AND ${LINKED_MESSAGE_SHOWN_SQL}
+),
+ranked AS (
+  SELECT card_id,
+    channel_id,
+    message_id,
+    sequence,
+    message_json,
+    instr(message_json, 'http') > 0 AS has_link,
+    CASE
+      WHEN ${NON_EMPTY_MESSAGE_TEXT_SQL}
+      THEN ROW_NUMBER() OVER (
+        PARTITION BY card_id, CASE WHEN ${NON_EMPTY_MESSAGE_TEXT_SQL} THEN 1 ELSE 0 END
+        ORDER BY sequence DESC, message_id DESC
+      )
+      ELSE 0
+    END AS newest_rank
+  FROM linked
+)
+SELECT card_id, channel_id, message_id, sequence, message_json
+FROM ranked
+WHERE newest_rank = 1 OR has_link = 1
+ORDER BY card_id, sequence ASC, message_id ASC`;
+
 function decodeChannelTask(raw: string): ChannelTask {
   const value = JSON.parse(raw);
   if (!isChannelTask(value)) throw new Error("Invalid stored channel task.");
@@ -1420,6 +1478,72 @@ export class ChannelStore {
         "SELECT task_json FROM projection_channel_tasks WHERE channel_id = ? ORDER BY rowid",
       ).all(channelId),
     ).map((row) => decodeChannelTask(requiredStringColumn(row, "task_json")));
+  }
+
+  tasksOfRequests(
+    requests: readonly { readonly channelId: string; readonly requestMessageId: string }[],
+  ): Map<string, Map<string, ChannelTask[]>> {
+    const found = new Map<string, Map<string, ChannelTask[]>>();
+    if (!requests.length) return found;
+    const wanted = new Map(requests.map((item) => [JSON.stringify([item.channelId, item.requestMessageId]), item]));
+    const rows = databaseRows(
+      cachedStatement(this.database.connection, CHANNEL_TASKS_OF_REQUESTS_SQL).all(`[${[...wanted.keys()].join(",")}]`),
+    );
+    for (const row of rows) {
+      const channelId = requiredStringColumn(row, "channel_id");
+      const task = decodeChannelTask(requiredStringColumn(row, "task_json"));
+      const byRequest = found.get(channelId) ?? new Map<string, ChannelTask[]>();
+      found.set(channelId, byRequest);
+      const tasks = byRequest.get(task.requestMessageId) ?? [];
+      byRequest.set(task.requestMessageId, tasks);
+      tasks.push(task);
+    }
+    return found;
+  }
+
+  linkedAgentMessagesOfRequests(
+    requests: readonly {
+      readonly cardId: string;
+      readonly channelId: string;
+      readonly requestMessageId: string;
+      readonly taskIds: readonly string[];
+    }[],
+  ): Map<string, ChannelMessage[]> {
+    const found = new Map<string, ChannelMessage[]>();
+    if (!requests.length) return found;
+    const taskTuples: [string, string, string][] = [];
+    const requestTuples: [string, string, string][] = [];
+    for (const item of requests) {
+      requestTuples.push([item.cardId, item.channelId, item.requestMessageId]);
+      for (const taskId of item.taskIds) taskTuples.push([item.cardId, item.channelId, taskId]);
+    }
+    const rows = databaseRows(
+      cachedStatement(this.database.connection, CHANNEL_LINKED_AGENT_MESSAGES_SQL).all(
+        JSON.stringify(taskTuples),
+        JSON.stringify(requestTuples),
+      ),
+    );
+    for (const row of rows) {
+      const cardId = requiredStringColumn(row, "card_id");
+      const channelId = requiredStringColumn(row, "channel_id");
+      const readable = this.#readableMessages(channelId, [row]);
+      if (!readable.length) continue;
+      const list = found.get(cardId) ?? [];
+      found.set(cardId, list);
+      list.push(...readable);
+    }
+    return found;
+  }
+
+  inTransaction(): boolean {
+    return this.database.connection.isTransaction;
+  }
+
+  databaseChangeToken(): string {
+    const db = this.database.connection;
+    const dataVersion = databaseRow(cachedStatement(db, "PRAGMA data_version").get())?.data_version ?? 0;
+    const totalChanges = databaseRow(cachedStatement(db, "SELECT total_changes() AS n").get())?.n ?? 0;
+    return `${String(dataVersion)}:${String(totalChanges)}`;
   }
 
   tasksById(channelId: string, taskIds: readonly string[]): ChannelTask[] {

@@ -31,7 +31,6 @@ const scenario = readScenario(scenarioArgument);
 const THRESHOLDS: Record<Scenario, Partial<MainStallStackThresholds>> = {
   stall: {
     stallMs: 1_000,
-    stalledRssBytes: 0,
     runawayRssBytes: NEVER_BYTES,
     samples: 3,
     sampleGapMs: 300,
@@ -46,7 +45,7 @@ const THRESHOLDS: Record<Scenario, Partial<MainStallStackThresholds>> = {
     maxEpisodes: 1,
   },
   quiet: {
-    stallMs: 1_000,
+    stallMs: 3_000,
     samples: 1,
     sampleGapMs: 0,
     maxEpisodes: 1,
@@ -86,7 +85,7 @@ async function waitForRecord(path: string, windowMs: number): Promise<void> {
   }
 }
 
-const blockIterations = scenario === "memory" ? 0 : iterationsForBlock();
+const blockIterations = scenario === "stall" ? iterationsForBlock() : 0;
 const capture = MainStallStackCapture.start({
   workerPath,
   logsDirectory,

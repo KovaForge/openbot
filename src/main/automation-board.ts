@@ -34,7 +34,7 @@ export interface BoardChannel {
   title: string;
 }
 
-export type AutomationBoard = Pick<ChannelBoardService, "importCards" | "importedCards" | "activity">;
+export type AutomationBoard = Pick<ChannelBoardService, "importCards" | "importedCards" | "activity" | "withDetails">;
 
 interface BoardRequest {
   request: IncomingMessage;
@@ -97,7 +97,7 @@ export async function routeAutomationBoard(
   requireMethod("GET");
   const card = board.importedCards().find(({ id }) => id === cardId);
   if (!card || !visible.has(card.channelId)) throw new HttpError(404, "not found");
-  send(response, 200, cardResponse(card));
+  send(response, 200, board.withDetails([card]).map(cardResponse)[0]);
 }
 
 function sendDocument(response: ServerResponse): void {
@@ -256,7 +256,10 @@ function searchCards(board: AutomationBoard, visible: ReadonlySet<string>, param
         matches(get("channelId"), card.channelId),
     );
   const page = found.slice(0, pageSize(parameters));
-  return { cards: page.map(cardResponse), nextAfter: found.length > page.length ? (page.at(-1)?.id ?? null) : null };
+  return {
+    cards: board.withDetails(page).map(cardResponse),
+    nextAfter: found.length > page.length ? (page.at(-1)?.id ?? null) : null,
+  };
 }
 
 function cardResponse(card: ImportedBoardCard) {

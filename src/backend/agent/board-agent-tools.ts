@@ -314,8 +314,8 @@ export const handleBoardAgentTool = Effect.fn("BoardAgentTool.handle")(function*
     }
     const origins = board.cardOrigins();
     const cards = board
-      .snapshot(actor)
-      .cards.filter((card) => {
+      .listCards(actor, args.channelId)
+      .filter((card) => {
         if (card.status === "cancelled") return false;
         if (args.channelId !== undefined && card.channelId !== args.channelId) return false;
         if (memberOpenChannel(channels, card.channelId, senderAgentId) === null) return false;
