@@ -35,6 +35,15 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
 - **Board rows-read guard.** `src/backend/channel-board-rows-read.test.ts` fails when a Board read returns
   more rows as the channel history grows, or when its query plan walks the messages, tasks, assignments or
   events of a channel. A new narrow index for those tables must be added to `NARROW_SEARCH` in the test.
+  The task state index counts as narrow only for a read of unfinished tasks, and for the Board only for the
+  reconcile read of stopped tasks, so a count of completed tasks fails the test.
+- **Narrow task reads.** `ChannelStore.relatedTasks` reads the task trees and dependencies that a caller needs
+  (index `channel_tasks_root`, migration 103). Do not add a caller of `ChannelStore.tasks` on a path that runs
+  per message, turn or channel change. It stays only for filtered history (`channel_history` and the history
+  packet of a run with a history scope), the shown channel page, and `ChannelRequestReturns.restore` at start.
+  `ChannelRequestReturns` takes the tasks written since its last run from `ChannelStore.takeWrittenTasks`.
+  Known limit: the names of the other owners of one request (`#peerTasks`) leave out a finished task that a
+  later message continued alone.
 - **Side threads setting (OBIP034).** `sideThreads` preference, on by default. Off: `AgentTasks` refuses
   create, prepare and branch, `sendMessage` refuses typing into an ordinary thread, agents lose `start_task`,
   and the server drops `agent-queue-task-v1` and the branch capability, which other clients read as off
