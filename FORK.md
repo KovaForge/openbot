@@ -239,6 +239,16 @@ whether it could go upstream as a pull request). Update its status when it merge
   Mobile Connect > "+ Add phone" when the Linux desktop window connects over loopback HTTP to the background
   daemon (`includeLocalServer: false`). Removing the daemon server clears `#localDaemonServerId`.
   `scripts/default-server-e2e.ts` checks it.
+- Linux local daemon auto-reconnection (`src/main/remote-server-manager.ts`,
+  `src/main/remote-server-event-stream.ts`, `src/main/remote-server-store.ts`,
+  `src/main/application-services.ts`, `scripts/default-server-e2e.ts`): `RemoteServerManager` accepts an
+  optional `refreshLocalDaemonConnection` hook wired to `requestLocalDaemonConnection(localDaemonClient.socketPath)`.
+  When the loopback event stream or `retryConnection` fails before opening (including stale ephemeral port
+  `network/fetch`, port reuse protocol errors, or rotated-token `401`), it re-queries `POST /v1/local-connect`
+  over the private `control.sock`, verifies `serverId`, `fingerprint`, `publicKey`, loopback `apiUrl`, and the
+  signed `/v1/identity` proof, persists the updated `apiUrl` and sealed session token, and reconnects with a
+  5-second max backoff cap. `scripts/default-server-e2e.ts` checks port change, token rotation, mismatched-key
+  rejection, and startup-reload retry recovery.
 - Fork capabilities travel in one protocol 10 list entry
   (`packages/contracts/src/team-protocol/current.ts`). `kovaforge-caps-<hex>` is a bit mask over
   `TEAM_FORK_CAPABILITIES`, and stock peers ignore it. The capability list holds 256 entries and stock

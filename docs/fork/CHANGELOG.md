@@ -12,7 +12,7 @@ How to read it:
   OpenBot user and self-contained. *Maybe*: useful, but upstream would want more first (named in the entry).
   *No*: only makes sense for this fork or this machine.
 
-Based on upstream v0.98.1.
+Based on upstream v0.99.0.
 
 ## Summary
 
@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | Open in [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
@@ -87,6 +88,17 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+
+## Linux desktop client reconnects automatically after a local daemon restart
+
+When the Linux background service crashes or restarts, it can listen on a new local port and issue a fresh
+local session. The desktop window now asks the local control socket for the new address and token, checks
+the server's identity, updates its saved address, and reconnects by itself within a few seconds instead of
+staying stuck on an unreachable port.
+
+- Status: Merged
+- Upstream PR: Open in [#20658](https://github.com/openbot-hub/openbot/pull/20658) (belongs with the Linux
+  unified daemon PR; not in upstream `main` yet).
 
 ## Fork pages and the sidebar activity pill have their styling again
 

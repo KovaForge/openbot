@@ -47,6 +47,7 @@ export interface ActiveSelection {
 
 export interface RemoteServerPatch {
   name?: string;
+  apiUrl?: string;
   username?: string;
   role?: TeamRole;
   memberId?: string;

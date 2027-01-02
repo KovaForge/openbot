@@ -84,6 +84,7 @@ const REMOTE_EVENT_RECONNECT_BASE_MS = 500;
 const REMOTE_EVENT_LIVE_DROP_RETRY_MIN_MS = 50;
 const REMOTE_EVENT_LIVE_DROP_RETRY_SPREAD_MS = 100;
 const REMOTE_EVENT_RECONNECT_MAX_MS = 5 * 60_000;
+const LOCAL_DAEMON_RECONNECT_MAX_MS = 5_000;
 const REMOTE_HOST_OFFLINE_FOCUS_RETRY_MS = 60_000;
 const REMOTE_EVENT_RECONNECT_JITTER = 0.2;
 const REMOTE_EVENT_RECONNECT_FLOOR_MS = Math.round(
@@ -147,6 +148,8 @@ export interface RemoteEventStreamOptions {
   connections: RemoteEventConnectionSink;
   agents: RemoteEventAgentState;
   transport: RemoteEventLiveTransport | null;
+  isLocalDaemonServer?: (serverId: string) => boolean;
+  refreshLocalDaemon?: (serverId: string, failedServer: StoredRemoteServerView) => Effect.Effect<boolean>;
   onServerIdentity: (serverId: string, identity: { serverName: string; logoVersion: string | null }) => void;
   onPresence: (serverId: string, snapshot: TeamPresenceSnapshot) => void;
   onDirectMessage: (serverId: string, event: DirectMessageRealtimeEvent) => void;
@@ -177,6 +180,10 @@ export class RemoteEventStream {
   readonly #connections: RemoteEventConnectionSink;
   readonly #agents: RemoteEventAgentState;
   readonly #transport: RemoteEventLiveTransport | null;
+  readonly #isLocalDaemonServer: ((serverId: string) => boolean) | null;
+  readonly #refreshLocalDaemon:
+    | ((serverId: string, failedServer: StoredRemoteServerView) => Effect.Effect<boolean>)
+    | null;
   readonly #onServerIdentity: RemoteEventStreamOptions["onServerIdentity"];
   readonly #onPresence: RemoteEventStreamOptions["onPresence"];
   readonly #onDirectMessage: RemoteEventStreamOptions["onDirectMessage"];
@@ -221,6 +228,8 @@ export class RemoteEventStream {
     this.#connections = options.connections;
     this.#agents = options.agents;
     this.#transport = options.transport;
+    this.#isLocalDaemonServer = options.isLocalDaemonServer ?? null;
+    this.#refreshLocalDaemon = options.refreshLocalDaemon ?? null;
     this.#onServerIdentity = options.onServerIdentity;
     this.#onPresence = options.onPresence;
     this.#onDirectMessage = options.onDirectMessage;
@@ -615,11 +624,17 @@ export class RemoteEventStream {
       return;
     }
     this.#reconnectAttempts.set(serverId, attempt);
+    const localDaemon = this.#isLocalDaemonServer?.(serverId) ?? false;
     const offlineDelay = this.#appFocused ? REMOTE_HOST_OFFLINE_RETRY_MS : REMOTE_HOST_OFFLINE_UNFOCUSED_RETRY_MS;
-    const maximumDelay = hostOffline ? offlineDelay : REMOTE_EVENT_RECONNECT_MAX_MS;
-    const exponentialDelay = hostOffline
-      ? offlineDelay
-      : Math.min(REMOTE_EVENT_RECONNECT_MAX_MS, REMOTE_EVENT_RECONNECT_BASE_MS * 2 ** (attempt - 1));
+    const maximumDelay = localDaemon
+      ? LOCAL_DAEMON_RECONNECT_MAX_MS
+      : hostOffline
+        ? offlineDelay
+        : REMOTE_EVENT_RECONNECT_MAX_MS;
+    const exponentialDelay =
+      !localDaemon && hostOffline
+        ? offlineDelay
+        : Math.min(maximumDelay, REMOTE_EVENT_RECONNECT_BASE_MS * 2 ** (attempt - 1));
     const jitter = exponentialDelay * REMOTE_EVENT_RECONNECT_JITTER * (Math.random() * 2 - 1);
     const delay = starting
       ? HOSTED_SERVER_START_RETRY_MS
@@ -641,7 +656,7 @@ export class RemoteEventStream {
     serverId: string,
   ): Effect.fn.Return<void, RemoteWorkflowError> {
     if (!this.#enabled || this.#controllers.has(serverId)) return;
-    const server = yield* remoteDecode(() => this.#servers.require(serverId));
+    let server = yield* remoteDecode(() => this.#servers.require(serverId));
     if (server.transport === "webrtc-v2") return;
     const controller = new AbortController();
     this.#controllers.set(serverId, controller);
@@ -650,217 +665,243 @@ export class RemoteEventStream {
     let authenticationFailed = false;
     let protocolFailed = false;
     const closed: { code?: number } = {};
-    const attempt0 = yield* Effect.gen({ self: this }, function* () {
-      const compatibility = yield* this.#client.ensureCompatibility(server, true);
-      if (controller.signal.aborted || !this.#enabled || !this.#servers.has(serverId)) {
-        if (this.#controllers.get(serverId) === controller) this.#controllers.delete(serverId);
-        return;
-      }
-      const eventsUrl = new URL(TEAM_API_ROUTES.events, server.apiUrl);
-      eventsUrl.protocol = eventsUrl.protocol === "https:" ? "wss:" : "ws:";
-      const socketProtocols = this.#appVersion
-        ? [TEAM_PROTOCOL_V1_WEBSOCKET, `openbot-token.${this.#servers.token(server)}`]
-        : [REMOTE_EVENT_SNAPSHOT_PROTOCOL, REMOTE_EVENT_PROTOCOL, `openbot-token.${this.#servers.token(server)}`];
-      const queueWelcome =
-        !!this.#appVersion && supportsQueueWelcome(compatibility.negotiatedProtocol, compatibility.capabilities);
-      const socket = yield* remoteDecode(() => new WebSocket(eventsUrl, socketProtocols));
-      let agentEventsReady = false;
-      const bufferedAgentEvents: (AgentEvent | AgentTaskConversationChangeEvent)[] = [];
-      const abort = () => socket.close(1000, "Client stopped");
-      controller.signal.addEventListener("abort", abort, {
-        once: true,
-      });
-      yield* Effect.callback<void, RemoteWorkflowError>((resume) => {
-        const resolve = () => resume(Effect.void);
-        const reject = (cause: unknown) => resume(Effect.fail(new RemoteWorkflowError({ cause })));
-        socket.addEventListener(
-          "open",
-          () => {
-            opened = true;
-            openedAt = Date.now();
-            this.#sockets.set(serverId, socket);
-            this.#sendEventScope(serverId, socket);
-            this.#connections.markConnected(serverId);
-            this.#connections.setCompatibility(serverId, compatibility);
-            this.#authenticationPaused.delete(serverId);
-            this.#onChanged();
-            this.#onEventsOpen(serverId);
-            if (this.#supportsRuntimeSnapshots(serverId, socket)) {
-              agentEventsReady = true;
-            } else {
-              void Effect.runPromise(
-                Effect.forkIn(
-                  Effect.gen({ self: this }, function* () {
-                    yield* this.#agents.refreshAgentState(serverId);
-                    if (this.#sockets.get(serverId) !== socket) return;
-                    agentEventsReady = true;
-                    for (const event of bufferedAgentEvents) {
-                      if (!this.#agents.forwardSync?.(serverId, event, true))
-                        yield* Effect.forkIn(this.#agents.forward(serverId, event, true), this.#scope, {
-                          startImmediately: true,
-                        });
-                    }
-                    bufferedAgentEvents.length = 0;
-                  }).pipe(
-                    Effect.catch(() => Effect.sync(() => socket.close(1000, "Initial agent state is unavailable"))),
+    for (let pass = 0; pass < 2; pass += 1) {
+      const attempt0 = yield* Effect.gen({ self: this }, function* () {
+        const compatibility = yield* this.#client.ensureCompatibility(server, true);
+        if (controller.signal.aborted || !this.#enabled || !this.#servers.has(serverId)) {
+          if (this.#controllers.get(serverId) === controller) this.#controllers.delete(serverId);
+          return;
+        }
+        const eventsUrl = new URL(TEAM_API_ROUTES.events, server.apiUrl);
+        eventsUrl.protocol = eventsUrl.protocol === "https:" ? "wss:" : "ws:";
+        const socketProtocols = this.#appVersion
+          ? [TEAM_PROTOCOL_V1_WEBSOCKET, `openbot-token.${this.#servers.token(server)}`]
+          : [REMOTE_EVENT_SNAPSHOT_PROTOCOL, REMOTE_EVENT_PROTOCOL, `openbot-token.${this.#servers.token(server)}`];
+        const queueWelcome =
+          !!this.#appVersion && supportsQueueWelcome(compatibility.negotiatedProtocol, compatibility.capabilities);
+        const socket = yield* remoteDecode(() => new WebSocket(eventsUrl, socketProtocols));
+        let agentEventsReady = false;
+        const bufferedAgentEvents: (AgentEvent | AgentTaskConversationChangeEvent)[] = [];
+        const abort = () => socket.close(1000, "Client stopped");
+        controller.signal.addEventListener("abort", abort, {
+          once: true,
+        });
+        yield* Effect.callback<void, RemoteWorkflowError>((resume) => {
+          const resolve = () => resume(Effect.void);
+          const reject = (cause: unknown) => resume(Effect.fail(new RemoteWorkflowError({ cause })));
+          socket.addEventListener(
+            "open",
+            () => {
+              opened = true;
+              openedAt = Date.now();
+              this.#sockets.set(serverId, socket);
+              this.#sendEventScope(serverId, socket);
+              this.#connections.markConnected(serverId);
+              this.#connections.setCompatibility(serverId, compatibility);
+              this.#authenticationPaused.delete(serverId);
+              this.#onChanged();
+              this.#onEventsOpen(serverId);
+              if (this.#supportsRuntimeSnapshots(serverId, socket)) {
+                agentEventsReady = true;
+              } else {
+                void Effect.runPromise(
+                  Effect.forkIn(
+                    Effect.gen({ self: this }, function* () {
+                      yield* this.#agents.refreshAgentState(serverId);
+                      if (this.#sockets.get(serverId) !== socket) return;
+                      agentEventsReady = true;
+                      for (const event of bufferedAgentEvents) {
+                        if (!this.#agents.forwardSync?.(serverId, event, true))
+                          yield* Effect.forkIn(this.#agents.forward(serverId, event, true), this.#scope, {
+                            startImmediately: true,
+                          });
+                      }
+                      bufferedAgentEvents.length = 0;
+                    }).pipe(
+                      Effect.catch(() => Effect.sync(() => socket.close(1000, "Initial agent state is unavailable"))),
+                    ),
+                    this.#scope,
                   ),
-                  this.#scope,
-                ),
-              ).catch(() => undefined);
-            }
-          },
-          { once: true },
-        );
-        socket.addEventListener("message", (message) => {
-          if (!isString(message.data)) {
-            protocolFailed = true;
-            this.#connections.reportError(
-              serverId,
-              new RemoteProtocolError("protocol_error", sourceText("error.remote.binaryEvent")),
-            );
-            socket.close(1000, "Text event payloads are required");
-            return;
-          }
-          if (Buffer.byteLength(message.data) > REMOTE_EVENT_PAYLOAD_LIMIT) {
-            protocolFailed = true;
-            this.#connections.reportError(
-              serverId,
-              new RemoteProtocolError("protocol_error", sourceText("error.remote.eventTooLarge")),
-            );
-            socket.close(1000, "Event payload is too large");
-            return;
-          }
-          try {
-            const value = JSON.parse(message.data);
-            const sync = decodeSyncServerMessage(value);
-            if (sync) {
-              this.#onSync(serverId, sync);
-              return;
-            }
-            const optional = optionalTeamEvent(value, {
-              routineCards: true,
-              agentTaskUiBlocks: true,
-              promptMultiSelect: true,
-              deltaItemType: true,
-            });
-            const decoded = optional
-              ? { kind: "known" as const, event: optionalTeamEventToCurrent(optional) }
-              : decodeTeamProtocolV8BaseCurrentEvent(value);
-            if (decoded.kind === "unknown") return;
-            if (decoded.kind === "invalid") {
+                ).catch(() => undefined);
+              }
+            },
+            { once: true },
+          );
+          socket.addEventListener("message", (message) => {
+            if (!isString(message.data)) {
               protocolFailed = true;
               this.#connections.reportError(
                 serverId,
-                new RemoteProtocolError("protocol_error", sourceText("error.remote.invalidKnownEvent")),
+                new RemoteProtocolError("protocol_error", sourceText("error.remote.binaryEvent")),
               );
-              socket.close(1000, "Invalid known event payload");
+              socket.close(1000, "Text event payloads are required");
               return;
             }
-            const event = queueWelcome ? withQueueEventWelcome(decoded.event, value) : decoded.event;
-            if (!eventSkipsMessageExtensions(event.type)) {
-              if (this.#advertises(serverId, SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(event, value);
-              if (this.#advertises(serverId, TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(event, value);
-              if (this.#advertises(serverId, TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(event, value);
-              if (this.#advertises(serverId, TEAM_PROMPT_ANSWERED_BY_CAPABILITY))
-                addPromptAnsweringAgents(event, value);
-              if (this.#advertises(serverId, TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(event, value);
-              if (this.#advertises(serverId, TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
-                addUiBlockAdminActions(event, value);
-              if (this.#advertises(serverId, TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
-                addUiBlockArchiveThreads(event, value);
-              if (this.#advertises(serverId, TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(event, value);
-              if (this.#advertises(serverId, TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(event, value);
-              addPromptTeammateMarks(event, value);
-              addVoiceRecordings(event, value);
-              mergeMoreAttachments(event, value);
-              addAttachmentDimensions(event, value);
+            if (Buffer.byteLength(message.data) > REMOTE_EVENT_PAYLOAD_LIMIT) {
+              protocolFailed = true;
+              this.#connections.reportError(
+                serverId,
+                new RemoteProtocolError("protocol_error", sourceText("error.remote.eventTooLarge")),
+              );
+              socket.close(1000, "Event payload is too large");
+              return;
             }
-            if (event.type === "team-identity") {
-              this.#onServerIdentity(serverId, { serverName: event.serverName, logoVersion: event.logoVersion });
-            } else if (event.type === "team-presence") {
-              this.#onPresence(serverId, event.snapshot);
-            } else if (event.type === "team-direct-message") {
-              this.#onDirectMessage(serverId, event);
-            } else if (event.type === "team-direct-typing") {
-              this.#onDirectTyping(serverId, event);
-            } else if (event.type === "host-restart") {
-              this.#onHostRestart(serverId, event);
-            } else if (event.type === "host-appearance") {
-              this.#onHostAppearance(serverId, event);
-            } else if (event.type === "remote-chat-content") {
-              this.#onRemoteChatContent(serverId, event.enabled);
-            } else if (event.type === "machine-alert") {
-              this.#onMachineAlert(serverId, event);
-            } else if (event.type === "live-voice") {
-              this.#onLiveVoice(serverId, event);
-            } else if (event.type === "gemini-live-voice") {
-              this.#onGeminiLive(serverId, event);
-            } else if (event.type === "layered-voice") {
-              this.#onLayeredVoice(serverId, event);
-            } else if (event.type === "screen-assistant-ink" || event.type === "screen-assistant-reply") {
-              this.#onScreenInk?.(serverId, event);
-            } else if (event.type === "spoken-reply") {
-              this.#onSpokenReply(serverId, event);
-            } else if (event.type === "client-browser-command") {
-            } else if (event.type === "client-computer-command") {
-              this.#onClientComputerCommand(serverId, event);
-            } else {
-              if (!agentEventsReady) {
-                if (bufferedAgentEvents.length >= REMOTE_EVENT_INITIAL_BUFFER_LIMIT) {
-                  socket.close(1000, "Initial agent event buffer is full");
-                  return;
-                }
-                bufferedAgentEvents.push(event);
-              } else if (!this.#agents.forwardSync?.(serverId, event)) {
-                void Effect.runPromise(
-                  Effect.forkIn(this.#agents.forward(serverId, event), this.#scope, { startImmediately: true }),
-                ).catch(() => undefined);
+            try {
+              const value = JSON.parse(message.data);
+              const sync = decodeSyncServerMessage(value);
+              if (sync) {
+                this.#onSync(serverId, sync);
+                return;
               }
+              const optional = optionalTeamEvent(value, {
+                routineCards: true,
+                agentTaskUiBlocks: true,
+                promptMultiSelect: true,
+                deltaItemType: true,
+              });
+              const decoded = optional
+                ? { kind: "known" as const, event: optionalTeamEventToCurrent(optional) }
+                : decodeTeamProtocolV8BaseCurrentEvent(value);
+              if (decoded.kind === "unknown") return;
+              if (decoded.kind === "invalid") {
+                protocolFailed = true;
+                this.#connections.reportError(
+                  serverId,
+                  new RemoteProtocolError("protocol_error", sourceText("error.remote.invalidKnownEvent")),
+                );
+                socket.close(1000, "Invalid known event payload");
+                return;
+              }
+              const event = queueWelcome ? withQueueEventWelcome(decoded.event, value) : decoded.event;
+              if (!eventSkipsMessageExtensions(event.type)) {
+                if (this.#advertises(serverId, SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(event, value);
+                if (this.#advertises(serverId, TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(event, value);
+                if (this.#advertises(serverId, TEAM_PROMPT_CLOSE_REASON_CAPABILITY))
+                  addPromptCloseReasons(event, value);
+                if (this.#advertises(serverId, TEAM_PROMPT_ANSWERED_BY_CAPABILITY))
+                  addPromptAnsweringAgents(event, value);
+                if (this.#advertises(serverId, TEAMMATE_THREADS_CAPABILITY)) addRecipientThreads(event, value);
+                if (this.#advertises(serverId, TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
+                  addUiBlockAdminActions(event, value);
+                if (this.#advertises(serverId, TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
+                  addUiBlockArchiveThreads(event, value);
+                if (this.#advertises(serverId, TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(event, value);
+                if (this.#advertises(serverId, TEAM_NEAR_PAYMENT_CAPABILITY)) addNearPayments(event, value);
+                addPromptTeammateMarks(event, value);
+                addVoiceRecordings(event, value);
+                mergeMoreAttachments(event, value);
+                addAttachmentDimensions(event, value);
+              }
+              if (event.type === "team-identity") {
+                this.#onServerIdentity(serverId, { serverName: event.serverName, logoVersion: event.logoVersion });
+              } else if (event.type === "team-presence") {
+                this.#onPresence(serverId, event.snapshot);
+              } else if (event.type === "team-direct-message") {
+                this.#onDirectMessage(serverId, event);
+              } else if (event.type === "team-direct-typing") {
+                this.#onDirectTyping(serverId, event);
+              } else if (event.type === "host-restart") {
+                this.#onHostRestart(serverId, event);
+              } else if (event.type === "host-appearance") {
+                this.#onHostAppearance(serverId, event);
+              } else if (event.type === "remote-chat-content") {
+                this.#onRemoteChatContent(serverId, event.enabled);
+              } else if (event.type === "machine-alert") {
+                this.#onMachineAlert(serverId, event);
+              } else if (event.type === "live-voice") {
+                this.#onLiveVoice(serverId, event);
+              } else if (event.type === "gemini-live-voice") {
+                this.#onGeminiLive(serverId, event);
+              } else if (event.type === "layered-voice") {
+                this.#onLayeredVoice(serverId, event);
+              } else if (event.type === "screen-assistant-ink" || event.type === "screen-assistant-reply") {
+                this.#onScreenInk?.(serverId, event);
+              } else if (event.type === "spoken-reply") {
+                this.#onSpokenReply(serverId, event);
+              } else if (event.type === "client-browser-command") {
+              } else if (event.type === "client-computer-command") {
+                this.#onClientComputerCommand(serverId, event);
+              } else {
+                if (!agentEventsReady) {
+                  if (bufferedAgentEvents.length >= REMOTE_EVENT_INITIAL_BUFFER_LIMIT) {
+                    socket.close(1000, "Initial agent event buffer is full");
+                    return;
+                  }
+                  bufferedAgentEvents.push(event);
+                } else if (!this.#agents.forwardSync?.(serverId, event)) {
+                  void Effect.runPromise(
+                    Effect.forkIn(this.#agents.forward(serverId, event), this.#scope, { startImmediately: true }),
+                  ).catch(() => undefined);
+                }
+              }
+            } catch {
+              protocolFailed = true;
+              this.#connections.reportError(
+                serverId,
+                new RemoteProtocolError("protocol_error", sourceText("error.remote.invalidJson")),
+              );
+              socket.close(1000, "Invalid event payload");
             }
-          } catch {
-            protocolFailed = true;
-            this.#connections.reportError(
-              serverId,
-              new RemoteProtocolError("protocol_error", sourceText("error.remote.invalidJson")),
-            );
-            socket.close(1000, "Invalid event payload");
+          });
+          socket.addEventListener(
+            "error",
+            () => {
+              socket.close(1000, "Remote events are unavailable");
+              reject(new Error(sourceText("error.remote.eventsUnavailable")));
+            },
+            { once: true },
+          );
+          socket.addEventListener(
+            "close",
+            (event) => {
+              closed.code = event.code;
+              if (this.#sockets.get(serverId) === socket) {
+                this.#sockets.delete(serverId);
+                this.#snapshotRequests.delete(serverId);
+              }
+              if (opened && !this.#sockets.has(serverId)) this.#onEventsClosed(serverId);
+              resolve();
+            },
+            { once: true },
+          );
+          return Effect.sync(() => {
+            controller.signal.removeEventListener("abort", abort);
+            socket.close(1000, "Client stopped");
+          });
+        });
+        if (!controller.signal.aborted && !protocolFailed) {
+          this.#connections.setState(serverId, "offline");
+          this.#onOffline(serverId);
+          this.#onChanged();
+        }
+      }).pipe(Effect.result);
+      if (Result.isSuccess(attempt0)) {
+        if (!opened && !controller.signal.aborted && pass === 0 && this.#refreshLocalDaemon) {
+          const refreshed = yield* this.#refreshLocalDaemon(serverId, server);
+          if (refreshed && !controller.signal.aborted && this.#enabled && this.#servers.has(serverId)) {
+            const updated = this.#servers.find(serverId);
+            if (updated && updated.transport !== "webrtc-v2") {
+              server = updated;
+              closed.code = undefined;
+              continue;
+            }
           }
-        });
-        socket.addEventListener(
-          "error",
-          () => {
-            socket.close(1000, "Remote events are unavailable");
-            reject(new Error(sourceText("error.remote.eventsUnavailable")));
-          },
-          { once: true },
-        );
-        socket.addEventListener(
-          "close",
-          (event) => {
-            closed.code = event.code;
-            if (this.#sockets.get(serverId) === socket) {
-              this.#sockets.delete(serverId);
-              this.#snapshotRequests.delete(serverId);
-            }
-            if (opened && !this.#sockets.has(serverId)) this.#onEventsClosed(serverId);
-            resolve();
-          },
-          { once: true },
-        );
-        return Effect.sync(() => {
-          controller.signal.removeEventListener("abort", abort);
-          socket.close(1000, "Client stopped");
-        });
-      });
-      if (!controller.signal.aborted && !protocolFailed) {
-        this.#connections.setState(serverId, "offline");
-        this.#onOffline(serverId);
-        this.#onChanged();
+        }
+        break;
       }
-    }).pipe(Effect.result);
-    if (Result.isFailure(attempt0)) {
       const error = attempt0.failure.cause;
       if (!controller.signal.aborted) {
+        if (!opened && pass === 0 && this.#refreshLocalDaemon) {
+          const refreshed = yield* this.#refreshLocalDaemon(serverId, server);
+          if (refreshed && !controller.signal.aborted && this.#enabled && this.#servers.has(serverId)) {
+            const updated = this.#servers.find(serverId);
+            if (updated && updated.transport !== "webrtc-v2") {
+              server = updated;
+              closed.code = undefined;
+              continue;
+            }
+          }
+        }
         if (error instanceof RemoteProtocolError) {
           protocolFailed = true;
           this.#connections.reportError(serverId, error);
@@ -888,6 +929,7 @@ export class RemoteEventStream {
           }
         }
       }
+      break;
     }
     if (this.#controllers.get(serverId) === controller) this.#controllers.delete(serverId);
     if (openedAt > 0 && Date.now() - openedAt >= REMOTE_EVENT_HEALTHY_MS) {
