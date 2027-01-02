@@ -93,6 +93,7 @@ import { migration as browserProxyEveryProfileMigration } from "./0095-browser-p
 import { migration as privateAgentThreadsMigration } from "./0096-private-agent-threads";
 import { migration as channelBoardLinkIndexesMigration } from "./0097-channel-board-link-indexes";
 import { migration as boardOutsideStartsMigration } from "./0098-board-outside-starts";
+import { migration as channelTaskRootIndexMigration } from "./0099-channel-task-root-index";
 import type { OpenBotMigration } from "./migration";
 
 /** Every migration, in order. A new migration is a new file with the next version, added at the end. */
@@ -192,4 +193,5 @@ export const MIGRATIONS: readonly OpenBotMigration[] = [
   { ...browserProxyEveryProfileMigration, version: 100 },
   channelBoardLinkIndexesMigration,
   boardOutsideStartsMigration,
+  channelTaskRootIndexMigration,
 ];

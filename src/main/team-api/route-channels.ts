@@ -570,7 +570,7 @@ function requireChatForTaskAgents(
   if (input.type === "retry-now" || input.type === "pause-retry")
     agentIds.push(channels.store.task(input.channelId, input.taskId)?.ownerAgentId ?? null);
   if (input.type === "stop" || input.type === "resume" || input.type === "reassign" || input.type === "cancel") {
-    const tasks = channels.store.tasks(input.channelId);
+    const tasks = channels.store.relatedTasks(input.channelId, { taskIds: [input.taskId] });
     const selected = tasks.find((task) => task.id === input.taskId);
     if (selected) {
       const branch = descendants(tasks, input.type === "cancel" ? selected.rootTaskId : selected.id);

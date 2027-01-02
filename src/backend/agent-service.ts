@@ -1314,11 +1314,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     channelTask: (deliveryId) => {
       const assignment = this.channels.store.assignmentForDelivery(deliveryId);
       const task = assignment && this.channels.store.task(assignment.channelId, assignment.taskId);
-      return task ? { task, tasks: this.channels.store.tasks(assignment.channelId) } : null;
+      return task ? { task, tasks: this.channels.store.relatedTasks(task.channelId, { taskIds: [task.id] }) } : null;
     },
     channelAnswerTask: (taskId) => {
       const task = this.channels.store.taskById(taskId);
-      return task && { task, tasks: this.channels.store.tasks(task.channelId) };
+      return task && { task, tasks: this.channels.store.relatedTasks(task.channelId, { taskIds: [task.id] }) };
     },
     channelMessage: (channelId, messageId) => this.channels.store.message(channelId, messageId),
     channelRoutineRun: (requestMessageId) => this.#channelRoutines.startedRun(requestMessageId),

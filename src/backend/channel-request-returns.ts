@@ -52,6 +52,7 @@ export class ChannelRequestReturns {
 
   restore(): void {
     for (const channelId of this.#channels.store.ids()) {
+      this.#channels.store.takeWrittenTasks(channelId);
       for (const task of this.#channels.store.tasks(channelId))
         if (returned(task)) {
           this.#handled.add(returnKey(task));
@@ -146,7 +147,8 @@ export class ChannelRequestReturns {
   });
 
   #pending(channelId: string): PendingReturn[] {
-    return this.#channels.store.tasks(channelId).flatMap((task) => {
+    const written = this.#channels.store.takeWrittenTasks(channelId);
+    return this.#channels.store.tasksById(channelId, written).flatMap((task) => {
       if (!returned(task)) {
         this.#noted.delete(task.id);
         return [];
