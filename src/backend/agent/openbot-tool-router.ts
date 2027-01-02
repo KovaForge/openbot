@@ -3692,6 +3692,7 @@ export class OpenBotToolRouter {
         yield* this.#channels.manageChannelRoutineFromDirectChat({
           channelId: targetChannelId,
           agentId: senderAgentId,
+          turnId: params.turnId,
           operationId: toolCallIdempotencyKey(params),
           person,
           tool: params.tool,

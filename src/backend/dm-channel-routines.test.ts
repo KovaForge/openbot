@@ -66,6 +66,7 @@ interface FakeRoutinePort extends ChannelRoutineToolPort {
   created: CreateChannelRoutineInput[];
   updated: UpdateChannelRoutineInput[];
   deleted: { channelId: string; routineId: string }[];
+  outsideWork: (boolean | undefined)[];
   rows: Map<string, ChannelRoutine>;
 }
 
@@ -74,17 +75,20 @@ function makeFakeRoutines(): FakeRoutinePort {
   const created: CreateChannelRoutineInput[] = [];
   const updated: UpdateChannelRoutineInput[] = [];
   const deleted: { channelId: string; routineId: string }[] = [];
+  const outsideWork: (boolean | undefined)[] = [];
   let seq = 0;
 
   return {
     created,
     updated,
     deleted,
+    outsideWork,
     rows,
     timezone: () => "UTC",
     list: (channelId) => [...rows.values()].filter((row) => row.channelId === channelId),
-    create: (input) => {
+    create: (input, access) => {
       created.push(input);
+      outsideWork.push(access?.outsideWork);
       seq += 1;
       const now = "2026-12-26T06:00:00.000Z";
       const routine: ChannelRoutine = {
@@ -110,8 +114,9 @@ function makeFakeRoutines(): FakeRoutinePort {
       rows.set(routine.id, routine);
       return routine;
     },
-    update: (input) => {
+    update: (input, access) => {
       updated.push(input);
+      outsideWork.push(access?.outsideWork);
       const current = rows.get(input.routineId);
       if (!current || current.channelId !== input.channelId) {
         throw new Error(`Missing routine ${input.routineId}`);
@@ -223,6 +228,7 @@ async function createHarness(options?: {
   channelForThread?: string | null;
   isExecutionThread?: boolean;
   isPersonThread?: boolean;
+  outsideWork?: (agentId: string, turnId: string) => boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "openbot-dm-routines-test-"));
   roots.push(root);
@@ -247,6 +253,7 @@ async function createHarness(options?: {
     localActor: () => localActor,
     remotePerson: (personId) => remotePeople.has(personId),
     routines,
+    ...(options?.outsideWork ? { outsideWork: options.outsideWork } : {}),
     changed: () => {},
     error: () => {},
   });
@@ -515,6 +522,43 @@ describe("DM channel routine management", () => {
       expect(note.message.text).toContain("Daily check");
     }
   });
+
+  it.each([false, true])(
+    "marks a routine saved from a DM as outside work only when its turn is: %s",
+    async (outside) => {
+      const turns: [string, string][] = [];
+      const h = await createHarness({
+        outsideWork: (agentId, turnId) => {
+          turns.push([agentId, turnId]);
+          return outside;
+        },
+      });
+      const created = await h.callTool(
+        "channel_create_routine",
+        {
+          channelId: h.channel.id,
+          name: "Daily check",
+          instruction: "Check status.",
+          schedule: { kind: "interval", amount: 60, unit: "minutes", anchorAt: "2026-12-26T06:00:00.000Z" },
+        },
+        "thread-dm",
+        "turn-dm",
+      );
+      expect(created.success).toBe(true);
+      const updated = await h.callTool(
+        "channel_update_routine",
+        { channelId: h.channel.id, routineId: String(created.json?.id), instruction: "Check again." },
+        "thread-dm",
+        "turn-dm",
+      );
+      expect(updated.success).toBe(true);
+      expect(h.routines.outsideWork).toEqual([outside, outside]);
+      expect(turns).toEqual([
+        ["a-builder", "turn-dm"],
+        ["a-builder", "turn-dm"],
+      ]);
+    },
+  );
 
   it("falls back to localActor when senderMember is absent on a local DM", async () => {
     const h = await createHarness({ senderMembers: {} });

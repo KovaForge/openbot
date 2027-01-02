@@ -4499,6 +4499,7 @@ export class ChannelService {
     person: { id: string; name: string },
     tool: string,
     args: DynamicRecord,
+    originTurnId: string | null = turnId,
   ): Effect.fn.Return<unknown, ChannelOperationError> {
     const agent = { id: agentId, name: this.memberName(agentId) };
     const note = (text: ChannelChangeNote): ChannelMessage => {
@@ -4538,7 +4539,7 @@ export class ChannelService {
               tool,
               args,
               this.hooks.remotePerson?.(person.id) ?? false,
-              () => turnId === null || (this.hooks.outsideWork?.(agentId, turnId) ?? false),
+              () => originTurnId === null || (this.hooks.outsideWork?.(agentId, originTurnId) ?? false),
             ),
           );
           result = outcome.result;
@@ -4596,6 +4597,7 @@ export class ChannelService {
       params: {
         channelId: string;
         agentId: string;
+        turnId: string;
         operationId: string;
         person: { id: string; name: string };
         tool: string;
@@ -4613,6 +4615,7 @@ export class ChannelService {
         params.person,
         params.tool,
         params.args,
+        params.turnId,
       );
     },
   );

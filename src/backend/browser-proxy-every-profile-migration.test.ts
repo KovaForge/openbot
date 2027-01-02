@@ -1,10 +1,18 @@
 // @vitest-environment node
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { migration as everyProfileMigration } from "./migrations/0095-browser-proxy-every-profile";
+import { migration as upstreamEveryProfileMigration } from "./migrations/0095-browser-proxy-every-profile";
+import { MIGRATIONS } from "./migrations/registry";
 import { LATEST_SCHEMA_VERSION, migrateOpenBotDatabase, NewerDatabaseError } from "./openbot-database-schema";
 
-const PREVIOUS = everyProfileMigration.version - 1;
+function registeredVersion(): number {
+  const entry = MIGRATIONS.find((migration) => migration.up === upstreamEveryProfileMigration.up);
+  if (!entry) throw new Error("The browser proxy migration is not registered.");
+  return entry.version;
+}
+
+const EVERY_PROFILE = registeredVersion();
+const PREVIOUS = EVERY_PROFILE - 1;
 const SOURCES = [46, 57, 71, 80, PREVIOUS];
 
 const databases: DatabaseSync[] = [];
@@ -72,7 +80,7 @@ function contents(db: DatabaseSync): Contents {
 
 function expectHealthy(db: DatabaseSync): void {
   expect(db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()).toEqual({
-    version: everyProfileMigration.version,
+    version: EVERY_PROFILE,
   });
   expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
   expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
@@ -85,7 +93,7 @@ describe("browser proxy every profile migration", () => {
     seed(db);
     if (version < PREVIOUS) migrateUpTo(db, PREVIOUS);
     const before = contents(db);
-    migrateUpTo(db, everyProfileMigration.version);
+    migrateUpTo(db, EVERY_PROFILE);
     expect(contents(db)).toEqual({
       ...before,
       browser_proxies: (before.browser_proxies ?? []).map((row) => ({ ...row, every_profile: 0 })),
@@ -97,12 +105,12 @@ describe("browser proxy every profile migration", () => {
     const db = databaseAt(PREVIOUS);
     seed(db);
     const before = contents(db);
-    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=${everyProfileMigration.version}
+    db.exec(`CREATE TEMP TRIGGER fail_marker BEFORE INSERT ON schema_migrations WHEN new.version=${EVERY_PROFILE}
       BEGIN SELECT RAISE(ABORT, 'late failure'); END;`);
-    expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${everyProfileMigration.version} failed`);
+    expect(() => migrateOpenBotDatabase(db)).toThrow(`migration to version ${EVERY_PROFILE} failed`);
     expect(contents(db)).toEqual(before);
     db.exec("DROP TRIGGER fail_marker");
-    migrateUpTo(db, everyProfileMigration.version);
+    migrateUpTo(db, EVERY_PROFILE);
     expectHealthy(db);
   });
 
@@ -113,7 +121,7 @@ describe("browser proxy every profile migration", () => {
       "ALTER TABLE browser_proxies ADD COLUMN every_profile INTEGER NOT NULL DEFAULT 0 CHECK(every_profile = 0 OR (every_profile = 1 AND kind = 'computer'))",
     );
     db.prepare("UPDATE browser_proxies SET every_profile=1 WHERE proxy_id=?").run(COMPUTER);
-    migrateUpTo(db, everyProfileMigration.version);
+    migrateUpTo(db, EVERY_PROFILE);
     expect(db.prepare("SELECT proxy_id FROM browser_proxies WHERE every_profile=1").all()).toEqual([
       { proxy_id: COMPUTER },
     ]);
@@ -121,7 +129,7 @@ describe("browser proxy every profile migration", () => {
   });
 
   it("permits one computer and no address, and refuses a database of a newer version", () => {
-    const db = databaseAt(everyProfileMigration.version);
+    const db = databaseAt(EVERY_PROFILE);
     seed(db);
     const choose = db.prepare("UPDATE browser_proxies SET every_profile=1 WHERE proxy_id=?");
     expect(() => choose.run(ADDRESS)).toThrow(/CHECK constraint failed/u);

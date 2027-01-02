@@ -246,8 +246,9 @@ whether it could go upstream as a pull request). Update its status when it merge
   `absent` list, where stock peers ignore an unknown name too. A fork build from before this merge does not
   look there: it shows no fork features of a newer host until it is updated. Append a new fork capability at
   the end of that list and never reorder it. `src/backend/team-fork-capabilities.test.ts` checks the limit.
-- Database migration numbers: the fork ships versions through 95. Version 94 is `board-outside-cards` and
-  version 95 is upstream's `0091-thread-context-usage`. Upstream file names keep their own number, so the
+- Database migration numbers: the fork ships versions through 100. Version 94 is `board-outside-cards` and
+  version 95 is upstream's `0091-thread-context-usage`. Version 100 is upstream's
+  `0095-browser-proxy-every-profile`. Upstream file names keep their own number, so the
   number in a file name and its `version` can differ. `scripts/check-frozen-migrations.ts` therefore always
   reports the fork's numbers. A test that takes a migrated database back below version 94 must also drop
   `board_cards.external`, because that migration cannot run twice.
