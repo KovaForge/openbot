@@ -20,7 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Channels read only the tasks they need](#channels-read-only-the-tasks-they-need) | None | In review | Maybe |
+| [Channels read only the tasks they need](#channels-read-only-the-tasks-they-need) | None | Merged | Maybe |
 | [Routines may start outside cards after a safety check](#routines-may-start-outside-cards-after-a-safety-check) | [OBIP035](../proposals/OBIP035-outside-card-safety-check.md) | Merged | Issue first (needs Board) |
 | [Server freezes are recorded from 1 second, and a test guards Board reads](#server-freezes-are-recorded-from-1-second-and-a-test-guards-board-reads) | None | Merged | Maybe |
 | [Side threads can be turned off](#side-threads-can-be-turned-off) | [OBIP034](../proposals/OBIP034-side-threads-setting.md) | Merged | Issue first |
@@ -108,7 +108,7 @@ In a channel with a long history, OpenBot read every task the channel ever had f
 server stopped answering while it did. It now reads only the open tasks, the tasks of one request or one task.
 In a test channel with 10,000 finished tasks, one person's message went from 10,037 task rows to 44.
 
-- **Status**: In review.
+- **Status**: Merged.
 - **Upstream PR**: Maybe. Useful to every OpenBot user, but it comes with a database migration (version 103).
 
 ## Routines may start outside cards after a safety check

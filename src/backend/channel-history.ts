@@ -581,13 +581,15 @@ export class ChannelHistory {
       const { request, origin, answered, sources, sourceMessages } = yield* channelSync(() =>
         taskMessages(dependencies.store, channel.id, reset, task),
       );
-      const recentTaskIds = recent.flatMap((message) => (message.taskId ? [message.taskId] : []));
-      const related = yield* channelSync(() =>
-        dependencies.store.relatedTasks(channel.id, {
-          taskIds: [task.id, ...recentTaskIds],
-          requestMessageIds: [...new Set([task.requestMessageId, ...task.sourceMessageIds])],
-        }),
-      );
+      const shownTaskIds = [...recent, ...sourceMessages].flatMap((message) => message.taskId ?? []);
+      const related = yield* channelSync(() => {
+        const rootRequest = dependencies.store.task(channel.id, task.rootTaskId)?.requestMessageId;
+        const requests = [task.requestMessageId, ...task.sourceMessageIds, ...(rootRequest ? [rootRequest] : [])];
+        return dependencies.store.relatedTasks(channel.id, {
+          taskIds: [task.id, ...shownTaskIds],
+          requestMessageIds: [...new Set(requests)],
+        });
+      });
       const historyScope = runHistoryScope(related, task);
       const tasks = historyScope ? yield* channelSync(() => dependencies.store.tasks(channel.id)) : related;
       const inScope = runHistoryFilter(tasks, task, channelRuns(tasks));

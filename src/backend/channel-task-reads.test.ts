@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { AgentSummary, ChannelTask } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import { ChannelHistory } from "./channel-history";
 import { ChannelImages } from "./channel-images";
 import { ChannelRequestReturns } from "./channel-request-returns";
 import { ChannelService } from "./channel-service";
@@ -199,6 +200,27 @@ describe("channel task reads", () => {
     );
 
     expect(result).toMatchObject({ accepted: false, reason: expect.stringContaining("already answers this request") });
+  });
+
+  it("tells a member that it answered the root request when its subtask was continued by a later message", async () => {
+    const { channels, write } = await createChannel();
+    const subtask = task("part", {
+      parentTaskId: "root",
+      rootTaskId: "root",
+      requestMessageId: "later",
+      sourceMessageIds: ["later"],
+      state: "queued",
+    });
+    write([
+      task("root", { ownerAgentId: "other", requestMessageId: "first", sourceMessageIds: ["first"], state: "waiting" }),
+      task("answered", { requestMessageId: "first", sourceMessageIds: ["first"] }),
+      subtask,
+    ]);
+    const history = new ChannelHistory(channels.store, () => Effect.succeed(""), channels.memories);
+
+    const packet = await Effect.runPromise(history.prepare(subtask, makeAgent("lead"), null, []));
+
+    expect(packet.text).toContain("You already answered this request");
   });
 
   it("returns a handoff result that finishes after a restart, and not one that finished before", async () => {
