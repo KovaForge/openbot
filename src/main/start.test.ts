@@ -58,11 +58,13 @@ describe.skipIf(process.platform !== "linux")("start with an open owner of the d
 
   const holdDataFolder = () => symlinkSync(`${hostname()}-${process.pid}`, join(electron.userData, "SingletonLock"));
 
-  async function runServer(dataFolder: string) {
+  async function runServer(dataFolder: string, answerAfterMs = 0) {
     const directory = join(root, "control");
     const socketPath = join(directory, "control.sock");
     await mkdir(directory, { mode: 0o700 });
-    const server = createServer((_request, response) => response.end(`user_data=${dataFolder}\n`));
+    const server = createServer((_request, response) => {
+      setTimeout(() => response.end(`user_data=${dataFolder}\n`), answerAfterMs);
+    });
     await new Promise<void>((resolve) => server.listen(socketPath, resolve));
     await chmod(socketPath, 0o600);
     cleanups.push(() => new Promise((resolve) => server.close(resolve)));
@@ -80,6 +82,13 @@ describe.skipIf(process.platform !== "linux")("start with an open owner of the d
   it("starts when a server without a window holds the data folder", async () => {
     holdDataFolder();
     await runServer(electron.userData);
+    await start();
+    expect(started).toHaveBeenCalledOnce();
+  });
+
+  it("waits for a busy server that answers late", { timeout: 20_000 }, async () => {
+    holdDataFolder();
+    await runServer(electron.userData, 3_000);
     await start();
     expect(started).toHaveBeenCalledOnce();
   });

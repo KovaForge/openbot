@@ -33,6 +33,8 @@ async function belongsToWindowlessServer(userDataPath: string): Promise<boolean>
     environment: process.env,
     platform: process.platform,
     targetUserDataPath: userDataPath,
+    // A busy server can answer late. A closed socket still fails at once.
+    timeoutMs: 15_000,
     explicitConnect: app.commandLine.hasSwitch("connect-daemon") || process.env.OPENBOT_DAEMON_CLIENT === "1",
   });
   return server !== null;
