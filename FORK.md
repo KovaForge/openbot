@@ -919,7 +919,12 @@ whether it could go upstream as a pull request). Update its status when it merge
   effective Auto cooling holds and advisory Tier 0/1 expiry-surge guidance into
   `channelModelFamilyAvailability` and `ChannelHistory` (preserving the Claude Opus exception).
   Desktop and Web settings panels defer hidden-tab refreshes and mount decision rows only when
-  expanded. Checked by `src/main/ballast.test.ts` and `src/backend/channel-mixed-models.test.ts`.
+  expanded. An agent on a pool with no headroom that is busy gets the move queued as `pendingRuntime`
+  (`moveForBallast(..., queueWhileBusy)`), which its next turn uses; other moves still wait for an idle
+  agent. The model that each moved agent returns to is saved with Ballast's last target in
+  `openbot-ballast-homes-v1.json`, so a restart keeps it, and it is dropped when a person picks another
+  model. Gemini policy effort is `medium`. Checked by `src/main/ballast.test.ts`,
+  `src/backend/ballast-move.test.ts` and `src/backend/channel-mixed-models.test.ts`.
 - Per-routine model override exposure on agent routine tools (`src/backend/routine-tool-schema.ts`,
   `src/backend/openbot-tools.ts`, `src/backend/agent/routine-tools.ts`,
   `src/backend/agent/routine-scheduler.ts`, `src/backend/agent-service.ts`,
