@@ -186,6 +186,15 @@ main > * {
 .vessels {
   overflow: visible;
 }
+.server-hit {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: var(--bm-radius-round);
+  background: transparent;
+  cursor: pointer;
+}
 .heart {
   transform-origin: 0 0;
 }

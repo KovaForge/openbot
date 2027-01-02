@@ -2150,6 +2150,13 @@ function bloodMission(): Scenario {
       await messages.first().waitFor();
       await shot("1-mission");
 
+      await mission.locator("[data-server-hit]").click();
+      check(
+        "heartOpensServerStatus",
+        await mission.evaluate<boolean>(`document.querySelector("#server").matches(":popover-open")`),
+      );
+      await mission.keyboard.press("Escape");
+
       const channels = mission.locator('.ch:not([data-section="direct"])');
       const names = await channels.locator("span").allInnerTexts();
       for (const index of [0, 1]) {

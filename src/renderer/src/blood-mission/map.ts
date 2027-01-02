@@ -53,6 +53,7 @@ export function createMap({ open, decide, outcome }: MapActions) {
   const rows = required<HTMLElement>("[data-map-rows]");
   const vitals = required<HTMLElement>("[data-vitals]");
   const vessels = required<SVGSVGElement>("[data-vessels]");
+  const serverHit = required<HTMLElement>("[data-server-hit]");
   const heart = required<HTMLElement>("[data-heart]");
   const ventricles = required<HTMLCanvasElement>("[data-ventricles]");
   const atria = required<HTMLCanvasElement>("[data-atria]");
@@ -291,6 +292,10 @@ export function createMap({ open, decide, outcome }: MapActions) {
     heart.style.width = `${220 * scale}px`;
     heart.style.height = `${240 * scale}px`;
     heart.style.transform = `translate(${hx}px, ${hy}px)`;
+    serverHit.style.left = `${hx + 28 * scale}px`;
+    serverHit.style.top = `${hy + 30 * scale}px`;
+    serverHit.style.width = `${132 * scale}px`;
+    serverHit.style.height = `${143 * scale}px`;
     const art = [scale, isLight(), devicePixelRatio].join();
     if (art !== painted) {
       painted = art;
