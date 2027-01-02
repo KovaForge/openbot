@@ -1,9 +1,13 @@
 import type {
   BoardCard,
+  BoardCardDetails,
+  BoardDonePage,
   BoardSnapshot,
   CancelBoardCardInput,
   CancelBoardCardResult,
   CreateBoardCardInput,
+  GetBoardCardDetailsInput,
+  ListBoardDonePageInput,
   ReorderBoardCardsInput,
   RetryBoardCardInput,
   SetBoardCardMyDayInput,
@@ -13,6 +17,8 @@ import type {
 
 export interface BoardPort {
   list(serverId: string): Promise<BoardSnapshot>;
+  listDone(input: ListBoardDonePageInput, serverId: string): Promise<BoardDonePage>;
+  cardDetails(input: GetBoardCardDetailsInput, serverId: string): Promise<BoardCardDetails | null>;
   create(input: CreateBoardCardInput, serverId: string): Promise<BoardCard>;
   update(input: UpdateBoardCardInput, serverId: string): Promise<BoardCard>;
   reorder(input: ReorderBoardCardsInput, serverId: string): Promise<BoardSnapshot>;
@@ -26,6 +32,8 @@ export interface BoardPort {
 export function desktopBoardPort(): BoardPort {
   return {
     list: (serverId) => window.openbot.board.list(serverId),
+    listDone: (input, serverId) => window.openbot.board.listDone(input, serverId),
+    cardDetails: (input, serverId) => window.openbot.board.cardDetails(input, serverId),
     create: (input, serverId) => window.openbot.board.create(input, serverId),
     update: (input, serverId) => window.openbot.board.update(input, serverId),
     reorder: (input, serverId) => window.openbot.board.reorder(input, serverId),

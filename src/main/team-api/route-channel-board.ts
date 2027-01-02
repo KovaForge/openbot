@@ -4,13 +4,19 @@ import {
   memberDisplayName,
   parseCancelBoardCardInput,
   parseCreateBoardCardInput,
+  parseGetBoardCardDetailsInput,
+  parseListBoardDonePageInput,
   parseReorderBoardCardsInput,
   parseRetryBoardCardInput,
   parseSetBoardCardMyDayInput,
   parseStopBoardCardInput,
   parseUpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
-import { CHANNEL_BOARD_CAPABILITY, CHANNEL_BOARD_ROUTES } from "@openbot/contracts/team-protocol/channel-board-v1";
+import {
+  CHANNEL_BOARD_CAPABILITY,
+  CHANNEL_BOARD_PAGES_CAPABILITY,
+  CHANNEL_BOARD_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-board-v1";
 import { sourceText } from "@openbot/i18n/source";
 import type { ChannelBoardService } from "../../backend/channel-board-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -31,18 +37,28 @@ export function memberSeesBoardChannel(
   return channel.members.length === 0 || channel.members.some((member) => !hiddenAgentIds.has(member.agentId));
 }
 
+function channelVisibilityFilter(
+  channels: TeamApiOptions["channels"],
+  role: TeamApiRequestContext["member"]["role"],
+  hiddenAgentIds: ReadonlySet<string>,
+): ((channelId: string) => boolean) | undefined {
+  if (!channels || canAdministerServer(role) || hiddenAgentIds.size === 0) return undefined;
+  return (channelId: string) => {
+    if (!channels.store.exists(channelId)) return true;
+    const channel = channels.store.get(channelId);
+    return channel.members.length === 0 || channel.members.some((member) => !hiddenAgentIds.has(member.agentId));
+  };
+}
+
 function filterSnapshotForMember(
   snapshot: BoardSnapshot,
   channels: TeamApiOptions["channels"],
   role: TeamApiRequestContext["member"]["role"],
   hiddenAgentIds: ReadonlySet<string>,
 ): BoardSnapshot {
-  if (!channels || canAdministerServer(role) || hiddenAgentIds.size === 0) return snapshot;
-  const visible = snapshot.cards.filter((card) => {
-    if (!channels.store.exists(card.channelId)) return true;
-    const channel = channels.store.get(card.channelId);
-    return channel.members.length === 0 || channel.members.some((member) => !hiddenAgentIds.has(member.agentId));
-  });
+  const visibleChannel = channelVisibilityFilter(channels, role, hiddenAgentIds);
+  if (!visibleChannel) return snapshot;
+  const visible = snapshot.cards.filter((card) => visibleChannel(card.channelId));
   const overdueOutsideMyDayCount = visible.filter(
     (card) => card.overdue && !card.inMyDay && card.status !== "done" && card.status !== "cancelled",
   ).length;
@@ -67,10 +83,21 @@ export async function routeChannelBoard(
     personId: member.id,
     name: memberDisplayName(member),
   };
+  const channelVisible = channelVisibilityFilter(channels, member.role, hiddenAgentIds);
   try {
     switch (url.pathname) {
       case CHANNEL_BOARD_ROUTES.list:
-        return json(200, filterSnapshotForMember(board.snapshot(actor), channels, member.role, hiddenAgentIds));
+        return json(200, board.snapshot(actor, { includeCancelled: false, channelVisible }));
+      case CHANNEL_BOARD_ROUTES.listDone:
+        if (!capabilities.has(CHANNEL_BOARD_PAGES_CAPABILITY)) {
+          throw new HttpError(400, sourceText("error.team.boardUnsupported"));
+        }
+        return json(200, board.donePage(actor, parseListBoardDonePageInput(body), { channelVisible }));
+      case CHANNEL_BOARD_ROUTES.cardDetails:
+        if (!capabilities.has(CHANNEL_BOARD_PAGES_CAPABILITY)) {
+          throw new HttpError(400, sourceText("error.team.boardUnsupported"));
+        }
+        return json(200, board.cardDetails(parseGetBoardCardDetailsInput(body).cardId, actor, { channelVisible }));
       case CHANNEL_BOARD_ROUTES.create:
         return json(200, await runCauseEffect(board.create(parseCreateBoardCardInput(body), actor)));
       case CHANNEL_BOARD_ROUTES.update:

@@ -4,8 +4,18 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeBoardCard, decodeBoardSnapshot, decodeCancelBoardCardResult } from "@openbot/contracts/ipc";
-import { CHANNEL_BOARD_CAPABILITY, CHANNEL_BOARD_ROUTES } from "@openbot/contracts/team-protocol/channel-board-v1";
+import {
+  decodeBoardCard,
+  decodeBoardCardDetails,
+  decodeBoardDonePage,
+  decodeBoardSnapshot,
+  decodeCancelBoardCardResult,
+} from "@openbot/contracts/ipc";
+import {
+  CHANNEL_BOARD_CAPABILITY,
+  CHANNEL_BOARD_PAGES_CAPABILITY,
+  CHANNEL_BOARD_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-board-v1";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChannelBoardService } from "../../backend/channel-board-service";
@@ -194,6 +204,34 @@ describe("routeChannelBoard", () => {
     expect(listCall.status).toBe(200);
     const snapshot = decodeBoardSnapshot(listCall.payload);
     expect(snapshot.cards).toHaveLength(1);
+    expect(snapshot.doneTotalCount).toBe(0);
+    expect(snapshot.doneHasMore).toBe(false);
+
+    const doneWithoutCap = await callBoardRoute(board, channels, CHANNEL_BOARD_ROUTES.listDone, {}, caps);
+    expect(doneWithoutCap.status).toBe(400);
+    const detailsWithoutCap = await callBoardRoute(
+      board,
+      channels,
+      CHANNEL_BOARD_ROUTES.cardDetails,
+      { cardId: created.id },
+      caps,
+    );
+    expect(detailsWithoutCap.status).toBe(400);
+
+    const pageCaps = new Set([CHANNEL_BOARD_CAPABILITY, CHANNEL_BOARD_PAGES_CAPABILITY]);
+    const doneCall = await callBoardRoute(board, channels, CHANNEL_BOARD_ROUTES.listDone, { limit: 10 }, pageCaps);
+    expect(doneCall.status).toBe(200);
+    expect(decodeBoardDonePage(doneCall.payload)).toMatchObject({ cards: [], totalCount: 0, hasMore: false });
+
+    const detailsCall = await callBoardRoute(
+      board,
+      channels,
+      CHANNEL_BOARD_ROUTES.cardDetails,
+      { cardId: created.id },
+      pageCaps,
+    );
+    expect(detailsCall.status).toBe(200);
+    expect(decodeBoardCardDetails(detailsCall.payload).card.id).toBe(created.id);
 
     const cancelCall = await callBoardRoute(board, channels, CHANNEL_BOARD_ROUTES.cancel, { cardId: created.id }, caps);
     expect(cancelCall.status).toBe(200);

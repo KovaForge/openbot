@@ -1,18 +1,26 @@
 import {
   type BoardActiveSubtask,
   type BoardCard,
+  type BoardCardDetails,
   type BoardCardPart,
   type BoardCardSource,
+  type BoardDonePage,
   type BoardEvidenceLink,
   type BoardSnapshot,
   type CancelBoardCardInput,
   type CancelBoardCardResult,
   type CreateBoardCardInput,
   decodeBoardCard,
+  decodeBoardCardDetails,
+  decodeBoardDonePage,
   decodeBoardSnapshot,
   decodeCancelBoardCardResult,
+  type GetBoardCardDetailsInput,
+  type ListBoardDonePageInput,
   parseCancelBoardCardInput,
   parseCreateBoardCardInput,
+  parseGetBoardCardDetailsInput,
+  parseListBoardDonePageInput,
   parseReorderBoardCardsInput,
   parseRetryBoardCardInput,
   parseSetBoardCardMyDayInput,
@@ -29,9 +37,12 @@ import { type AdminDecoder, adminRoute, empty, type OptionalRouteCodec } from ".
 import type { TeamProtocolV2Json } from "./webrtc-framing";
 
 export const CHANNEL_BOARD_CAPABILITY = "channel-board-v1";
+export const CHANNEL_BOARD_PAGES_CAPABILITY = "channel-board-pages-v1";
 
 export const CHANNEL_BOARD_ROUTES = {
   list: "/v1/board",
+  listDone: "/v1/board/done",
+  cardDetails: "/v1/board/cards/details",
   create: "/v1/board/cards/create",
   update: "/v1/board/cards/update",
   reorder: "/v1/board/cards/reorder",
@@ -122,7 +133,38 @@ function snapshotJson(snapshot: BoardSnapshot): TeamProtocolV2Json {
     timeZone: snapshot.timeZone,
     overdueOutsideMyDayCount: snapshot.overdueOutsideMyDayCount,
     cards: snapshot.cards.map(cardJson),
+    ...(snapshot.doneTotalCount !== undefined ? { doneTotalCount: snapshot.doneTotalCount } : {}),
+    ...(snapshot.doneHasMore !== undefined ? { doneHasMore: snapshot.doneHasMore } : {}),
+    ...(snapshot.doneNextCursor !== undefined ? { doneNextCursor: snapshot.doneNextCursor } : {}),
   };
+}
+
+function donePageJson(page: BoardDonePage): TeamProtocolV2Json {
+  return {
+    revision: page.revision,
+    cards: page.cards.map(cardJson),
+    totalCount: page.totalCount,
+    hasMore: page.hasMore,
+    nextCursor: page.nextCursor,
+  };
+}
+
+function cardDetailsJson(details: BoardCardDetails): TeamProtocolV2Json {
+  return {
+    card: cardJson(details.card),
+    subtasks: details.subtasks.map(cardJson),
+  };
+}
+
+function listDoneInputJson(input: ListBoardDonePageInput): TeamProtocolV2Json {
+  const json: { [key: string]: TeamProtocolV2Json } = {};
+  if (input.after !== undefined) json.after = input.after;
+  if (input.limit !== undefined) json.limit = input.limit;
+  return json;
+}
+
+function cardDetailsInputJson(input: GetBoardCardDetailsInput): TeamProtocolV2Json {
+  return { cardId: input.cardId };
 }
 
 function activeSubtaskJson(item: BoardActiveSubtask): TeamProtocolV2Json {
@@ -192,11 +234,21 @@ function retryInputJson(input: RetryBoardCardInput): TeamProtocolV2Json {
 }
 
 const snapshotDecoder: AdminDecoder = (input) => snapshotJson(decodeBoardSnapshot(input));
+const donePageDecoder: AdminDecoder = (input) => donePageJson(decodeBoardDonePage(input));
+const cardDetailsDecoder: AdminDecoder = (input) => cardDetailsJson(decodeBoardCardDetails(input));
 const cardDecoder: AdminDecoder = (input) => cardJson(decodeBoardCard(input));
 const cancelResultDecoder: AdminDecoder = (input) => cancelResultJson(decodeCancelBoardCardResult(input));
 
 export const CHANNEL_BOARD_CODECS: ReadonlyMap<string, OptionalRouteCodec> = new Map([
   [CHANNEL_BOARD_ROUTES.list, adminRoute(empty, snapshotDecoder)],
+  [
+    CHANNEL_BOARD_ROUTES.listDone,
+    adminRoute((input) => listDoneInputJson(parseListBoardDonePageInput(input)), donePageDecoder),
+  ],
+  [
+    CHANNEL_BOARD_ROUTES.cardDetails,
+    adminRoute((input) => cardDetailsInputJson(parseGetBoardCardDetailsInput(input)), cardDetailsDecoder),
+  ],
   [CHANNEL_BOARD_ROUTES.create, adminRoute((input) => createInputJson(parseCreateBoardCardInput(input)), cardDecoder)],
   [CHANNEL_BOARD_ROUTES.update, adminRoute((input) => updateInputJson(parseUpdateBoardCardInput(input)), cardDecoder)],
   [

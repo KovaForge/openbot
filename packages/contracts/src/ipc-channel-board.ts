@@ -77,6 +77,31 @@ export interface BoardSnapshot {
   timeZone: string;
   overdueOutsideMyDayCount: number;
   cards: BoardCard[];
+  doneTotalCount?: number;
+  doneHasMore?: boolean;
+  doneNextCursor?: string | null;
+}
+
+export interface ListBoardDonePageInput {
+  after?: string | null;
+  limit?: number;
+}
+
+export interface BoardDonePage {
+  revision: number;
+  cards: BoardCard[];
+  totalCount: number;
+  hasMore: boolean;
+  nextCursor: string | null;
+}
+
+export interface GetBoardCardDetailsInput {
+  cardId: string;
+}
+
+export interface BoardCardDetails {
+  card: BoardCard;
+  subtasks: BoardCard[];
 }
 
 export interface CreateBoardCardInput {
@@ -162,6 +187,8 @@ export const MAX_BOARD_DESCRIPTION = 32_000;
 export const MAX_BOARD_TAG = 64;
 export const MAX_BOARD_TAGS = 20;
 export const MAX_BOARD_CARDS = 2_000;
+export const DEFAULT_BOARD_DONE_PAGE_LIMIT = 50;
+export const MAX_BOARD_DONE_PAGE_LIMIT = 200;
 const MAX_BOARD_SOURCE_URL = 2_048;
 const MAX_BOARD_PARTS = 64;
 const MAX_BOARD_EVIDENCE = 32;
@@ -289,13 +316,83 @@ export function isBoardSnapshot(value: unknown): value is BoardSnapshot {
     isFiniteNumber(value.overdueOutsideMyDayCount) &&
     Array.isArray(value.cards) &&
     value.cards.length <= MAX_BOARD_CARDS &&
-    value.cards.every(isBoardCard)
+    value.cards.every(isBoardCard) &&
+    (value.doneTotalCount === undefined || (isFiniteNumber(value.doneTotalCount) && value.doneTotalCount >= 0)) &&
+    (value.doneHasMore === undefined || typeof value.doneHasMore === "boolean") &&
+    (value.doneNextCursor === undefined || isNullableBoundedString(value.doneNextCursor, INPUT_LIMITS.identifier))
   );
 }
 
 export function decodeBoardSnapshot(value: unknown): BoardSnapshot {
   if (!isBoardSnapshot(value)) throw new Error("Invalid board snapshot.");
   return value;
+}
+
+export function isListBoardDonePageInput(value: unknown): value is ListBoardDonePageInput {
+  if (!isDynamicRecord(value)) return false;
+  if (value.after !== undefined && !isNullableBoundedString(value.after, INPUT_LIMITS.identifier)) return false;
+  if (
+    value.limit !== undefined &&
+    (typeof value.limit !== "number" ||
+      !Number.isSafeInteger(value.limit) ||
+      value.limit < 1 ||
+      value.limit > MAX_BOARD_DONE_PAGE_LIMIT)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function parseListBoardDonePageInput(value: unknown): ListBoardDonePageInput {
+  if (!isListBoardDonePageInput(value)) throw new Error("Invalid board done page input.");
+  return value;
+}
+
+export function isBoardDonePage(value: unknown): value is BoardDonePage {
+  return (
+    isDynamicRecord(value) &&
+    isFiniteNumber(value.revision) &&
+    Array.isArray(value.cards) &&
+    value.cards.length <= MAX_BOARD_CARDS &&
+    value.cards.every(isBoardCard) &&
+    isFiniteNumber(value.totalCount) &&
+    value.totalCount >= 0 &&
+    typeof value.hasMore === "boolean" &&
+    isNullableBoundedString(value.nextCursor, INPUT_LIMITS.identifier)
+  );
+}
+
+export function decodeBoardDonePage(value: unknown): BoardDonePage {
+  if (!isBoardDonePage(value)) throw new Error("Invalid board done page.");
+  return value;
+}
+
+export function isGetBoardCardDetailsInput(value: unknown): value is GetBoardCardDetailsInput {
+  return isDynamicRecord(value) && isBoundedString(value.cardId, INPUT_LIMITS.identifier) && value.cardId.length > 0;
+}
+
+export function parseGetBoardCardDetailsInput(value: unknown): GetBoardCardDetailsInput {
+  if (!isGetBoardCardDetailsInput(value)) throw new Error("Invalid board card details input.");
+  return value;
+}
+
+export function isBoardCardDetails(value: unknown): value is BoardCardDetails {
+  return (
+    isDynamicRecord(value) &&
+    isBoardCard(value.card) &&
+    Array.isArray(value.subtasks) &&
+    value.subtasks.length <= MAX_BOARD_CARDS &&
+    value.subtasks.every(isBoardCard)
+  );
+}
+
+export function decodeBoardCardDetails(value: unknown): BoardCardDetails {
+  if (!isBoardCardDetails(value)) throw new Error("Invalid board card details.");
+  return value;
+}
+
+export function decodeOptionalBoardCardDetails(value: unknown): BoardCardDetails | null {
+  return value === null ? null : decodeBoardCardDetails(value);
 }
 
 export function decodeBoardCard(value: unknown): BoardCard {

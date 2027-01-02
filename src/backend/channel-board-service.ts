@@ -2,9 +2,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import {
   type BoardActiveSubtask,
   type BoardCard,
+  type BoardCardDetails,
   type BoardCardPart,
   type BoardCardSource,
   type BoardCardStatus,
+  type BoardDonePage,
   type BoardEvidenceLink,
   type BoardNeedsYouKind,
   type BoardSnapshot,
@@ -13,8 +15,11 @@ import {
   type ChannelMessage,
   type ChannelTask,
   type CreateBoardCardInput,
+  DEFAULT_BOARD_DONE_PAGE_LIMIT,
+  type ListBoardDonePageInput,
   MAX_BOARD_CARDS,
   MAX_BOARD_DESCRIPTION,
+  MAX_BOARD_DONE_PAGE_LIMIT,
   MAX_BOARD_TITLE,
   type MemberNameResolver,
   type ReorderBoardCardsInput,
@@ -28,7 +33,7 @@ import {
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { type BoardScheduleCandidate, computeAutoScheduleStartAt } from "./channel-board-scheduler";
-import { type BoardCardOrigin, type BoardCardRow, ChannelBoardStore } from "./channel-board-store";
+import { type BoardCardOrigin, type BoardCardRow, ChannelBoardStore, type DoneCardCursor } from "./channel-board-store";
 import { requestPerson } from "./channel-management";
 import {
   AWAITING_MIXED_MODELS_TAG,
@@ -46,6 +51,12 @@ export { AWAITING_MIXED_MODELS_TAG, freeResetFamilyTag, POST_FREE_RESET_REVIEW_T
 export interface BoardActor {
   personId: string;
   name: string;
+}
+
+export interface BoardSnapshotReadOptions {
+  doneLimit?: number;
+  includeCancelled?: boolean;
+  channelVisible?: (channelId: string) => boolean;
 }
 
 export type ServiceUpdateBoardCardInput = UpdateBoardCardInput & {
@@ -161,6 +172,10 @@ function validateDateRange(startAt: string | null, dueAt: string | null): void {
 
 function maxIso(a: string, b: string): string {
   return Date.parse(a) >= Date.parse(b) ? a : b;
+}
+
+function compareDesc(a: string, b: string): number {
+  return a > b ? -1 : a < b ? 1 : 0;
 }
 
 function resolveEffectiveStartAt(childStartAt: string | null, parentStartAt: string | null): string | null {
@@ -330,6 +345,18 @@ export class ChannelBoardService implements RoutineDueSource {
     linkedMessages: Map<string, ChannelMessage[]> | null;
     channelMeta: Map<string, { exists: boolean; archived: boolean; title: string | null }>;
   } | null = null;
+  #boardViewCache: {
+    key: string;
+    activeRows: BoardCardRow[];
+    persistedDoneCounts: Map<string, number>;
+    persistedDoneRows: BoardCardRow[];
+    persistedDoneHasMore: boolean;
+    cancelledRows: BoardCardRow[];
+    pageSubtasks: BoardCardRow[];
+    linkedTasks: Map<string, Map<string, ChannelTask[]>>;
+    channelMeta: Map<string, { exists: boolean; archived: boolean; title: string | null }>;
+    origins: Map<string, BoardCardOrigin>;
+  } | null = null;
 
   constructor(options: ChannelBoardServiceOptions) {
     this.#channels = options.channels;
@@ -376,8 +403,7 @@ export class ChannelBoardService implements RoutineDueSource {
   }
 
   listCards(actor: BoardActor, channelId?: string): BoardCard[] {
-    // A subtask can be in another channel than its parent, so project all cards and then filter.
-    const { cards } = this.#snapshot(actor, false);
+    const { cards } = this.#snapshotAll(actor, false);
     return channelId ? cards.filter((card) => card.channelId === channelId) : cards;
   }
 
@@ -614,22 +640,417 @@ export class ChannelBoardService implements RoutineDueSource {
     return { created: true, cardId: created.id };
   }
 
-  /** Details are read once, for the notice baseline at start. Later checks read no message bodies. */
   noticeCards(includeDetails = false): BoardCard[] {
-    return this.#snapshot(this.#localActor(), includeDetails).cards.filter(
+    return this.#snapshotAll(this.#localActor(), includeDetails).cards.filter(
       (card) => card.parentId === null && !(card.needsYouKind === "stopped" && this.#cancelling.has(card.id)),
     );
   }
 
-  snapshot(actor: BoardActor): BoardSnapshot {
-    return this.#snapshot(actor, true);
+  snapshot(actor: BoardActor, options?: BoardSnapshotReadOptions): BoardSnapshot {
+    const nowMs = this.#now().getTime();
+    const doneLimit = Math.min(
+      Math.max(0, options?.doneLimit ?? DEFAULT_BOARD_DONE_PAGE_LIMIT),
+      MAX_BOARD_DONE_PAGE_LIMIT,
+    );
+    const includeCancelled = options?.includeCancelled ?? true;
+    const channelVisible = options?.channelVisible;
+    const myDay = this.#store.listMyDay(actor.personId);
+
+    const viewData = this.#readBoardViewData(doneLimit, includeCancelled, channelVisible);
+    const activeRows = channelVisible
+      ? viewData.activeRows.filter((row) => channelVisible(row.channelId))
+      : viewData.activeRows;
+    const extraParentIds = new Set<string>();
+    const activeRowIdSet = new Set(activeRows.map((row) => row.id));
+    for (const row of activeRows) {
+      if (row.parentId !== null && !activeRowIdSet.has(row.parentId)) extraParentIds.add(row.parentId);
+    }
+    const extraParents =
+      extraParentIds.size > 0
+        ? new Map(this.#store.listCardsByIds([...extraParentIds]).map((row) => [row.id, row]))
+        : undefined;
+
+    const channelInfos = new Map<string, { title: string | null; accessible: boolean }>();
+    const activeProjected = this.#projectRows(activeRows, actor, {
+      includeMessages: false,
+      includeViewMeta: true,
+      nowMs,
+      myDay,
+      extraParents,
+      channelMeta: viewData.channelMeta,
+      channelInfos,
+      linkedTasks: viewData.linkedTasks,
+      origins: viewData.origins,
+      skipTasksForCancelled: true,
+    });
+
+    const activeSubtasksByParent = new Map<string, BoardCard[]>();
+    const liveTopLevel: BoardCard[] = [];
+    const unreconciledDone: BoardCard[] = [];
+    const unreconciledCancelled: BoardCard[] = [];
+    for (const card of activeProjected) {
+      if (card.parentId !== null) {
+        const list = activeSubtasksByParent.get(card.parentId) ?? [];
+        list.push(card);
+        activeSubtasksByParent.set(card.parentId, list);
+        continue;
+      }
+      if (card.status === "done") unreconciledDone.push(card);
+      else if (card.status === "cancelled") unreconciledCancelled.push(card);
+      else liveTopLevel.push(card);
+    }
+
+    unreconciledDone.sort((a, b) => compareDesc(a.updatedAt, b.updatedAt) || compareDesc(a.id, b.id));
+
+    let persistedDoneTotal = 0;
+    for (const [channelId, count] of viewData.persistedDoneCounts) {
+      if (!channelVisible || channelVisible(channelId)) persistedDoneTotal += count;
+    }
+    const doneTotalCount = unreconciledDone.length + persistedDoneTotal;
+
+    const takenUnreconciled = unreconciledDone.slice(0, doneLimit);
+    const remainingDoneSlots = Math.max(0, doneLimit - takenUnreconciled.length);
+    const takenPersistedRows = viewData.persistedDoneRows.slice(0, remainingDoneSlots);
+    const hasMorePersisted =
+      remainingDoneSlots > 0
+        ? viewData.persistedDoneRows.length > remainingDoneSlots || viewData.persistedDoneHasMore
+        : persistedDoneTotal > 0;
+    const doneHasMore = takenUnreconciled.length < unreconciledDone.length || hasMorePersisted;
+    const doneNextCursor = doneHasMore ? (takenPersistedRows.at(-1)?.id ?? takenUnreconciled.at(-1)?.id ?? null) : null;
+
+    const takenPersistedIds = new Set(takenPersistedRows.map((row) => row.id));
+    const cancelledTopRows = includeCancelled ? viewData.cancelledRows : [];
+    const cancelledTopIds = new Set(cancelledTopRows.map((row) => row.id));
+    const selectedPageRows: BoardCardRow[] = [...takenPersistedRows, ...cancelledTopRows];
+    for (const sub of viewData.pageSubtasks) {
+      if (sub.parentId !== null && (takenPersistedIds.has(sub.parentId) || cancelledTopIds.has(sub.parentId))) {
+        if (!channelVisible || channelVisible(sub.channelId)) selectedPageRows.push(sub);
+      }
+    }
+
+    const alreadySelectedIds = new Set<string>([...activeRowIdSet, ...selectedPageRows.map((row) => row.id)]);
+    const missingMyDayIds = [...myDay.keys()].filter((id) => !alreadySelectedIds.has(id));
+    const extraMyDayRows: BoardCardRow[] = [];
+    let extraMyDayParents: Map<string, BoardCardRow> | undefined;
+    if (missingMyDayIds.length > 0) {
+      const fetched = this.#store
+        .listCardsByIds(missingMyDayIds)
+        .filter((row) => row.cancelledAt === null && (!channelVisible || channelVisible(row.channelId)));
+      const fetchedIds = new Set(fetched.map((row) => row.id));
+      const fetchedTopIds = fetched.filter((row) => row.parentId === null).map((row) => row.id);
+      const fetchedSubs =
+        fetchedTopIds.length > 0
+          ? this.#store
+              .listSubtasksOfParents(fetchedTopIds)
+              .filter((row) => !channelVisible || channelVisible(row.channelId))
+          : [];
+      const missingParentIds = [
+        ...new Set(
+          fetched
+            .map((row) => row.parentId)
+            .filter((id): id is string => id !== null && !alreadySelectedIds.has(id) && !fetchedIds.has(id)),
+        ),
+      ];
+      if (missingParentIds.length > 0) {
+        extraMyDayParents = new Map(this.#store.listCardsByIds(missingParentIds).map((row) => [row.id, row]));
+      }
+      for (const row of [...fetched, ...fetchedSubs]) {
+        if (!alreadySelectedIds.has(row.id)) {
+          alreadySelectedIds.add(row.id);
+          extraMyDayRows.push(row);
+        }
+      }
+    }
+
+    const pageProjected =
+      selectedPageRows.length > 0
+        ? this.#projectRows(selectedPageRows, actor, {
+            includeMessages: false,
+            includeViewMeta: true,
+            nowMs,
+            myDay,
+            channelMeta: viewData.channelMeta,
+            channelInfos,
+            linkedTasks: viewData.linkedTasks,
+            origins: viewData.origins,
+            skipTasksForCancelled: true,
+          })
+        : [];
+
+    const extraMyDayProjected =
+      extraMyDayRows.length > 0
+        ? this.#projectRows(extraMyDayRows, actor, {
+            includeMessages: false,
+            includeViewMeta: true,
+            nowMs,
+            myDay,
+            extraParents: extraMyDayParents,
+            channelInfos,
+            skipTasksForCancelled: true,
+          })
+        : [];
+
+    const cards: BoardCard[] = [];
+    const emittedIds = new Set<string>();
+    const emit = (card: BoardCard) => {
+      if (emittedIds.has(card.id)) return;
+      emittedIds.add(card.id);
+      cards.push(card);
+    };
+
+    for (const card of liveTopLevel) emit(card);
+    for (const card of takenUnreconciled) emit(card);
+    for (const card of pageProjected) {
+      if (card.parentId === null && card.status !== "cancelled") emit(card);
+    }
+    for (const card of extraMyDayProjected) {
+      if (card.parentId === null && card.status !== "cancelled") emit(card);
+    }
+    if (includeCancelled) {
+      for (const card of unreconciledCancelled) emit(card);
+      for (const card of pageProjected) {
+        if (card.parentId === null && card.status === "cancelled") emit(card);
+      }
+    }
+    for (const card of liveTopLevel) {
+      for (const sub of activeSubtasksByParent.get(card.id) ?? []) emit(sub);
+    }
+    for (const card of takenUnreconciled) {
+      for (const sub of activeSubtasksByParent.get(card.id) ?? []) emit(sub);
+    }
+    if (includeCancelled) {
+      for (const card of unreconciledCancelled) {
+        for (const sub of activeSubtasksByParent.get(card.id) ?? []) emit(sub);
+      }
+    }
+    for (const card of pageProjected) {
+      if (card.parentId !== null) emit(card);
+    }
+    for (const card of extraMyDayProjected) {
+      if (card.parentId !== null) emit(card);
+    }
+    for (const [parentId, subs] of activeSubtasksByParent) {
+      if (!emittedIds.has(parentId)) {
+        for (const sub of subs) {
+          if (sub.inMyDay) emit(sub);
+        }
+      }
+    }
+
+    const overdueOutsideMyDayCount = cards.filter(
+      (card) => card.overdue && !card.inMyDay && card.status !== "done" && card.status !== "cancelled",
+    ).length;
+
+    return {
+      revision: this.#revision,
+      timeZone: this.#hooks.timeZone(),
+      overdueOutsideMyDayCount,
+      cards,
+      doneTotalCount,
+      doneHasMore,
+      doneNextCursor,
+    };
   }
 
-  /** Adds the last update and links to the cards that a caller returns, and reads only their messages. */
+  donePage(
+    actor: BoardActor,
+    input: ListBoardDonePageInput,
+    options?: { channelVisible?: (channelId: string) => boolean },
+  ): BoardDonePage {
+    const nowMs = this.#now().getTime();
+    const limit = Math.min(Math.max(1, input.limit ?? DEFAULT_BOARD_DONE_PAGE_LIMIT), MAX_BOARD_DONE_PAGE_LIMIT);
+    const channelVisible = options?.channelVisible;
+    const after = input.after ?? null;
+    const myDay = this.#store.listMyDay(actor.personId);
+    const persistedDoneCounts = this.#store.countDoneTopLevelByChannel();
+    let persistedDoneTotal = 0;
+    for (const [channelId, count] of persistedDoneCounts) {
+      if (!channelVisible || channelVisible(channelId)) persistedDoneTotal += count;
+    }
+
+    if (after !== null) {
+      const afterRow = this.#store.getCard(after);
+      if (!afterRow || afterRow.cancelledAt !== null) {
+        return {
+          revision: this.#revision,
+          cards: [],
+          totalCount: persistedDoneTotal,
+          hasMore: false,
+          nextCursor: null,
+        };
+      }
+      if (afterRow.completedAt !== null) {
+        const cursor: DoneCardCursor = {
+          completedAt: afterRow.completedAt,
+          updatedAt: afterRow.updatedAt,
+          id: afterRow.id,
+        };
+        const slice = this.#readVisibleDoneSlice(cursor, limit, channelVisible);
+        const topRows = slice.rows;
+        const subRows =
+          topRows.length > 0
+            ? this.#store
+                .listSubtasksOfParents(topRows.map((row) => row.id))
+                .filter((row) => !channelVisible || channelVisible(row.channelId))
+            : [];
+        const cards = this.#projectRows([...topRows, ...subRows], actor, {
+          includeMessages: false,
+          includeViewMeta: true,
+          nowMs,
+          myDay,
+          skipTasksForCancelled: true,
+        });
+        return {
+          revision: this.#revision,
+          cards,
+          totalCount: persistedDoneTotal,
+          hasMore: slice.hasMore,
+          nextCursor: slice.hasMore ? (topRows.at(-1)?.id ?? null) : null,
+        };
+      }
+    }
+
+    const activeRows = this.#store.listActiveCards();
+    const visibleActiveRows = channelVisible ? activeRows.filter((row) => channelVisible(row.channelId)) : activeRows;
+    const activeProjected = this.#projectRows(visibleActiveRows, actor, {
+      includeMessages: false,
+      includeViewMeta: true,
+      nowMs,
+      myDay,
+      skipTasksForCancelled: true,
+    });
+    const activeSubsByParent = new Map<string, BoardCard[]>();
+    const unreconciledDone: BoardCard[] = [];
+    for (const card of activeProjected) {
+      if (card.parentId !== null) {
+        const list = activeSubsByParent.get(card.parentId) ?? [];
+        list.push(card);
+        activeSubsByParent.set(card.parentId, list);
+      } else if (card.status === "done") {
+        unreconciledDone.push(card);
+      }
+    }
+    unreconciledDone.sort((a, b) => compareDesc(a.updatedAt, b.updatedAt) || compareDesc(a.id, b.id));
+    const totalCount = unreconciledDone.length + persistedDoneTotal;
+
+    let startIndex = 0;
+    if (after !== null) {
+      const idx = unreconciledDone.findIndex((card) => card.id === after);
+      startIndex = idx >= 0 ? idx + 1 : unreconciledDone.length;
+    }
+    const takenUnreconciled = unreconciledDone.slice(startIndex, startIndex + limit);
+    const remaining = Math.max(0, limit - takenUnreconciled.length);
+    const persistedSlice =
+      remaining > 0
+        ? this.#readVisibleDoneSlice(null, remaining, channelVisible)
+        : { rows: [], hasMore: persistedDoneTotal > 0 };
+    const subRows =
+      persistedSlice.rows.length > 0
+        ? this.#store
+            .listSubtasksOfParents(persistedSlice.rows.map((row) => row.id))
+            .filter((row) => !channelVisible || channelVisible(row.channelId))
+        : [];
+    const persistedProjected =
+      persistedSlice.rows.length > 0
+        ? this.#projectRows([...persistedSlice.rows, ...subRows], actor, {
+            includeMessages: false,
+            includeViewMeta: true,
+            nowMs,
+            myDay,
+            skipTasksForCancelled: true,
+          })
+        : [];
+
+    const cards: BoardCard[] = [
+      ...takenUnreconciled,
+      ...persistedProjected.filter((card) => card.parentId === null),
+      ...takenUnreconciled.flatMap((card) => activeSubsByParent.get(card.id) ?? []),
+      ...persistedProjected.filter((card) => card.parentId !== null),
+    ];
+    const hasMore = startIndex + takenUnreconciled.length < unreconciledDone.length || persistedSlice.hasMore;
+    const nextCursor = hasMore ? (persistedSlice.rows.at(-1)?.id ?? takenUnreconciled.at(-1)?.id ?? null) : null;
+    return {
+      revision: this.#revision,
+      cards,
+      totalCount,
+      hasMore,
+      nextCursor,
+    };
+  }
+
+  cardDetails(
+    cardId: string,
+    actor: BoardActor,
+    options?: { channelVisible?: (channelId: string) => boolean },
+  ): BoardCardDetails {
+    return this.#projectCardWithSubtasks(cardId, actor, true, options?.channelVisible);
+  }
+
+  #projectSingleCard(cardId: string, actor: BoardActor): BoardCard {
+    return this.#projectCardWithSubtasks(cardId, actor, false).card;
+  }
+
+  #projectCardWithSubtasks(
+    cardId: string,
+    actor: BoardActor,
+    includeMessages: boolean,
+    channelVisible?: (channelId: string) => boolean,
+  ): BoardCardDetails {
+    const row = this.#store.getCard(cardId);
+    if (!row || (channelVisible && !channelVisible(row.channelId))) {
+      throw new Error(sourceText("error.backend.boardCardNotFound"));
+    }
+    const nowMs = this.#now().getTime();
+    const myDay = this.#store.listMyDay(actor.personId);
+    if (row.parentId !== null) {
+      const parent = this.#store.getCard(row.parentId);
+      const extraParents = parent ? new Map([[parent.id, parent]]) : undefined;
+      const [card] = this.#projectRows([row], actor, {
+        includeMessages,
+        includeViewMeta: true,
+        nowMs,
+        myDay,
+        extraParents,
+      });
+      if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
+      return { card, subtasks: [] };
+    }
+    const subRows = this.#store.listSubtasks(row.id).filter((sub) => !channelVisible || channelVisible(sub.channelId));
+    const projected = this.#projectRows([row, ...subRows], actor, {
+      includeMessages,
+      includeViewMeta: true,
+      nowMs,
+      myDay,
+    });
+    const card = projected.find((item) => item.id === row.id);
+    if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
+    const subtasks = projected.filter((item) => item.parentId === row.id);
+    return { card, subtasks };
+  }
+
   withDetails<T extends BoardCard>(cards: readonly T[]): T[] {
     if (!cards.length) return [];
-    const cardIds = new Set(cards.map((card) => card.id));
-    const detailed = this.#snapshot(this.#localActor(), true, cardIds).cards;
+    const cardIds = [...new Set(cards.map((card) => card.id))];
+    const directRows = this.#store.listCardsByIds(cardIds);
+    const directIdSet = new Set(directRows.map((row) => row.id));
+    const topIds = directRows.filter((row) => row.parentId === null).map((row) => row.id);
+    const subRows = topIds.length > 0 ? this.#store.listSubtasksOfParents(topIds) : [];
+    const missingParentIds = [
+      ...new Set(
+        directRows.map((row) => row.parentId).filter((id): id is string => id !== null && !directIdSet.has(id)),
+      ),
+    ];
+    const extraParents =
+      missingParentIds.length > 0
+        ? new Map(this.#store.listCardsByIds(missingParentIds).map((row) => [row.id, row]))
+        : undefined;
+    const rows = [...directRows, ...subRows.filter((sub) => !directIdSet.has(sub.id))];
+    const detailed = this.#projectRows(rows, this.#localActor(), {
+      includeMessages: true,
+      includeViewMeta: false,
+      nowMs: this.#now().getTime(),
+      extraParents,
+    });
     const byId = new Map(detailed.map((card) => [card.id, card]));
     return cards.map((card) => {
       const details = byId.get(card.id);
@@ -637,18 +1058,37 @@ export class ChannelBoardService implements RoutineDueSource {
     });
   }
 
-  #readSnapshotData(includeDetails: boolean, cardIds?: ReadonlySet<string>) {
-    const key = `${this.#revision}:${this.#channels.store.databaseChangeToken()}`;
-    // A rolled-back change leaves the key as it is, so a read inside a transaction is neither used nor kept.
-    const cacheable = !cardIds && !this.#channels.store.inTransaction();
-    const cached = this.#snapshotReadCache;
-    if (cacheable && cached && cached.key === key && (!includeDetails || cached.linkedMessages !== null)) {
-      return cached;
+  #readVisibleDoneSlice(
+    after: DoneCardCursor | null,
+    limit: number,
+    channelVisible?: (channelId: string) => boolean,
+  ): { rows: BoardCardRow[]; hasMore: boolean } {
+    if (limit <= 0) return { rows: [], hasMore: false };
+    if (!channelVisible) {
+      const fetched = this.#store.listDoneTopLevelPage(after, limit + 1);
+      return { rows: fetched.slice(0, limit), hasMore: fetched.length > limit };
     }
-    const allRows = this.#store.listCards();
-    const rows = cardIds
-      ? allRows.filter((row) => cardIds.has(row.id) || (row.parentId !== null && cardIds.has(row.parentId)))
-      : allRows;
+    const collected: BoardCardRow[] = [];
+    const chunkSize = Math.max(limit + 1, 50);
+    let cursor = after;
+    while (collected.length <= limit) {
+      const chunk = this.#store.listDoneTopLevelPage(cursor, chunkSize);
+      if (chunk.length === 0) break;
+      for (const row of chunk) {
+        if (channelVisible(row.channelId)) {
+          collected.push(row);
+          if (collected.length > limit) break;
+        }
+      }
+      if (chunk.length < chunkSize) break;
+      const last = chunk[chunk.length - 1];
+      if (!last || last.completedAt === null) break;
+      cursor = { completedAt: last.completedAt, updatedAt: last.updatedAt, id: last.id };
+    }
+    return { rows: collected.slice(0, limit), hasMore: collected.length > limit };
+  }
+
+  #channelMetaForRows(rows: readonly BoardCardRow[]) {
     const channelMeta = new Map<string, { exists: boolean; archived: boolean; title: string | null }>();
     for (const row of rows) {
       if (channelMeta.has(row.channelId)) continue;
@@ -663,6 +1103,199 @@ export class ChannelBoardService implements RoutineDueSource {
         });
       }
     }
+    return channelMeta;
+  }
+
+  #readBoardViewData(doneLimit: number, includeCancelled: boolean, channelVisible?: (channelId: string) => boolean) {
+    const key = `${this.#revision}:${this.#channels.store.databaseChangeToken()}:${doneLimit}:${includeCancelled ? 1 : 0}`;
+    const cacheable = !channelVisible && !this.#channels.store.inTransaction();
+    const cached = this.#boardViewCache;
+    if (cacheable && cached && cached.key === key) return cached;
+
+    const activeRows = this.#store.listActiveCards();
+    const persistedDoneCounts = this.#store.countDoneTopLevelByChannel();
+    const doneSlice = this.#readVisibleDoneSlice(null, doneLimit, channelVisible);
+    const persistedDoneRows = doneSlice.rows;
+    const persistedDoneHasMore = doneSlice.hasMore;
+    const cancelledRows = includeCancelled
+      ? this.#store
+          .listRecentCancelledTopLevel(DEFAULT_BOARD_DONE_PAGE_LIMIT)
+          .filter((row) => !channelVisible || channelVisible(row.channelId))
+      : [];
+    const pageParentIds = [...persistedDoneRows.map((row) => row.id), ...cancelledRows.map((row) => row.id)];
+    const pageSubtasks = pageParentIds.length > 0 ? this.#store.listSubtasksOfParents(pageParentIds) : [];
+    const allNeededRows = [...activeRows, ...persistedDoneRows, ...cancelledRows, ...pageSubtasks];
+    const channelMeta = this.#channelMetaForRows(allNeededRows);
+    const linkedTasks = this.#channels.store.tasksOfRequests(
+      allNeededRows.flatMap((row) =>
+        row.requestMessageId && row.cancelledAt === null && channelMeta.get(row.channelId)?.exists
+          ? [{ channelId: row.channelId, requestMessageId: row.requestMessageId }]
+          : [],
+      ),
+    );
+    const origins = this.#store.originsForCards(allNeededRows.map((row) => row.id));
+    const entry = {
+      key,
+      activeRows,
+      persistedDoneCounts,
+      persistedDoneRows,
+      persistedDoneHasMore,
+      cancelledRows,
+      pageSubtasks,
+      linkedTasks,
+      channelMeta,
+      origins,
+    };
+    if (cacheable) this.#boardViewCache = entry;
+    return entry;
+  }
+
+  #projectRows(
+    rows: readonly BoardCardRow[],
+    actor: BoardActor,
+    options: {
+      includeMessages: boolean;
+      includeViewMeta: boolean;
+      nowMs: number;
+      myDay?: ReadonlyMap<string, string>;
+      extraParents?: ReadonlyMap<string, BoardCardRow>;
+      channelMeta?: Map<string, { exists: boolean; archived: boolean; title: string | null }>;
+      channelInfos?: Map<string, { title: string | null; accessible: boolean }>;
+      linkedTasks?: Map<string, Map<string, ChannelTask[]>>;
+      linkedMessages?: Map<string, ChannelMessage[]> | null;
+      origins?: Map<string, BoardCardOrigin> | null;
+      skipTasksForCancelled?: boolean;
+    },
+  ): BoardCard[] {
+    if (rows.length === 0) return [];
+    const channelMeta = options.channelMeta ?? this.#channelMetaForRows(rows);
+    const linkedTasks =
+      options.linkedTasks ??
+      this.#channels.store.tasksOfRequests(
+        rows.flatMap((row) =>
+          row.requestMessageId &&
+          !(options.skipTasksForCancelled && row.cancelledAt !== null) &&
+          channelMeta.get(row.channelId)?.exists
+            ? [{ channelId: row.channelId, requestMessageId: row.requestMessageId }]
+            : [],
+        ),
+      );
+    const linkedMessages =
+      options.linkedMessages !== undefined
+        ? options.linkedMessages
+        : options.includeMessages
+          ? this.#channels.store.linkedAgentMessagesOfRequests(
+              rows.flatMap((row) => {
+                if (!row.requestMessageId || !channelMeta.get(row.channelId)?.exists) return [];
+                const tasks = linkedTasks.get(row.channelId)?.get(row.requestMessageId) ?? [];
+                return [
+                  {
+                    cardId: row.id,
+                    channelId: row.channelId,
+                    requestMessageId: row.requestMessageId,
+                    taskIds: tasks.map((task) => task.id),
+                  },
+                ];
+              }),
+            )
+          : null;
+    const myDay = options.myDay ?? (options.includeViewMeta ? this.#store.listMyDay(actor.personId) : new Map());
+    const origins =
+      options.origins !== undefined
+        ? options.origins
+        : options.includeViewMeta
+          ? this.#store.originsForCards(rows.map((row) => row.id))
+          : null;
+    const byId = new Map<string, BoardCardRow>();
+    if (options.extraParents) {
+      for (const [id, parent] of options.extraParents) byId.set(id, parent);
+    }
+    for (const row of rows) byId.set(row.id, row);
+
+    const channelInfos = options.channelInfos ?? new Map<string, { title: string | null; accessible: boolean }>();
+    const channelInfoOf = (id: string): { title: string | null; accessible: boolean } => {
+      const existing = channelInfos.get(id);
+      if (existing) return existing;
+      const meta = channelMeta.get(id);
+      const info = meta?.exists
+        ? { title: meta.title, accessible: !meta.archived && this.#hooks.canAccessChannel(actor.personId, id) }
+        : { title: null, accessible: false };
+      channelInfos.set(id, info);
+      return info;
+    };
+
+    const tasksOf = (row: BoardCardRow): readonly ChannelTask[] =>
+      (row.requestMessageId && channelMeta.get(row.channelId)?.exists
+        ? linkedTasks.get(row.channelId)?.get(row.requestMessageId)
+        : undefined) ?? [];
+    const messagesOf = (row: BoardCardRow): readonly ChannelMessage[] =>
+      (options.includeMessages ? linkedMessages?.get(row.id) : undefined) ?? [];
+    const projectedSubtasks = new Map<string, BoardCard[]>();
+    const cards: BoardCard[] = [];
+
+    for (const row of rows) {
+      if (!row.parentId) continue;
+      const parent = byId.get(row.parentId) ?? null;
+      const card = this.#projectExecutableCard(
+        row,
+        parent,
+        channelInfoOf(row.channelId),
+        tasksOf(row),
+        messagesOf(row),
+        myDay,
+        options.nowMs,
+        options.includeViewMeta,
+        options.includeMessages,
+      );
+      const list = projectedSubtasks.get(row.parentId) ?? [];
+      list.push(card);
+      projectedSubtasks.set(row.parentId, list);
+    }
+
+    for (const row of rows) {
+      if (row.parentId) continue;
+      const subs = projectedSubtasks.get(row.id) ?? [];
+      const card =
+        subs.length > 0
+          ? this.#projectRollupCard(row, subs, channelInfoOf(row.channelId), myDay, options.nowMs)
+          : this.#projectExecutableCard(
+              row,
+              null,
+              channelInfoOf(row.channelId),
+              tasksOf(row),
+              messagesOf(row),
+              myDay,
+              options.nowMs,
+              options.includeViewMeta,
+              options.includeMessages,
+            );
+      cards.push(card);
+    }
+
+    for (const row of rows) {
+      if (!row.parentId) continue;
+      const subs = projectedSubtasks.get(row.parentId);
+      const match = subs?.find((item) => item.id === row.id);
+      if (match) cards.push(match);
+    }
+
+    for (const card of cards) {
+      const source = origins?.get(card.id)?.source;
+      if (source) card.source = source;
+    }
+
+    return cards;
+  }
+
+  #readSnapshotData(includeMessages: boolean) {
+    const key = `${this.#revision}:${this.#channels.store.databaseChangeToken()}`;
+    const cacheable = !this.#channels.store.inTransaction();
+    const cached = this.#snapshotReadCache;
+    if (cacheable && cached && cached.key === key && (!includeMessages || cached.linkedMessages !== null)) {
+      return cached;
+    }
+    const rows = this.#store.listCards();
+    const channelMeta = this.#channelMetaForRows(rows);
     const linkedTasks = this.#channels.store.tasksOfRequests(
       rows.flatMap((row) =>
         row.requestMessageId && channelMeta.get(row.channelId)?.exists
@@ -670,7 +1303,7 @@ export class ChannelBoardService implements RoutineDueSource {
           : [],
       ),
     );
-    const linkedMessages = includeDetails
+    const linkedMessages = includeMessages
       ? this.#channels.store.linkedAgentMessagesOfRequests(
           rows.flatMap((row) => {
             if (!row.requestMessageId || !channelMeta.get(row.channelId)?.exists) return [];
@@ -691,88 +1324,21 @@ export class ChannelBoardService implements RoutineDueSource {
     return entry;
   }
 
-  #snapshot(actor: BoardActor, includeDetails: boolean, cardIds?: ReadonlySet<string>): BoardSnapshot {
-    const now = this.#now();
-    const nowMs = now.getTime();
-    const { rows, linkedTasks, linkedMessages, channelMeta } = this.#readSnapshotData(includeDetails, cardIds);
-    const myDay = includeDetails ? this.#store.listMyDay(actor.personId) : new Map<string, string>();
-    const origins = includeDetails ? this.#store.origins() : null;
-    const byId = new Map(rows.map((row) => [row.id, row]));
-
-    const channelInfos = new Map<string, { title: string | null; accessible: boolean }>();
-    const channelInfoOf = (id: string): { title: string | null; accessible: boolean } => {
-      const existing = channelInfos.get(id);
-      if (existing) return existing;
-      const meta = channelMeta.get(id);
-      const info = meta?.exists
-        ? { title: meta.title, accessible: !meta.archived && this.#hooks.canAccessChannel(actor.personId, id) }
-        : { title: null, accessible: false };
-      channelInfos.set(id, info);
-      return info;
-    };
-
-    const tasksOf = (row: BoardCardRow): readonly ChannelTask[] =>
-      (row.requestMessageId && channelMeta.get(row.channelId)?.exists
-        ? linkedTasks.get(row.channelId)?.get(row.requestMessageId)
-        : undefined) ?? [];
-    const messagesOf = (row: BoardCardRow): readonly ChannelMessage[] =>
-      (includeDetails ? linkedMessages?.get(row.id) : undefined) ?? [];
-    const projectedSubtasks = new Map<string, BoardCard[]>();
-    const cards: BoardCard[] = [];
-
-    for (const row of rows) {
-      if (!row.parentId) continue;
-      const parent = byId.get(row.parentId) ?? null;
-      const card = this.#projectExecutableCard(
-        row,
-        parent,
-        channelInfoOf(row.channelId),
-        tasksOf(row),
-        messagesOf(row),
-        myDay,
-        nowMs,
-        includeDetails,
-      );
-      const list = projectedSubtasks.get(row.parentId) ?? [];
-      list.push(card);
-      projectedSubtasks.set(row.parentId, list);
-    }
-
-    for (const row of rows) {
-      if (row.parentId) continue;
-      const subs = projectedSubtasks.get(row.id) ?? [];
-      const card =
-        subs.length > 0
-          ? this.#projectRollupCard(row, subs, channelInfoOf(row.channelId), myDay, nowMs)
-          : this.#projectExecutableCard(
-              row,
-              null,
-              channelInfoOf(row.channelId),
-              tasksOf(row),
-              messagesOf(row),
-              myDay,
-              nowMs,
-              includeDetails,
-            );
-      cards.push(card);
-    }
-
-    for (const row of rows) {
-      if (!row.parentId) continue;
-      const subs = projectedSubtasks.get(row.parentId);
-      const match = subs?.find((item) => item.id === row.id);
-      if (match) cards.push(match);
-    }
-
+  #snapshotAll(actor: BoardActor, includeMessages: boolean): BoardSnapshot {
+    const nowMs = this.#now().getTime();
+    const { rows, linkedTasks, linkedMessages, channelMeta } = this.#readSnapshotData(includeMessages);
+    const cards = this.#projectRows(rows, actor, {
+      includeMessages,
+      includeViewMeta: includeMessages,
+      nowMs,
+      channelMeta,
+      linkedTasks,
+      linkedMessages,
+      origins: includeMessages ? this.#store.origins() : null,
+    });
     const overdueOutsideMyDayCount = cards.filter(
       (card) => card.overdue && !card.inMyDay && card.status !== "done" && card.status !== "cancelled",
     ).length;
-
-    for (const card of cards) {
-      const source = origins?.get(card.id)?.source;
-      if (source) card.source = source;
-    }
-
     return {
       revision: this.#revision,
       timeZone: this.#hooks.timeZone(),
@@ -844,9 +1410,7 @@ export class ChannelBoardService implements RoutineDueSource {
     if (created.released) {
       yield* this.processDue(this.#now(), () => true);
     }
-    const card = this.snapshot(actor).cards.find((item) => item.id === created.id);
-    if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
-    return card;
+    return this.#projectSingleCard(created.id, actor);
   });
 
   importCards(inputs: readonly ImportBoardCardInput[]): ImportBoardCardResult[] {
@@ -903,7 +1467,7 @@ export class ChannelBoardService implements RoutineDueSource {
 
   importedCards(): ImportedBoardCard[] {
     const origins = this.#store.origins();
-    return this.#snapshot(this.#localActor(), false).cards.map((card) => {
+    return this.#snapshotAll(this.#localActor(), false).cards.map((card) => {
       const origin = origins.get(card.id);
       return {
         ...card,
@@ -1041,9 +1605,7 @@ export class ChannelBoardService implements RoutineDueSource {
     if (updated.released && updated.completedAt === null) {
       yield* this.processDue(this.#now(), () => true);
     }
-    const card = this.snapshot(actor).cards.find((item) => item.id === updated.id);
-    if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
-    return card;
+    return this.#projectSingleCard(updated.id, actor);
   });
 
   readonly reorder = Effect.fn("ChannelBoardService.reorder")(function* (
@@ -1070,9 +1632,7 @@ export class ChannelBoardService implements RoutineDueSource {
       this.#store.setMyDay(actor.personId, card.id, input.inMyDay, nowIso);
     });
     this.#bump();
-    const card = this.snapshot(actor).cards.find((item) => item.id === input.cardId);
-    if (!card) throw new Error(sourceText("error.backend.boardCardNotFound"));
-    return card;
+    return this.#projectSingleCard(input.cardId, actor);
   });
 
   readonly cancel = Effect.fn("ChannelBoardService.cancel")(function* (
@@ -1168,9 +1728,7 @@ export class ChannelBoardService implements RoutineDueSource {
         throw new Error(sourceText("error.backend.boardCardNoActiveWork"));
       });
     this.#bump();
-    const next = this.snapshot(actor).cards.find((item) => item.id === card.id);
-    if (!next) throw new Error(sourceText("error.backend.boardCardNotFound"));
-    return next;
+    return this.#projectSingleCard(card.id, actor);
   });
 
   readonly retry = Effect.fn("ChannelBoardService.retry")(function* (
@@ -1216,9 +1774,7 @@ export class ChannelBoardService implements RoutineDueSource {
       yield* boardStep(() => this.#store.setDispatchError(card.id, null, null, nowIso));
       this.#bump();
       yield* this.processDue(now, () => true);
-      const next = this.snapshot(actor).cards.find((item) => item.id === card.id);
-      if (!next) throw new Error(sourceText("error.backend.boardCardNotFound"));
-      return next;
+      return this.#projectSingleCard(card.id, actor);
     }
 
     const tasks = this.#linkedTasks(card);
@@ -1243,9 +1799,7 @@ export class ChannelBoardService implements RoutineDueSource {
     }
     yield* boardStep(() => this.#store.setDispatchError(card.id, null, null, nowIso));
     this.#bump();
-    const next = this.snapshot(actor).cards.find((item) => item.id === card.id);
-    if (!next) throw new Error(sourceText("error.backend.boardCardNotFound"));
-    return next;
+    return this.#projectSingleCard(card.id, actor);
   });
 
   nextDueAt(): string | null {
@@ -1600,7 +2154,8 @@ export class ChannelBoardService implements RoutineDueSource {
     messages: readonly ChannelMessage[],
     myDay: ReadonlyMap<string, string>,
     nowMs: number,
-    includeDetails: boolean,
+    includeViewMeta: boolean,
+    includeMessages: boolean,
   ): BoardCard {
     const effectiveStartAt = resolveEffectiveStartAt(row.startAt, parent?.startAt ?? null);
     const effectiveReleased = row.released && (!parent || (parent.released && parent.cancelledAt === null));
@@ -1676,7 +2231,7 @@ export class ChannelBoardService implements RoutineDueSource {
       status = "ready";
     }
 
-    if (includeDetails && status === "ready" && channelInfo.accessible) {
+    if (includeViewMeta && status === "ready" && channelInfo.accessible) {
       const hold = this.#hooks.quotaHold(row.channelId, assignedAgentIds);
       waitingForQuota = hold.waiting;
       quotaResetAt = hold.resetsAt;
@@ -1736,8 +2291,8 @@ export class ChannelBoardService implements RoutineDueSource {
       needsYouKind,
       needsYouReason,
       assignedAgentIds,
-      lastUpdate: includeDetails ? lastMeaningfulUpdate(messages, tasks, row.dispatchError) : null,
-      evidenceLinks: includeDetails ? extractEvidenceLinks(messages) : [],
+      lastUpdate: includeMessages ? lastMeaningfulUpdate(messages, tasks, row.dispatchError) : null,
+      evidenceLinks: includeMessages ? extractEvidenceLinks(messages) : [],
       parts,
       subtaskCount: 0,
       completedSubtaskCount: 0,

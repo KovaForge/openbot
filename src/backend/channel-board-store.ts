@@ -166,6 +166,17 @@ function decodeBoardCardRow(row: unknown): BoardCardRow {
   };
 }
 
+const BOARD_CARD_COLUMNS = `id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
+                released, cancelled_at, completed_at, request_message_id, submission_id,
+                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
+                created_at, updated_at`;
+
+export interface DoneCardCursor {
+  completedAt: string;
+  updatedAt: string;
+  id: string;
+}
+
 export class ChannelBoardStore {
   constructor(private readonly database: OpenBotDatabase) {}
 
@@ -176,10 +187,7 @@ export class ChannelBoardStore {
   listCards(): BoardCardRow[] {
     const rows = this.db
       .prepare(
-        `SELECT id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
-                released, cancelled_at, completed_at, request_message_id, submission_id,
-                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
-                created_at, updated_at
+        `SELECT ${BOARD_CARD_COLUMNS}
          FROM board_cards
          ORDER BY CASE WHEN parent_id IS NULL THEN 0 ELSE 1 END, rank ASC, created_at ASC`,
       )
@@ -187,13 +195,115 @@ export class ChannelBoardStore {
     return rows.map(decodeBoardCardRow);
   }
 
+  listActiveCards(): BoardCardRow[] {
+    const rows = this.db
+      .prepare(
+        `SELECT ${BOARD_CARD_COLUMNS}
+         FROM board_cards
+         WHERE (completed_at IS NULL AND cancelled_at IS NULL)
+            OR parent_id IN (
+              SELECT id FROM board_cards WHERE parent_id IS NULL AND completed_at IS NULL AND cancelled_at IS NULL
+            )
+         ORDER BY CASE WHEN parent_id IS NULL THEN 0 ELSE 1 END, rank ASC, created_at ASC`,
+      )
+      .all();
+    return rows.map(decodeBoardCardRow);
+  }
+
+  listCardsByIds(ids: readonly string[]): BoardCardRow[] {
+    if (ids.length === 0) return [];
+    const rows = this.db
+      .prepare(
+        `SELECT ${BOARD_CARD_COLUMNS}
+         FROM board_cards
+         WHERE id IN (SELECT value FROM json_each(?))
+         ORDER BY CASE WHEN parent_id IS NULL THEN 0 ELSE 1 END, rank ASC, created_at ASC`,
+      )
+      .all(JSON.stringify(ids));
+    return rows.map(decodeBoardCardRow);
+  }
+
+  listSubtasksOfParents(parentIds: readonly string[]): BoardCardRow[] {
+    if (parentIds.length === 0) return [];
+    const rows = this.db
+      .prepare(
+        `SELECT ${BOARD_CARD_COLUMNS}
+         FROM board_cards
+         WHERE parent_id IN (SELECT value FROM json_each(?))
+         ORDER BY rank ASC, created_at ASC`,
+      )
+      .all(JSON.stringify(parentIds));
+    return rows.map(decodeBoardCardRow);
+  }
+
+  countDoneTopLevelByChannel(): Map<string, number> {
+    const rows = this.db
+      .prepare(
+        `SELECT channel_id, COUNT(*) AS count
+         FROM board_cards
+         WHERE parent_id IS NULL AND cancelled_at IS NULL AND completed_at IS NOT NULL
+         GROUP BY channel_id`,
+      )
+      .all();
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      if (isDynamicRecord(row)) {
+        counts.set(readString(row.channel_id, "channel_id"), readNumber(row.count, "count"));
+      }
+    }
+    return counts;
+  }
+
+  listDoneTopLevelPage(after: DoneCardCursor | null, limit: number): BoardCardRow[] {
+    if (limit <= 0) return [];
+    const rows =
+      after === null
+        ? this.db
+            .prepare(
+              `SELECT ${BOARD_CARD_COLUMNS}
+               FROM board_cards
+               WHERE parent_id IS NULL AND cancelled_at IS NULL AND completed_at IS NOT NULL
+               ORDER BY completed_at DESC, updated_at DESC, id DESC
+               LIMIT ?`,
+            )
+            .all(limit)
+        : this.db
+            .prepare(
+              `SELECT ${BOARD_CARD_COLUMNS}
+               FROM board_cards
+               WHERE parent_id IS NULL
+                 AND cancelled_at IS NULL
+                 AND completed_at IS NOT NULL
+                 AND (
+                   completed_at < ?1
+                   OR (completed_at = ?1 AND updated_at < ?2)
+                   OR (completed_at = ?1 AND updated_at = ?2 AND id < ?3)
+                 )
+               ORDER BY completed_at DESC, updated_at DESC, id DESC
+               LIMIT ?4`,
+            )
+            .all(after.completedAt, after.updatedAt, after.id, limit);
+    return rows.map(decodeBoardCardRow);
+  }
+
+  listRecentCancelledTopLevel(limit: number): BoardCardRow[] {
+    if (limit <= 0) return [];
+    const rows = this.db
+      .prepare(
+        `SELECT ${BOARD_CARD_COLUMNS}
+         FROM board_cards
+         WHERE parent_id IS NULL AND cancelled_at IS NOT NULL
+         ORDER BY cancelled_at DESC, updated_at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(limit);
+    return rows.map(decodeBoardCardRow);
+  }
+
   getCard(id: string): BoardCardRow | null {
     const row = this.db
       .prepare(
-        `SELECT id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
-                released, cancelled_at, completed_at, request_message_id, submission_id,
-                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
-                created_at, updated_at
+        `SELECT ${BOARD_CARD_COLUMNS}
          FROM board_cards
          WHERE id = ?`,
       )
@@ -204,10 +314,7 @@ export class ChannelBoardStore {
   listSubtasks(parentId: string): BoardCardRow[] {
     const rows = this.db
       .prepare(
-        `SELECT id, parent_id, title, description, channel_id, start_at, due_at, tags_json, rank,
-                released, cancelled_at, completed_at, request_message_id, submission_id,
-                dispatch_error, dispatch_error_kind, external, created_by_person_id, created_by_name,
-                created_at, updated_at
+        `SELECT ${BOARD_CARD_COLUMNS}
          FROM board_cards
          WHERE parent_id = ?
          ORDER BY rank ASC, created_at ASC`,
@@ -299,6 +406,23 @@ export class ChannelBoardStore {
   origins(): Map<string, BoardCardOrigin> {
     const origins = new Map<string, BoardCardOrigin>();
     for (const row of this.db.prepare("SELECT card_id, dedupe_key, source_json FROM board_card_sources").all()) {
+      if (!isDynamicRecord(row)) continue;
+      origins.set(readString(row.card_id, "card_id"), {
+        dedupeKey: readString(row.dedupe_key, "dedupe_key"),
+        source: decodeSource(readNullableString(row.source_json, "source_json")),
+      });
+    }
+    return origins;
+  }
+
+  originsForCards(cardIds: readonly string[]): Map<string, BoardCardOrigin> {
+    const origins = new Map<string, BoardCardOrigin>();
+    if (cardIds.length === 0) return origins;
+    for (const row of this.db
+      .prepare(
+        "SELECT card_id, dedupe_key, source_json FROM board_card_sources WHERE card_id IN (SELECT value FROM json_each(?))",
+      )
+      .all(JSON.stringify(cardIds))) {
       if (!isDynamicRecord(row)) continue;
       origins.set(readString(row.card_id, "card_id"), {
         dedupeKey: readString(row.dedupe_key, "dedupe_key"),

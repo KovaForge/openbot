@@ -209,38 +209,85 @@ describe("ChannelBoardService (OBIP006)", () => {
 
     getChannel.mockClear();
     tasksOfRequests.mockClear();
-    const [full] = h.board.snapshot(h.actor).cards;
-    expect(linkedMessages).toHaveBeenCalledTimes(1);
+    const [boardViewCard] = h.board.snapshot(h.actor).cards;
+    expect(linkedMessages).not.toHaveBeenCalled();
     expect(tasksOfRequests).toHaveBeenCalledTimes(1);
     expect(getChannel.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(boardViewCard?.lastUpdate).toBeNull();
+    expect(boardViewCard?.evidenceLinks).toEqual([]);
+    expect(boardViewCard?.parts.map((part) => part.taskId)).toEqual([task.id]);
 
     const [cached] = h.board.snapshot(h.actor).cards;
-    expect(linkedMessages).toHaveBeenCalledTimes(1);
+    expect(linkedMessages).not.toHaveBeenCalled();
     expect(tasksOfRequests).toHaveBeenCalledTimes(1);
-    expect(cached).toEqual(full);
+    expect(cached).toEqual(boardViewCard);
 
-    expect(full?.lastUpdate).toBe("Finished the work.");
-    expect(full?.evidenceLinks).toEqual([
+    const details = h.board.cardDetails(card.id, h.actor);
+    expect(linkedMessages).toHaveBeenCalledTimes(1);
+    expect(details.card.lastUpdate).toBe("Finished the work.");
+    expect(details.card.evidenceLinks).toEqual([
       { label: "the plan", url: "https://example.com/plan" },
       { label: "https://example.com/log", url: "https://example.com/log" },
     ]);
-    expect(full?.parts.map((part) => part.taskId)).toEqual([task.id]);
+    expect(details.card.parts.map((part) => part.taskId)).toEqual([task.id]);
     expect(notice?.lastUpdate).toBeNull();
     expect(notice?.evidenceLinks).toEqual([]);
     expect(imported?.lastUpdate).toBeNull();
     expect(imported?.evidenceLinks).toEqual([]);
     expect(listed?.lastUpdate).toBeNull();
     expect(boardListed?.lastUpdate).toBeNull();
-    if (!full || !imported) throw new Error("The card is missing.");
-    // The notice baseline and the cards that an API returns carry the same details as the full Board.
+    if (!imported) throw new Error("The card is missing.");
     const [baseline] = h.board.noticeCards(true);
     const [returned] = h.board.withDetails([imported]);
-    for (const card of [baseline, returned]) {
-      expect(card?.lastUpdate).toBe(full.lastUpdate);
-      expect(card?.evidenceLinks).toEqual(full.evidenceLinks);
+    for (const item of [baseline, returned]) {
+      expect(item?.lastUpdate).toBe(details.card.lastUpdate);
+      expect(item?.evidenceLinks).toEqual(details.card.evidenceLinks);
     }
     expect(messages).not.toHaveBeenCalled();
     expect(tasks).not.toHaveBeenCalled();
+  });
+
+  it("paginates Done cards in newest-first order, keeps My Day Done cards, and loads details on demand", async () => {
+    const h = await createHarness({ initialNow: "2027-01-02T10:00:00.000Z" });
+    const visibleChannel = await h.createChannel("Visible");
+    const hiddenChannel = await h.createChannel("Hidden");
+
+    const doneIds: string[] = [];
+    for (let i = 0; i < 7; i += 1) {
+      h.setNow(`2027-01-02T0${i}:00:00.000Z`);
+      const channelId = i % 3 === 0 ? hiddenChannel.id : visibleChannel.id;
+      const created = await Effect.runPromise(
+        h.board.create({ title: `Done ${i}`, description: "", channelId, released: false }, h.actor),
+      );
+      await Effect.runPromise(h.board.update({ cardId: created.id, completed: true }, h.actor));
+      doneIds.push(created.id);
+    }
+    const activeCard = await Effect.runPromise(
+      h.board.create({ title: "Active", description: "", channelId: visibleChannel.id, released: false }, h.actor),
+    );
+    const oldestVisibleId = doneIds[1];
+    const hiddenDoneId = doneIds[0];
+    if (!oldestVisibleId || !hiddenDoneId) throw new Error("Missing seeded done card IDs.");
+    await Effect.runPromise(h.board.setMyDay({ cardId: oldestVisibleId, inMyDay: true }, h.actor));
+
+    const onlyVisible = (channelId: string) => channelId !== hiddenChannel.id;
+    const snap = h.board.snapshot(h.actor, { doneLimit: 2, includeCancelled: false, channelVisible: onlyVisible });
+    expect(snap.doneTotalCount).toBe(4);
+    expect(snap.doneHasMore).toBe(true);
+    expect(snap.doneNextCursor).toBe(doneIds[4]);
+    expect(snap.cards.some((card) => card.id === activeCard.id)).toBe(true);
+    expect(snap.cards.some((card) => card.id === oldestVisibleId && card.inMyDay)).toBe(true);
+    expect(snap.cards.every((card) => card.channelId === visibleChannel.id)).toBe(true);
+
+    const page2 = h.board.donePage(h.actor, { after: snap.doneNextCursor, limit: 2 }, { channelVisible: onlyVisible });
+    expect(page2.cards.map((card) => card.id)).toEqual([doneIds[2], doneIds[1]]);
+    expect(page2.hasMore).toBe(false);
+    expect(page2.nextCursor).toBeNull();
+    expect(page2.totalCount).toBe(4);
+
+    expect(() => h.board.cardDetails(hiddenDoneId, h.actor, { channelVisible: onlyVisible })).toThrow();
+    const visibleDetails = h.board.cardDetails(oldestVisibleId, h.actor, { channelVisible: onlyVisible });
+    expect(visibleDetails.card.id).toBe(oldestVisibleId);
   });
 
   it("lists one channel with a subtask that is in another channel", async () => {
@@ -310,6 +357,9 @@ describe("ChannelBoardService (OBIP006)", () => {
     const insertTask = db.prepare(
       "INSERT INTO projection_channel_tasks (task_id, channel_id, task_json) VALUES (?, ?, ?)",
     );
+    const updateChannelTasksDone = db.prepare(
+      "UPDATE projection_channel_tasks SET task_json = json_set(task_json, '$.state', 'completed') WHERE channel_id = ? AND json_extract(task_json, '$.requestMessageId') = ?",
+    );
     const insertMessage = db.prepare(
       "INSERT INTO projection_channel_messages (channel_id, message_id, sequence, message_json) VALUES (?, ?, ?, ?)",
     );
@@ -321,12 +371,18 @@ describe("ChannelBoardService (OBIP006)", () => {
       if (!template || !message) throw new Error("Missing seeded template.");
       return { channelId, template, message };
     });
+    const DONE_CARDS = 80;
+    const doneCardIds = new Set(seededCards.slice(0, DONE_CARDS).map((card) => card.id));
     withTransaction(db, () => {
       const filler = "Progress detail for scale fixture. ".repeat(12);
       for (const [c, { channelId, template, message }] of templates.entries()) {
         const own = seededCards.filter((card) => card.channelId === channelId);
         const cardTasks = new Map<string, string>();
         for (const [index, card] of own.entries()) {
+          const isDone = doneCardIds.has(card.id);
+          if (isDone && card.requestMessageId) {
+            updateChannelTasksDone.run(channelId, card.requestMessageId);
+          }
           const taskId = `scale-task-${c}-${index}`;
           cardTasks.set(card.id, taskId);
           insertTask.run(
@@ -336,7 +392,7 @@ describe("ChannelBoardService (OBIP006)", () => {
               ...template,
               id: taskId,
               rootTaskId: taskId,
-              state: "completed",
+              state: isDone ? "completed" : "running",
               requestMessageId: card.requestMessageId,
             }),
           );
@@ -377,6 +433,8 @@ describe("ChannelBoardService (OBIP006)", () => {
       }
     });
 
+    h.board.reconcileCompletions();
+
     const getChannel = vi.spyOn(h.channels.store, "get");
     const messages = vi.spyOn(h.channels.store, "messages");
     const tasks = vi.spyOn(h.channels.store, "tasks");
@@ -387,15 +445,37 @@ describe("ChannelBoardService (OBIP006)", () => {
     const elapsedMs = performance.now() - startedAt;
 
     expect(elapsedMs).toBeLessThan(200);
-    expect(snapshot.cards).toHaveLength(CARDS);
+    expect(snapshot.cards).toHaveLength(CARDS - DONE_CARDS + 50);
+    expect(snapshot.doneTotalCount).toBe(DONE_CARDS);
+    expect(snapshot.doneHasMore).toBe(true);
     expect(getChannel.mock.calls.length).toBeLessThanOrEqual(CHANNELS * 2);
-    expect(linkedMessages).toHaveBeenCalledTimes(1);
+    expect(linkedMessages).not.toHaveBeenCalled();
     expect(messages).not.toHaveBeenCalled();
     expect(tasks).not.toHaveBeenCalled();
     for (const card of snapshot.cards) {
-      expect(card.lastUpdate).toBe(expectedUpdate.get(card.id));
-      expect(card.evidenceLinks).toEqual(expectedLinks.get(card.id) ?? []);
+      expect(card.lastUpdate).toBeNull();
+      expect(card.evidenceLinks).toEqual([]);
     }
+
+    const walkedDoneIds = new Set(snapshot.cards.filter((card) => card.status === "done").map((card) => card.id));
+    let cursor = snapshot.doneNextCursor ?? null;
+    while (cursor) {
+      const page = h.board.donePage(h.actor, { after: cursor, limit: 50 });
+      for (const card of page.cards) walkedDoneIds.add(card.id);
+      cursor = page.hasMore ? page.nextCursor : null;
+    }
+    expect(walkedDoneIds.size).toBe(DONE_CARDS);
+    expect(linkedMessages).not.toHaveBeenCalled();
+
+    const sampleActive = snapshot.cards.find((card) => card.status !== "done");
+    const sampleDone = snapshot.cards.find((card) => card.status === "done");
+    if (!sampleActive || !sampleDone) throw new Error("Expected both active and done cards.");
+    for (const card of [sampleActive, sampleDone]) {
+      const details = h.board.cardDetails(card.id, h.actor);
+      expect(details.card.lastUpdate).toBe(expectedUpdate.get(card.id));
+      expect(details.card.evidenceLinks).toEqual(expectedLinks.get(card.id) ?? []);
+    }
+    expect(linkedMessages).toHaveBeenCalledTimes(2);
   });
 
   it("validates dates, edits before dispatch, cancels cleanly, and stays idle when nothing is scheduled", async () => {
