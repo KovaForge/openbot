@@ -407,6 +407,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Pokaż stronę CRM właścicielom i administratorom, pozwól agentom czytać CRM i synchronizuj Stripe. Po wyłączeniu dane zostają.",
+  "server.settings.sideThreads": "Wątki boczne",
+  "server.settings.sideThreadsDescription":
+    "Pozwala ludziom i agentom rozpoczynać wątki obok głównego czatu. Wyłącz, aby cała praca pozostała w czatach i kanałach.",
+  "server.settings.sideThreadsLoadFailed": "Nie udało się wczytać ustawienia wątków bocznych.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Pokaż App Studio wszystkim członkom tego serwera. Mogą tam tworzyć aplikacje na czacie. Po wyłączeniu aplikacje zostają. Członkowie na innych komputerach zobaczą zmianę po ponownym połączeniu.",

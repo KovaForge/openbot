@@ -795,6 +795,8 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "Cet agent a {count} fils ouverts. Archivez un fil, puis lancez-en ou restaurez-en un autre.",
   "error.backend.threadRemoteUnsupported": "Les fils sont disponibles uniquement pour les agents de cet ordinateur.",
+  "error.backend.sideThreadsOff":
+    "Les fils secondaires sont désactivés sur ce serveur. Envoyez votre message dans la discussion.",
   "error.backend.branchSourceBusy": "Arrêtez le tour en cours avant de créer une branche de ce chat.",
   "error.backend.branchMessageNotFound":
     "Vous pouvez créer une branche uniquement à partir d'une réponse terminée de l'agent.",

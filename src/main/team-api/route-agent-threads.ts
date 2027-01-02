@@ -275,6 +275,8 @@ export async function routeAgentThreadBranches(
   const failure = branched.failure;
   if (failure._tag === "AgentTaskBranchFailed") {
     switch (failure.reason) {
+      case "disabled":
+        throw new HttpError(409, sourceText("error.backend.sideThreadsOff"));
       case "source-not-found":
         throw new HttpError(404, sourceText("error.backend.threadNotFound"));
       case "message-not-found":

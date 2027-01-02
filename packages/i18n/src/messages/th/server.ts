@@ -374,6 +374,9 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "แสดงหน้า CRM ให้เจ้าของและผู้ดูแล ให้เอเจนต์อ่าน CRM และซิงค์ Stripe เมื่อปิด ข้อมูลจะยังคงอยู่",
+  "server.settings.sideThreads": "เธรดข้างเคียง",
+  "server.settings.sideThreadsDescription": "อนุญาตให้ผู้คนและเอเจนต์เริ่มเธรดข้างแชตหลัก ปิดเพื่อให้งานทั้งหมดอยู่ในแชตและช่อง",
+  "server.settings.sideThreadsLoadFailed": "โหลดการตั้งค่าเธรดข้างเคียงไม่ได้",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "แสดง App Studio ให้สมาชิกทุกคนของเซิร์ฟเวอร์นี้ สมาชิกสร้างแอปผ่านแชทได้ เมื่อปิด แอปจะยังคงอยู่ สมาชิกบนคอมพิวเตอร์เครื่องอื่นจะเห็นการเปลี่ยนแปลงเมื่อเชื่อมต่ออีกครั้ง",

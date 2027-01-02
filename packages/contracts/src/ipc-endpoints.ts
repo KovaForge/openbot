@@ -802,6 +802,7 @@ import type {
 import type { ServerAuditLog } from "./ipc-server-audit";
 import type { ServerRecap, ServerRecapRequest } from "./ipc-server-recap";
 import type { DeleteSharedTableInput, ReadSharedTableInput, SharedTable, SharedTablePage } from "./ipc-shared-tables";
+import type { SideThreadsSetting } from "./ipc-side-threads";
 import type { SidebarLayoutAction, SidebarLayoutSnapshot } from "./ipc-sidebar-layout";
 import type { SetSidebarPinsInput, SidebarPinsSnapshot } from "./ipc-sidebar-pins";
 import type {
@@ -1832,6 +1833,8 @@ export const IPC_ENDPOINTS = {
     ),
     getAppStudio: scopedQuery<AppStudioSetting, "required">()("host-admin:get-app-studio"),
     setAppStudio: scopedRequest<boolean, AppStudioSetting, "required">()("host-admin:set-app-studio"),
+    getSideThreads: scopedQuery<SideThreadsSetting, "required">()("host-admin:get-side-threads"),
+    setSideThreads: scopedRequest<boolean, SideThreadsSetting, "required">()("host-admin:set-side-threads"),
     getPromptSuggestions: scopedQuery<PromptSuggestionsSetting, "required">()("host-admin:get-prompt-suggestions"),
     setPromptSuggestions: scopedRequest<boolean, PromptSuggestionsSetting, "required">()(
       "host-admin:set-prompt-suggestions",

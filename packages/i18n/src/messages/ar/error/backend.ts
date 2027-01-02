@@ -742,6 +742,7 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "لدى هذا الوكيل {count} سلاسل مفتوحة. أرشف سلسلة، ثم ابدأ سلسلة أخرى أو استعدها.",
   "error.backend.threadRemoteUnsupported": "السلاسل متاحة فقط للوكلاء على هذا الحاسوب.",
+  "error.backend.sideThreadsOff": "المحادثات الجانبية متوقفة على هذا الخادم. أرسل رسالتك في الدردشة.",
   "error.backend.branchSourceBusy": "أوقف الدور الحالي قبل تفريع هذه الدردشة.",
   "error.backend.branchMessageNotFound": "يمكنك التفريع فقط من إجابة مكتملة للوكيل.",
   "error.backend.branchRemoteUnsupported": "التفريعات متاحة فقط للوكلاء على هذا الحاسوب.",

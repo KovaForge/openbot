@@ -168,6 +168,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     backgroundCompaction: boolean;
     appStudio: boolean;
     promptSuggestions: boolean;
+    sideThreads: boolean;
     mediaApprovalCredits: MediaApprovalCreditsSetting;
     claudeCompactWindow: number | null;
     contextCompactionSizes: ContextCompactionSize[];
@@ -194,6 +195,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
     backgroundCompaction: false,
     appStudio: true,
     promptSuggestions: true,
+    sideThreads: true,
     mediaApprovalCredits: DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING,
     claudeCompactWindow: null,
     contextCompactionSizes: [],
@@ -282,6 +284,7 @@ function profile(name: string, disk?: { freeBytes: number; dataBytes?: number })
       backgroundCompaction: preference("backgroundCompaction"),
       appStudio: preference("appStudio"),
       promptSuggestions: preference("promptSuggestions"),
+      sideThreads: preference("sideThreads"),
       mediaApprovalCredits: preference("mediaApprovalCredits"),
       claudeCompactWindow: preference("claudeCompactWindow"),
       contextCompactionSizes: preference("contextCompactionSizes"),
@@ -1256,6 +1259,7 @@ try {
     backgroundCompaction: true,
     appStudio: false,
     promptSuggestions: false,
+    sideThreads: false,
     mediaApprovalCredits: {
       agents: false,
       askWhenBlocked: false,

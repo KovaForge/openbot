@@ -807,6 +807,7 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "Agen ini memiliki {count} utas terbuka. Arsipkan satu utas, lalu mulai atau pulihkan utas lain.",
   "error.backend.threadRemoteUnsupported": "Utas hanya tersedia untuk agen di komputer ini.",
+  "error.backend.sideThreadsOff": "Utas sampingan dimatikan di server ini. Kirim pesan Anda di obrolan.",
   "error.backend.branchSourceBusy": "Hentikan giliran saat ini sebelum membuat cabang obrolan.",
   "error.backend.branchMessageNotFound": "Anda hanya dapat membuat cabang dari jawaban agen yang sudah selesai.",
   "error.backend.branchRemoteUnsupported": "Cabang hanya tersedia untuk agen di komputer ini.",

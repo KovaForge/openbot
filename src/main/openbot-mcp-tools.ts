@@ -66,6 +66,7 @@ export interface OpenBotMcpOptions {
     | "isDeletingAgent"
     | "startTask"
     | "sendMessage"
+    | "allowsSideThreads"
     | "providerUnavailable"
     | "failureReasons"
     | "stopTask"
@@ -353,6 +354,8 @@ export function openBotMcpToolServer(
     if (old && old.text !== text) return refused("request_conflict");
     if (!old) {
       if (prior) return refused("outcome_unknown");
+      if (!agents.allowsSideThreads())
+        return refused("side_threads_off", "Side threads are turned off on this OpenBot server. Nothing was sent.");
       if (existing && agents.taskWaitsForPerson(target, existing.taskId)) return refused("waiting_for_person");
       const usage = access.usage(senderId);
       if (usage.used >= grant.runsPerHour) return refused("rate_limited");

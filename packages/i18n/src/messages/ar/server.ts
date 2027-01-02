@@ -431,6 +431,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "اعرض صفحة CRM للمالكين والمسؤولين، واسمح للوكلاء بقراءة CRM، وزامن Stripe. عند إيقافه تبقى البيانات.",
+  "server.settings.sideThreads": "المحادثات الجانبية",
+  "server.settings.sideThreadsDescription":
+    "السماح للأشخاص والوكلاء ببدء محادثات بجانب الدردشة الرئيسية. أوقف هذا لإبقاء كل العمل في الدردشات والقنوات.",
+  "server.settings.sideThreadsLoadFailed": "تعذّر تحميل إعداد المحادثات الجانبية.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "اعرض App Studio لجميع أعضاء هذا الخادم. يمكنهم صنع التطبيقات عبر الدردشة. عند إيقافه تبقى التطبيقات. يرى الأعضاء على أجهزة الكمبيوتر الأخرى التغيير عندما يتصلون مرة أخرى.",

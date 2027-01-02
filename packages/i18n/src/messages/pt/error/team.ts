@@ -201,6 +201,8 @@ export const messages = {
     "Esta conexão não oferece suporte à compactação antes de o cache expirar.",
   "error.team.appStudioUnsupported": "Esta conexão não oferece suporte à configuração do App Studio.",
   "error.team.backgroundCompactionUnsupported": "Esta conexão não oferece suporte à compactação em segundo plano.",
+  "error.team.sideThreadsUnsupported":
+    "Para alterar os tópicos paralelos, execute openbot-cli setting set sideThreads on|off no computador do servidor e reabra a aplicação.",
   "error.team.promptSuggestionsUnsupported": "Esta conexão não oferece suporte a sugestões da próxima mensagem.",
   "error.team.mediaApprovalCreditsUnsupported": "Esta conexão não oferece suporte ao limite de aprovação de créditos.",
   "error.team.mediaApprovalCreditsInvalid": "Digite um número inteiro de créditos de 0 a 100.000.",

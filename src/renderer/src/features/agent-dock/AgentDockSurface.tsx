@@ -28,6 +28,7 @@ import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { windowExtent, windowShape } from "../../window-shape";
+import { sideThreadsOn, watchSideThreads } from "../agent-tasks/side-threads-switch";
 import { importPastedFiles } from "../conversation/stores/composer-actions";
 import { openScreenAsk } from "../screen-ask/screen-ask-preference";
 import { reportUnsavedWork } from "../updates/unsaved-work";
@@ -543,6 +544,7 @@ export function AgentDockSurface() {
     if (server && presentation()?.canAskScreen) return (agentId: string) => openScreenAsk(server, agentId);
   };
   const voice = createAgentDockVoice(() => serverId() ?? "");
+  watchSideThreads(() => serverId() ?? undefined);
   createEffect(serverId, (server) => {
     if (server === null) setUnsavedDraft(false);
     untrack(voice.onCancel);
@@ -663,8 +665,11 @@ export function AgentDockSurface() {
             onOpenThread={(seat, threadId) =>
               void perform({ type: "open-thread", serverId: server, agentId: seat.id, threadId }).catch(() => undefined)
             }
-            onNewThread={(seat) =>
-              void perform({ type: "new-thread", serverId: server, agentId: seat.id }).catch(() => undefined)
+            onNewThread={
+              sideThreadsOn(server)
+                ? (seat) =>
+                    void perform({ type: "new-thread", serverId: server, agentId: seat.id }).catch(() => undefined)
+                : undefined
             }
             answers={answersFor(server)}
             agents={agents()}

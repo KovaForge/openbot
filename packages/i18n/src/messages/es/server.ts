@@ -398,6 +398,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Muestra la página del CRM a propietarios y administradores, permite que los agentes lean el CRM y sincroniza Stripe. Al desactivarlo, los datos se conservan.",
+  "server.settings.sideThreads": "Hilos secundarios",
+  "server.settings.sideThreadsDescription":
+    "Permite que personas y agentes inicien hilos junto al chat principal. Desactívalo para que todo el trabajo se quede en chats y canales.",
+  "server.settings.sideThreadsLoadFailed": "No se pudo cargar el ajuste de hilos secundarios.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Muestra App Studio a todos los miembros de este servidor. Pueden crear apps por chat. Al desactivarlo, las apps se conservan. Los miembros en otros ordenadores ven el cambio cuando se conectan de nuevo.",

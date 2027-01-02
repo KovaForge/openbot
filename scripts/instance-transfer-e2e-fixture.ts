@@ -182,6 +182,7 @@ export function emptyInstanceTransferService(
     backgroundCompaction: preference("backgroundCompaction", false),
     appStudio: preference("appStudio", true),
     promptSuggestions: preference("promptSuggestions", true),
+    sideThreads: preference("sideThreads", true),
     mediaApprovalCredits: preference("mediaApprovalCredits", DEFAULT_MEDIA_APPROVAL_CREDITS_SETTING),
     claudeCompactWindow: preference<number | null>("claudeCompactWindow", null),
     contextCompactionSizes: preference<ContextCompactionSize[]>("contextCompactionSizes", []),

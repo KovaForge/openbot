@@ -400,6 +400,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Affiche la page CRM aux propriétaires et administrateurs, permet aux agents de lire le CRM et synchronise Stripe. Si vous le désactivez, les données restent.",
+  "server.settings.sideThreads": "Fils secondaires",
+  "server.settings.sideThreadsDescription":
+    "Autorise les personnes et les agents à ouvrir des fils à côté de la discussion principale. Désactivez pour garder tout le travail dans les discussions et les canaux.",
+  "server.settings.sideThreadsLoadFailed": "Impossible de charger le réglage des fils secondaires.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Affiche App Studio à tous les membres de ce serveur. Ils peuvent créer des apps par chat. Si vous le désactivez, les apps restent. Les membres sur d’autres ordinateurs voient le changement à leur prochaine connexion.",

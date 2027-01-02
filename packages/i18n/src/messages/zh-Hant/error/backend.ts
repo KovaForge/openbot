@@ -674,6 +674,7 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "該助手有 {count} 個未歸檔的討論串。請歸檔一個討論串，再啟動或恢復其他討論串。",
   "error.backend.threadRemoteUnsupported": "討論串僅適用於本電腦上的助手。",
+  "error.backend.sideThreadsOff": "此伺服器已關閉支線會話。請在聊天中傳送訊息。",
   "error.backend.branchSourceBusy": "請先停止目前回合，再為此聊天建立分支。",
   "error.backend.branchMessageNotFound": "只能從助手已完成的回答建立分支。",
   "error.backend.branchRemoteUnsupported": "分支僅適用於本電腦上的助手。",

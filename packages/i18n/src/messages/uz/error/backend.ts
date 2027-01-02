@@ -832,6 +832,7 @@ export const messages = {
   "error.backend.threadOpenLimitReached":
     "Ushbu agentda {count} ochiq tarmoq bor. Boshqasini boshlash yoki tiklashdan oldin biror tarmoqni arxivlang.",
   "error.backend.threadRemoteUnsupported": "Tarmoqlar faqat ushbu kompyuterdagi agentlar uchun mavjud.",
+  "error.backend.sideThreadsOff": "Bu serverda yon mavzular o‘chirilgan. Xabaringizni chatda yuboring.",
   "error.backend.branchSourceBusy": "Ushbu chatni ajratishdan oldin joriy bosqichni toʻxtating.",
   "error.backend.branchMessageNotFound": "Faqat agentning tugallangan javobidan ajratishingiz mumkin.",
   "error.backend.branchRemoteUnsupported": "Ajratishlar faqat ushbu kompyuterdagi agentlar uchun mavjud.",

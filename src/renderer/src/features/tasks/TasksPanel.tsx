@@ -82,6 +82,7 @@ export function TasksPanel(props: TasksPanelProps) {
     <TasksView
       {...props}
       source={desktopTasksSource()}
+      startHidden={!threads.startable()}
       failureText={(text) => (props.serverId === LOCAL_SERVER_ID ? text : agentErrorForServer(text, server()))}
       agents={agentList()}
       namedAgents={allProfiles()}

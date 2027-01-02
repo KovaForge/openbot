@@ -187,6 +187,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "החיבור הזה לא תומך בכיווץ לפני שהמטמון פג.",
   "error.team.appStudioUnsupported": "החיבור הזה לא תומך בהגדרת App Studio.",
   "error.team.backgroundCompactionUnsupported": "החיבור הזה לא תומך בכיווץ ברקע.",
+  "error.team.sideThreadsUnsupported":
+    "כדי לשנות את השרשורים הצדדיים, הריצו openbot-cli setting set sideThreads on|off במחשב של השרת ואז פתחו את האפליקציה מחדש.",
   "error.team.promptSuggestionsUnsupported": "החיבור הזה לא תומך בהצעות להודעה הבאה.",
   "error.team.mediaApprovalCreditsUnsupported": "החיבור הזה לא תומך בסף אישור הקרדיטים.",
   "error.team.mediaApprovalCreditsInvalid": "יש להזין מספר שלם של קרדיטים בין 0 ל־100,000.",

@@ -401,6 +401,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Die CRM-Seite für Eigentümer und Admins zeigen, Agenten das CRM lesen lassen und Stripe synchronisieren. Beim Ausschalten bleiben die Daten erhalten.",
+  "server.settings.sideThreads": "Nebenthreads",
+  "server.settings.sideThreadsDescription":
+    "Personen und Agenten dürfen Threads neben dem Hauptchat starten. Ausschalten, damit alle Arbeit in Chats und Kanälen bleibt.",
+  "server.settings.sideThreadsLoadFailed": "Die Einstellung für Nebenthreads konnte nicht geladen werden.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "App Studio allen Mitgliedern dieses Servers zeigen. Sie können dort per Chat Apps machen. Beim Ausschalten bleiben die Apps erhalten. Mitglieder an anderen Computern sehen die Änderung, wenn sie sich neu verbinden.",
