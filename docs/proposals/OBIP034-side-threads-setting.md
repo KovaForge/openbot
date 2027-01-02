@@ -26,6 +26,10 @@ When it is off:
 ## Limits
 
 - The phone app keeps its **New thread** entries. The server refuses the request.
-- The Team protocol already uses all 256 capability names, so the setting has no route of its own. A client
-  of another computer reads it from the two missing features when it connects, and has no switch.
+- A client of another computer has no switch. It reads the setting from the two missing features when it
+  connects, so an open window must reconnect to hide or show the buttons. Change the setting with
+  `openbot-cli setting set sideThreads off` on the computer that runs the server. A switch for connected
+  clients can follow with a fork capability.
+- Outside MCP clients cannot start or continue a task. They get `side_threads_off`.
+- Typing into the thread of an earlier meeting is refused like in any ordinary thread.
 - Agents that use a provider with a restored session can still see the tool. The server refuses the call.

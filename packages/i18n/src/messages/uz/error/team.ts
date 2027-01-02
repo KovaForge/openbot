@@ -214,7 +214,8 @@ export const messages = {
     "Ushbu ulanish kesh muddati tugashidan oldin ixchamlashtirishni qoʻllab-quvvatlamaydi.",
   "error.team.appStudioUnsupported": "Ushbu ulanish App Studio sozlamasini qoʻllab-quvvatlamaydi.",
   "error.team.backgroundCompactionUnsupported": "Ushbu ulanish fon ixchamlashtirishini qoʻllab-quvvatlamaydi.",
-  "error.team.sideThreadsUnsupported": "Yon mavzular sozlamasini server ishlayotgan kompyuterda o‘zgartiring.",
+  "error.team.sideThreadsUnsupported":
+    "Yon mavzularni o‘zgartirish uchun server kompyuterida openbot-cli setting set sideThreads buyrug‘ini bajaring, so‘ng ilovani qayta oching.",
   "error.team.promptSuggestionsUnsupported": "Ushbu ulanish keyingi xabar takliflarini qoʻllab-quvvatlamaydi.",
   "error.team.mediaApprovalCreditsUnsupported": "Ushbu ulanish kredit tasdiqlash cheklovini qoʻllab-quvvatlamaydi.",
   "error.team.mediaApprovalCreditsInvalid": "0 dan 100,000 gacha boʻlgan butun kreditlar sonini kiriting.",

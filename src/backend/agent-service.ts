@@ -13237,6 +13237,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     this.#waits.cancel(agentId, waitId);
   }
 
+  allowsSideThreads(): boolean {
+    return this.#tasks.allowsSideThreads();
+  }
+
   listTasks(agentId: string): AgentTasksSnapshot {
     return this.#tasks.snapshot(agentId);
   }

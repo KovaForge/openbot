@@ -194,7 +194,7 @@ export const messages = {
   "error.team.appStudioUnsupported": "この接続は App Studio の設定に対応していません。",
   "error.team.backgroundCompactionUnsupported": "この接続はバックグラウンド圧縮に対応していません。",
   "error.team.sideThreadsUnsupported":
-    "サイドスレッドの設定は、サーバーを実行しているコンピューターで変更してください。",
+    "サイドスレッドを変更するには、サーバーのコンピューターで openbot-cli setting set sideThreads を実行し、アプリを開き直してください。",
   "error.team.promptSuggestionsUnsupported": "この接続は次のメッセージの提案に対応していません。",
   "error.team.mediaApprovalCreditsUnsupported": "この接続はクレジット確認の上限に対応していません。",
   "error.team.mediaApprovalCreditsInvalid": "0 から 100,000 までの整数でクレジットを入力してください。",

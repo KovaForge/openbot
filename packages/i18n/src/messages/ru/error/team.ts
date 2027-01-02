@@ -201,7 +201,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Это подключение не поддерживает сжатие до истечения кэша.",
   "error.team.appStudioUnsupported": "Это подключение не поддерживает настройку App Studio.",
   "error.team.backgroundCompactionUnsupported": "Это подключение не поддерживает фоновое сжатие.",
-  "error.team.sideThreadsUnsupported": "Измените настройку боковых веток на компьютере, где работает сервер.",
+  "error.team.sideThreadsUnsupported":
+    "Чтобы изменить боковые ветки, выполните openbot-cli setting set sideThreads на компьютере сервера и откройте приложение заново.",
   "error.team.promptSuggestionsUnsupported": "Это подключение не поддерживает подсказки следующего сообщения.",
   "error.team.mediaApprovalCreditsUnsupported": "Это подключение не поддерживает порог подтверждения кредитов.",
   "error.team.mediaApprovalCreditsInvalid": "Введите целое число кредитов от 0 до 100 000.",

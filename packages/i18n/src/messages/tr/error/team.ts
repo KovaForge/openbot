@@ -196,7 +196,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Bu bağlantı önbelleğin süresi dolmadan sıkıştırmayı desteklemiyor.",
   "error.team.appStudioUnsupported": "Bu bağlantı App Studio ayarını desteklemiyor.",
   "error.team.backgroundCompactionUnsupported": "Bu bağlantı arka planda sıkıştırmayı desteklemiyor.",
-  "error.team.sideThreadsUnsupported": "Yan ileti dizisi ayarını sunucuyu çalıştıran bilgisayarda değiştirin.",
+  "error.team.sideThreadsUnsupported":
+    "Yan ileti dizilerini değiştirmek için sunucu bilgisayarında openbot-cli setting set sideThreads komutunu çalıştırın, sonra uygulamayı yeniden açın.",
   "error.team.promptSuggestionsUnsupported": "Bu bağlantı sonraki mesaj önerilerini desteklemiyor.",
   "error.team.mediaApprovalCreditsUnsupported": "Bu bağlantı kredi onay sınırını desteklemiyor.",
   "error.team.mediaApprovalCreditsInvalid": "0 ile 100.000 arasında tam sayı olarak kredi girin.",
