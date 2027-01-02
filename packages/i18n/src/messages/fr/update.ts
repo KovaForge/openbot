@@ -89,4 +89,9 @@ export const messages = {
   "update.required.download": "Télécharger OpenBot",
   "update.required.continue": "Continuer sans mettre à jour",
   "update.required.failed": "La mise à jour ne s’est pas terminée.",
+  "update.installHold.version":
+    "OpenBot retient les nouvelles tâches des agents et des routines pour installer {version}. Les tours en cours se terminent d’abord et vos messages démarrent toujours. La pause prend fin au plus tard à {time}.",
+  "update.installHold.unnamed":
+    "OpenBot retient les nouvelles tâches des agents et des routines pour installer une mise à jour. Les tours en cours se terminent d’abord et vos messages démarrent toujours. La pause prend fin au plus tard à {time}.",
+  "update.installHold.cancel": "Annuler la pause",
 } as const satisfies PartialTranslation<typeof source>;

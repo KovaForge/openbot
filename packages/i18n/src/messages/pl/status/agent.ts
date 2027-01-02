@@ -42,6 +42,8 @@ export const messages = {
     "Pominięto: poprzednie uruchomienie czeka, aż agent skończy inną pracę",
   "status.agent.routineSkippedRunWaitsUsageLimit": "Pominięto: poprzednie uruchomienie czeka na koniec limitu użycia",
   "status.agent.routineSkippedRunWaitsSignIn": "Pominięto: poprzednie uruchomienie czeka na zalogowanie u dostawcy",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Pominięto: poprzednie uruchomienie czeka, aż OpenBot zainstaluje aktualizację",
   "status.agent.routineSkippedRunWaitsComputer":
     "Pominięto: poprzednie uruchomienie czeka na wolne zasoby komputera, na którym działa OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pominięto: poprzednie uruchomienie czeka na uruchomienie dostawcy",

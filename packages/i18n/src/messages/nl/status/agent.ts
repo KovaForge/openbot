@@ -39,6 +39,8 @@ export const messages = {
     "Overgeslagen: de vorige uitvoering wacht tot de gebruikslimiet voorbij is",
   "status.agent.routineSkippedRunWaitsSignIn":
     "Overgeslagen: de vorige uitvoering wacht op aanmelding bij de aanbieder",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Overgeslagen: de vorige run wacht terwijl OpenBot een update installeert",
   "status.agent.routineSkippedRunWaitsComputer":
     "Overgeslagen: de vorige uitvoering wacht op vrije capaciteit op de computer waarop OpenBot draait",
   "status.agent.routineSkippedRunWaitsProvider": "Overgeslagen: de vorige uitvoering wacht tot de aanbieder start",

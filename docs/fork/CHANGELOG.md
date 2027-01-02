@@ -20,6 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
+| [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | In review | No |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
@@ -88,6 +89,16 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | [Safe fork updates with A/B slots and rollback](#safe-fork-updates-with-ab-slots-and-rollback) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [Fork updates instead of stock updates](#fork-updates-instead-of-stock-updates) | [OBIP027](../proposals/OBIP027-fork-updates-packaging-and-distribution.md) | Live | No |
 | [One Linux background service for the server and the desktop app](#one-linux-background-service-for-the-server-and-the-desktop-app) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Live | Open: [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
+
+## Updates install on a busy day
+
+A new build used to wait for a moment when no agent worked, which could take more than a day. Now, after
+2 hours of waiting, OpenBot stops starting new agent and routine turns, lets the running ones finish,
+installs the build, and then starts the held work in order. Your own messages start at once. A line in the
+app says that work is held, and **Cancel hold** starts it again. The hold lasts at most 45 minutes.
+
+- Status: In review
+- OBIP: [OBIP033](../proposals/OBIP033-install-hold.md)
 
 ## Linux desktop client reconnects automatically after a local daemon restart
 

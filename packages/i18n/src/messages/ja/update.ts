@@ -84,4 +84,9 @@ export const messages = {
   "update.required.download": "OpenBot をダウンロード",
   "update.required.continue": "アップデートせずに続ける",
   "update.required.failed": "アップデートが完了しませんでした。",
+  "update.installHold.version":
+    "OpenBot は {version} をインストールするため、新しいエージェントとルーティンの作業を保留しています。実行中のターンは先に完了し、あなたのメッセージは通常どおり開始します。保留は {time} までに終了します。",
+  "update.installHold.unnamed":
+    "OpenBot は更新をインストールするため、新しいエージェントとルーティンの作業を保留しています。実行中のターンは先に完了し、あなたのメッセージは通常どおり開始します。保留は {time} までに終了します。",
+  "update.installHold.cancel": "保留を解除",
 } as const satisfies PartialTranslation<typeof source>;

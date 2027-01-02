@@ -82,4 +82,9 @@ export const messages = {
   "update.required.download": "OpenBot downloaden",
   "update.required.continue": "Doorgaan zonder update",
   "update.required.failed": "De update is niet voltooid.",
+  "update.installHold.version":
+    "OpenBot houdt nieuw werk van agents en routines vast om {version} te installeren. Lopende beurten worden eerst afgerond en je berichten starten gewoon. Het vasthouden eindigt uiterlijk om {time}.",
+  "update.installHold.unnamed":
+    "OpenBot houdt nieuw werk van agents en routines vast om een update te installeren. Lopende beurten worden eerst afgerond en je berichten starten gewoon. Het vasthouden eindigt uiterlijk om {time}.",
+  "update.installHold.cancel": "Vasthouden annuleren",
 } as const satisfies PartialTranslation<typeof source>;

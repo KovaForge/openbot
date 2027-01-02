@@ -6065,6 +6065,7 @@ export async function createApplicationServices({
           }
         : {}),
       turnLimits: hostTurnLimits,
+      installHold: { status: () => service.installHoldStatus(), cancel: () => service.cancelInstallHold() },
       configSync,
       ballast,
       freeResetMode,
@@ -7674,6 +7675,7 @@ export async function createApplicationServices({
           turnLimit: () => hostTurnLimits.turnLimit() ?? hostMemory.turnLimit(),
         },
         userDataPath: app.getPath("userData"),
+        installHold: service,
         onError: (message, error) => logger.warn(message, toLogValue(error)),
       })
     : null;

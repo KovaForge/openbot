@@ -43,6 +43,8 @@ export const messages = {
     "Non exécutée : la dernière exécution attend la fin de la limite d’utilisation",
   "status.agent.routineSkippedRunWaitsSignIn":
     "Non exécutée : la dernière exécution attend une connexion au fournisseur",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Ignorée : la dernière exécution attend pendant qu’OpenBot installe une mise à jour",
   "status.agent.routineSkippedRunWaitsComputer":
     "Non exécutée : la dernière exécution attend de la capacité libre sur l’ordinateur qui exécute OpenBot",
   "status.agent.routineSkippedRunWaitsProvider":

@@ -43,6 +43,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsOtherWork": "ข้าม: การรันครั้งก่อนรอให้งานอื่นของเอเจนต์เสร็จ",
   "status.agent.routineSkippedRunWaitsUsageLimit": "ข้าม: การรันครั้งก่อนรอให้ขีดจำกัดการใช้งานสิ้นสุด",
   "status.agent.routineSkippedRunWaitsSignIn": "ข้าม: การรันครั้งก่อนรอการลงชื่อเข้าใช้ผู้ให้บริการ",
+  "status.agent.routineSkippedRunWaitsInstall": "ข้าม: การรันครั้งก่อนรอระหว่างที่ OpenBot ติดตั้งอัปเดต",
   "status.agent.routineSkippedRunWaitsComputer": "ข้าม: การรันครั้งก่อนรอทรัพยากรว่างบนคอมพิวเตอร์ที่รัน OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "ข้าม: การรันครั้งก่อนรอให้ผู้ให้บริการเริ่มทำงาน",
   "status.agent.routineSkippedUsageLimit": "ข้าม: ถึงขีดจำกัดการใช้งานแล้ว",

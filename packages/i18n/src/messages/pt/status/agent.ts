@@ -40,6 +40,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsOtherWork": "Pulada: a última execução espera outro trabalho do agente terminar",
   "status.agent.routineSkippedRunWaitsUsageLimit": "Pulada: a última execução espera o limite de uso acabar",
   "status.agent.routineSkippedRunWaitsSignIn": "Pulada: a última execução espera um login no provedor",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Ignorada: a última execução aguarda enquanto o OpenBot instala uma atualização",
   "status.agent.routineSkippedRunWaitsComputer":
     "Pulada: a última execução espera capacidade livre no computador que executa o OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Pulada: a última execução espera o provedor iniciar",

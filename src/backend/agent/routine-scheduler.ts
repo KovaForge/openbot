@@ -256,6 +256,7 @@ const QUEUED_RUN_REASONS: Record<string, string> = {
   "provider-failover": "Waiting: the model failed. This run starts when the agent moves to its backup.",
   "backup-wait":
     "Waiting: the provider refused a request because of a rate limit, and the backup model is not ready. This run starts in a few minutes.",
+  "install-hold": "Waiting: OpenBot holds new work to install an update. This run starts after the install.",
   "sign-in": "Waiting: the provider needs sign-in on the computer that runs OpenBot. This run starts after sign-in.",
   "stopped-turn":
     "Waiting: the provider restarts when its running tasks end. This run starts after the other agents finish their turns.",
@@ -269,6 +270,7 @@ function queuedRunSkipReason(hold: string | null): string {
   if (hold === "usage-limit") return sourceText("status.agent.routineSkippedRunWaitsUsageLimit");
   if (hold === "sign-in") return sourceText("status.agent.routineSkippedRunWaitsSignIn");
   if (hold === "machine") return sourceText("status.agent.routineSkippedRunWaitsComputer");
+  if (hold === "install-hold") return sourceText("status.agent.routineSkippedRunWaitsInstall");
   if (hold !== null && PROVIDER_START_HOLDS.has(hold)) return sourceText("status.agent.routineSkippedRunWaitsProvider");
   if (hold !== null && OTHER_WORK_HOLDS.has(hold)) return sourceText("status.agent.routineSkippedRunWaitsOtherWork");
   return sourceText("status.agent.routineSkippedRunQueued");
@@ -982,7 +984,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#routines.keepRunsQueuedBeforeLateRunCheck();
   }
 
-  noteUsageLimitHold(queuedDeliveryIds: readonly string[]): void {
+  keepQueuedRunsWhenLate(queuedDeliveryIds: readonly string[]): void {
     try {
       for (const deliveryId of queuedDeliveryIds) {
         const run = this.#routines.runForDelivery(deliveryId);

@@ -88,4 +88,9 @@ export const messages = {
   "update.required.download": "OpenBot’u indir",
   "update.required.continue": "Güncellemeden devam et",
   "update.required.failed": "Güncelleme tamamlanmadı.",
+  "update.installHold.version":
+    "OpenBot, {version} sürümünü yüklemek için yeni aracı ve rutin işlerini bekletiyor. Süren turlar önce tamamlanır, mesajlarınız yine başlar. Bekletme en geç {time} saatinde biter.",
+  "update.installHold.unnamed":
+    "OpenBot, bir güncelleme yüklemek için yeni aracı ve rutin işlerini bekletiyor. Süren turlar önce tamamlanır, mesajlarınız yine başlar. Bekletme en geç {time} saatinde biter.",
+  "update.installHold.cancel": "Bekletmeyi iptal et",
 } as const satisfies PartialTranslation<typeof source>;

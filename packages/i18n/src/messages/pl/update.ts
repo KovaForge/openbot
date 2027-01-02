@@ -88,4 +88,9 @@ export const messages = {
   "update.required.download": "Pobierz OpenBot",
   "update.required.continue": "Kontynuuj bez aktualizacji",
   "update.required.failed": "Aktualizacja nie została ukończona.",
+  "update.installHold.version":
+    "OpenBot wstrzymuje nową pracę agentów i rutyn, aby zainstalować {version}. Trwające tury najpierw się kończą, a Twoje wiadomości nadal się uruchamiają. Wstrzymanie skończy się najpóźniej o {time}.",
+  "update.installHold.unnamed":
+    "OpenBot wstrzymuje nową pracę agentów i rutyn, aby zainstalować aktualizację. Trwające tury najpierw się kończą, a Twoje wiadomości nadal się uruchamiają. Wstrzymanie skończy się najpóźniej o {time}.",
+  "update.installHold.cancel": "Anuluj wstrzymanie",
 } as const satisfies PartialTranslation<typeof source>;

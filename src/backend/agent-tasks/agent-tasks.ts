@@ -2599,6 +2599,7 @@ export function publicHold(reason: string | null): AgentTaskHold | null {
       return "usage-limit";
     case "agent-client-changing":
     case "provider-failover":
+    case "install-hold":
       return "agent-busy";
     case "machine":
       return "server-busy";

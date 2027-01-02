@@ -107,6 +107,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "Požadavek na plán rutin je neplatný.",
   "error.team.threadQueueUnsupported": "Toto připojení nemůže zobrazit frontu vedlejšího vlákna.",
   "error.team.threadRequestsUnsupported": "Toto připojení nemůže zobrazit požadavky vedlejšího vlákna na jiné agenty.",
+  "error.team.installHoldUnsupported": "Tento server nedokáže pozdržet práci kvůli instalaci.",
   "error.team.hostTurnLimitsUnsupported": "Toto připojení nemůže zobrazit ani změnit limity vláken serveru.",
   "error.team.hostAgentLimitUnsupported": "Toto připojení nemůže zobrazit ani změnit limit agentů serveru.",
   "error.team.usageLimitUnsupported": "Toto připojení nemůže zobrazit ani změnit limity využití agentů.",

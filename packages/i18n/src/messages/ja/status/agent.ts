@@ -36,6 +36,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsOtherWork": "スキップ: 前回の実行はエージェントの他の作業の完了を待っています",
   "status.agent.routineSkippedRunWaitsUsageLimit": "スキップ: 前回の実行は使用上限の解除を待っています",
   "status.agent.routineSkippedRunWaitsSignIn": "スキップ: 前回の実行はプロバイダーへのサインインを待っています",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "スキップ: 前回の実行は OpenBot が更新をインストールする間待機しています",
   "status.agent.routineSkippedRunWaitsComputer":
     "スキップ: 前回の実行は OpenBot を実行しているコンピューターの空きを待っています",
   "status.agent.routineSkippedRunWaitsProvider": "スキップ: 前回の実行はプロバイダーの起動を待っています",

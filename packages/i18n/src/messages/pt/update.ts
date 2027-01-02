@@ -85,4 +85,9 @@ export const messages = {
   "update.required.download": "Baixar o OpenBot",
   "update.required.continue": "Continuar sem atualizar",
   "update.required.failed": "A atualização não terminou.",
+  "update.installHold.version":
+    "O OpenBot está retendo novos trabalhos de agentes e rotinas para instalar {version}. Os turnos em andamento terminam primeiro e suas mensagens continuam sendo iniciadas. A retenção termina até {time}.",
+  "update.installHold.unnamed":
+    "O OpenBot está retendo novos trabalhos de agentes e rotinas para instalar uma atualização. Os turnos em andamento terminam primeiro e suas mensagens continuam sendo iniciadas. A retenção termina até {time}.",
+  "update.installHold.cancel": "Cancelar retenção",
 } as const satisfies PartialTranslation<typeof source>;

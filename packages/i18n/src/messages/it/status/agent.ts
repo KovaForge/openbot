@@ -41,6 +41,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsUsageLimit":
     "Saltata: l'ultima esecuzione attende la fine del limite di utilizzo",
   "status.agent.routineSkippedRunWaitsSignIn": "Saltata: l'ultima esecuzione attende un accesso al provider",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Saltata: l’ultima esecuzione attende mentre OpenBot installa un aggiornamento",
   "status.agent.routineSkippedRunWaitsComputer":
     "Saltata: l'ultima esecuzione attende capacità libera sul computer che esegue OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Saltata: l'ultima esecuzione attende l'avvio del provider",
