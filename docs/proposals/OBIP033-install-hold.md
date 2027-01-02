@@ -24,8 +24,13 @@ lets the running turns end, switches, and starts the held work.
   that agents started, reminders and routine runs wait. The switch also waits for the person's turn.
 - A held routine run is kept when late: it is not skipped or failed. A later occurrence of the same
   routine is skipped while the held run waits, as for any queued run, and says why.
+- A channel task that a person did not ask for gets no assignment during a hold, so it never keeps a
+  person's request waiting. An assignment made before the hold runs as usual.
 - The hold lives in memory. A restart clears it and the queue on disk starts as usual. Order within a
   chat stays as it was.
+- A switch that held work keeps it held until the new version passed its health check. The script writes
+  `install-hold.json` into the data folder after its data copy, removes it after the check and releases
+  the hold. A rollback restores the copy, which has no such file. The file expires after 10 minutes.
 - A running turn that waits for a held turn waits until the limit. Then the held turn starts.
 - After a hold that did not end in a switch, the next one waits 1 hour.
 - The app shows a line to owners and admins of the server, with **Cancel hold**.

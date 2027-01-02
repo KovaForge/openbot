@@ -48,6 +48,10 @@ UID_NOW=$(id -u)
 LOCKED=0
 IDLE_DEADLINE=0
 HELD=0
+# The new version reads this before it starts any work. It is set only for a switch that held work.
+HOLD_FILE=$DATA/install-hold.json
+# The longest that the new version holds work during its health check, should this script die.
+HOLD_TRIAL=600
 
 log() { echo "$*"; }
 fail() {
@@ -373,7 +377,7 @@ wait_idle() {
   local idle=0 n last=""
   while :; do
     in_window || return 1
-    hold_work
+    if delay_active; then release_hold; else hold_work; fi
     n=$(running_turns 2>/dev/null) || n=unknown
     if [ "$n" = 0 ]; then
       idle=$((idle + 1))
@@ -534,6 +538,11 @@ set_trial() {
 }
 
 commit() {
+  if [ -f "$HOLD_FILE" ]; then
+    rm -f "$HOLD_FILE"
+    HELD=1
+    release_hold
+  fi
   write_file "$STATE/current" "$T_SLOT"
   write_file "$STATE/deployed" "$T_REV"
   rm -f "$STATE/staged" "$STATE/trial" "$STATE/rejected" "$STATE/delay_until" "$STATE/proceed" \
@@ -565,6 +574,7 @@ rollback() {
     mv "$STATE/data-prev" "$DATA"
     log "Restored the data from before the switch."
   fi
+  rm -f "$HOLD_FILE"
   prune_failed
   restore_launchers
   point_to "$T_PREV"
@@ -700,6 +710,7 @@ switch() {
   fi
 
   rm -rf "$STATE/data-prev" "$STATE/data-prev.tmp"
+  rm -f "$HOLD_FILE"
   if ! cp -a --reflink=auto "$DATA" "$STATE/data-prev.tmp"; then
     rm -rf "$STATE/data-prev.tmp"
     svc start openbot.service || true
@@ -709,6 +720,9 @@ switch() {
   fi
   mv "$STATE/data-prev.tmp" "$STATE/data-prev"
 
+  if [ "$HELD" = 1 ]; then
+    write_file "$HOLD_FILE" "{\"until\":$((($(date +%s) + HOLD_TRIAL) * 1000)),\"version\":\"$version\"}"
+  fi
   set_trial switched_at "$(date +%s)"
   set_trial phase switching
   if point_to "$slot" && "$INSTALLER" --binary "$(slot_path "$slot")" >/dev/null && svc daemon-reload; then

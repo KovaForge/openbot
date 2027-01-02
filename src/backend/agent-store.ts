@@ -282,6 +282,8 @@ export class AgentStore {
   readonly #agentDefaults: () => AgentDefaults;
   readonly #agentLimit: () => number;
 
+  readonly userDataPath: string;
+
   constructor(
     userDataPath: string,
     homePath: string,
@@ -290,6 +292,7 @@ export class AgentStore {
     openbotRoot = join(homePath, "OpenBot"),
     agentLimit: () => number = () => HOST_AGENT_LIMIT_DEFAULT,
   ) {
+    this.userDataPath = userDataPath;
     this.#statePath = join(userDataPath, LEGACY_AGENTS_STATE_FILE);
     this.#agentsRoot = join(openbotRoot, "Agents");
     this.#legacyAgentsRoot = join(openbotRoot, "Bots");

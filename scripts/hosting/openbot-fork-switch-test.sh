@@ -70,6 +70,7 @@ if [ "$1" = hold ]; then
   cat "$FAKE/hold_answer" 2>/dev/null || echo held=1
   exit 0
 fi
+[ -f "$FAKE_DATA/install-hold.json" ] && echo "$(cat "$S/version")" >>"$FAKE/held_starts"
 [ "$mode" = noanswer ] && exit 1
 echo "version=$(cat "$S/version")"
 if [ "$mode" = signedout ]; then echo account=signed_out; else echo account=signed_in; fi
@@ -779,6 +780,30 @@ done
 kill -TERM "$pid"
 wait "$pid"
 check "hold released on stop" grep -qx "hold release" "$FAKE/holds"
+
+echo "46. A switch that held work keeps it held until the new version passed its check"
+setup hold-trial
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+touch "$FAKE/turn_ends"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >/dev/null
+check "switch exit 0" eq "$?" 0
+check "the new version starts with the hold" grep -qx 0.85.0 "$FAKE/held_starts"
+check "hold file removed" absent "$FAKE_DATA/install-hold.json"
+check "hold released after the check" grep -qx "hold release" "$FAKE/holds"
+
+echo "47. A rollback starts the old version without the hold"
+setup hold-rollback
+fake_appimage "$NEW" 0.85.0 noanswer
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+echo 1 >"$FAKE/busy"
+touch "$FAKE/turn_ends"
+OPENBOT_FORK_HOLD_AFTER=0 OPENBOT_FORK_HOLD_INTERVAL=0.1 OPENBOT_FORK_IDLE_MAX=20 "$SWITCH" switch >/dev/null
+check "switch rolls back" eq "$?" 2
+check "the old version runs" running 0.84.0
+check "the old version starts without the hold" eq "$(grep -cx 0.84.0 "$FAKE/held_starts")" 0
+check "no hold file left" absent "$FAKE_DATA/install-hold.json"
 
 echo
 echo "$passed passed, $failed failed"

@@ -49,8 +49,8 @@ async function fixture() {
   );
   await chmod(executable, 0o755);
   process.env.OPENBOT_CODEX_PATH = executable;
+  const userData = join(root, "user-data");
   const start = async () => {
-    const userData = join(root, "user-data");
     const database = new OpenBotDatabase(userData);
     databases.push(database);
     const store = new AgentStore(userData, join(root, "home"), database);
@@ -68,7 +68,7 @@ async function fixture() {
   // The marks of the sent messages, in the order in which their turns started.
   const started = () =>
     readJsonLines<{ text: string }>(log).flatMap(({ text }) => text.match(/MARK-[a-z0-9]+/gu) ?? []);
-  return { start, started };
+  return { start, started, userData };
 }
 
 const createAgent = async (service: AgentService, name: string) => {
@@ -114,6 +114,64 @@ describe("install hold", () => {
     expect(started()).toEqual(["MARK-person", "MARK-agent1", "MARK-agent2"]);
   });
 
+  it("starts a person's channel request past a held agent request in the same channel", async () => {
+    const { start } = await fixture();
+    const { service } = await start();
+    const sender = await createAgent(service, "Sender");
+    const worker = await createAgent(service, "Worker");
+    const mike = { id: "owner-1", name: "Mike" };
+    await runCauseEffect(
+      service.channels.command(
+        {
+          type: "save",
+          operationId: "create-channel",
+          channelId: "channel-hold",
+          draft: {
+            name: "Work",
+            title: "",
+            instructions: "",
+            members: [{ agentId: worker.id }],
+            leadAgentId: worker.id,
+          },
+        },
+        mike,
+      ),
+    );
+    const states = () => service.channels.store.tasks("channel-hold").map(({ state }) => state);
+
+    service.holdForInstall(HOLD);
+    await runCauseEffect(
+      service.channels.handoff({
+        operationId: "agent-request",
+        channelId: "channel-hold",
+        senderAgentId: sender.id,
+        senderTurnId: "turn-sender",
+        text: "Held request.",
+        recipientAgentIds: [worker.id],
+        sourcePaths: [],
+      }),
+    );
+    await runCauseEffect(
+      service.channels.command(
+        {
+          type: "send",
+          operationId: "person-request",
+          channelId: "channel-hold",
+          text: "Person request.",
+          recipientAgentId: worker.id,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        mike,
+      ),
+    );
+    await waitFor("the person's channel turn ends", () => states()[1] === "completed" || null);
+    expect(states()).toEqual(["queued", "completed"]);
+
+    service.releaseInstallHold();
+    await waitFor("the held channel turn ends", () => states()[0] === "completed" || null);
+  });
+
   it("starts the held work when a person cancels the hold", async () => {
     const { start, started } = await fixture();
     const { service } = await start();
@@ -143,6 +201,31 @@ describe("install hold", () => {
     expect(second.service.installHoldStatus()).toEqual({ hold: null });
     await waitFor("the held turns", () => (started().length === 3 ? true : null));
     expect(started()).toEqual(["MARK-one", "MARK-two", "MARK-three"]);
+  });
+
+  it("keeps held work over the restart of a switch until the script releases the hold", async () => {
+    const { start, started, userData } = await fixture();
+    const first = await start();
+    const sender = await createAgent(first.service, "Sender");
+    const worker = await createAgent(first.service, "Worker");
+    first.service.holdForInstall(HOLD);
+    await runCauseEffect(first.service.sendMessage({ agentId: worker.id, text: "MARK-held" }, teammate(sender.id)));
+    await stopAll();
+    await writeFile(
+      join(userData, "install-hold.json"),
+      JSON.stringify({ until: Date.now() + 60_000, version: "0.99.0" }),
+    );
+
+    const second = await start();
+    expect(second.service.installHoldStatus().hold?.version).toBe("0.99.0");
+    await runCauseEffect(second.service.sendMessage({ agentId: worker.id, text: "MARK-person" }));
+    await waitFor("the person's turn", () => started().includes("MARK-person") || null);
+    await waitFor("the person's turn to end", () => isIdleChat(second.service, worker.id) || null);
+    expect(started()).toEqual(["MARK-person"]);
+
+    second.service.releaseInstallHold();
+    await waitFor("the held turn", () => started().includes("MARK-held") || null);
+    expect(started()).toEqual(["MARK-person", "MARK-held"]);
   });
 
   it("does not skip or fail a routine run that is due during the hold", async () => {

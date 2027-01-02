@@ -626,7 +626,12 @@ export class DrainScheduler {
     return laneChannelId(laneId) === null || this.#channels?.deliveryAnswersPerson(id) !== false;
   }
 
+  hasQueuedMainWork(agentId: string): boolean {
+    return this.#nextQueued(mainLane(agentId)) !== null;
+  }
+
   // During an install hold a message from a person passes the held work in its lane. The held work keeps its order.
+  // Channel work is held before it gets an assignment, so that an assignment never blocks a person's request.
   #nextQueued({ agentId, taskId }: Lane): DeliveryContext | null {
     if (!this.#installHold?.active()) return this.#mailbox.nextQueued(agentId, taskId);
     return this.#mailbox.nextQueued(agentId, taskId, (deliveryId) => this.#startsDuringInstallHold(deliveryId));
@@ -634,7 +639,8 @@ export class DrainScheduler {
 
   #startsDuringInstallHold(deliveryId: string): boolean {
     const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
-    return delivery !== undefined && this.#fromPerson(delivery) && !this.#mailbox.isReminderDelivery(deliveryId);
+    if (delivery === undefined || this.#mailbox.isReminderDelivery(deliveryId)) return false;
+    return this.#fromPerson(delivery) || Boolean(this.#channels?.store.assignmentForDelivery(deliveryId));
   }
 
   #heldForInstall({ agentId, taskId }: Lane): boolean {
@@ -3131,7 +3137,7 @@ export class DrainScheduler {
   });
 
   #nextRunsOnMainThread(agentId: string): boolean {
-    const head = this.#mailbox.nextQueued(agentId, null);
+    const head = this.#nextQueued(mainLane(agentId));
     const agent = this.#store.get(agentId);
     if (!head || !agent || this.#runsInOwnSession(head)) return false;
     return this.#publicThreadId(head, agent.threadId) === agent.threadId;

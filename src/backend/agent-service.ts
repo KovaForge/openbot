@@ -430,7 +430,7 @@ import {
   imageGenerationUsageLimited,
 } from "./agent/image-generation";
 import type { ImageFitter } from "./agent/image-reader";
-import { InstallHold, type InstallHoldAnswer, type InstallHoldRequest } from "./agent/install-hold";
+import { INSTALL_HOLD_FILE, InstallHold, type InstallHoldAnswer, type InstallHoldRequest } from "./agent/install-hold";
 import { InstructionsChanges } from "./agent/instructions-changes";
 import type { LaneModelHooks, LaneModels } from "./agent/lane-models";
 import { LayeredVoice, type ShownVoiceLine } from "./agent/layered-voice";
@@ -3348,11 +3348,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       loadedSnapshot: (threadId) => this.#conversation.loadedExecutionSnapshot(threadId),
       selfStartedOrigins: (turnId) => this.#turn.selfStartedOrigins(turnId),
       channelTurnLimit: (agentId) => this.#drain.channelTurnLimit(agentId),
+      installHoldActive: () => this.#installHold.active(),
       busy: (agentId, channelId) =>
         this.#channelHeld(agentId) ||
         this.#drain.channelTurnFull(agentId, channelId) ||
         (this.#tasks.oneTurnAtATime(agentId) &&
-          (Boolean(this.#conversation.workingSnapshot(agentId)?.activeTurnId || this.#mailbox.nextQueued(agentId)) ||
+          (Boolean(
+            this.#conversation.workingSnapshot(agentId)?.activeTurnId || this.#drain.hasQueuedMainWork(agentId),
+          ) ||
             this.#mailbox.laneActive(agentId, null) ||
             this.#conversation.workingTaskSnapshots(agentId).some((snapshot) => snapshot.activeTurnId))),
       usageLimited: (agentId) => this.#channelHeld(agentId),
@@ -3856,9 +3859,14 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
       mcpTaskAppsAllowed: (agent, threadId) => this.#mcpTaskAppsAllowed(agent, threadId),
       chatGuidance: (...args) => this.followUps.chatGuidance(...args),
     };
-    this.#installHold = new InstallHold(() => {
-      if (!this.#stopping) this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id));
-    });
+    this.#installHold = new InstallHold(
+      () => {
+        if (this.#stopping) return;
+        this.#drain.scheduleDrains(this.#store.list().map((agent) => agent.id));
+        this.channels.installHoldEnded();
+      },
+      join(store.userDataPath, INSTALL_HOLD_FILE),
+    );
     this.#drain = new DrainScheduler({
       installHold: this.#installHold,
       channels: this.channels,
