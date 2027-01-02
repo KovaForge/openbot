@@ -21,7 +21,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | Merged | No |
-| [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | In review | Issue first (needs Board) |
+| [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Merged | Issue first (needs Board) |
 | [A server no longer shows as disconnected after one failed request](#a-server-no-longer-shows-as-disconnected-after-one-failed-request) | None | Merged | No (carried by this fork) |
 | [Linux desktop windows open again while the background service runs](#linux-desktop-windows-open-again-while-the-background-service-runs) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
@@ -112,7 +112,7 @@ app says that work is held, and **Cancel hold** starts it again. The hold lasts 
 newest-first pages of 50 with a "Load more" button (keeping starred My Day Done cards available immediately),
 and a card's latest update and links load only when you open the card.
 
-- Status: In review
+- Status: Merged
 - Upstream PR: Issue first (needs Board).
 
 ## A server no longer shows as disconnected after one failed request
