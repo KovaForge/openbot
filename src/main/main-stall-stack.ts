@@ -26,8 +26,9 @@ const MAIN_STALL_STACK_DEFAULTS: MainStallStackThresholds = {
   runawayRssBytes: 3 * GIB,
   samples: 5,
   sampleGapMs: 1_000,
-  episodeGapMs: 10 * 60_000,
-  maxEpisodes: 3,
+  // A day with many freezes must still be recorded. The file rotates at maxBytes.
+  episodeGapMs: 30_000,
+  maxEpisodes: 200,
   maxBytes: 256 * 1024,
 };
 

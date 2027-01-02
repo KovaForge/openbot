@@ -243,6 +243,43 @@ describe("ChannelBoardService (OBIP006)", () => {
     expect(tasks).not.toHaveBeenCalled();
   });
 
+  it("lists one channel with a subtask that is in another channel", async () => {
+    const h = await createHarness();
+    const home = await h.createChannel("Home");
+    const other = await h.createChannel("Other");
+    const parent = await Effect.runPromise(
+      h.board.create({ title: "Parent", description: "", channelId: home.id }, h.actor),
+    );
+    const child = await Effect.runPromise(
+      h.board.create({ title: "Child", description: "", channelId: other.id, parentId: parent.id }, h.actor),
+    );
+
+    for (const list of [
+      (channelId: string) => h.board.listCards(h.actor, channelId),
+      (channelId: string) => h.board.listChannelCards(channelId, h.actor),
+    ]) {
+      expect(list(home.id)).toMatchObject([{ id: parent.id, subtaskCount: 1 }]);
+      expect(list(other.id)).toMatchObject([{ id: child.id, status: "backlog" }]);
+    }
+  });
+
+  it("does not keep a Board read that a rollback undoes", async () => {
+    const h = await createHarness();
+    const channel = await h.createChannel("Rollback");
+    await Effect.runPromise(h.board.create({ title: "Kept", description: "", channelId: channel.id }, h.actor));
+    const db = h.database.connection;
+
+    expect(() =>
+      withTransaction(db, () => {
+        db.prepare("UPDATE board_cards SET title = ?").run("Undone");
+        expect(h.board.listCards(h.actor)[0]?.title).toBe("Undone");
+        throw new Error("rollback");
+      }),
+    ).toThrow("rollback");
+
+    expect(h.board.listCards(h.actor)[0]?.title).toBe("Kept");
+  });
+
   it("snapshots 50,000 messages and 120 linked cards under 200 ms with identical results", {
     timeout: 60_000,
   }, async () => {

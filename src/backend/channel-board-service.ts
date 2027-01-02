@@ -372,11 +372,13 @@ export class ChannelBoardService implements RoutineDueSource {
   }
 
   listChannelCards(channelId: string, actor: BoardActor): BoardCard[] {
-    return this.#snapshot(actor, false, channelId).cards.filter((card) => card.status !== "cancelled");
+    return this.listCards(actor, channelId).filter((card) => card.status !== "cancelled");
   }
 
   listCards(actor: BoardActor, channelId?: string): BoardCard[] {
-    return this.#snapshot(actor, false, channelId).cards;
+    // A subtask can be in another channel than its parent, so project all cards and then filter.
+    const { cards } = this.#snapshot(actor, false);
+    return channelId ? cards.filter((card) => card.channelId === channelId) : cards;
   }
 
   readonly updateForChannel = Effect.fn("ChannelBoardService.updateForChannel")(function* (
@@ -627,7 +629,7 @@ export class ChannelBoardService implements RoutineDueSource {
   withDetails<T extends BoardCard>(cards: readonly T[]): T[] {
     if (!cards.length) return [];
     const cardIds = new Set(cards.map((card) => card.id));
-    const detailed = this.#snapshot(this.#localActor(), true, undefined, cardIds).cards;
+    const detailed = this.#snapshot(this.#localActor(), true, cardIds).cards;
     const byId = new Map(detailed.map((card) => [card.id, card]));
     return cards.map((card) => {
       const details = byId.get(card.id);
@@ -635,18 +637,18 @@ export class ChannelBoardService implements RoutineDueSource {
     });
   }
 
-  #readSnapshotData(includeDetails: boolean, channelId?: string, cardIds?: ReadonlySet<string>) {
-    const key = `${this.#revision}:${this.#channels.store.databaseChangeToken()}:${channelId ?? ""}`;
+  #readSnapshotData(includeDetails: boolean, cardIds?: ReadonlySet<string>) {
+    const key = `${this.#revision}:${this.#channels.store.databaseChangeToken()}`;
+    // A rolled-back change leaves the key as it is, so a read inside a transaction is neither used nor kept.
+    const cacheable = !cardIds && !this.#channels.store.inTransaction();
     const cached = this.#snapshotReadCache;
-    if (!cardIds && cached && cached.key === key && (!includeDetails || cached.linkedMessages !== null)) {
+    if (cacheable && cached && cached.key === key && (!includeDetails || cached.linkedMessages !== null)) {
       return cached;
     }
     const allRows = this.#store.listCards();
-    const rows = allRows.filter(
-      (row) =>
-        (!channelId || row.channelId === channelId) &&
-        (!cardIds || cardIds.has(row.id) || (row.parentId !== null && cardIds.has(row.parentId))),
-    );
+    const rows = cardIds
+      ? allRows.filter((row) => cardIds.has(row.id) || (row.parentId !== null && cardIds.has(row.parentId)))
+      : allRows;
     const channelMeta = new Map<string, { exists: boolean; archived: boolean; title: string | null }>();
     for (const row of rows) {
       if (channelMeta.has(row.channelId)) continue;
@@ -685,23 +687,14 @@ export class ChannelBoardService implements RoutineDueSource {
         )
       : null;
     const entry = { key, rows, linkedTasks, linkedMessages, channelMeta };
-    if (!cardIds) this.#snapshotReadCache = entry;
+    if (cacheable) this.#snapshotReadCache = entry;
     return entry;
   }
 
-  #snapshot(
-    actor: BoardActor,
-    includeDetails: boolean,
-    channelId?: string,
-    cardIds?: ReadonlySet<string>,
-  ): BoardSnapshot {
+  #snapshot(actor: BoardActor, includeDetails: boolean, cardIds?: ReadonlySet<string>): BoardSnapshot {
     const now = this.#now();
     const nowMs = now.getTime();
-    const { rows, linkedTasks, linkedMessages, channelMeta } = this.#readSnapshotData(
-      includeDetails,
-      channelId,
-      cardIds,
-    );
+    const { rows, linkedTasks, linkedMessages, channelMeta } = this.#readSnapshotData(includeDetails, cardIds);
     const myDay = includeDetails ? this.#store.listMyDay(actor.personId) : new Map<string, string>();
     const origins = includeDetails ? this.#store.origins() : null;
     const byId = new Map(rows.map((row) => [row.id, row]));

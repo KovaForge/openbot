@@ -1535,6 +1535,10 @@ export class ChannelStore {
     return found;
   }
 
+  inTransaction(): boolean {
+    return this.database.connection.isTransaction;
+  }
+
   databaseChangeToken(): string {
     const db = this.database.connection;
     const dataVersion = databaseRow(cachedStatement(db, "PRAGMA data_version").get())?.data_version ?? 0;
