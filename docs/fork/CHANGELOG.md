@@ -21,6 +21,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | Merged | No |
+| [The debugger detaches in the next task](#the-debugger-detaches-in-the-next-task) | None | In review | Maybe |
 | [A server no longer shows as disconnected after one failed request](#a-server-no-longer-shows-as-disconnected-after-one-failed-request) | None | Merged | No (carried by this fork) |
 | [Linux desktop windows open again while the background service runs](#linux-desktop-windows-open-again-while-the-background-service-runs) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
@@ -104,6 +105,14 @@ app says that work is held, and **Cancel hold** starts it again. The hold lasts 
 
 - Status: Merged
 - OBIP: [OBIP033](../proposals/OBIP033-install-hold.md)
+
+## The debugger detaches in the next task
+
+Browser tools now detach the debugger in the next task. They work as before. This may not cover the 07:17
+trigger.
+
+- Status: In review
+- Upstream PR: Maybe
 
 ## A server no longer shows as disconnected after one failed request
 

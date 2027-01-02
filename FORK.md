@@ -1005,3 +1005,6 @@ whether it could go upstream as a pull request). Update its status when it merge
   `scripts/local-server-key-e2e.ts`. After an upstream merge, run
   `bun run test:desktop -- src/main/remote-server-connections.test.ts src/preload/blood-mission-connection.test.ts`
   and `bun scripts/local-server-key-e2e.ts`.
+- Detach the debugger in the next task (`src/backend/browser-cdp.ts`): `#detachInNextTask` is the only call
+  of `debugger.detach()`. It does nothing when the tab is gone, and each attach waits for a pending detach.
+  `browser-cdp-detach.test.ts` covers it.
