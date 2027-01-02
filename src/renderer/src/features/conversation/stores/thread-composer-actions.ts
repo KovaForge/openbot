@@ -300,7 +300,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   }
 
   async function send(
-    threads: Pick<ConversationThreads, "onSend">,
+    threads: Pick<ConversationThreads, "onSend" | "onSendTyped">,
     typed: string,
     key = openDraftKey(),
   ): Promise<boolean> {
@@ -313,7 +313,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
   }
 
   async function sendDraft(
-    threads: Pick<ConversationThreads, "onSend">,
+    threads: Pick<ConversationThreads, "onSend" | "onSendTyped">,
     typed: string,
     key: string | undefined,
     target: ConversationTarget | undefined,
@@ -331,7 +331,7 @@ export function createThreadComposerActions(deps: ThreadComposerActionsDeps) {
     const attachmentIds = attachments
       .filter((attachment) => referenced.has(attachment.id))
       .map((attachment) => attachment.id);
-    const sent = await threads.onSend(text, attachmentIds, replyToMessageId);
+    const sent = await (threads.onSendTyped ?? threads.onSend)(text, attachmentIds, replyToMessageId);
     if (!sent || !key) return sent;
     const known = new Set(attachments.map((attachment) => attachment.id));
     updateDraft(key, (current) => ({

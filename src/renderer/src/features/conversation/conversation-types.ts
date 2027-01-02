@@ -440,8 +440,31 @@ export type StartThread = (
   onStarted: (taskId: string, deliver: DeliverToThread) => void,
 ) => Promise<boolean>;
 
+export interface RoutineRequest {
+  taskId: string;
+  routineId: string;
+  agentId: string;
+  threadId: string;
+  prompt: Extract<AgentEvent, { type: "prompt" }> | undefined;
+  approval: AgentApproval | undefined;
+  /** The run's thread messages, which hold the prompt's card. Undefined until loaded. */
+  messages: readonly AgentMessage[] | undefined;
+  load: () => void;
+  answer: (answers: Record<string, string[]>, options?: PromptAnswerOptions) => Promise<boolean>;
+}
+
+export interface RoutineReply {
+  name: string;
+  inThread: boolean;
+  onInThreadChange: (inThread: boolean) => void;
+  onGoMain: () => void;
+}
+
 export interface ConversationThreads {
   readOnly?: boolean | undefined;
+  /** Questions and approvals that wait in routine threads. The main chat shows those of chat routines. */
+  routineRequests?: readonly RoutineRequest[] | undefined;
+  routineReply?: ((taskId: string) => RoutineReply | undefined) | undefined;
   onOpenArchived?: (taskId: string, selected: () => boolean) => Promise<boolean>;
   onRestoreThreads?: ((taskIds: readonly string[]) => void) | undefined;
   header: ThreadHeaderProps;
@@ -459,6 +482,8 @@ export interface ConversationThreads {
   model?: ConversationThreadModel | undefined;
   acceptsReplies: boolean;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  /** What the person typed in the message box. Without it, that goes the same way as `onSend`. */
+  onSendTyped?: ((...message: Parameters<ConversationThreads["onSend"]>) => Promise<boolean>) | undefined;
   onStart?: StartThread | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;
@@ -530,6 +555,8 @@ export interface SideThread {
   approval: AgentApproval | undefined;
   model?: ConversationThreadModel | undefined;
   onSend: (text: string, attachmentDraftIds: string[], replyToMessageId?: string | null) => Promise<boolean>;
+  /** What the person typed in the message box. Without it, that goes the same way as `onSend`. */
+  onSendTyped?: ((...message: Parameters<ConversationThreads["onSend"]>) => Promise<boolean>) | undefined;
   onSpeak?: ((text: string) => Promise<string | null>) | undefined;
   onStop: () => void;
   onRead: ((messageId: string) => void) | undefined;

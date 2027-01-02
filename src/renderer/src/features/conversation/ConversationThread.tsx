@@ -390,6 +390,8 @@ export function ConversationThread() {
     onOpenLink: (url) => void openExternalMessageUrl(url, { fromThread: true }),
     typedAnswers: typedPromptAnswersOf,
   });
+  const routineReply = (threads: ConversationThreads) =>
+    threads.open ? threads.routineReply?.(threads.open.id) : undefined;
   const attention = () => {
     if (!hasAttention()) return undefined;
     return (
@@ -489,6 +491,7 @@ export function ConversationThread() {
             voice={threadVoice(threadComposer.openDraftKey())}
             voiceCall={threadVoiceCall(current().threads.open?.id)}
             focusRequest={focusRequest()}
+            routineReply={routineReply(current().threads)}
             onSend={(text) => {
               const key = threadComposer.openDraftKey();
               return key && threadQueue.editOf(current().threads.open?.id)

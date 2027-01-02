@@ -4,9 +4,10 @@ import { serverCanAdminister } from "../servers/server-capabilities";
 import { agentInstructionsCalls } from "./agent-folders-port";
 import type { ConversationProps } from "./conversation-types";
 import { agentSkillsMode } from "./installed-skills-source";
+import { chatRoutineRequests, showRoutineRequest } from "./routine-requests";
 
 export function createChangeMarkerActions(
-  props: Pick<ConversationProps, "server" | "runtime" | "threads" | "availableRoutineIds">,
+  props: Pick<ConversationProps, "server" | "runtime" | "threads" | "availableRoutineIds" | "routines">,
   channel: boolean,
   open: {
     skill: (skill: { skillId: string }) => void;
@@ -31,7 +32,18 @@ export function createChangeMarkerActions(
     hasRoutine: (marker) => "routineId" in marker && props.availableRoutineIds?.includes(marker.routineId) === true,
     onOpenRoutine: channel ? undefined : open.routine,
     get routineCard() {
-      return channel ? undefined : props.threads?.routineCard;
+      const card = channel ? undefined : props.threads?.routineCard;
+      if (!card) return undefined;
+      return (run: Parameters<typeof card>[0]) => {
+        const controls = card(run);
+        const request = chatRoutineRequests(props.threads, props.routines).find(
+          (entry) => entry.routineId === run.routineId,
+        );
+        // A run that waits in the main chat is answered there. Its thread stays in the row's menu.
+        return request && controls.request
+          ? { ...controls, answerInChat: () => showRoutineRequest(request.taskId) }
+          : controls;
+      };
     },
     get onOpenSkill() {
       return agentSkillsMode(props.server, props.runtime) === "hidden" ? undefined : open.skill;
