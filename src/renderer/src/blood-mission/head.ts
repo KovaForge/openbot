@@ -12,6 +12,7 @@ interface HeadOptions {
   changed: () => void;
   say: (text: string) => void;
   find: () => void;
+  doing: (agentId: string) => string;
 }
 
 function option(value: string, label: string): HTMLOptionElement {
@@ -110,7 +111,9 @@ export function createHead(api: BloodMissionApi, options: HeadOptions) {
       work && !task
         ? `${STATUS_WORD[work.status]}${work.startedAt ? ` ${elapsed(work.startedAt)}` : ""}${work.reason ? `: ${work.reason}` : ""}`
         : "";
-    sub.textContent = [status, task?.title, agent?.model].filter(Boolean).join(" · ");
+    const doing = task?.title ?? (work?.status === "working" && agentId ? options.doing(agentId) : "");
+    sub.textContent = [status, doing].filter(Boolean).join(" · ");
+    sub.hidden = sub.textContent === "";
 
     if (current.kind === "agent") {
       const open = tasks.filter((item) => item.state !== "closed" || item.id === current.taskId);

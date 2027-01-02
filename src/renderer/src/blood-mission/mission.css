@@ -619,7 +619,7 @@ main > * {
   overflow-wrap: anywhere;
 }
 .by {
-  order: -1;
+  order: -2;
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -629,6 +629,30 @@ main > * {
 .by time {
   color: var(--bm-faint);
   font-size: var(--bm-size-small);
+  opacity: 0;
+}
+.col article:hover .by time,
+.col article:focus-within .by time {
+  opacity: 1;
+}
+@media (hover: none) {
+  .by time {
+    opacity: 1;
+  }
+}
+.worked {
+  order: -1;
+  margin-bottom: 8px;
+  color: var(--bm-muted);
+  font-size: var(--bm-size-detail);
+}
+.worked summary {
+  cursor: pointer;
+}
+.worked ol {
+  margin: 6px 0 0 6px;
+  padding-left: 18px;
+  border-left: 2px solid var(--bm-line-strong);
 }
 .message-content-blocks {
   max-width: 100%;
@@ -887,9 +911,26 @@ main > * {
   border: 0;
 }
 .option {
-  display: flex;
-  gap: 8px;
-  padding: 4px 0;
+  position: relative;
+  display: inline-flex;
+  margin: 0 6px 6px 0;
+  padding: 5px 12px;
+  border: 1px solid var(--bm-line-strong);
+  border-radius: var(--bm-radius-round);
+  cursor: pointer;
+}
+.option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.option:has(input:checked) {
+  border-color: var(--bm-text);
+  box-shadow: inset 0 0 0 1px var(--bm-text);
+}
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--bm-text);
+  outline-offset: 2px;
 }
 .option small {
   display: block;

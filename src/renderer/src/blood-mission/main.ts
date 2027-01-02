@@ -18,6 +18,7 @@ import { addBlockTools, addFiles } from "./rich";
 import { missionRow } from "./rows";
 import { type Change, channelSession, directSession, type People, type Session, taskSession } from "./sessions";
 import { createSide } from "./side";
+import { addWorked, newestStep } from "./worked";
 
 const OUTCOMES_EVERY_MS = 30_000;
 const STICK_PX = 80;
@@ -87,6 +88,12 @@ async function start(): Promise<void> {
     channel: channelName,
     show: (target) => show(target),
     changed: () => syncStop(),
+    doing: (agentId) => {
+      const step = newestStep(open?.session.messages().findLast((message) => message.trace?.endedAt === null));
+      if (step) return step;
+      const task = open?.session.runningTasks().find((item) => item.ownerAgentId === agentId);
+      return task?.instruction.split("\n")[0] ?? "";
+    },
     find: () => finder.open("here"),
     say,
   });
@@ -133,7 +140,10 @@ async function start(): Promise<void> {
   function decorate(article: HTMLElement, id: string): void {
     addBlockTools(article);
     const message = open?.session.messages().find((item) => item.id === id);
-    if (message) addFiles(api, article, message);
+    if (message) {
+      addFiles(api, article, message);
+      addWorked(article, message);
+    }
     const byline = open?.session.byline(id);
     if (!byline) return;
     article.dataset.own = String(byline.own);
@@ -141,6 +151,7 @@ async function start(): Promise<void> {
     if (!header) {
       header = el("header", { class: "by" }, el("strong"), el("time"));
       article.append(header);
+      article.tabIndex = 0;
     }
     const [name, time] = header.children;
     if (name && name.textContent !== byline.name) name.textContent = byline.name;
