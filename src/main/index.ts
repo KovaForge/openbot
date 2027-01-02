@@ -393,6 +393,7 @@ const localDaemonClient: LocalDaemonClientEnvironment | null =
         platform: process.platform,
         targetUserDataPath: app.getPath("userData"),
         explicitConnect: explicitDaemonClient,
+        timeoutMs: 15_000,
       });
 if (localDaemonClient) {
   app.setPath("userData", localDaemonClientUserDataPath(localDaemonClient.targetUserDataPath));
