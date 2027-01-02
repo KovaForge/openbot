@@ -90,6 +90,7 @@ EOF
 #!/bin/bash
 echo "$*" >>"$FAKE/desktop"
 [ -e "$FAKE/app-exits" ] && exit 0
+[ -e "$FAKE/blood-fails" ] && [[ " $* " == *" --blood-mission "* ]] && exit 0
 mkdir -p "$FAKE_DATA-client"
 sleep 30 >/dev/null 2>&1 &
 echo $! >"$FAKE/client.pid"
@@ -518,6 +519,33 @@ for broken in app-exits no-window; do
   check "log does not claim a window" eq "$(grep -c "Opened the OpenBot desktop app again" "$T/out.log")" 0
   close_client
 done
+
+echo "30c. Blood marker: the desktop app opens again with the Blood window"
+setup desktop-blood
+open_client
+touch "$FAKE_DATA/blood-mission-default"
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >"$T/out.log"
+check "switch exit 0" eq "$?" 0
+check "desktop app opened once" eq "$(wc -l <"$FAKE/desktop")" 1
+check "opened with the Blood window" grep -q -- "-- $HOME/Applications/OpenBot-kovaforge.AppImage --user-data-dir=$FAKE_DATA --connect-daemon --blood-mission\$" "$FAKE/desktop"
+check "log says so" grep -q "with the Blood window" "$T/out.log"
+close_client
+
+echo "30d. Blood marker and the Blood start gives no window: the normal app is opened"
+setup desktop-blood-fails
+open_client
+touch "$FAKE_DATA/blood-mission-default" "$FAKE/blood-fails"
+fake_appimage "$NEW" 0.85.0 good
+"$SWITCH" stage "$NEW" 0.85.0 "$REV1" >/dev/null
+"$SWITCH" switch >"$T/out.log"
+check "switch exit 0" eq "$?" 0
+check "two starts" eq "$(wc -l <"$FAKE/desktop")" 2
+check "then without the Blood argument" grep -q -- "-- $HOME/Applications/OpenBot-kovaforge.AppImage\$" "$FAKE/desktop"
+check "log says the Blood window did not open" grep -q "Could not open the Blood window" "$T/out.log"
+check "log says the app opened" grep -q "Opened the OpenBot desktop app again\.$" "$T/out.log"
+close_client
 
 echo "31. Outside the switch window: the build stays staged, agents idle or not"
 setup window-closed

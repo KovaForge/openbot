@@ -65,6 +65,7 @@ import {
 import { removeAppImageLaunchEnvironment } from "./appimage-runtime-environment";
 import type { ApplicationServices } from "./application-services";
 import { type BackgroundTray, createBackgroundTray } from "./background-tray";
+import { addDefaultBloodMissionSwitch } from "./blood-chat";
 import { removeClaudeCodeSessionEnvironment } from "./claude-session-environment";
 import { allowSlowConnectionAttempts } from "./connection-attempt-timeout";
 import { guardConsoleOutput } from "./console-output";
@@ -385,6 +386,8 @@ if (launchWorkingDirectory === "unusable")
   logger.warn("OpenBot could not open its start folder, the home folder or the temporary folder.");
 app.setName("OpenBot");
 const explicitDaemonClient = app.commandLine.hasSwitch("connect-daemon") || process.env.OPENBOT_DAEMON_CLIENT === "1";
+if (!serverMode && !hostedServer && !localServerChild)
+  addDefaultBloodMissionSwitch(process.argv, app.getPath("userData"));
 const localDaemonClient: LocalDaemonClientEnvironment | null =
   serverMode || hostedServer || localServerChild
     ? null
