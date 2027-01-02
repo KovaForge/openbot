@@ -20,7 +20,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
-| [Server freezes are recorded from 1 second, and a test guards Board reads](#server-freezes-are-recorded-from-1-second-and-a-test-guards-board-reads) | None | Unmerged | Maybe |
+| [Server freezes are recorded from 1 second, and a test guards Board reads](#server-freezes-are-recorded-from-1-second-and-a-test-guards-board-reads) | None | Merged | Maybe |
 | [Side threads can be turned off](#side-threads-can-be-turned-off) | [OBIP034](../proposals/OBIP034-side-threads-setting.md) | Merged | Issue first |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | Merged | No |
 | [Board loads without reading linked messages, pages Done cards, and loads details on open](#board-loads-without-reading-linked-messages-pages-done-cards-and-loads-details-on-open) | [OBIP006](../proposals/OBIP006-channel-kanban-board.md) | Merged | Issue first (needs Board) |
@@ -125,7 +125,7 @@ app says that work is held, and **Cancel hold** starts it again. The hold lasts 
 samples. Recordings that only high memory starts are at least 10 minutes apart. A new test fails when a Board
 read returns more rows, or walks a channel history, as that history grows.
 
-- Status: Unmerged
+- Status: Merged
 - Upstream PR: Maybe
 
 ## Board loads without reading linked messages, pages Done cards, and loads details on open
