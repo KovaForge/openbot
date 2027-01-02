@@ -1005,3 +1005,20 @@ whether it could go upstream as a pull request). Update its status when it merge
   `scripts/local-server-key-e2e.ts`. After an upstream merge, run
   `bun run test:desktop -- src/main/remote-server-connections.test.ts src/preload/blood-mission-connection.test.ts`
   and `bun scripts/local-server-key-e2e.ts`.
+- Fast Board view with paged Done cards and on-demand card details (`src/backend/channel-board-store.ts`,
+  `src/backend/channel-board-service.ts`, `packages/contracts/src/ipc-channel-board.ts`,
+  `packages/contracts/src/ipc-endpoints.ts`, `packages/contracts/src/team-protocol/channel-board-v1.ts`,
+  `packages/contracts/src/team-protocol/current.ts`, `packages/team-client/src/team-api-requests.ts`,
+  `packages/team-client/src/sync-write-scope.ts`, `src/main/ipc/board-handlers.ts`,
+  `src/main/team-api/route-channel-board.ts`, `src/main/team-api-server.ts`, `src/preload/index.ts`,
+  `packages/ui/src/features/board/BoardPage.tsx`, `src/renderer/src/features/board/BoardView.tsx`,
+  `src/renderer/src/features/board/board-port.ts`, `src/renderer/src/features/web-client/web-board.ts`):
+  The full Board view (`snapshot`) no longer reads linked channel messages (`lastUpdate` and `evidenceLinks`
+  load only when a card is opened via `board:card-details` / `POST /v1/board/cards/details`), and Done cards
+  load in newest-first keyset pages of 50 (`board:list-done` / `POST /v1/board/done`) while keeping all active
+  cards and starred My Day Done cards immediately available. Uses optional fork capability
+  `channel-board-pages-v1` (appended at the end of `TEAM_FORK_CAPABILITIES`), keeping older hosts and clients
+  compatible. Single-card mutations (`create`, `update`, `setMyDay`, `stop`, `retry`) and `withDetails` fetch
+  only the targeted card rows by ID instead of scanning `board_cards`. Checked by
+  `src/backend/channel-board-service.test.ts`, `src/main/team-api/route-channel-board.test.ts`, and
+  `src/backend/team-fork-capabilities.test.ts`.

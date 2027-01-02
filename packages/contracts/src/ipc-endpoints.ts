@@ -348,11 +348,15 @@ import type { LocalBrowserSecretResponse } from "./ipc-browser-secret";
 import type { CacheExpiryCompactionSetting } from "./ipc-cache-expiry-compaction";
 import type {
   BoardCard,
+  BoardCardDetails,
   BoardChangedEvent,
+  BoardDonePage,
   BoardSnapshot,
   CancelBoardCardInput,
   CancelBoardCardResult,
   CreateBoardCardInput,
+  GetBoardCardDetailsInput,
+  ListBoardDonePageInput,
   ReorderBoardCardsInput,
   RetryBoardCardInput,
   SetBoardCardMyDayInput,
@@ -2925,6 +2929,8 @@ export const IPC_ENDPOINTS = {
 
   board: {
     list: scopedQuery<BoardSnapshot>()("board:list"),
+    listDone: scopedRequest<ListBoardDonePageInput, BoardDonePage>()("board:list-done"),
+    cardDetails: scopedRequest<GetBoardCardDetailsInput, BoardCardDetails | null>()("board:card-details"),
     create: scopedRequest<CreateBoardCardInput, BoardCard>()("board:create"),
     update: scopedRequest<UpdateBoardCardInput, BoardCard>()("board:update"),
     reorder: scopedRequest<ReorderBoardCardsInput, BoardSnapshot>()("board:reorder"),

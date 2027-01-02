@@ -21,6 +21,8 @@ import {
   type ArchivedAgentTasksPage,
   type AttachmentSummary,
   type BoardCard,
+  type BoardCardDetails,
+  type BoardDonePage,
   type BoardSnapshot,
   BROWSER_SECRET_RESPONSE_PATH,
   type BranchAgentTaskInput,
@@ -32,6 +34,8 @@ import {
   type CreateRoutineInput,
   copyRoutineModel,
   decodeBoardCard,
+  decodeBoardCardDetails,
+  decodeBoardDonePage,
   decodeBoardSnapshot,
   decodeCancelBoardCardResult,
   decodeChannel,
@@ -50,6 +54,7 @@ import {
   decodeRemoteInstanceTransferResult,
   decodeRemoteInstanceTransferSummary,
   type ExportInstanceInput,
+  type GetBoardCardDetailsInput,
   INSTANCE_TRANSFER_LIMITS,
   type InstalledSkill,
   type InstanceTransferPreview,
@@ -71,6 +76,7 @@ import {
   isRoutinePausedByRun,
   isRoutineRun,
   type ListArchivedAgentTasksInput,
+  type ListBoardDonePageInput,
   type LocalBrowserSecretResponse,
   type MarkAgentTaskReadInput,
   type OpenBotDesktopApi,
@@ -1609,6 +1615,29 @@ export const listBoard = Effect.fn("TeamClient.listBoard")(function* (
   request: TeamApiRequest,
 ): Effect.fn.Return<BoardSnapshot, TeamRequestError> {
   return yield* teamCall(() => request("POST", CHANNEL_BOARD_ROUTES.list, decodeBoardSnapshot, {}));
+});
+
+export const listBoardDonePage = Effect.fn("TeamClient.listBoardDonePage")(function* (
+  request: TeamApiRequest,
+  input: ListBoardDonePageInput,
+): Effect.fn.Return<BoardDonePage, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.listDone, decodeBoardDonePage, {
+      ...(input.after !== undefined ? { after: input.after } : {}),
+      ...(input.limit !== undefined ? { limit: input.limit } : {}),
+    }),
+  );
+});
+
+export const getBoardCardDetails = Effect.fn("TeamClient.getBoardCardDetails")(function* (
+  request: TeamApiRequest,
+  input: GetBoardCardDetailsInput,
+): Effect.fn.Return<BoardCardDetails, TeamRequestError> {
+  return yield* teamCall(() =>
+    request("POST", CHANNEL_BOARD_ROUTES.cardDetails, decodeBoardCardDetails, {
+      cardId: input.cardId,
+    }),
+  );
 });
 
 export const createBoardCard = Effect.fn("TeamClient.createBoardCard")(function* (

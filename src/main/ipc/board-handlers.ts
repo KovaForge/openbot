@@ -1,9 +1,13 @@
 import {
   decodeBoardCard,
+  decodeBoardCardDetails,
+  decodeBoardDonePage,
   decodeBoardSnapshot,
   decodeCancelBoardCardResult,
   isCancelBoardCardInput,
   isCreateBoardCardInput,
+  isGetBoardCardDetailsInput,
+  isListBoardDonePageInput,
   isReorderBoardCardsInput,
   isRetryBoardCardInput,
   isSetBoardCardMyDayInput,
@@ -11,7 +15,11 @@ import {
   isUpdateBoardCardInput,
 } from "@openbot/contracts/ipc";
 import { guardedDecoder } from "@openbot/contracts/ipc-decoding";
-import { CHANNEL_BOARD_CAPABILITY, CHANNEL_BOARD_ROUTES } from "@openbot/contracts/team-protocol/channel-board-v1";
+import {
+  CHANNEL_BOARD_CAPABILITY,
+  CHANNEL_BOARD_PAGES_CAPABILITY,
+  CHANNEL_BOARD_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-board-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
@@ -23,6 +31,8 @@ import type { RemoteWorkflowError } from "../remote-service-effects";
 import type { IpcGroupHandlers } from "./define-ipc-group";
 import { scopedHandler, scopedQueryHandler } from "./scoped-handler";
 
+const parseListDone = guardedDecoder(isListBoardDonePageInput, "board done page input");
+const parseCardDetails = guardedDecoder(isGetBoardCardDetailsInput, "board card details input");
 const parseCreate = guardedDecoder(isCreateBoardCardInput, "board card create input");
 const parseUpdate = guardedDecoder(isUpdateBoardCardInput, "board card update input");
 const parseReorder = guardedDecoder(isReorderBoardCardsInput, "board reorder input");
@@ -65,13 +75,49 @@ export function boardIpcHandlers({
   return {
     board: {
       list: scopedQueryHandler({
-        local: () => service.board.snapshot(localActor()),
+        local: () => service.board.snapshot(localActor(), { includeCancelled: false }),
         remote: (serverId) => {
           requireRemoteBoard(remoteServers, serverId);
           return runCauseEffect(
             remoteServers.request(serverId, CHANNEL_BOARD_ROUTES.list, decodeBoardSnapshot, {
               method: "POST",
               body: {},
+            }),
+          );
+        },
+      }),
+      listDone: scopedHandler(parseListDone, {
+        local: (input) => service.board.donePage(localActor(), input),
+        remote: (input, serverId) => {
+          requireRemoteBoard(remoteServers, serverId);
+          if (!remoteServers.supportsCapability(serverId, CHANNEL_BOARD_PAGES_CAPABILITY)) {
+            return Promise.resolve({
+              revision: 0,
+              cards: [],
+              totalCount: 0,
+              hasMore: false,
+              nextCursor: null,
+            });
+          }
+          return runCauseEffect(
+            remoteServers.request(serverId, CHANNEL_BOARD_ROUTES.listDone, decodeBoardDonePage, {
+              method: "POST",
+              body: input,
+            }),
+          );
+        },
+      }),
+      cardDetails: scopedHandler(parseCardDetails, {
+        local: (input) => service.board.cardDetails(input.cardId, localActor()),
+        remote: (input, serverId) => {
+          requireRemoteBoard(remoteServers, serverId);
+          if (!remoteServers.supportsCapability(serverId, CHANNEL_BOARD_PAGES_CAPABILITY)) {
+            return Promise.resolve(null);
+          }
+          return runCauseEffect(
+            remoteServers.request(serverId, CHANNEL_BOARD_ROUTES.cardDetails, decodeBoardCardDetails, {
+              method: "POST",
+              body: input,
             }),
           );
         },

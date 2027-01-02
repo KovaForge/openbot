@@ -5209,7 +5209,18 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
         overdueOutsideMyDayCount: 0,
         cards: [],
+        doneTotalCount: 0,
+        doneHasMore: false,
+        doneNextCursor: null,
       }),
+      listDone: async () => ({
+        revision: 0,
+        cards: [],
+        totalCount: 0,
+        hasMore: false,
+        nextCursor: null,
+      }),
+      cardDetails: async () => null,
       create: async (input) => ({
         id: "mock-board-card",
         parentId: input.parentId ?? null,
