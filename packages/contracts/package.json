@@ -520,6 +520,7 @@
     "./team-protocol/sync-logs": "./src/team-protocol/sync-logs.ts",
     "./team-protocol/sync-log-meta-v1": "./src/team-protocol/sync-log-meta-v1.ts",
     "./team-protocol/host-turn-limits-v1": "./src/team-protocol/host-turn-limits-v1.ts",
+    "./team-protocol/host-install-hold-v1": "./src/team-protocol/host-install-hold-v1.ts",
     "./team-protocol/host-agent-limit-v1": "./src/team-protocol/host-agent-limit-v1.ts",
     "./team-protocol/follow-up-controls-v1": "./src/team-protocol/follow-up-controls-v1.ts",
     "./team-protocol/proactive-assistance-v1": "./src/team-protocol/proactive-assistance-v1.ts",

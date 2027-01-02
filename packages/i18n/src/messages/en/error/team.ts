@@ -115,6 +115,7 @@ export const messages = defineMessages("error.team", {
   "error.team.routineCalendarInvalid": "The routine schedule request is invalid.",
   "error.team.threadQueueUnsupported": "This connection cannot show the queue of a side thread.",
   "error.team.threadRequestsUnsupported": "This connection cannot show the requests of a side thread to other agents.",
+  "error.team.installHoldUnsupported": "This server cannot hold work for an install.",
   "error.team.hostTurnLimitsUnsupported": "This connection cannot show or change the thread limits of the server.",
   "error.team.hostAgentLimitUnsupported": "This connection cannot show or change the agent limit of the server.",
   "error.team.usageLimitUnsupported": "This connection cannot show or change the usage limits of agents.",

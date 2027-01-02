@@ -2,11 +2,12 @@ import { chmod, lstat, unlink } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { dirname, isAbsolute, join } from "node:path";
 import { parseHostedServerName } from "@openbot/contracts/hosted-servers";
-import type { CentralAuthState } from "@openbot/contracts/ipc";
+import type { CentralAuthState, InstallHoldStatus } from "@openbot/contracts/ipc";
 import { serverNameIssue } from "@openbot/contracts/validation";
 import { sourceText } from "@openbot/i18n/source";
 import { Deferred, Effect } from "effect";
 import QRCode from "qrcode";
+import type { InstallHoldAnswer, InstallHoldRequest } from "../backend/agent/install-hold";
 import { runCauseEffect } from "../backend/effect-boundary";
 import type { CentralAuthManager } from "./central-auth-manager";
 import type { HostService } from "./host-service";
@@ -77,6 +78,11 @@ export interface ServerModeOptions {
   memory: (Pick<ServerMemory, "level" | "sample"> & { turnLimit(): number | "unlimited" }) | null;
   onError: (message: string, error: unknown) => void;
   userDataPath?: string;
+  installHold?: {
+    installHoldStatus(): InstallHoldStatus;
+    holdForInstall(request: InstallHoldRequest): InstallHoldAnswer;
+    releaseInstallHold(): void;
+  };
 }
 
 export interface ServerModeAnswer {
@@ -258,6 +264,11 @@ export class ServerMode {
           this.#options.centralAuth.logout().pipe(Effect.mapError(({ cause }) => new RemoteWorkflowError({ cause }))),
         );
         return this.#status();
+      case "POST /v1/install-hold":
+        return this.#holdForInstall(body);
+      case "POST /v1/install-hold/release":
+        this.#options.installHold?.releaseInstallHold();
+        return this.#status();
       default:
         return failure(404, "not_found");
     }
@@ -283,7 +294,26 @@ export class ServerMode {
         user_data: this.#options.userDataPath ?? null,
         server_removed: host.message === sourceText("status.host.removed") ? 1 : null,
         ...this.#memoryLines(),
+        install_hold_until: this.#options.installHold?.installHoldStatus().hold?.until ?? null,
       },
+    };
+  }
+
+  #holdForInstall(body: URLSearchParams): ServerModeAnswer {
+    const { installHold } = this.#options;
+    if (!installHold) return failure(501, "unsupported");
+    const leaseSeconds = Number(body.get("lease"));
+    const limitSeconds = Number(body.get("limit"));
+    if (!Number.isInteger(leaseSeconds) || leaseSeconds < 1 || !Number.isInteger(limitSeconds) || limitSeconds < 1)
+      return failure(400, "invalid_request");
+    const answer = installHold.holdForInstall({
+      leaseSeconds,
+      limitSeconds,
+      version: body.get("version")?.slice(0, 64) || null,
+    });
+    return {
+      status: 200,
+      lines: answer.held ? { held: 1, until: answer.until } : { held: 0, retry_at: answer.retryAt },
     };
   }
 

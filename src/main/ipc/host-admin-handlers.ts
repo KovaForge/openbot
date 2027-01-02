@@ -38,6 +38,7 @@ import {
   decodeHostUpdateEarlyAccess,
   decodeHostUpdateStatus,
   decodeHostVoiceModel,
+  decodeInstallHoldStatus,
   decodeMachineAlertSettings,
   decodeMediaApprovalCreditsSetting,
   decodePromptCacheTtlSetting,
@@ -63,6 +64,7 @@ import {
   hostAgentSkillLimit,
   hostMemoryReview,
   hostSkillLearning,
+  type InstallHoldStatus,
   isPromptCacheTtl,
   isProviderEnvironmentProvider,
   isSkillLearningMode,
@@ -161,6 +163,10 @@ import {
   HOST_APPEARANCE_CAPABILITY,
   HOST_APPEARANCE_ROUTES,
 } from "@openbot/contracts/team-protocol/host-appearance-v1";
+import {
+  HOST_INSTALL_HOLD_CAPABILITY,
+  HOST_INSTALL_HOLD_ROUTES,
+} from "@openbot/contracts/team-protocol/host-install-hold-v1";
 import {
   HOST_KEY_ROTATION_CAPABILITY,
   HOST_KEY_ROTATION_ROUTES,
@@ -313,6 +319,7 @@ interface HostAdminIpcDependencies {
   serverTimezone: Pick<ServerTimezonePreferenceStore, "get" | "set">;
   voiceModel: Pick<HostVoiceModelService, "snapshot" | "change" | "setLanguage">;
   signalHome: Pick<HostSignalHomeService, "snapshot" | "set">;
+  installHold: { status(): InstallHoldStatus; cancel(): InstallHoldStatus };
   hostTurnLimits: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
   ballast: {
@@ -367,6 +374,7 @@ export function hostAdminIpcHandlers({
   serverTimezone,
   voiceModel,
   signalHome,
+  installHold,
   hostTurnLimits,
   configSync,
   ballast,
@@ -460,6 +468,13 @@ export function hostAdminIpcHandlers({
         method: "POST",
         body: input,
       }),
+    );
+  }
+  // A server without the capability holds nothing for an install.
+  function remoteInstallHold(serverId: string, route: string) {
+    if (!remoteServers.supportsCapability(serverId, HOST_INSTALL_HOLD_CAPABILITY)) return { hold: null };
+    return runCauseEffect(
+      remoteServers.request(serverId, route, decodeInstallHoldStatus, { method: "POST", body: {} }),
     );
   }
   function remoteTurnLimits(serverId: string, route: string, body: Record<string, never> | HostTurnLimitsInput) {
@@ -827,6 +842,14 @@ export function hostAdminIpcHandlers({
       setSignalHome: scopedHandler(parseSignalHomeChoice, {
         local: (home) => runCauseEffect(signalHome.set(home)),
         remote: (home, serverId) => remoteSignalHome(serverId, HOST_SIGNAL_HOME_ROUTES.update, { home }),
+      }),
+      getInstallHold: scopedQueryHandler({
+        local: () => installHold.status(),
+        remote: (serverId) => remoteInstallHold(serverId, HOST_INSTALL_HOLD_ROUTES.status),
+      }),
+      cancelInstallHold: scopedQueryHandler({
+        local: () => installHold.cancel(),
+        remote: (serverId) => remoteInstallHold(serverId, HOST_INSTALL_HOLD_ROUTES.cancel),
       }),
       getTurnLimits: scopedQueryHandler({
         local: () => hostTurnLimits.get(),

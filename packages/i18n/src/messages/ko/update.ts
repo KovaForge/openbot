@@ -82,4 +82,9 @@ export const messages = {
   "update.required.download": "OpenBot 다운로드",
   "update.required.continue": "업데이트 없이 계속",
   "update.required.failed": "업데이트를 완료하지 못했습니다.",
+  "update.installHold.version":
+    "OpenBot이 {version} 설치를 위해 새 에이전트 및 루틴 작업을 보류합니다. 실행 중인 턴은 먼저 끝나고 내 메시지는 계속 시작됩니다. 보류는 {time}까지 끝납니다.",
+  "update.installHold.unnamed":
+    "OpenBot이 업데이트 설치를 위해 새 에이전트 및 루틴 작업을 보류합니다. 실행 중인 턴은 먼저 끝나고 내 메시지는 계속 시작됩니다. 보류는 {time}까지 끝납니다.",
+  "update.installHold.cancel": "보류 취소",
 } as const satisfies PartialTranslation<typeof source>;

@@ -107,6 +107,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "例行任務日程請求無效。",
   "error.team.threadQueueUnsupported": "目前連線無法顯示支線對話的佇列。",
   "error.team.threadRequestsUnsupported": "目前連線無法顯示支線對話發給其他智慧體的請求。",
+  "error.team.installHoldUnsupported": "此伺服器無法為安裝暫緩工作。",
   "error.team.hostTurnLimitsUnsupported": "此連線無法顯示或更改伺服器的討論串數限制。",
   "error.team.hostAgentLimitUnsupported": "此連線無法顯示或更改伺服器的助手數限制。",
   "error.team.usageLimitUnsupported": "目前連線無法顯示或更改助手的用量限制。",

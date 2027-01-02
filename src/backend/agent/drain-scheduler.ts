@@ -95,6 +95,7 @@ import { localTimeBlock, restartWakeText, type StopNote } from "./developer-inst
 import type { DuplicationGate } from "./duplication-gate";
 import type { FailureContext } from "./failure-signal";
 import { handoffHasHistory, handoffOnlyHasStoppedSteers, unsentHandoff } from "./handoff-history";
+import type { InstallHold } from "./install-hold";
 import type { LiveVoiceRelayed } from "./live-voice";
 import type { MailboxSync } from "./mailbox-sync";
 import { isMcpTaskSender, permitsMcpTasks, personWritesInMcpTask, readMcpTaskGrant } from "./mcp-task-access";
@@ -334,6 +335,7 @@ export interface DrainSchedulerOptions {
   hooks: DrainHooks;
   channels?: ChannelService;
   messaging?: MessagingThreads;
+  installHold?: Pick<InstallHold, "active">;
 }
 
 export class DrainScheduler {
@@ -357,6 +359,7 @@ export class DrainScheduler {
   readonly #hooks: DrainHooks;
   readonly #channels: ChannelService | undefined;
   readonly #messaging: MessagingThreads | undefined;
+  readonly #installHold: Pick<InstallHold, "active"> | undefined;
   readonly #drainingLanes = new Set<string>();
   readonly #requeuedAtLimit = new Set<string>();
   readonly #pendingRuntimeAfterDrain = new Set<string>();
@@ -405,6 +408,7 @@ export class DrainScheduler {
     this.#hooks = options.hooks;
     this.#channels = options.channels;
     this.#messaging = options.messaging;
+    this.#installHold = options.installHold;
     this.#slots = new TurnSlots({
       limit: () => this.#memory.turnLimit(),
       takesSlot: (key) => !this.#memory.limitsOwnTurnsOnly() || !this.#onRunner(key),
@@ -420,20 +424,13 @@ export class DrainScheduler {
       },
       isWaiting: (key) => {
         const lane = laneOf(key);
-        return (
-          this.#mailbox.nextQueued(lane.agentId, lane.taskId) !== null &&
-          this.#memory.mayDrain() &&
-          this.#mayStartNow(lane)
-        );
+        return this.#nextQueued(lane) !== null && this.#memory.mayDrain() && this.#mayStartNow(lane);
       },
       head: (key) => {
         const lane = laneOf(key);
-        const delivery = this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery;
+        const delivery = this.#nextQueued(lane)?.delivery;
         if (!delivery) return null;
-        const fromPerson =
-          delivery.sender.kind === "user" &&
-          (laneChannelId(lane.taskId) === null || this.#channels?.deliveryAnswersPerson(delivery.id) !== false);
-        return { createdAt: delivery.createdAt, fromPerson };
+        return { createdAt: delivery.createdAt, fromPerson: this.#fromPerson(delivery) };
       },
     });
   }
@@ -623,11 +620,43 @@ export class DrainScheduler {
       : this.#hooks.mayFailOver(lane.agentId);
   }
 
+  #fromPerson({ id, sender }: DeliveryContext["delivery"]): boolean {
+    if (sender.kind !== "user") return false;
+    const laneId = this.#mailbox.laneIdForDelivery(id);
+    return laneChannelId(laneId) === null || this.#channels?.deliveryAnswersPerson(id) !== false;
+  }
+
+  hasQueuedMainWork(agentId: string): boolean {
+    return this.#nextQueued(mainLane(agentId)) !== null;
+  }
+
+  // During an install hold a message from a person passes the held work in its lane. The held work keeps its order.
+  // Channel work is held before it gets an assignment, so that an assignment never blocks a person's request.
+  #nextQueued({ agentId, taskId }: Lane): DeliveryContext | null {
+    if (!this.#installHold?.active()) return this.#mailbox.nextQueued(agentId, taskId);
+    return this.#mailbox.nextQueued(agentId, taskId, (deliveryId) => this.#startsDuringInstallHold(deliveryId));
+  }
+
+  #startsDuringInstallHold(deliveryId: string): boolean {
+    const delivery = this.#mailbox.getDelivery(deliveryId)?.delivery;
+    if (delivery === undefined || this.#mailbox.isReminderDelivery(deliveryId)) return false;
+    return this.#fromPerson(delivery) || Boolean(this.#channels?.store.assignmentForDelivery(deliveryId));
+  }
+
+  #heldForInstall({ agentId, taskId }: Lane): boolean {
+    return (
+      this.#installHold?.active() === true &&
+      this.#mailbox.nextQueued(agentId, taskId) !== null &&
+      this.#nextQueued({ agentId, taskId }) === null
+    );
+  }
+
   #heldBy(lane: Lane): string | null {
     const { agentId, taskId } = lane;
     if (this.#hooks.isDeleting(agentId)) return "deleting";
     if (this.#settingsHolds.has(agentId)) return "session-settings";
     if (this.#laneTurnActive(lane)) return "active-turn";
+    if (this.#heldForInstall(lane)) return "install-hold";
     if (this.#refusedStarts.get(laneKey(lane)) === "waits") return "provider-start";
     if (this.#providerTurnHolds.has(laneKey(lane))) return "provider-turn";
     if (this.#tasks.oneTurnAtATime(agentId) && this.#otherLaneRuns(lane)) return "one-turn";
@@ -649,14 +678,14 @@ export class DrainScheduler {
     if (agent && !this.#providers.agentClientCurrent(agent) && this.#processInUse(lane, agent))
       return "agent-client-changing";
     if (agent && this.#startRetry.agentWaits(agentId)) {
-      const head = this.#mailbox.nextQueued(agentId, taskId)?.delivery;
+      const head = this.#nextQueued(lane)?.delivery;
       if (head && this.#startRetry.waiting(head.id, agent.provider) && this.#onlyRoutineRunsQueued(agentId, taskId))
         return "provider-start";
     }
     if (
       agent &&
-      this.#signInMissing(agent, this.#mailbox.nextQueued(agentId, taskId)?.delivery) &&
-      this.#waitsForSignIn(this.#mailbox.nextQueued(agentId, taskId)?.delivery) &&
+      this.#signInMissing(agent, this.#nextQueued(lane)?.delivery) &&
+      this.#waitsForSignIn(this.#nextQueued(lane)?.delivery) &&
       (ownRun !== null || !this.#leavesMoveUp(agentId, agent.model, undefined))
     )
       return "sign-in";
@@ -712,8 +741,8 @@ export class DrainScheduler {
   }
 
   #reportHold(lane: Lane, reason: string, moveFailed = false): void {
-    if (reason === "usage-limit")
-      this.#routines.noteUsageLimitHold(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
+    if (reason === "usage-limit" || reason === "install-hold")
+      this.#routines.keepQueuedRunsWhenLate(this.#mailbox.laneQueuedIds(lane.agentId, lane.taskId));
     const offlineAgent = reason === "offline" ? this.#runAgent(lane) : null;
     if (offlineAgent)
       this.#hooks.offlineWait(
@@ -1381,13 +1410,13 @@ export class DrainScheduler {
     );
   }
 
-  #nextOpenQueued({ agentId, taskId }: Lane): DeliveryContext | null {
-    let context = this.#mailbox.nextQueued(agentId, taskId);
+  #nextOpenQueued(lane: Lane): DeliveryContext | null {
+    let context = this.#nextQueued(lane);
     while (
       context &&
       (this.#hooks.dropClosedTeammateQuestion(context.delivery.id) || this.#routines.skipStaleRun(context.delivery.id))
     )
-      context = this.#mailbox.nextQueued(agentId, taskId);
+      context = this.#nextQueued(lane);
     return context;
   }
 
@@ -1447,8 +1476,7 @@ export class DrainScheduler {
           : null;
       if (context.planContinuation?.queued && planNote === null) {
         yield* this.endPlanContinuation(agentId, taskId, false);
-        if (this.#mailbox.nextQueued(agentId, taskId)?.delivery.id === context.delivery.id)
-          yield* this.#holdUntilRetry(lane);
+        if (this.#nextQueued(lane)?.delivery.id === context.delivery.id) yield* this.#holdUntilRetry(lane);
         return;
       }
       if (laneTaskId(lane) === null) {
@@ -3109,7 +3137,7 @@ export class DrainScheduler {
   });
 
   #nextRunsOnMainThread(agentId: string): boolean {
-    const head = this.#mailbox.nextQueued(agentId, null);
+    const head = this.#nextQueued(mainLane(agentId));
     const agent = this.#store.get(agentId);
     if (!head || !agent || this.#runsInOwnSession(head)) return false;
     return this.#publicThreadId(head, agent.threadId) === agent.threadId;

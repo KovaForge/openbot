@@ -84,4 +84,9 @@ export const messages = {
   "update.required.download": "下載 OpenBot",
   "update.required.continue": "不更新並繼續",
   "update.required.failed": "更新未完成。",
+  "update.installHold.version":
+    "OpenBot 正在暫緩新的代理與例行工作，以安裝 {version}。執行中的回合會先完成，你的訊息仍會立即開始。暫緩最晚於 {time} 結束。",
+  "update.installHold.unnamed":
+    "OpenBot 正在暫緩新的代理與例行工作，以安裝更新。執行中的回合會先完成，你的訊息仍會立即開始。暫緩最晚於 {time} 結束。",
+  "update.installHold.cancel": "取消暫緩",
 } as const satisfies PartialTranslation<typeof source>;

@@ -89,4 +89,9 @@ export const messages = {
   "update.required.download": "OpenBot ilovasini yuklab olish",
   "update.required.continue": "Yangilamasdan davom etish",
   "update.required.failed": "Yangilash yakunlanmadi.",
+  "update.installHold.version":
+    "OpenBot {version} versiyasini o‘rnatish uchun yangi agent va rutina ishlarini ushlab turibdi. Avval davom etayotgan navbatlar tugaydi, xabarlaringiz esa boshlanaveradi. Ushlab turish {time} gacha tugaydi.",
+  "update.installHold.unnamed":
+    "OpenBot yangilanishni o‘rnatish uchun yangi agent va rutina ishlarini ushlab turibdi. Avval davom etayotgan navbatlar tugaydi, xabarlaringiz esa boshlanaveradi. Ushlab turish {time} gacha tugaydi.",
+  "update.installHold.cancel": "Ushlab turishni bekor qilish",
 } as const satisfies PartialTranslation<typeof source>;

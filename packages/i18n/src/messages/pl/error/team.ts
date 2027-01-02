@@ -116,6 +116,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "Żądanie harmonogramu rutyn jest nieprawidłowe.",
   "error.team.threadQueueUnsupported": "To połączenie nie może pokazać kolejki wątku pobocznego.",
   "error.team.threadRequestsUnsupported": "To połączenie nie może pokazać próśb wątku pobocznego do innych agentów.",
+  "error.team.installHoldUnsupported": "Ten serwer nie może wstrzymać pracy na czas instalacji.",
   "error.team.hostTurnLimitsUnsupported": "To połączenie nie może pokazać ani zmienić limitów wątków serwera.",
   "error.team.hostAgentLimitUnsupported": "To połączenie nie może pokazać ani zmienić limitu agentów serwera.",
   "error.team.usageLimitUnsupported": "To połączenie nie może pokazać ani zmienić limitów użycia agentów.",

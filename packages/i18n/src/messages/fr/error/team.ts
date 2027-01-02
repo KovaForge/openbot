@@ -124,6 +124,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Cette connexion ne peut pas afficher la file d’attente d’un fil annexe.",
   "error.team.threadRequestsUnsupported":
     "Cette connexion ne peut pas afficher les demandes d’un fil annexe aux autres agents.",
+  "error.team.installHoldUnsupported": "Ce serveur ne peut pas retenir les tâches pour une installation.",
   "error.team.hostTurnLimitsUnsupported":
     "Cette connexion ne peut pas afficher ni modifier les limites de fils du serveur.",
   "error.team.hostAgentLimitUnsupported":

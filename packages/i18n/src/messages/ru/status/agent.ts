@@ -44,6 +44,7 @@ export const messages = {
     "Пропущено: предыдущий запуск ждёт, пока агент закончит другую работу",
   "status.agent.routineSkippedRunWaitsUsageLimit": "Пропущено: предыдущий запуск ждёт окончания лимита использования",
   "status.agent.routineSkippedRunWaitsSignIn": "Пропущено: предыдущий запуск ждёт входа у провайдера",
+  "status.agent.routineSkippedRunWaitsInstall": "Пропущено: прошлый запуск ждёт, пока OpenBot устанавливает обновление",
   "status.agent.routineSkippedRunWaitsComputer":
     "Пропущено: предыдущий запуск ждёт свободных ресурсов на компьютере, где работает OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Пропущено: предыдущий запуск ждёт запуска провайдера",

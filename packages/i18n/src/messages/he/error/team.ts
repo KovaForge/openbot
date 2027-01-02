@@ -110,6 +110,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "הבקשה ללוח הזמנים של השגרות אינה תקינה.",
   "error.team.threadQueueUnsupported": "החיבור הזה אינו יכול להציג את התור של שרשור צדדי.",
   "error.team.threadRequestsUnsupported": "החיבור הזה אינו יכול להציג את הבקשות של שרשור צדדי לסוכנים אחרים.",
+  "error.team.installHoldUnsupported": "השרת הזה לא יכול לעכב עבודה לצורך התקנה.",
   "error.team.hostTurnLimitsUnsupported": "החיבור הזה לא יכול להציג או לשנות את מגבלות השרשורים של השרת.",
   "error.team.hostAgentLimitUnsupported": "החיבור הזה לא יכול להציג או לשנות את מגבלת הסוכנים של השרת.",
   "error.team.usageLimitUnsupported": "החיבור הזה אינו יכול להציג או לשנות את מגבלות השימוש של סוכנים.",

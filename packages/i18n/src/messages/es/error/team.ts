@@ -116,6 +116,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Esta conexión no puede mostrar la cola de un hilo lateral.",
   "error.team.threadRequestsUnsupported":
     "Esta conexión no puede mostrar las solicitudes de un hilo lateral a otros agentes.",
+  "error.team.installHoldUnsupported": "Este servidor no puede retener trabajo para una instalación.",
   "error.team.hostTurnLimitsUnsupported":
     "Esta conexión no puede mostrar ni cambiar los límites de hilos del servidor.",
   "error.team.hostAgentLimitUnsupported":

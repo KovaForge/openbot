@@ -87,4 +87,9 @@ export const messages = {
   "update.required.download": "تنزيل OpenBot",
   "update.required.continue": "المتابعة دون تحديث",
   "update.required.failed": "لم يكتمل التحديث.",
+  "update.installHold.version":
+    "يؤجّل OpenBot أعمال الوكلاء والروتينات الجديدة لتثبيت {version}. تنتهي الأدوار الجارية أولًا وتبدأ رسائلك كالمعتاد. ينتهي التأجيل بحلول {time}.",
+  "update.installHold.unnamed":
+    "يؤجّل OpenBot أعمال الوكلاء والروتينات الجديدة لتثبيت تحديث. تنتهي الأدوار الجارية أولًا وتبدأ رسائلك كالمعتاد. ينتهي التأجيل بحلول {time}.",
+  "update.installHold.cancel": "إلغاء التأجيل",
 } as const satisfies PartialTranslation<typeof source>;
