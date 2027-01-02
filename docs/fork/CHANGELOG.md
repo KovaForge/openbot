@@ -22,6 +22,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | --- | --- | --- | --- |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Key forms can hand the job to the agent, and finished cards go away](#key-forms-can-hand-the-job-to-the-agent-and-finished-cards-go-away) | [OBIP030](../proposals/OBIP030-key-card-handover-and-agent-close.md) | Merged | Issue first |
+| [Typed requests in an agent's thread can change channels](#typed-requests-in-an-agents-thread-can-change-channels) | [OBIP031](../proposals/OBIP031-typed-channel-requests-in-agent-threads.md) | Merged | Issue first |
 | [Side task answers say who they are for](#side-task-answers-say-who-they-are-for) | | Live | Open: [openbot-hub/openbot#46561](https://github.com/openbot-hub/openbot/pull/46561) |
 | [Fork pages and the sidebar activity pill have their styling again](#fork-pages-and-the-sidebar-activity-pill-have-their-styling-again) | None | Merged | No |
 | [Prototype chat window with a Blood/Wasm transcript](#prototype-chat-window-with-a-bloodwasm-transcript) | None | Merged | No |
@@ -108,6 +109,14 @@ gets the key itself, leaving sign-in steps to you and never showing the value. A
 of its own that is no longer needed, with a reason on the card, which never counts as your answer or
 approval. A key form also closes by itself when the key is saved another way. Status: Merged.
 Upstream PR: Issue first. Details: [OBIP030](../proposals/OBIP030-key-card-handover-and-agent-close.md).
+
+## Typed requests in an agent's thread can change channels
+
+2027-01-01. When an owner or admin types a message in a thread that an agent or a routine started, the agent
+can now create or update a channel from it. Before, it refused and sent you to the main chat. Routine runs,
+agent messages, card answers, reactions, relayed voice requests, linked chat apps and other members are still
+refused. Status: Merged. Upstream PR: Issue first. Details:
+[OBIP031](../proposals/OBIP031-typed-channel-requests-in-agent-threads.md).
 
 ## Fork pages and the sidebar activity pill have their styling again
 

@@ -14214,6 +14214,7 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         ...(takeoverAnswer ? { takeoverAnswer } : {}),
         ...(requestTurnId ? { requestTurnId } : {}),
         ...(fromScript ? { fromScript } : {}),
+        ...(lateAnswer || reaction || relayed ? { notTyped: true } : {}),
       })
       .pipe(toLifecycleFailed("enqueue message"));
     const task =
