@@ -65,6 +65,7 @@ export const isBallastReserve = (agent: AgentSummary): boolean => RESERVE_NAMES.
 export interface BallastHome {
   home: AgentModelChoice;
   target: AgentModelChoice;
+  from?: AgentModelChoice;
 }
 
 export interface BallastHomes {
@@ -76,13 +77,24 @@ export function decodeBallastHomes(value: unknown): BallastHomes | null {
   const homes: [string, BallastHome][] = [];
   for (const [agentId, entry] of Object.entries(value.homes)) {
     if (!isDynamicRecord(entry) || !isAgentModelChoice(entry.home) || !isAgentModelChoice(entry.target)) continue;
-    homes.push([agentId, { home: modelChoice(entry.home), target: modelChoice(entry.target) }]);
+    homes.push([
+      agentId,
+      {
+        home: modelChoice(entry.home),
+        target: modelChoice(entry.target),
+        ...(isAgentModelChoice(entry.from) ? { from: modelChoice(entry.from) } : {}),
+      },
+    ]);
   }
   return { homes: Object.fromEntries(homes) };
 }
 
 function modelChoice({ provider, model, providerAccountId }: AgentModelChoice): AgentModelChoice {
   return { provider, model, ...(providerAccountId ? { providerAccountId } : {}) };
+}
+
+function runsModel(agent: AgentSummary | undefined, choice: AgentModelChoice | undefined): boolean {
+  return agent !== undefined && agent.provider === choice?.provider && agent.model === choice.model;
 }
 
 interface Runtime {
@@ -251,12 +263,14 @@ export class BallastController {
   #pruneHomes(runtime: Runtime, agentById: ReadonlyMap<string, AgentSummary>, manualSurge: boolean): void {
     if (agentById.size === 0) return;
     let changed = false;
-    for (const [agentId, { home, target }] of this.#home) {
+    for (const [agentId, { home, target, from }] of this.#home) {
       const agent = agentById.get(agentId);
       if (agent && (manualSurge || agent.pendingRuntime || agent.usageLimitReturn)) continue;
-      const onTarget = agent?.provider === target.provider && agent.model === target.model;
-      if (agent && onTarget && !sameAgentModelChoice(agent, home)) continue;
-      this.#home.delete(agentId);
+      const onTarget = runsModel(agent, target);
+      if (agent && (onTarget || runsModel(agent, from)) && !sameAgentModelChoice(agent, home)) {
+        if (!onTarget || !from) continue;
+        this.#home.set(agentId, { home, target });
+      } else this.#home.delete(agentId);
       changed = true;
     }
     if (changed) this.#saveHomes(runtime);
@@ -376,7 +390,12 @@ export class BallastController {
       }
       let action: "apply" | "queue" | "refused" = "refused";
       try {
-        action = await runtime.apply(agent, choice, decision.reason === "emergency" || decision.from?.score === 0);
+        const regime = decision.from?.regime;
+        action = await runtime.apply(
+          agent,
+          choice,
+          decision.reason === "emergency" || regime === "cooling" || regime === "exhausted",
+        );
       } catch {
         action = "refused";
       }
@@ -384,6 +403,7 @@ export class BallastController {
         this.#home.set(agent.id, {
           home: this.#home.get(agent.id)?.home ?? modelChoice(agent),
           target: modelChoice(choice),
+          ...(action === "queue" ? { from: modelChoice(agent) } : {}),
         });
         this.#saveHomes(runtime);
       }

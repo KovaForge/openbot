@@ -650,6 +650,7 @@ describe("Ballast homes and busy agents", () => {
   function server(first: AgentSummary) {
     let agents: AgentSummary[] = [first];
     let listed = true;
+    let busy = false;
     let saved: BallastHomes = { homes: {} };
     const moves: { provider: string; effort: string | undefined; queueWhileBusy: boolean }[] = [];
     const start = (mode: "auto" | "off" = "auto") => {
@@ -660,6 +661,22 @@ describe("Ballast homes and busy agents", () => {
           readiness: () => () => true,
           apply: async (agent, choice, queueWhileBusy) => {
             moves.push({ provider: choice.provider, effort: choice.reasoningEffort, queueWhileBusy });
+            if (busy) {
+              if (!queueWhileBusy) return "refused";
+              agents = agents.map((entry) =>
+                entry.id === agent.id
+                  ? {
+                      ...entry,
+                      pendingRuntime: {
+                        provider: choice.provider,
+                        model: choice.model,
+                        reasoningEffort: choice.reasoningEffort ?? entry.reasoningEffort,
+                      },
+                    }
+                  : entry,
+              );
+              return "queue";
+            }
             agents = agents.map((entry) =>
               entry.id === agent.id
                 ? {
@@ -691,6 +708,9 @@ describe("Ballast homes and busy agents", () => {
       moves,
       agent: () => agents[0],
       saved: () => saved,
+      work: (value: boolean) => {
+        busy = value;
+      },
       list: (value: boolean) => {
         listed = value;
       },
@@ -751,6 +771,60 @@ describe("Ballast homes and busy agents", () => {
     await settle();
     await controller.dispose();
     expect(host.saved()).toEqual({ homes: {} });
+  });
+
+  it("keeps the earlier model when a second move is queued and then fails", async () => {
+    const sol = { provider: "codex" as const, model: "gpt-6.2-sol" };
+    const host = server(opus({ backupModels: { automatic: true, order: [neon, sol] } }));
+    const controller = host.start();
+    read(controller, "claude", 5);
+    read(controller, "antigravity", 90);
+    await settle();
+    expect(host.agent()).toMatchObject(neon);
+
+    host.work(true);
+    read(controller, "antigravity", 4);
+    read(controller, "codex", 90);
+    await settle();
+    expect(host.agent()).toMatchObject({ ...neon, pendingRuntime: sol });
+
+    controller.setMode("off");
+    host.choose({ pendingRuntime: undefined });
+    controller.schedule();
+    await settle();
+    expect(host.agent()).toMatchObject(neon);
+    expect(host.saved().homes.lead?.home).toMatchObject({ provider: "claude", model: "claude-opus-5-6" });
+
+    host.choose({ ...sol });
+    controller.schedule();
+    await settle();
+    expect(host.saved().homes.lead).not.toHaveProperty("from");
+    host.choose({ ...neon });
+    controller.schedule();
+    await settle();
+    await controller.dispose();
+    expect(host.saved()).toEqual({ homes: {} });
+  });
+
+  it("does not queue behind running work when the short window has just reset", async () => {
+    const host = server(ballastTestAgent("builder", { provider: "codex", model: "gpt-6.2-sol" }));
+    host.choose({ backupModels: { automatic: true, order: [{ provider: "claude", model: "claude-sonnet-5-6" }] } });
+    host.work(true);
+    const controller = host.start();
+    const now = Date.now();
+    controller.observe(
+      { id: "codex", primary: window(300, 80, now - 60_000), secondary: window(10_080, 90, now + 96 * HOUR) },
+      now - 2 * HOUR,
+    );
+    controller.observe(
+      { id: "claude", primary: window(300, 95, now + HOUR), secondary: window(10_080, 95, now + 96 * HOUR) },
+      now,
+    );
+    await settle();
+    await controller.dispose();
+    expect(host.moves.length).toBeGreaterThan(0);
+    expect(host.moves.every((move) => !move.queueWhileBusy)).toBe(true);
+    expect(host.agent()?.pendingRuntime).toBeUndefined();
   });
 
   it("queues behind running work only to leave a pool with no headroom", async () => {

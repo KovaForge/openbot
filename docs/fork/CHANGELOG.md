@@ -205,7 +205,7 @@ and recent decisions, backed by rotating persistent telemetry in `logs/ballast.n
 Each new log entry includes the Ballast version, starting at `0.1.0`, so decisions from different revisions can be compared.
 Manual Free-Reset Mode and existing mixed-model channel settings remain available.
 
-Since Ballast `0.2.0`, a busy agent on a pool with no quota headroom moves at its next turn instead of being
+Since Ballast `0.2.0`, a busy agent on a pool that is cooling or exhausted moves at its next turn instead of being
 refused again and again, and an agent on a backup still finds its way to its own model after OpenBot restarts.
 Ballast now runs Gemini models at medium effort.
 
