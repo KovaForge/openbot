@@ -201,7 +201,7 @@ describe("ChannelBoardService (OBIP006)", () => {
     const tasksOfRequests = vi.spyOn(h.channels.store, "tasksOfRequests");
     const getChannel = vi.spyOn(h.channels.store, "get");
 
-    const [notice] = h.board.noticeCards(true);
+    const [notice] = h.board.noticeCards(false);
     const [imported] = h.board.importedCards();
     const [listed] = h.board.listChannelCards(channel.id, h.actor);
     const [boardListed] = h.board.listCards(h.actor);
@@ -231,6 +231,14 @@ describe("ChannelBoardService (OBIP006)", () => {
     expect(imported?.evidenceLinks).toEqual([]);
     expect(listed?.lastUpdate).toBeNull();
     expect(boardListed?.lastUpdate).toBeNull();
+    if (!full || !imported) throw new Error("The card is missing.");
+    // The notice baseline and the cards that an API returns carry the same details as the full Board.
+    const [baseline] = h.board.noticeCards(true);
+    const [returned] = h.board.withDetails([imported]);
+    for (const card of [baseline, returned]) {
+      expect(card?.lastUpdate).toBe(full.lastUpdate);
+      expect(card?.evidenceLinks).toEqual(full.evidenceLinks);
+    }
     expect(messages).not.toHaveBeenCalled();
     expect(tasks).not.toHaveBeenCalled();
   });

@@ -219,7 +219,7 @@ beforeEach(async () => {
     turnAnswer: unused,
     updateAgent: unused,
     clearAgentContext: unused,
-    board: { channels: () => [], importCards: unused, importedCards: unused, activity: unused },
+    board: { channels: () => [], importCards: unused, importedCards: unused, activity: unused, withDetails: unused },
     settings: {
       enabled: () => enabled,
       access: () => access,

@@ -332,6 +332,7 @@ const options: AutomationServerOptions = {
     importCards: () => [],
     importedCards: () => [],
     activity: () => [],
+    withDetails: () => [],
   },
 };
 let server = new AutomationServer(options);

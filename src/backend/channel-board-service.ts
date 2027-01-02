@@ -612,8 +612,9 @@ export class ChannelBoardService implements RoutineDueSource {
     return { created: true, cardId: created.id };
   }
 
-  noticeCards(_includeDetails = false): BoardCard[] {
-    return this.#snapshot(this.#localActor(), false).cards.filter(
+  /** Details are read once, for the notice baseline at start. Later checks read no message bodies. */
+  noticeCards(includeDetails = false): BoardCard[] {
+    return this.#snapshot(this.#localActor(), includeDetails).cards.filter(
       (card) => card.parentId === null && !(card.needsYouKind === "stopped" && this.#cancelling.has(card.id)),
     );
   }
@@ -622,14 +623,30 @@ export class ChannelBoardService implements RoutineDueSource {
     return this.#snapshot(actor, true);
   }
 
-  #readSnapshotData(includeDetails: boolean, channelId?: string) {
+  /** Adds the last update and links to the cards that a caller returns, and reads only their messages. */
+  withDetails<T extends BoardCard>(cards: readonly T[]): T[] {
+    if (!cards.length) return [];
+    const cardIds = new Set(cards.map((card) => card.id));
+    const detailed = this.#snapshot(this.#localActor(), true, undefined, cardIds).cards;
+    const byId = new Map(detailed.map((card) => [card.id, card]));
+    return cards.map((card) => {
+      const details = byId.get(card.id);
+      return details ? { ...card, lastUpdate: details.lastUpdate, evidenceLinks: details.evidenceLinks } : card;
+    });
+  }
+
+  #readSnapshotData(includeDetails: boolean, channelId?: string, cardIds?: ReadonlySet<string>) {
     const key = `${this.#revision}:${this.#channels.store.databaseChangeToken()}:${channelId ?? ""}`;
     const cached = this.#snapshotReadCache;
-    if (cached && cached.key === key && (!includeDetails || cached.linkedMessages !== null)) {
+    if (!cardIds && cached && cached.key === key && (!includeDetails || cached.linkedMessages !== null)) {
       return cached;
     }
     const allRows = this.#store.listCards();
-    const rows = channelId ? allRows.filter((row) => row.channelId === channelId) : allRows;
+    const rows = allRows.filter(
+      (row) =>
+        (!channelId || row.channelId === channelId) &&
+        (!cardIds || cardIds.has(row.id) || (row.parentId !== null && cardIds.has(row.parentId))),
+    );
     const channelMeta = new Map<string, { exists: boolean; archived: boolean; title: string | null }>();
     for (const row of rows) {
       if (channelMeta.has(row.channelId)) continue;
@@ -668,14 +685,23 @@ export class ChannelBoardService implements RoutineDueSource {
         )
       : null;
     const entry = { key, rows, linkedTasks, linkedMessages, channelMeta };
-    this.#snapshotReadCache = entry;
+    if (!cardIds) this.#snapshotReadCache = entry;
     return entry;
   }
 
-  #snapshot(actor: BoardActor, includeDetails: boolean, channelId?: string): BoardSnapshot {
+  #snapshot(
+    actor: BoardActor,
+    includeDetails: boolean,
+    channelId?: string,
+    cardIds?: ReadonlySet<string>,
+  ): BoardSnapshot {
     const now = this.#now();
     const nowMs = now.getTime();
-    const { rows, linkedTasks, linkedMessages, channelMeta } = this.#readSnapshotData(includeDetails, channelId);
+    const { rows, linkedTasks, linkedMessages, channelMeta } = this.#readSnapshotData(
+      includeDetails,
+      channelId,
+      cardIds,
+    );
     const myDay = includeDetails ? this.#store.listMyDay(actor.personId) : new Map<string, string>();
     const origins = includeDetails ? this.#store.origins() : null;
     const byId = new Map(rows.map((row) => [row.id, row]));
@@ -845,9 +871,11 @@ export class ChannelBoardService implements RoutineDueSource {
     });
     if (stored.some(({ result }) => result === "created")) this.#bump();
     const cards = new Map(this.importedCards().map((card) => [card.id, card]));
+    const returned = stored.flatMap((entry) => (entry.result === "failed" ? [] : (cards.get(entry.cardId) ?? [])));
+    const detailed = new Map(this.withDetails(returned).map((card) => [card.id, card]));
     return stored.map((entry) => {
       if (entry.result === "failed") return entry;
-      const card = cards.get(entry.cardId);
+      const card = detailed.get(entry.cardId);
       if (!card) return { result: "failed", error: sourceText("error.backend.boardCardNotFound") };
       return { result: entry.result, card };
     });
@@ -899,8 +927,11 @@ export class ChannelBoardService implements RoutineDueSource {
         .map((card) => [card.id, card]),
     );
     this.#store.recordActivity(new Map([...cards].map(([id, card]) => [id, card.status])), this.#now().toISOString());
-    return this.#store.listActivity(after, limit).flatMap(({ cardId, ...event }) => {
-      const card = cards.get(cardId);
+    const events = this.#store.listActivity(after, limit);
+    const returned = [...new Set(events.map(({ cardId }) => cardId))].flatMap((id) => cards.get(id) ?? []);
+    const detailed = new Map(this.withDetails(returned).map((card) => [card.id, card]));
+    return events.flatMap(({ cardId, ...event }) => {
+      const card = detailed.get(cardId);
       return card ? [{ ...event, card }] : [];
     });
   }

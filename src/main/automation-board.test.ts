@@ -133,6 +133,7 @@ beforeEach(async () => {
       ],
       importCards: (inputs) => board.importCards(inputs),
       importedCards: () => board.importedCards(),
+      withDetails: (cards) => board.withDetails(cards),
       activity: (after, limit) => board.activity(after, limit),
     },
   });
