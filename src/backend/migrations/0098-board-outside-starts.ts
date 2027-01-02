@@ -4,7 +4,7 @@ export const V102_BOARD_OUTSIDE_STARTS_SQL = `
   CREATE TABLE IF NOT EXISTS board_outside_start_setting (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
-    routine_ids_json TEXT NOT NULL CHECK (json_valid(routine_ids_json)),
+    routines_json TEXT NOT NULL CHECK (json_valid(routines_json)),
     updated_at TEXT NOT NULL,
     updated_by_person_id TEXT NOT NULL
   );
@@ -21,7 +21,8 @@ export const V102_BOARD_OUTSIDE_STARTS_SQL = `
     fingerprint TEXT NOT NULL,
     voided_at TEXT,
     void_reason TEXT,
-    started_at TEXT
+    started_at TEXT,
+    hold_reason TEXT
   );
 `;
 

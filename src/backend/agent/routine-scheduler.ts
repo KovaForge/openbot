@@ -579,6 +579,10 @@ export class RoutineScheduler implements RoutineDueSource {
     );
   }
 
+  startedByOutsideWork(runId: string): boolean {
+    return this.#outsideWork.has("routine-run", runId);
+  }
+
   noteOutsideWork(routineId: string): void {
     this.#outsideWork.mark("routine", routineId);
   }

@@ -520,7 +520,7 @@ import { ProviderUnavailableError } from "./agent/provider-unavailable";
 import { QueueControls } from "./agent/queue-controls";
 import { planReportingSave, ReportingSaveError, reportingLinesOf, resolvePlacements } from "./agent/reporting-lines";
 import { RestartStops, type RestartStopsOptions, type UnfinishedChatWork } from "./agent/restart-stops";
-import { runRoutineCheckScript } from "./agent/routine-check-script";
+import { readRoutineCheckScript, runRoutineCheckScript } from "./agent/routine-check-script";
 import type { RoutineRunsOn } from "./agent/routine-failure-streak";
 import { RoutineModels } from "./agent/routine-models";
 import {
@@ -666,7 +666,7 @@ import { AgentWaits } from "./agent-waits/agent-waits";
 import { APPROVALS_INBOX_FILE, ApprovalsInboxService, createApprovalsInboxFileStore } from "./approvals/service";
 import { automationRunCommand } from "./automation-command";
 import { BoardNotices } from "./channel-board-notices";
-import { OUTSIDE_START_LOW_QUOTA_PERCENT } from "./channel-board-outside-starts";
+import { outsideQuotaHold, outsideRoutineHash } from "./channel-board-outside-starts";
 import { ChannelBoardService } from "./channel-board-service";
 import { requestPerson } from "./channel-management";
 import { channelModelFamilyAvailability, channelModelFamilyStatus, modelFamilyOf } from "./channel-model-families";
@@ -3654,28 +3654,41 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
               .listFor(agent.id)
               .map((routine) => ({ id: routine.id, name: routine.name, agentName: agent.name })),
           ),
-        computerOverloaded: () => (loadavg()[0] ?? 0) > availableParallelism(),
+        computerLoad: () => {
+          const load = loadavg()[0];
+          if (process.platform === "win32" || load === undefined || !Number.isFinite(load)) return "unknown";
+          return load > availableParallelism() ? "busy" : "ok";
+        },
         quotaLow: (channelId) => {
-          if (!this.channels.store.exists(channelId)) return { waiting: false, resetsAt: null };
+          if (!this.channels.store.exists(channelId)) return outsideQuotaHold([], Date.now());
           const channel = this.channels.store.get(channelId);
           const agentIds = channel.leadAgentId ? [channel.leadAgentId] : channel.members.map((m) => m.agentId);
-          const resets: (number | null)[] = [];
-          for (const agent of this.listAgents().filter((candidate) => agentIds.includes(candidate.id))) {
-            const low = this.#providers
-              .keptUsageWindows(agent.provider, agent.providerAccountId ?? undefined, agent.model)
-              ?.find(
-                (window) =>
-                  100 - window.usedPercent <= OUTSIDE_START_LOW_QUOTA_PERCENT &&
-                  (window.resetsAt === null || window.resetsAt * 1_000 > Date.now()),
-              );
-            if (!low && this.#usageLimits.mayDrain(agent.id)) return { waiting: false, resetsAt: null };
-            resets.push(low?.resetsAt ?? null);
+          return outsideQuotaHold(
+            this.listAgents()
+              .filter((agent) => agentIds.includes(agent.id))
+              .map((agent) => ({
+                windows: this.#providers.keptUsageWindows(
+                  agent.provider,
+                  agent.providerAccountId ?? undefined,
+                  agent.model,
+                ),
+                mayDrain: this.#usageLimits.mayDrain(agent.id),
+              })),
+            Date.now(),
+          );
+        },
+        outsideStartRoutineHash: (routineId, instruction) => {
+          for (const agent of this.listAgents()) {
+            const routine = this.#routines.listFor(agent.id).find((entry) => entry.id === routineId);
+            if (!routine) continue;
+            const script = routine.checkScript ?? null;
+            return outsideRoutineHash(
+              instruction ?? routine.instruction,
+              script,
+              script === null ? null : readRoutineCheckScript(agent.workspacePath, script),
+            );
           }
-          const known = resets.filter((value): value is number => value !== null);
-          return {
-            waiting: resets.length > 0,
-            resetsAt: known.length > 0 ? new Date(Math.min(...known) * 1_000).toISOString() : null,
-          };
+          return null;
         },
         localActor: options.channelLocalActor ?? (() => ({ id: SIGNED_OUT_CHANNEL_MEMBER_ID, name: "You" })),
         ...(options.memberDisplayName ? { memberName: options.memberDisplayName } : {}),

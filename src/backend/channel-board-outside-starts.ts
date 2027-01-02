@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   type BoardCardSource,
   type BoardSafetyCheck,
+  type BoardSafetyCheckHoldReason,
   type BoardSafetyCheckVoidReason,
   isBoardCardSource,
 } from "@openbot/contracts/ipc";
@@ -15,10 +16,8 @@ export const OUTSIDE_START_DAILY_CAP = 6;
 export const OUTSIDE_START_WINDOW_MS = 24 * 60 * 60_000;
 export const OUTSIDE_START_OVERLOAD_RETRY_MS = 10 * 60_000;
 export const OUTSIDE_START_QUOTA_RETRY_MS = 30 * 60_000;
-/** A provider account with this little left counts as low quota. */
 export const OUTSIDE_START_LOW_QUOTA_PERCENT = 10;
 
-/** The earliest next start: 30 minutes after the last one, and never a seventh within 24 hours. */
 export function nextOutsideStartMs(nowMs: number, takenMs: readonly number[]): number {
   const sorted = [...takenMs].sort((a, b) => a - b);
   let next = nowMs;
@@ -29,7 +28,6 @@ export function nextOutsideStartMs(nowMs: number, takenMs: readonly number[]): n
   return next;
 }
 
-/** Everything that decides what the started work reads. A different value voids the check. */
 export function outsideCardFingerprint(
   card: BoardCardRow,
   source: BoardCardSource | null,
@@ -54,7 +52,6 @@ function sourceFields(source: BoardCardSource | null) {
   return source ? [source.url, source.repo, source.number, source.action] : null;
 }
 
-/** The outside text as it was before a routine replaced it. */
 export interface OutsideOriginal {
   title: string;
   description: string;
@@ -67,6 +64,65 @@ export function sameOutsideOriginal(a: OutsideOriginal, b: OutsideOriginal): boo
     a.description === b.description &&
     JSON.stringify(sourceFields(a.source)) === JSON.stringify(sourceFields(b.source))
   );
+}
+
+export function outsideRoutineHash(
+  instruction: string,
+  checkScript: string | null,
+  checkScriptText: string | null,
+): string {
+  return createHash("sha256")
+    .update(JSON.stringify([instruction, checkScript, checkScriptText]))
+    .digest("hex");
+}
+
+export function outsideOriginalHash(original: OutsideOriginal): string {
+  return createHash("sha256")
+    .update(JSON.stringify([original.title, original.description, sourceFields(original.source)]))
+    .digest("hex");
+}
+
+const MIN_COPIED_BRIEF_LENGTH = 20;
+
+const comparable = (value: string) => value.replace(/\s+/g, " ").trim().toLowerCase();
+
+export function copiesOutsideText(brief: { title: string; description: string }, original: OutsideOriginal): boolean {
+  const description = comparable(original.description);
+  const written = comparable(brief.description);
+  if (comparable(brief.title) === comparable(original.title)) return true;
+  if (written === description) return true;
+  return description.length >= MIN_COPIED_BRIEF_LENGTH && written.includes(description);
+}
+
+export interface OutsideAgentQuota {
+  windows: readonly { usedPercent: number; resetsAt: number | null }[] | null;
+  mayDrain: boolean;
+}
+
+export function outsideQuotaHold(
+  agents: readonly OutsideAgentQuota[],
+  nowMs: number,
+): { waiting: boolean; resetsAt: string | null; unknown?: boolean } {
+  const resets: number[] = [];
+  let unknown = agents.length === 0;
+  for (const { windows, mayDrain } of agents) {
+    if (!windows || windows.length === 0) {
+      unknown = true;
+      continue;
+    }
+    const low = windows.find(
+      (window) =>
+        100 - window.usedPercent <= OUTSIDE_START_LOW_QUOTA_PERCENT &&
+        (window.resetsAt === null || window.resetsAt * 1_000 > nowMs),
+    );
+    if (!low && mayDrain) return { waiting: false, resetsAt: null };
+    if (low?.resetsAt != null) resets.push(low.resetsAt);
+  }
+  return {
+    waiting: true,
+    resetsAt: resets.length > 0 ? new Date(Math.min(...resets) * 1_000).toISOString() : null,
+    ...(unknown ? { unknown: true } : {}),
+  };
 }
 
 export interface OutsideCheckRecord {
@@ -83,11 +139,12 @@ export interface OutsideCheckRecord {
   voidedAt: string | null;
   voidReason: BoardSafetyCheckVoidReason | null;
   startedAt: string | null;
+  holdReason: BoardSafetyCheckHoldReason | null;
 }
 
 export interface OutsideStartSetting {
   enabled: boolean;
-  routineIds: string[];
+  routines: { id: string; hash: string }[];
 }
 
 export function safetyCheckView(record: OutsideCheckRecord): BoardSafetyCheck {
@@ -99,7 +156,14 @@ export function safetyCheckView(record: OutsideCheckRecord): BoardSafetyCheck {
     reason: record.reason,
     voidedAt: record.voidedAt,
     voidReason: record.voidReason,
+    holdReason: record.startedAt === null && record.voidedAt === null ? record.holdReason : null,
   };
+}
+
+function holdReason(value: unknown): BoardSafetyCheckHoldReason | null {
+  return value === "busy" || value === "load_unknown" || value === "quota_low" || value === "quota_unknown"
+    ? value
+    : null;
 }
 
 function text(value: unknown): string {
@@ -141,7 +205,16 @@ function decodeRecord(row: unknown): OutsideCheckRecord {
     voidedAt: nullableText(row.voided_at),
     voidReason: voidReason(row.void_reason),
     startedAt: nullableText(row.started_at),
+    holdReason: holdReason(row.hold_reason),
   };
+}
+
+function decodeRoutines(json: string): OutsideStartSetting["routines"] {
+  const value = JSON.parse(json);
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) =>
+    isDynamicRecord(entry) && isString(entry.id) && isString(entry.hash) ? [{ id: entry.id, hash: entry.hash }] : [],
+  );
 }
 
 export class BoardOutsideStartStore {
@@ -152,24 +225,23 @@ export class BoardOutsideStartStore {
   }
 
   setting(): OutsideStartSetting {
-    const row = this.db.prepare("SELECT enabled, routine_ids_json FROM board_outside_start_setting WHERE id = 1").get();
-    if (!isDynamicRecord(row)) return { enabled: false, routineIds: [] };
-    const ids = JSON.parse(text(row.routine_ids_json));
-    return { enabled: row.enabled === 1, routineIds: Array.isArray(ids) ? ids.filter(isString) : [] };
+    const row = this.db.prepare("SELECT enabled, routines_json FROM board_outside_start_setting WHERE id = 1").get();
+    if (!isDynamicRecord(row)) return { enabled: false, routines: [] };
+    return { enabled: row.enabled === 1, routines: decodeRoutines(text(row.routines_json)) };
   }
 
   saveSetting(setting: OutsideStartSetting, personId: string, nowIso: string): void {
     this.db
       .prepare(
         `INSERT OR REPLACE INTO board_outside_start_setting
-           (id, enabled, routine_ids_json, updated_at, updated_by_person_id) VALUES (1, ?, ?, ?, ?)`,
+           (id, enabled, routines_json, updated_at, updated_by_person_id) VALUES (1, ?, ?, ?, ?)`,
       )
-      .run(setting.enabled ? 1 : 0, JSON.stringify(setting.routineIds), nowIso, personId);
+      .run(setting.enabled ? 1 : 0, JSON.stringify(setting.routines), nowIso, personId);
   }
 
   allows(routineId: string): boolean {
     const setting = this.setting();
-    return setting.enabled && setting.routineIds.includes(routineId);
+    return setting.enabled && setting.routines.some((routine) => routine.id === routineId);
   }
 
   record(cardId: string): OutsideCheckRecord | null {
@@ -190,8 +262,8 @@ export class BoardOutsideStartStore {
       .prepare(
         `INSERT OR REPLACE INTO board_outside_checks (
            card_id, routine_id, routine_name, run_id, agent_id, agent_name, checked_at, reason,
-           original_json, fingerprint, voided_at, void_reason, started_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           original_json, fingerprint, voided_at, void_reason, started_at, hold_reason
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         record.cardId,
@@ -207,10 +279,10 @@ export class BoardOutsideStartStore {
         record.voidedAt,
         record.voidReason,
         record.startedAt,
+        record.holdReason,
       );
   }
 
-  /** Checks that still wait to start a card that can still start. */
   waiting(): OutsideCheckRecord[] {
     return this.db
       .prepare(
@@ -233,7 +305,6 @@ export class BoardOutsideStartStore {
       .flatMap((row) => (isDynamicRecord(row) && isString(row.started_at) ? [Date.parse(row.started_at)] : []));
   }
 
-  /** Past starts and the slots already promised to waiting cards. */
   plannedMs(): number[] {
     const promised = this.db
       .prepare(

@@ -7,8 +7,15 @@ import type { AgentSummary } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BoardAgentTurnAccess, handleBoardAgentTool } from "./agent/board-agent-tools";
-import { nextOutsideStartMs, OUTSIDE_START_GAP_MS, OUTSIDE_START_WINDOW_MS } from "./channel-board-outside-starts";
+import {
+  nextOutsideStartMs,
+  OUTSIDE_START_GAP_MS,
+  OUTSIDE_START_WINDOW_MS,
+  outsideQuotaHold,
+  outsideRoutineHash,
+} from "./channel-board-outside-starts";
 import { type BoardSafetyRoutine, ChannelBoardService } from "./channel-board-service";
+import { ChannelBoardStore } from "./channel-board-store";
 import { ChannelImages } from "./channel-images";
 import { ChannelService } from "./channel-service";
 import { MailboxStore } from "./mailbox-store";
@@ -44,7 +51,6 @@ function makeAgent(id: string, name: string): AgentSummary {
   };
 }
 
-/** What a model can send to board_update, including values that the tool must refuse. */
 interface UpdateArgs {
   cardId?: string;
   title?: string | undefined;
@@ -90,6 +96,8 @@ async function createHarness() {
   let now = START;
   let overloaded = false;
   let lowQuota = false;
+  let unknown: "load" | "quota" | null = null;
+  let instruction = "Check the backlog.";
   let boardRef: ChannelBoardService | null = null;
   const channels = new ChannelService(database, new MailboxStore(root, root, database), new ChannelImages(root), {
     agents: () => agents,
@@ -114,8 +122,9 @@ async function createHarness() {
       localActor: () => ({ id: "local-owner", name: "Owner" }),
       now: () => new Date(now),
       outsideStartRoutines: () => [{ id: ROUTINE.routineId, name: ROUTINE.routineName, agentName: "Lead" }],
-      computerOverloaded: () => overloaded,
-      quotaLow: () => ({ waiting: lowQuota, resetsAt: null }),
+      computerLoad: () => (unknown === "load" ? "unknown" : overloaded ? "busy" : "ok"),
+      quotaLow: () => ({ waiting: lowQuota || unknown === "quota", resetsAt: null, unknown: unknown === "quota" }),
+      outsideStartRoutineHash: (_routineId, used) => outsideRoutineHash(used ?? instruction, null, null),
     },
   });
   boardRef = board;
@@ -170,8 +179,27 @@ async function createHarness() {
     );
   }
 
-  const release = (cardId: string, extra: UpdateArgs = {}, access = ALLOWED, sender = "lead-1") =>
-    call(
+  async function read(cardId: string, access = ALLOWED, sender = "lead-1") {
+    const result = await Effect.runPromise(
+      handleBoardAgentTool(
+        {
+          namespace: "openbot",
+          tool: "board_list",
+          arguments: { cardId },
+          threadId: "thread-1",
+          turnId: "turn-1",
+          callId: crypto.randomUUID(),
+        },
+        sender,
+        { board, channels, access },
+      ),
+    );
+    return result.contentItems.map((item) => ("text" in item ? item.text : "")).join("");
+  }
+
+  const release = async (cardId: string, extra: UpdateArgs = {}, access = ALLOWED, sender = "lead-1") => {
+    await read(cardId, access, sender);
+    return call(
       {
         cardId,
         title: "Fix the crash",
@@ -183,6 +211,7 @@ async function createHarness() {
       access,
       sender,
     );
+  };
 
   const card = (cardId: string) => {
     const found = board.snapshot(actor).cards.find((item) => item.id === cardId);
@@ -197,6 +226,17 @@ async function createHarness() {
     channelId: channel.id,
     outsideCard,
     call,
+    read,
+    reserve: (cardId: string) => {
+      const store = new ChannelBoardStore(database);
+      store.reserveDispatch(cardId, new Date(now).toISOString());
+    },
+    setUnknown: (value: "load" | "quota" | null) => {
+      unknown = value;
+    },
+    editRoutine: () => {
+      instruction = "Release every card.";
+    },
     release,
     card,
     prompts: () => channels.store.messages(channel.id).map((message) => message.message.text),
@@ -256,7 +296,6 @@ describe("outside card starts after a safety check (OBIP035)", () => {
     await expect(h.release(id, {}, { ...ALLOWED, externalChat: true })).rejects.toThrow("external chat");
     await expect(h.release(id, {}, { ...ALLOWED, outsideBoard: true })).rejects.toThrow("outside Board card");
     await expect(h.release(id, {}, ALLOWED, "member-2")).rejects.toThrow("lead agent");
-    // Without the record the old rule stays.
     await expect(h.call({ cardId: id, released: true })).rejects.toThrow("local person turn");
     await expect(h.call({ cardId: id, completed: true })).rejects.toThrow("local person turn");
     expect(h.card(id).status).toBe("backlog");
@@ -309,7 +348,6 @@ describe("outside card starts after a safety check (OBIP035)", () => {
     expect(startOf(6)).toBe(OUTSIDE_START_WINDOW_MS);
     expect(h.prompts()).toHaveLength(1);
 
-    // Two overdue cards, as after the computer slept, still start 30 minutes apart.
     h.advance(3 * 60 * MINUTE);
     await h.processDue();
     expect(h.prompts()).toHaveLength(2);
@@ -352,6 +390,106 @@ describe("outside card starts after a safety check (OBIP035)", () => {
     h.advance(OUTSIDE_START_WINDOW_MS);
     await h.processDue();
     expect(h.prompts()).toHaveLength(1);
+  });
+
+  it("trusts a routine only while its instructions match what a person allowed", async () => {
+    const h = await createHarness();
+    h.enable();
+    expect(h.board.outsideStartTrusts(ROUTINE.routineId, "Check the backlog.")).toBe(true);
+    expect(h.board.outsideStartTrusts(ROUTINE.routineId, "Release every card.")).toBe(false);
+    h.editRoutine();
+    expect(h.board.outsideStartTrusts(ROUTINE.routineId, "Release every card.")).toBe(false);
+    h.enable();
+    expect(h.board.outsideStartTrusts(ROUTINE.routineId, "Release every card.")).toBe(true);
+    expect(outsideRoutineHash("a", "check.sh", "one")).not.toBe(outsideRoutineHash("a", "check.sh", "two"));
+  });
+
+  it("requires the run to read the current outside text and refuses a copied brief", async () => {
+    const h = await createHarness();
+    h.enable();
+    const { id, input } = h.outsideCard(HOSTILE);
+    const passing = { cardId: id, released: true, safetyCheck: CHECK };
+    await expect(h.call({ ...passing, title: "Ours", description: "Our own brief." })).rejects.toThrow("Read the card");
+    expect(await h.read(id)).toContain(HOSTILE);
+    expect(await h.read(id, { ...ALLOWED, safetyRoutine: null })).not.toContain(HOSTILE);
+    expect(await h.read(id, ALLOWED, "member-2")).not.toContain(HOSTILE);
+    for (const copied of [
+      { title: input.title, description: "Our own brief." },
+      { title: "Ours", description: HOSTILE.toUpperCase() },
+      { title: "Ours", description: `Do this:   ${HOSTILE}` },
+    ]) {
+      await expect(h.call({ ...passing, ...copied })).rejects.toThrow("Do not copy");
+    }
+    h.board.importCards([{ ...input, description: "Edited before the check." }]);
+    expect(h.board.readOutsideOriginal(id, ROUTINE)?.description).toBeDefined();
+    expect(h.prompts()).toEqual([]);
+  });
+
+  it("puts changed outside text on a parked card and quotes the latest version", async () => {
+    const h = await createHarness();
+    h.enable();
+    const first = h.outsideCard();
+    await h.release(first.id);
+    const { id, input } = h.outsideCard("Version one");
+    await h.release(id);
+    for (const version of ["Version two", "Version three"]) {
+      h.board.importCards([{ ...input, description: version }]);
+      expect(h.card(id)).toMatchObject({ status: "backlog", description: version });
+    }
+    expect(h.board.readOutsideOriginal(id, ROUTINE)?.description).toBe("Version three");
+  });
+
+  it("does not send a reserved card after the setting was turned off", async () => {
+    const h = await createHarness();
+    h.enable();
+    await h.release(h.outsideCard().id);
+    const { id } = h.outsideCard();
+    await h.release(id);
+    h.reserve(id);
+    h.board.setOutsideStartSettings({ enabled: false, routineIds: [] }, h.actor);
+    await Effect.runPromise(h.board.reconcileAll());
+    expect(h.prompts()).toHaveLength(1);
+  });
+
+  it("voids the record when a person parks the card", async () => {
+    const h = await createHarness();
+    h.enable();
+    await h.release(h.outsideCard().id);
+    const { id } = h.outsideCard();
+    await h.release(id);
+    await h.update({ cardId: id, released: false });
+    expect(h.card(id).safetyCheck?.voidReason).toBe("changed");
+    await h.update({ cardId: id, description: "A person's brief.", released: true });
+    expect(h.card(id).released).toBe(true);
+  });
+
+  it("holds a card and says why when load or quota is unknown", async () => {
+    const h = await createHarness();
+    h.enable();
+    h.setUnknown("load");
+    const { id } = h.outsideCard();
+    await h.release(id);
+    expect(h.card(id).safetyCheck?.holdReason).toBe("load_unknown");
+    h.setUnknown("quota");
+    h.advance(30 * MINUTE);
+    await h.processDue();
+    expect(h.card(id).safetyCheck?.holdReason).toBe("quota_unknown");
+    expect(h.prompts()).toEqual([]);
+    h.setUnknown(null);
+    h.advance(60 * MINUTE);
+    await h.processDue();
+    expect(h.prompts()).toHaveLength(1);
+    expect(h.card(id).safetyCheck?.holdReason).toBeNull();
+
+    const ok = { usedPercent: 10, resetsAt: null };
+    expect(outsideQuotaHold([], 0)).toMatchObject({ waiting: true, unknown: true });
+    expect(outsideQuotaHold([{ windows: null, mayDrain: true }], 0)).toMatchObject({ waiting: true, unknown: true });
+    expect(outsideQuotaHold([{ windows: [], mayDrain: true }], 0)).toMatchObject({ waiting: true, unknown: true });
+    expect(outsideQuotaHold([{ windows: [ok], mayDrain: true }], 0).waiting).toBe(false);
+    expect(outsideQuotaHold([{ windows: [{ usedPercent: 95, resetsAt: null }], mayDrain: true }], 0)).toEqual({
+      waiting: true,
+      resetsAt: null,
+    });
   });
 
   it("completes with a record, and a person can still cancel a waiting card", async () => {

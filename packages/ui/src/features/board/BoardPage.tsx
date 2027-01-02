@@ -67,7 +67,6 @@ export interface BoardPageProps {
   onStop: (input: StopBoardCardInput) => Promise<void>;
   onRetry: (input: RetryBoardCardInput) => Promise<void>;
   onOpenChannel: (channelId: string) => void;
-  /** Absent when the host has no such setting or this person cannot change it. */
   outsideStart?: BoardOutsideStartProps | undefined;
 }
 

@@ -27,8 +27,8 @@ export interface BoardCardPart {
 }
 
 export type BoardSafetyCheckVoidReason = "changed" | "source_changed" | "not_allowed";
+export type BoardSafetyCheckHoldReason = "busy" | "load_unknown" | "quota_low" | "quota_unknown";
 
-/** The record a trusted routine left before it released or completed an outside card. */
 export interface BoardSafetyCheck {
   checkedByName: string;
   routineName: string;
@@ -37,6 +37,7 @@ export interface BoardSafetyCheck {
   reason: string;
   voidedAt: string | null;
   voidReason: BoardSafetyCheckVoidReason | null;
+  holdReason: BoardSafetyCheckHoldReason | null;
 }
 
 export const MAX_BOARD_SAFETY_REASON = 500;
@@ -49,7 +50,6 @@ export interface BoardOutsideStartRoutine {
   agentName: string;
 }
 
-/** "Routines may start outside cards after a safety check". */
 export interface BoardOutsideStartSettings {
   enabled: boolean;
   routineIds: string[];
@@ -300,7 +300,12 @@ function isBoardSafetyCheck(value: unknown): value is BoardSafetyCheck {
     (value.voidReason === null ||
       value.voidReason === "changed" ||
       value.voidReason === "source_changed" ||
-      value.voidReason === "not_allowed")
+      value.voidReason === "not_allowed") &&
+    (value.holdReason === null ||
+      value.holdReason === "busy" ||
+      value.holdReason === "load_unknown" ||
+      value.holdReason === "quota_low" ||
+      value.holdReason === "quota_unknown")
   );
 }
 

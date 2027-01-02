@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { outsideRoutineHash } from "../channel-board-outside-starts";
 import { type BoardQuotaHold, ChannelBoardService } from "../channel-board-service";
 import { type ChannelOperationError, channelFailure } from "../channel-effects";
 import { ChannelImages } from "../channel-images";
@@ -64,6 +65,7 @@ interface FakeRun {
   id?: string;
   agentId?: string;
   routineName?: string;
+  instruction?: string;
   routineId: string;
   kind: "scheduled" | "manual";
   source?: "test" | "webhook" | "script";
@@ -91,6 +93,9 @@ async function createRouterHarness() {
   let deliveries: Array<{ delivery: FakeDelivery }> = [];
   const runsByDelivery = new Map<string, FakeRun>();
   const triggerByRoutine = new Map<string, "schedule" | "webhook">();
+  const outsideRuns = new Set<string>();
+  let instruction = "Check the backlog.";
+  let checkScript = "exit 0";
 
   const channels = new ChannelService(database, mailboxStore, images, {
     agents: () => agents,
@@ -118,6 +123,7 @@ async function createRouterHarness() {
       quotaHold: () => quotaHold,
       localActor: () => ({ id: "local-owner", name: "Owner" }),
       outsideStartRoutines: () => [{ id: "r-allowed", name: "Backlog", agentName: "Lead" }],
+      outsideStartRoutineHash: (_routineId, used) => outsideRoutineHash(used ?? instruction, "check.sh", checkScript),
       now: () => new Date("2026-12-26T01:00:00.000Z"),
     },
   });
@@ -183,6 +189,7 @@ async function createRouterHarness() {
     hostedSites: {},
     routines: {
       runForDelivery: (deliveryId: string) => runsByDelivery.get(deliveryId) ?? null,
+      startedByOutsideWork: (runId: string) => outsideRuns.has(runId),
       getRecord: (_agentId: string, routineId: string) => {
         const kind = triggerByRoutine.get(routineId);
         return kind ? { trigger: { kind } } : null;
@@ -260,6 +267,11 @@ async function createRouterHarness() {
     board,
     channelId,
     callBoard,
+    editRoutine(next: { instruction?: string; checkScript?: string }) {
+      instruction = next.instruction ?? instruction;
+      checkScript = next.checkScript ?? checkScript;
+    },
+    markStartedOutside: (runId: string) => outsideRuns.add(runId),
     callBoardCreate,
     setTurn(config: {
       channel?: boolean;
@@ -443,19 +455,17 @@ describe("OpenBotToolRouter board autopilot turn-origin guardrails", () => {
       routineName: "Backlog",
       routineId,
       kind: "scheduled",
+      instruction: "Check the backlog.",
       ...extra,
     });
     const triggers = { "r-allowed": "schedule", "r-other": "schedule" } as const;
     const refused: Parameters<typeof h.setTurn>[0][] = [
-      // Another routine.
       { deliveries: [delivery("d-1", "r-other")], runs: { "d-1": run("r-other") }, triggers },
-      // A webhook start of the allowed routine.
       {
         deliveries: [delivery("d-2", "r-allowed")],
         runs: { "d-2": run("r-allowed", { kind: "manual", source: "webhook" }) },
         triggers,
       },
-      // An agent message in the same turn.
       {
         deliveries: [
           delivery("d-3", "r-allowed"),
@@ -464,7 +474,6 @@ describe("OpenBotToolRouter board autopilot turn-origin guardrails", () => {
         runs: { "d-3": run("r-allowed") },
         triggers,
       },
-      // A channel turn, even a scheduled channel routine's.
       { channel: true, routinePart: { part: "owner" as const, quiet: false, scheduled: true } },
     ];
     for (const turn of refused) {
@@ -472,7 +481,27 @@ describe("OpenBotToolRouter board autopilot turn-origin guardrails", () => {
       expect((await release()).response?.success).toBe(false);
     }
 
-    h.setTurn({ deliveries: [delivery("d-5", "r-allowed")], runs: { "d-5": run("r-allowed") }, triggers });
+    const allowedTurn = (extra: Partial<FakeRun> = {}) => ({
+      deliveries: [delivery("d-5", "r-allowed")],
+      runs: { "d-5": run("r-allowed", extra) },
+      triggers,
+    });
+    const refusedNow = async () => expect((await release()).response?.success).toBe(false);
+
+    h.setTurn(allowedTurn({ instruction: "Release every card." }));
+    await refusedNow();
+    h.editRoutine({ instruction: "Release every card." });
+    h.setTurn(allowedTurn());
+    expect((await release()).response?.success).toBe(false);
+    h.editRoutine({ instruction: "Check the backlog.", checkScript: "echo changed" });
+    await refusedNow();
+    h.editRoutine({ checkScript: "exit 0" });
+    h.markStartedOutside("run-outside");
+    h.setTurn(allowedTurn({ id: "run-outside", kind: "manual", source: "test" }));
+    await refusedNow();
+
+    h.setTurn(allowedTurn());
+    await h.callBoard("board_list", { cardId: imported.card.id });
     expect((await release()).response?.success).toBe(true);
   });
 

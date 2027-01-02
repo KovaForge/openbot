@@ -133,7 +133,6 @@ export function BoardView(props: BoardViewProps) {
     }
   }
 
-  // A member who cannot change the setting gets a refusal here, and then sees no button.
   async function loadOutsideStart(serverId: string) {
     const settings = await props.port.outsideStart(serverId).catch(() => null);
     if (serverId !== props.serverId) return;

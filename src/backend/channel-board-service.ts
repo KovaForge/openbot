@@ -11,6 +11,7 @@ import {
   type BoardNeedsYouKind,
   type BoardOutsideStartRoutine,
   type BoardOutsideStartSettings,
+  type BoardSafetyCheckHoldReason,
   type BoardSafetyCheckVoidReason,
   type BoardSnapshot,
   type CancelBoardCardInput,
@@ -41,11 +42,14 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import {
   BoardOutsideStartStore,
+  copiesOutsideText,
   nextOutsideStartMs,
   OUTSIDE_START_OVERLOAD_RETRY_MS,
   OUTSIDE_START_QUOTA_RETRY_MS,
   type OutsideCheckRecord,
+  type OutsideOriginal,
   outsideCardFingerprint,
+  outsideOriginalHash,
   safetyCheckView,
   sameOutsideOriginal,
 } from "./channel-board-outside-starts";
@@ -97,6 +101,8 @@ export interface BoardPendingAttention {
   agentId: string;
 }
 
+const MAX_OUTSIDE_READS = 1_000;
+
 export interface ChannelBoardHooks {
   changed(revision: number): void;
   emitError(code: string, error: unknown): void;
@@ -111,13 +117,12 @@ export interface ChannelBoardHooks {
   localActor?(): { id: string; name: string };
   memberName?: MemberNameResolver;
   now?: () => Date;
-  /** Scheduled agent routines that a person can allow to start outside cards. */
   outsideStartRoutines?(): BoardOutsideStartRoutine[];
-  computerOverloaded?(): boolean;
-  quotaLow?(channelId: string): BoardQuotaHold;
+  computerLoad?(): "ok" | "busy" | "unknown";
+  quotaLow?(channelId: string): BoardQuotaHold & { unknown?: boolean };
+  outsideStartRoutineHash?(routineId: string, instruction?: string): string | null;
 }
 
-/** The scheduled routine run that did a safety check. The caller proves it from the turn's deliveries. */
 export interface BoardSafetyRoutine {
   routineId: string;
   routineName: string;
@@ -408,6 +413,7 @@ export class ChannelBoardService implements RoutineDueSource {
   readonly #hooks: ChannelBoardHooks;
   readonly #store: ChannelBoardStore;
   readonly #outside: BoardOutsideStartStore;
+  readonly #outsideReads = new Map<string, string>();
   #revision = 0;
   readonly #cancelling = new Map<string, number>();
   #snapshotReadCache: {
@@ -538,16 +544,20 @@ export class ChannelBoardService implements RoutineDueSource {
 
   outsideStartSettings(): BoardOutsideStartSettings {
     const routines = (this.#hooks.outsideStartRoutines?.() ?? []).slice(0, MAX_BOARD_ROUTINE_OPTIONS);
-    return { ...this.#outside.setting(), routines };
+    const setting = this.#outside.setting();
+    return { enabled: setting.enabled, routineIds: setting.routines.map((routine) => routine.id), routines };
   }
 
-  /** Only the person's own screens call this. No agent tool reaches it. */
   setOutsideStartSettings(input: SetBoardOutsideStartInput, actor: BoardActor): BoardOutsideStartSettings {
     const nowIso = this.#now().toISOString();
     const known = new Set((this.#hooks.outsideStartRoutines?.() ?? []).map((routine) => routine.id));
     const routineIds = [...new Set(input.routineIds)].filter((id) => known.has(id));
     if (routineIds.length > MAX_BOARD_OUTSIDE_ROUTINES) throw new Error("Too many routines.");
-    this.#outside.saveSetting({ enabled: input.enabled, routineIds }, actor.personId, nowIso);
+    const allowed = routineIds.flatMap((id) => {
+      const hash = this.#hooks.outsideStartRoutineHash?.(id);
+      return hash ? [{ id, hash }] : [];
+    });
+    this.#outside.saveSetting({ enabled: input.enabled, routines: allowed }, actor.personId, nowIso);
     for (const record of this.#outside.waiting()) {
       if (!this.#outside.allows(record.routineId)) this.#voidOutsideCheck(record.cardId, "not_allowed", nowIso);
     }
@@ -559,7 +569,34 @@ export class ChannelBoardService implements RoutineDueSource {
     return this.#outside.allows(routineId);
   }
 
-  /** Releases or completes one outside card on the strength of a passing safety check. */
+  outsideStartTrusts(routineId: string, instruction: string): boolean {
+    const allowed = this.#outside.setting().routines.find((routine) => routine.id === routineId);
+    if (!allowed || !this.#outside.allows(routineId)) return false;
+    return this.#hooks.outsideStartRoutineHash?.(routineId, instruction) === allowed.hash;
+  }
+
+  readOutsideOriginal(cardId: string, routine: BoardSafetyRoutine): OutsideOriginal | null {
+    const card = this.#store.getCard(cardId);
+    if (!card?.external || card.requestMessageId !== null || card.completedAt !== null) return null;
+    const original = this.#outsideOriginal(card);
+    this.#outsideReads.set(`${routine.runId}:${cardId}`, outsideOriginalHash(original));
+    for (const key of this.#outsideReads.keys()) {
+      if (this.#outsideReads.size <= MAX_OUTSIDE_READS) break;
+      this.#outsideReads.delete(key);
+    }
+    return original;
+  }
+
+  #outsideOriginal(card: BoardCardRow): OutsideOriginal {
+    return (
+      this.#outside.record(card.id)?.original ?? {
+        title: card.title,
+        description: card.description,
+        source: this.#store.cardSource(card.id),
+      }
+    );
+  }
+
   readonly applyCheckedOutsideCard = Effect.fn("ChannelBoardService.applyCheckedOutsideCard")(function* (
     this: ChannelBoardService,
     input: CheckedOutsideCardInput,
@@ -585,7 +622,6 @@ export class ChannelBoardService implements RoutineDueSource {
       if (existing.completedAt !== null) throw new Error("This card is already completed and cannot be edited here.");
       if (existing.requestMessageId !== null) throw new Error(sourceText("error.backend.boardCardDispatched"));
       if (!existing.external) throw new Error("Only outside Board cards take a safety check.");
-      // A parent's or subtask's text would reach the work unchecked.
       if (existing.parentId !== null || this.#store.listSubtasks(existing.id).length > 0) {
         throw new Error("Outside Board cards with a parent or subtasks need a person.");
       }
@@ -597,18 +633,19 @@ export class ChannelBoardService implements RoutineDueSource {
         throw new Error(sourceText("error.backend.boardChannelUnavailable"));
       }
       const source = this.#store.cardSource(existing.id);
-      const original = this.#outside.record(existing.id)?.original ?? {
-        title: existing.title,
-        description: existing.description,
-        source,
-      };
+      const original = this.#outsideOriginal(existing);
+      if (this.#outsideReads.get(`${routine.runId}:${existing.id}`) !== outsideOriginalHash(original)) {
+        throw new Error("Read the card's current outside text first: call board_list with this cardId.");
+      }
+      if (copiesOutsideText({ title, description }, original)) {
+        throw new Error("Write a new title and brief in your own words. Do not copy the outside text.");
+      }
       const startMs = nextOutsideStartMs(now.getTime(), this.#outside.plannedMs());
       const startAt = input.complete ? null : new Date(startMs).toISOString();
       const row = this.#store.updateCard(existing.id, {
         title,
         description,
         startAt,
-        // A due date from outside never pulls a start forward, and one before the start is dropped.
         ...(existing.dueAt !== null && startAt !== null && Date.parse(existing.dueAt) < startMs ? { dueAt: null } : {}),
         released: !input.complete,
         ...(input.complete ? { completedAt: nowIso } : {}),
@@ -626,6 +663,7 @@ export class ChannelBoardService implements RoutineDueSource {
         voidedAt: null,
         voidReason: null,
         startedAt: null,
+        holdReason: null,
       });
     });
     this.#bump();
@@ -643,7 +681,6 @@ export class ChannelBoardService implements RoutineDueSource {
       : null;
   }
 
-  /** Marks a check that has not started anything as void and parks its card in Backlog. */
   #voidOutsideCheck(cardId: string, reason: BoardSafetyCheckVoidReason, nowIso: string): BoardCardRow | null {
     const record = this.#outside.record(cardId);
     const card = this.#store.getCard(cardId);
@@ -664,17 +701,17 @@ export class ChannelBoardService implements RoutineDueSource {
     if (!record) return false;
     const incoming = { title: input.title.trim(), description: input.description, source: input.source };
     if (sameOutsideOriginal(record.original, incoming)) return false;
-    const voided = this.#voidOutsideCheck(cardId, "source_changed", nowIso) !== null;
+    const card = this.#store.getCard(cardId);
+    if (!card || card.requestMessageId !== null || card.completedAt !== null || card.cancelledAt !== null) return false;
+    const parked = this.#voidOutsideCheck(cardId, "source_changed", nowIso) !== null || !card.released;
     const current = this.#outside.record(cardId);
-    // The next check quotes the text as it is now.
-    if (voided && current) this.#outside.save({ ...current, original: incoming });
-    return voided;
+    if (current) this.#outside.save({ ...current, original: incoming });
+    if (parked) {
+      this.#store.updateCard(cardId, { title: incoming.title, description: incoming.description, nowIso });
+    }
+    return true;
   }
 
-  /**
-   * Reserves a due card for dispatch. A card that a routine released also has to pass the server's
-   * start rules here, so no edit or restart can start two close together.
-   */
   #reserveChecked(cardId: string, nowIso: string): BoardCardRow | null {
     const card = this.#store.getCard(cardId);
     const record = card?.external && card.requestMessageId === null ? this.#outside.record(cardId) : null;
@@ -686,12 +723,19 @@ export class ChannelBoardService implements RoutineDueSource {
     }
     const nowMs = Date.parse(nowIso);
     let retryMs = nextOutsideStartMs(nowMs, this.#outside.startedMs());
-    if (this.#hooks.computerOverloaded?.()) retryMs = Math.max(retryMs, nowMs + OUTSIDE_START_OVERLOAD_RETRY_MS);
-    const quota = this.#hooks.quotaLow?.(card.channelId);
-    if (quota?.waiting) {
+    let holdReason: BoardSafetyCheckHoldReason | null = null;
+    const load = this.#hooks.computerLoad?.() ?? "unknown";
+    if (load !== "ok") {
+      holdReason = load === "busy" ? "busy" : "load_unknown";
+      retryMs = Math.max(retryMs, nowMs + OUTSIDE_START_OVERLOAD_RETRY_MS);
+    }
+    const quota = this.#hooks.quotaLow?.(card.channelId) ?? { waiting: true, resetsAt: null, unknown: true };
+    if (quota.waiting) {
+      holdReason = quota.unknown ? "quota_unknown" : "quota_low";
       const resetsMs = quota.resetsAt === null ? Number.NaN : Date.parse(quota.resetsAt);
       retryMs = Math.max(retryMs, resetsMs > nowMs ? resetsMs : nowMs + OUTSIDE_START_QUOTA_RETRY_MS);
     }
+    if (holdReason !== record.holdReason) this.#outside.save({ ...record, holdReason });
     if (retryMs > nowMs) {
       this.#store.updateCard(cardId, { startAt: new Date(retryMs).toISOString(), nowIso });
       this.#bump();
@@ -1850,6 +1894,7 @@ export class ChannelBoardService implements RoutineDueSource {
         dispatchErrorKind: null,
         nowIso,
       });
+      if (input.released === false) return this.#voidOutsideCheck(row.id, "changed", nowIso) ?? row;
       return this.#voidIfChanged(row, nowIso) ?? row;
     });
     this.#bump();
@@ -2260,7 +2305,7 @@ export class ChannelBoardService implements RoutineDueSource {
             const current = this.#store.getCard(card.id);
             if (!current?.released || current.cancelledAt !== null || current.completedAt !== null) return null;
             if (current.channelId !== card.channelId) return null;
-            if (check && !this.#liveOutsideCheck(current)) return null;
+            if (check && (!this.#liveOutsideCheck(current) || !this.#outside.allows(check.routineId))) return null;
             if (!this.#hooks.canAccessChannel(current.createdByPersonId, current.channelId)) return null;
             const currentParent = current.parentId ? this.#store.getCard(current.parentId) : null;
             if (currentParent && (!currentParent.released || currentParent.cancelledAt !== null)) return null;
@@ -2279,7 +2324,6 @@ export class ChannelBoardService implements RoutineDueSource {
     } else if (!committed) {
       yield* boardStep(() => this.#store.clearUncommittedDispatch(card.id, null, null, nowIso));
     }
-    // Only a start that reached the channel counts against the spacing and the daily cap.
     if (!committed) yield* boardStep(() => this.#outside.setStarted(card.id, null));
     this.#bump();
   }, Effect.uninterruptible);

@@ -96,6 +96,7 @@ function safetyCheckJson(check: BoardSafetyCheck): TeamProtocolV2Json {
     reason: check.reason,
     voidedAt: check.voidedAt,
     voidReason: check.voidReason,
+    holdReason: check.holdReason,
   };
 }
 

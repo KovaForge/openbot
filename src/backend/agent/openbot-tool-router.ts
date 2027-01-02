@@ -3844,7 +3844,6 @@ export class OpenBotToolRouter {
           routineRun,
           externalChat,
           outsideBoard,
-          // Channel turns never qualify: outside people can write in them.
           safetyRoutine: !channelId && routineRun ? this.#safetyRoutine(board, senderAgentId, params.turnId) : null,
         },
       });
@@ -6477,7 +6476,8 @@ export class OpenBotToolRouter {
     let first: BoardSafetyRoutine | null = null;
     for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
       const run = this.#routines.runForDelivery(delivery.id);
-      if (!run || run.agentId !== agentId || !board.outsideStartAllows(run.routineId)) return null;
+      if (!run || run.agentId !== agentId || !board.outsideStartTrusts(run.routineId, run.instruction)) return null;
+      if (this.#routines.startedByOutsideWork(run.id)) return null;
       first ??= {
         routineId: run.routineId,
         routineName: run.routineName,

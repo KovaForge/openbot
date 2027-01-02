@@ -82,7 +82,7 @@ export const messages = defineMessages("board", {
   "board.outside.button": "Outside cards",
   "board.outside.title": "Routines may start outside cards after a safety check",
   "board.outside.description":
-    "Outside cards come from other tools. An allowed routine can start one only after it records a passing safety check. Starts are at least 30 minutes apart, with at most 6 in 24 hours.",
+    "Outside cards come from other tools. An allowed routine can start one only after it records a passing safety check. Starts are at least 30 minutes apart, with at most 6 in 24 hours. Save again after you change an allowed routine or its check script.",
   "board.outside.enable": "Allow routines to start outside cards",
   "board.outside.routines": "Allowed routines",
   "board.outside.noRoutines": "No scheduled agent routines yet.",
@@ -91,4 +91,8 @@ export const messages = defineMessages("board", {
   "board.safety.voidChanged": "Check void: the card changed.",
   "board.safety.voidSourceChanged": "Check void: the source changed.",
   "board.safety.voidNotAllowed": "Check void: the routine is no longer allowed.",
+  "board.safety.holdBusy": "Waiting: the computer is busy.",
+  "board.safety.holdLoadUnknown": "Waiting: the computer's load is unknown.",
+  "board.safety.holdQuotaLow": "Waiting: provider quota is low.",
+  "board.safety.holdQuotaUnknown": "Waiting: provider quota is unknown.",
 });

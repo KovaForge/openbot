@@ -9,6 +9,13 @@ const VOID_KEYS = {
   not_allowed: "board.safety.voidNotAllowed",
 } as const;
 
+const HOLD_KEYS = {
+  busy: "board.safety.holdBusy",
+  load_unknown: "board.safety.holdLoadUnknown",
+  quota_low: "board.safety.holdQuotaLow",
+  quota_unknown: "board.safety.holdQuotaUnknown",
+} as const;
+
 export function BoardSafetyRecord(props: { check: BoardSafetyCheck; time: string }) {
   const { t } = useText();
   return (
@@ -22,6 +29,7 @@ export function BoardSafetyRecord(props: { check: BoardSafetyCheck; time: string
       </p>
       <p class="break-words">{props.check.reason}</p>
       <Show when={props.check.voidReason}>{(reason) => <p class="text-destructive">{t(VOID_KEYS[reason()])}</p>}</Show>
+      <Show when={props.check.holdReason}>{(reason) => <p>{t(HOLD_KEYS[reason()])}</p>}</Show>
     </div>
   );
 }

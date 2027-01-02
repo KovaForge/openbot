@@ -42,6 +42,7 @@
     "./blob-data-url": "./src/blob-data-url.ts",
     "./bloub-avatar": "./src/bloub-avatar.tsx",
     "./components/ProviderModelPicker": "./src/components/ProviderModelPicker.tsx",
+    "./features/board/BoardOutsideStart": "./src/features/board/BoardOutsideStart.tsx",
     "./features/board/BoardPage": "./src/features/board/BoardPage.tsx",
     "./components/provider-accounts": "./src/components/provider-accounts.ts",
     "./components/provider-row": "./src/components/provider-row.ts",
