@@ -106,7 +106,11 @@ const ACTIVE_TASKS_SQL = `SELECT rowid, task_json FROM projection_channel_tasks 
   ORDER BY rowid`;
 
 const TASKS_BY_ID_SQL = `SELECT rowid, task_json FROM projection_channel_tasks
-  WHERE task_id IN (SELECT value FROM json_each(?)) AND channel_id = ?
+  WHERE task_id IN (SELECT value FROM json_each(?)) AND +channel_id = ?
+  ORDER BY rowid`;
+
+const TASKS_OF_ROOTS_SQL = `SELECT rowid, task_json FROM projection_channel_tasks INDEXED BY channel_tasks_root
+  WHERE channel_id = ? AND json_extract(task_json, '$.rootTaskId') IN (SELECT value FROM json_each(?))
   ORDER BY rowid`;
 
 const SEEN_DEPENDENCY_ASSIGNMENTS_SQL = `SELECT task_id, json_extract(assignment_json, '$.awaitedTaskIds') AS awaited_task_ids
@@ -653,6 +657,7 @@ function decodeChannelTask(raw: string): ChannelTask {
 
 export class ChannelStore {
   readonly #completedMessageChanges = new Map<string, number>();
+  readonly #writtenTasks = new Map<string, Set<string>>();
   readonly #shownExtents = new Map<string, ShownExtent>();
   readonly #unreadCounts = new Map<string, Map<string, number>>();
   readonly #taskCounts = new Map<string, Map<string, TaskCounts>>();
@@ -1553,6 +1558,49 @@ export class ChannelStore {
     ).map((row) => decodeChannelTask(requiredStringColumn(row, "task_json")));
   }
 
+  relatedTasks(
+    channelId: string,
+    from: {
+      readonly taskIds?: readonly string[];
+      readonly states?: readonly ChannelTask["state"][];
+      readonly requestMessageIds?: readonly string[];
+    },
+  ): ChannelTask[] {
+    const requests = (from.requestMessageIds ?? []).map((requestMessageId) => ({ channelId, requestMessageId }));
+    const asked = new Set(from.taskIds);
+    const roots = new Set<string>();
+    const found = new Map<string, { position: number; task: ChannelTask }>();
+    let seeds = [
+      ...this.tasksInStates(channelId, from.states ?? []),
+      ...this.tasksById(channelId, [...asked]),
+      ...[...(this.tasksOfRequests(requests).get(channelId)?.values() ?? [])].flat(),
+    ];
+    while (seeds.length) {
+      const fresh = [...new Set(seeds.map((task) => task.rootTaskId))].filter((id) => !roots.has(id));
+      if (!fresh.length) break;
+      for (const id of fresh) roots.add(id);
+      const tree = databaseRows(
+        cachedStatement(this.database.connection, TASKS_OF_ROOTS_SQL).all(channelId, JSON.stringify(fresh)),
+      ).map((row) => ({
+        position: Number(row.rowid),
+        task: decodeChannelTask(requiredStringColumn(row, "task_json")),
+      }));
+      for (const item of tree) found.set(item.task.id, item);
+      const missing = [...new Set(tree.flatMap((item) => item.task.dependencies))].filter(
+        (id) => !found.has(id) && !asked.has(id),
+      );
+      for (const id of missing) asked.add(id);
+      seeds = this.tasksById(channelId, missing);
+    }
+    return [...found.values()].sort((left, right) => left.position - right.position).map((item) => item.task);
+  }
+
+  takeWrittenTasks(channelId: string): string[] {
+    const written = this.#writtenTasks.get(channelId);
+    this.#writtenTasks.delete(channelId);
+    return [...(written ?? [])];
+  }
+
   tasksInStates(channelId: string, states: readonly ChannelTask["state"][]): ChannelTask[] {
     if (!states.length) return [];
     return databaseRows(
@@ -2436,6 +2484,11 @@ export class ChannelStore {
           ).run(change.channel.id, assigned);
         }
       }
+    }
+    if (change.tasks.length) {
+      const written = this.#writtenTasks.get(change.channel.id) ?? new Set<string>();
+      this.#writtenTasks.set(change.channel.id, written);
+      for (const task of change.tasks) written.add(task.id);
     }
     for (const task of change.tasks)
       cachedStatement(

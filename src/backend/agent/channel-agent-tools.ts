@@ -257,7 +257,7 @@ export const handleChannelAgentTool = Effect.fn("ChannelAgentTool.handle")(funct
   const actor = channels.agentActor(senderAgentId);
   const changesDraft = Object.values(draftChange).some((value) => value !== undefined);
   const stored = channels.store.get(channelId);
-  if (archived === true && !stored.archived && channels.store.tasks(channelId).some((task) => task.state === "running"))
+  if (archived === true && !stored.archived && channels.store.tasksInStates(channelId, ["running"]).length > 0)
     throw new Error(sourceText("error.backend.channelArchiveRunning"));
   if (archived === false && stored.archived) {
     if (changesDraft) updatedChannelDraft(stored, args, agents);

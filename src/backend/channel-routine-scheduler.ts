@@ -359,24 +359,24 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   reconcile(channelId: string): void {
     try {
       const exists = this.#channels.store.exists(channelId);
-      const tasks = exists ? this.#channels.store.tasks(channelId) : [];
+      const unfinished = exists
+        ? this.#channels.store.tasksInStates(channelId, ["queued", "waiting", "running", "paused", "failed"])
+        : [];
       const assignments = exists ? this.#channels.store.assignments(channelId) : [];
-      const live = [
-        ...new Set(
-          tasks
-            .filter((task) => task.state !== "completed" && task.state !== "cancelled")
-            .map((task) => task.requestMessageId),
-        ),
-      ];
+      const live = [...new Set(unfinished.map((task) => task.requestMessageId))];
+      const runs = [...this.#routines.openRuns(channelId), ...this.#routines.failedRunsForRequests(channelId, live)];
+      const tasksOfRun = exists
+        ? this.#tasksOfRequests(
+            channelId,
+            runs.flatMap((run) => run.requestMessageId ?? []),
+          )
+        : new Map<string, ChannelTask[]>();
       let changed = false;
-      for (const run of [
-        ...this.#routines.openRuns(channelId),
-        ...this.#routines.failedRunsForRequests(channelId, live),
-      ]) {
+      for (const run of runs) {
         if (!run.requestMessageId) continue;
         if (exists && !this.#channels.committed(this.#actor(run).id, this.#operationId(run))) continue;
         const requestId = run.requestMessageId;
-        const owned = tasks.filter((task) => task.requestMessageId === requestId);
+        const owned = tasksOfRun.get(requestId) ?? [];
         const hasAssignment = assignments.some(
           (assignment) =>
             owned.some((task) => task.id === assignment.taskId) &&
@@ -410,11 +410,14 @@ export class ChannelRoutineScheduler implements RoutineDueSource {
   #liveRunTasks(channelId: string, active: readonly ChannelRoutineRun[]): ChannelTask[] {
     const requests = requestIds(active);
     if (!requests.size) return [];
-    return this.#channels.store
-      .tasks(channelId)
-      .filter(
-        (task) => requests.has(task.requestMessageId) && task.state !== "completed" && task.state !== "cancelled",
-      );
+    return [...this.#tasksOfRequests(channelId, [...requests]).values()]
+      .flat()
+      .filter((task) => task.state !== "completed" && task.state !== "cancelled");
+  }
+
+  #tasksOfRequests(channelId: string, requestMessageIds: readonly string[]): Map<string, ChannelTask[]> {
+    const requests = requestMessageIds.map((requestMessageId) => ({ channelId, requestMessageId }));
+    return this.#channels.store.tasksOfRequests(requests).get(channelId) ?? new Map();
   }
 
   readonly #dispatchRun = Effect.fn("ChannelRoutineScheduler.dispatchRun")(function* (

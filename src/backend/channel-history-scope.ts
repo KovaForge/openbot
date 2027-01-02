@@ -32,6 +32,20 @@ export interface ChannelRuns {
 
 type ChannelMessageLookup = (messageId: string) => ChannelMessage | null;
 
+export function channelRunTasks(
+  store: Pick<ChannelStore, "message" | "tasksById" | "tasksOfRequests">,
+  channelId: string,
+  ids: readonly string[],
+): ChannelTask[] {
+  const messageTaskIds = ids.flatMap((id) => store.message(channelId, id)?.taskId ?? []);
+  const named = store.tasksById(channelId, [...new Set([...ids, ...messageTaskIds])]);
+  const roots = store.tasksById(channelId, [...new Set(named.map((task) => task.rootTaskId))]);
+  const requestIds = [...new Set([...ids, ...roots.map((task) => task.requestMessageId)])];
+  const requested = store.tasksOfRequests(requestIds.map((requestMessageId) => ({ channelId, requestMessageId })));
+  const ofRequests = [...(requested.get(channelId)?.values() ?? [])].flat();
+  return [...new Map([...ofRequests, ...roots, ...named].map((task) => [task.id, task])).values()];
+}
+
 export function channelRuns(tasks: readonly ChannelTask[], messageOf: ChannelMessageLookup = () => null): ChannelRuns {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const rootsOfRequest = new Map<string, string[]>();

@@ -2421,7 +2421,6 @@ export class ChannelBoardService implements RoutineDueSource {
       if (!this.#channels.store.exists(id)) continue;
       const channel = this.#channels.store.get(id);
       if (channel.archived) continue;
-      let allTasks: ChannelTask[] | null = null;
       const stoppedByRequest = new Map<string, ChannelTask[]>();
       for (const task of this.#channels.store.tasksInStates(id, ["paused", "failed"])) {
         if (!task.requestMessageId) continue;
@@ -2433,7 +2432,10 @@ export class ChannelBoardService implements RoutineDueSource {
         if (this.#store.cardByRequestMessageId(requestMessageId)) continue;
         const msg = this.#channels.store.message(id, requestMessageId);
         const isRoutine = msg?.author.kind === "member" && msg.author.id.startsWith("routine:");
-        allTasks ??= this.#channels.store.tasks(id);
+        const allTasks = this.#channels.store.tasksById(
+          id,
+          stoppedTasks.map((task) => task.rootTaskId),
+        );
         const { title, description } = mirroredCardCopy(msg, stoppedTasks, allTasks, isRoutine);
         const createdAt = msg?.message.createdAt;
         const createdMs = createdAt ? Date.parse(createdAt) : Number.NaN;
