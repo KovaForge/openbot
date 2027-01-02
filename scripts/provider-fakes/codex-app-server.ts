@@ -82,7 +82,7 @@ const callTool = (threadId, turnId, name, args, id = "tool-" + turnId) => {
 };
 const markedCall = (text) => {
   if (!CALL_MARK || !text.includes(CALL_MARK)) return null;
-  const match = [...text.matchAll(${String.raw`/<<ARGS([\s\S]*?)ARGS>>/g`})].at(-1);
+  const match = [...text.matchAll(${String.raw`/<<ARGS((?:(?!<<ARGS)[\s\S])*?)ARGS>>/g`})].at(-1);
   return match ? JSON.parse(match[1].replace(${String.raw`/\\"/g`}, '"')) : null;
 };
 ${setup}
