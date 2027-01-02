@@ -105,6 +105,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 
 2027-01-02. A person can allow named scheduled routines to start cards that came from outside OpenBot, after a
 recorded safety check. The setting is off by default. Starts are at least 30 minutes apart, at most 6 in 24 hours.
+Switching it off always saves: a ticked routine that changed while the dialog was open is left out.
 
 - Status: Merged
 - Upstream PR: Issue first (needs Board).
