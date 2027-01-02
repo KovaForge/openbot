@@ -222,19 +222,21 @@ function ChatView(props: ChatScreenProps & { chat: OpenChat; agent: ClientAgentS
             </For>
           </Show>
           <hr class="ext-menu-separator" />
-          <button
-            type="button"
-            role="menuitem"
-            class="ext-menu-item"
-            onClick={() => {
-              setMenuOpen(false);
-              props.workspace.newThread(props.agent.id);
-              focusField();
-            }}
-          >
-            <span>{t("extension.chat.newThread")}</span>
-            <Plus size={16} aria-hidden="true" />
-          </button>
+          <Show when={props.workspace.canStartThreads()}>
+            <button
+              type="button"
+              role="menuitem"
+              class="ext-menu-item"
+              onClick={() => {
+                setMenuOpen(false);
+                props.workspace.newThread(props.agent.id);
+                focusField();
+              }}
+            >
+              <span>{t("extension.chat.newThread")}</span>
+              <Plus size={16} aria-hidden="true" />
+            </button>
+          </Show>
         </div>
       </Show>
       <div class="ch-list" ref={list} aria-live="polite">

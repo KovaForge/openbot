@@ -2,6 +2,8 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/status/agent";
 
 export const messages = {
+  "status.agent.apiKeyHandedOver": "Předáno agentovi {agent}",
+  "status.agent.cardClosedByAgent": "Zavřel agent {agent}: {reason}",
   "status.agent.followUpsFailedTitle": "Opravte kontroly u {pull}",
   "status.agent.followUpsFailedReason": "Kontrola GitHub selhala na posledním commitu.",
   "status.agent.followUpsMeetingReason": "S {people}",
@@ -517,6 +519,4 @@ export const messages = {
   "status.agent.questionLateSkipped": "Tuto otázku jsem přeskočil.",
   "status.agent.channelAssignedTo": "Přiřazeno agentovi {name}.",
   "status.agent.channelContinuedWith": "Pokračuje stávající práce s agentem {name}.",
-  "status.agent.apiKeyHandedOver": "Předáno agentovi {agent}",
-  "status.agent.cardClosedByAgent": "Zavřel agent {agent}: {reason}",
 } as const satisfies PartialTranslation<typeof source>;

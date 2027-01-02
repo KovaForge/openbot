@@ -459,6 +459,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Tampilkan halaman CRM kepada pemilik dan admin, izinkan agen membaca CRM, dan sinkronkan Stripe. Data tetap tersimpan saat fitur ini dinonaktifkan.",
+  "server.settings.sideThreads": "Utas sampingan",
+  "server.settings.sideThreadsDescription":
+    "Izinkan orang dan agen memulai utas di samping obrolan utama. Matikan agar semua pekerjaan tetap di obrolan dan kanal.",
+  "server.settings.sideThreadsLoadFailed": "Tidak dapat memuat pengaturan utas sampingan.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Tampilkan App Studio kepada semua anggota server ini. Mereka dapat membuat aplikasi lewat chat. Aplikasi tetap tersimpan saat fitur ini dinonaktifkan. Anggota di komputer lain melihat perubahan saat terhubung kembali.",

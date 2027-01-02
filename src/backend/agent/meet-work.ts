@@ -164,7 +164,7 @@ export class MeetWork {
 
   ensureThread(status: (text: string) => void) {
     if (!this.#task) {
-      this.#task = this.#options.tasks.create(this.#options.agentId, this.#threadTitle(), "agent");
+      this.#task = this.#options.tasks.createMeetingThread(this.#options.agentId, this.#threadTitle());
       this.announce(status);
     }
     return this.#options.tasks.requireOpen(this.#options.agentId, this.#task.taskId);

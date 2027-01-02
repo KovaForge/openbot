@@ -240,7 +240,7 @@ export function conversationThreads(input: ConversationThreadsInput): Conversati
       mainWaitsFor: agent.threadId
         ? taskWaitsFor({ agentId, threadId: agent.threadId }, { approvals, prompts, takeovers })
         : undefined,
-      canStartNew: !readOnly,
+      canStartNew: !readOnly && tasks.startable(),
       onOpen: (id) => tabs.open(agentId, id),
       onNew: () => tabs.startNew(agentId),
       onClose: (id) => tabs.close(agentId, id),

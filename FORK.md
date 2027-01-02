@@ -32,6 +32,11 @@ The developer (McoreD) asked on 2026-12-04: Claude does the updates of this fork
   (`openbot-fork-switch delay [seconds]`, default `OPENBOT_FORK_DELAY_SECONDS=300`) and **Reload now**
   (`openbot-fork-switch proceed`) actions. New agent activity during the countdown pauses the reload
   and waits for idle again; `--now` skips both the idle wait and the countdown.
+- **Side threads setting (OBIP034).** `sideThreads` preference, on by default. Off: `AgentTasks` refuses
+  create, prepare and branch, `sendMessage` refuses typing into an ordinary thread, agents lose `start_task`,
+  and the server drops `agent-queue-task-v1` and the branch capability, which other clients read as off
+  (`sideThreadsOffByCapabilities`).
+  Routine, channel and meeting sessions are not touched. `src/main/side-threads.test.ts` checks both states.
 - **Install hold (OBIP033).** After a staged build has waited `OPENBOT_FORK_HOLD_AFTER` (2 h), `switch`
   asks the daemon to hold new agent and routine turns (`openbot-daemon hold`), for at most
   `OPENBOT_FORK_HOLD_MAX` (45 min, `0` turns it off). Running turns end, messages from people still start,
@@ -1005,6 +1010,23 @@ whether it could go upstream as a pull request). Update its status when it merge
   `scripts/local-server-key-e2e.ts`. After an upstream merge, run
   `bun run test:desktop -- src/main/remote-server-connections.test.ts src/preload/blood-mission-connection.test.ts`
   and `bun scripts/local-server-key-e2e.ts`.
+- Fast Board view with paged Done cards and on-demand card details (`src/backend/channel-board-store.ts`,
+  `src/backend/channel-board-service.ts`, `packages/contracts/src/ipc-channel-board.ts`,
+  `packages/contracts/src/ipc-endpoints.ts`, `packages/contracts/src/team-protocol/channel-board-v1.ts`,
+  `packages/contracts/src/team-protocol/current.ts`, `packages/team-client/src/team-api-requests.ts`,
+  `packages/team-client/src/sync-write-scope.ts`, `src/main/ipc/board-handlers.ts`,
+  `src/main/team-api/route-channel-board.ts`, `src/main/team-api-server.ts`, `src/preload/index.ts`,
+  `packages/ui/src/features/board/BoardPage.tsx`, `src/renderer/src/features/board/BoardView.tsx`,
+  `src/renderer/src/features/board/board-port.ts`, `src/renderer/src/features/web-client/web-board.ts`):
+  The full Board view (`snapshot`) no longer reads linked channel messages (`lastUpdate` and `evidenceLinks`
+  load only when a card is opened via `board:card-details` / `POST /v1/board/cards/details`), and Done cards
+  load in newest-first keyset pages of 50 (`board:list-done` / `POST /v1/board/done`) while keeping all active
+  cards and starred My Day Done cards immediately available. Uses optional fork capability
+  `channel-board-pages-v1` (appended at the end of `TEAM_FORK_CAPABILITIES`), keeping older hosts and clients
+  compatible. Single-card mutations (`create`, `update`, `setMyDay`, `stop`, `retry`) and `withDetails` fetch
+  only the targeted card rows by ID instead of scanning `board_cards`. Checked by
+  `src/backend/channel-board-service.test.ts`, `src/main/team-api/route-channel-board.test.ts`, and
+  `src/backend/team-fork-capabilities.test.ts`.
 - Detach the debugger in the next task (`src/backend/browser-cdp.ts`): `#detachInNextTask` is the only call
   of `debugger.detach()`. It does nothing when the tab is gone, and each attach waits for a pending detach.
   `browser-cdp-detach.test.ts` covers it.

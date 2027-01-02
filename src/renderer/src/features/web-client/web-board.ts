@@ -1,8 +1,11 @@
+import { CHANNEL_BOARD_PAGES_CAPABILITY } from "@openbot/contracts/team-protocol/channel-board-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import {
   cancelBoardCard,
   createBoardCard,
+  getBoardCardDetails,
   listBoard,
+  listBoardDonePage,
   reorderBoardCards,
   retryBoardCard,
   setBoardCardMyDay,
@@ -21,9 +24,22 @@ export function webBoardPort(
 ): BoardPort {
   const run = <A>(effect: Effect.Effect<A, TeamRequestError>) =>
     runTeamEffect(effect.pipe(Effect.mapError((error) => error.cause)));
+  const supportsPages = () => workspace.state.capabilities.includes(CHANNEL_BOARD_PAGES_CAPABILITY);
 
   return {
     list: (serverId) => run(listBoard(hostRequest(serverId))),
+    listDone: (input, serverId) =>
+      supportsPages()
+        ? run(listBoardDonePage(hostRequest(serverId), input))
+        : Promise.resolve({
+            revision: 0,
+            cards: [],
+            totalCount: 0,
+            hasMore: false,
+            nextCursor: null,
+          }),
+    cardDetails: (input, serverId) =>
+      supportsPages() ? run(getBoardCardDetails(hostRequest(serverId), input)) : Promise.resolve(null),
     create: (input, serverId) => run(createBoardCard(hostRequest(serverId), input)),
     update: (input, serverId) => run(updateBoardCard(hostRequest(serverId), input)),
     reorder: (input, serverId) => run(reorderBoardCards(hostRequest(serverId), input)),

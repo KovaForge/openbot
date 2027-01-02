@@ -160,6 +160,7 @@ import {
   ServerSharedInstructionsSetting,
 } from "./ServerSharedInstructionsSetting";
 import { createServerSharingSection, type ServerRunnerCalls } from "./ServerSharingSection";
+import { type ServerSideThreadsOptions, ServerSideThreadsSetting } from "./ServerSideThreadsSetting";
 import type { ServerSignalHomeOptions } from "./ServerSignalHomeSetting";
 import type { ServerSkillLearningOptions } from "./ServerSkillLearningSetting";
 import type { ServerSkillLimitOptions } from "./ServerSkillLimitSetting";
@@ -257,6 +258,7 @@ export interface ServerSettingsModalProps {
   crm?: CrmHost | undefined;
   email?: EmailHost | undefined;
   appStudio?: ServerAppStudioOptions | undefined;
+  sideThreads?: ServerSideThreadsOptions | undefined;
   backgroundCompaction?: ServerBackgroundCompactionOptions | undefined;
   initialSection?: ServerSettingsSection | null;
   initialSectionRequest?: number | undefined;
@@ -374,6 +376,7 @@ const SECTION_ROWS: Partial<Record<ServerSettingsSection, readonly AppTextKey[]>
   sharing: ["server.settings.sharingAddComputer", "server.settings.experimentalTitle"],
   experimental: [
     "server.settings.appStudio",
+    "server.settings.sideThreads",
     "server.settings.experimentalCrm",
     "server.settings.backgroundCompaction",
   ],
@@ -543,10 +546,14 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
   function appStudioOptions(): ServerAppStudioOptions | undefined {
     return hostOptions(props.appStudio, APP_STUDIO_SETTING_CAPABILITY);
   }
+  function sideThreadsOptions(): ServerSideThreadsOptions | undefined {
+    return props.server.kind === "local" ? props.sideThreads : undefined;
+  }
   function backgroundCompactionOptions(): ServerBackgroundCompactionOptions | undefined {
     return hostOptions(props.backgroundCompaction, BACKGROUND_COMPACTION_CAPABILITY);
   }
-  const experimentalAvailable = () => Boolean(appStudioOptions() || crmHost() || backgroundCompactionOptions());
+  const experimentalAvailable = () =>
+    Boolean(sideThreadsOptions() || appStudioOptions() || crmHost() || backgroundCompactionOptions());
   function googleAppsOptions(): ServerGoogleAppsOptions | undefined {
     return hostOptions(props.googleApps, GOOGLE_APPS_USAGE_CAPABILITY);
   }
@@ -1300,6 +1307,11 @@ export function ServerSettingsModal(props: ServerSettingsModalProps) {
           >
             <SettingsSection title={t("server.settings.experimentalFeatures")}>
               <ItemGroup class="settings-modal-card">
+                <Show when={sideThreadsOptions()}>
+                  {(options) => (
+                    <ServerSideThreadsSetting {...options()} serverId={props.server.id} disabled={Boolean(busy())} />
+                  )}
+                </Show>
                 <Show when={appStudioOptions()}>
                   {(options) => (
                     <ServerAppStudioSetting {...options()} serverId={props.server.id} disabled={Boolean(busy())} />

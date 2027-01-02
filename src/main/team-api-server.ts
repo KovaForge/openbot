@@ -129,7 +129,10 @@ import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/bro
 import { BROWSER_SERVER_COMPUTER_CAPABILITY } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSER_USER_CONTROL_CAPABILITY } from "@openbot/contracts/team-protocol/browser-user-control-v1";
 import { CACHE_EXPIRY_COMPACTION_CAPABILITY } from "@openbot/contracts/team-protocol/cache-expiry-compaction-v1";
-import { CHANNEL_BOARD_CAPABILITY } from "@openbot/contracts/team-protocol/channel-board-v1";
+import {
+  CHANNEL_BOARD_CAPABILITY,
+  CHANNEL_BOARD_PAGES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/channel-board-v1";
 import { CHANNEL_COMPACT_AVAILABILITY_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-availability-v1";
 import { CHANNEL_COMPACT_START_CAPABILITY } from "@openbot/contracts/team-protocol/channel-compact-start-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
@@ -5191,7 +5194,11 @@ export class TeamApiServer {
         )
           return this.#options.dashboard !== undefined;
         if (capability === DASHBOARD_PAGES_CAPABILITY) return this.#options.dashboardPages !== undefined;
-        if (capability === CHANNEL_BOARD_CAPABILITY || capability === BOARD_NOTICES_CAPABILITY)
+        if (
+          capability === CHANNEL_BOARD_CAPABILITY ||
+          capability === CHANNEL_BOARD_PAGES_CAPABILITY ||
+          capability === BOARD_NOTICES_CAPABILITY
+        )
           return this.#options.board !== undefined;
         if (capability === CUSTOM_WIDGETS_CAPABILITY) return this.#options.customWidgets !== undefined;
         if (capability === STORAGE_CHANNEL_CAPABILITY)
@@ -5213,7 +5220,8 @@ export class TeamApiServer {
         if (capability === AGENT_REPORTING_CAPABILITY) return true;
         if (capability === AGENT_TASKS_CAPABILITY || capability === ROUTINE_CARDS_CAPABILITY)
           return this.#options.agentTasks !== undefined;
-        if (capability === AGENT_QUEUE_TASK_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_QUEUE_TASK_CAPABILITY)
+          return this.#options.agentTasks !== undefined && this.#options.admin?.sideThreads?.get().enabled !== false;
         if (capability === AGENT_THREAD_QUEUE_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REQUESTS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_TASK_STEPS_CAPABILITY) return this.#options.agentTasks !== undefined;
@@ -5234,7 +5242,8 @@ export class TeamApiServer {
         if (capability === AGENT_THREAD_FILES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === THREAD_MODELS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREAD_REPLIES_CAPABILITY) return this.#options.agentTasks !== undefined;
-        if (capability === AGENT_THREAD_BRANCHES_CAPABILITY) return this.#options.agentTasks !== undefined;
+        if (capability === AGENT_THREAD_BRANCHES_CAPABILITY)
+          return this.#options.agentTasks !== undefined && this.#options.admin?.sideThreads?.get().enabled !== false;
         if (capability === AGENT_THREAD_PAGES_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_ARCHIVED_THREADS_CAPABILITY) return this.#options.agentTasks !== undefined;
         if (capability === AGENT_THREADS_ARCHIVE_CAPABILITY) return this.#options.agentTasks !== undefined;

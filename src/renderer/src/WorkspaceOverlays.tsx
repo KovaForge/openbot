@@ -1175,6 +1175,7 @@ function ServerSettings() {
           claudeUserSetup={{}}
           promptSuggestions={{}}
           appStudio={{ calls: usage.appStudioSetting }}
+          sideThreads={{}}
           backgroundCompaction={{}}
           voiceAudio={{}}
           compactionSizes={{}}

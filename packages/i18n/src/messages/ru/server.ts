@@ -404,6 +404,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Показывать страницу CRM владельцам и администраторам, разрешить агентам читать CRM и синхронизировать Stripe. При выключении данные сохраняются.",
+  "server.settings.sideThreads": "Боковые ветки",
+  "server.settings.sideThreadsDescription":
+    "Разрешает людям и агентам создавать ветки рядом с основным чатом. Отключите, чтобы вся работа оставалась в чатах и каналах.",
+  "server.settings.sideThreadsLoadFailed": "Не удалось загрузить настройку боковых веток.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Показывать App Studio всем участникам этого сервера. Там можно создавать приложения в чате. При выключении приложения сохраняются. Участники на других компьютерах увидят изменение после повторного подключения.",

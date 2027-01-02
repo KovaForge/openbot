@@ -199,6 +199,8 @@ export const messages = {
     "To połączenie nie obsługuje kompaktowania przed wygaśnięciem pamięci podręcznej.",
   "error.team.appStudioUnsupported": "To połączenie nie obsługuje ustawienia App Studio.",
   "error.team.backgroundCompactionUnsupported": "To połączenie nie obsługuje kompaktowania w tle.",
+  "error.team.sideThreadsUnsupported":
+    "Aby zmienić wątki boczne, uruchom openbot-cli setting set sideThreads on|off na komputerze serwera, a potem otwórz aplikację ponownie.",
   "error.team.promptSuggestionsUnsupported": "To połączenie nie obsługuje sugestii następnej wiadomości.",
   "error.team.mediaApprovalCreditsUnsupported": "To połączenie nie obsługuje progu zatwierdzania kredytów.",
   "error.team.mediaApprovalCreditsInvalid": "Wpisz liczbę całkowitą kredytów od 0 do 100 000.",

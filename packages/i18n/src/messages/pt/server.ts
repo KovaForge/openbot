@@ -395,6 +395,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Mostra a página do CRM a proprietários e administradores, permite que os agentes leiam o CRM e sincroniza o Stripe. Ao desativar, os dados ficam.",
+  "server.settings.sideThreads": "Tópicos paralelos",
+  "server.settings.sideThreadsDescription":
+    "Permite que pessoas e agentes iniciem tópicos ao lado do chat principal. Desative para manter todo o trabalho em chats e canais.",
+  "server.settings.sideThreadsLoadFailed": "Não foi possível carregar a definição de tópicos paralelos.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Mostra o App Studio a todos os membros deste servidor. Eles podem criar apps pelo chat. Ao desativar, os apps ficam. Membros em outros computadores veem a mudança quando se conectam de novo.",

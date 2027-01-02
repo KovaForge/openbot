@@ -497,6 +497,10 @@ export const messages = {
   "server.settings.experimentalCrm": "CRM",
   "server.settings.experimentalCrmDescription":
     "Zobrazí stránku CRM vlastníkům a správcům, umožní agentům CRM číst a synchronizuje Stripe. Při vypnutí data zůstanou.",
+  "server.settings.sideThreads": "Vedlejší vlákna",
+  "server.settings.sideThreadsDescription":
+    "Umožní lidem a agentům zakládat vlákna vedle hlavního chatu. Po vypnutí zůstane veškerá práce v chatech a kanálech.",
+  "server.settings.sideThreadsLoadFailed": "Nastavení vedlejších vláken se nepodařilo načíst.",
   "server.settings.appStudio": "App Studio",
   "server.settings.appStudioDescription":
     "Zobrazí App Studio všem členům tohoto serveru. Mohou vytvářet aplikace v chatu. Při vypnutí aplikace zůstanou. Členové na jiných počítačích uvidí změnu při dalším připojení.",

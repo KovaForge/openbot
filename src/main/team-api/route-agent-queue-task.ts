@@ -36,5 +36,6 @@ export async function routeAgentQueueTask(
 
 const REFUSALS = () => [
   sourceText("error.backend.useChannelTaskControls"),
+  sourceText("error.backend.sideThreadsOff"),
   sourceText("error.backend.queuedMessageUnavailable"),
 ];

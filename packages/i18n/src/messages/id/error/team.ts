@@ -199,6 +199,8 @@ export const messages = {
   "error.team.cacheExpiryCompactionUnsupported": "Koneksi ini tidak mendukung pemadatan sebelum cache kedaluwarsa.",
   "error.team.appStudioUnsupported": "Koneksi ini tidak mendukung pengaturan App Studio.",
   "error.team.backgroundCompactionUnsupported": "Koneksi ini tidak mendukung pemadatan di latar belakang.",
+  "error.team.sideThreadsUnsupported":
+    "Untuk mengubah utas sampingan, jalankan openbot-cli setting set sideThreads on|off di komputer server, lalu buka ulang aplikasi.",
   "error.team.promptSuggestionsUnsupported": "Koneksi ini tidak mendukung saran pesan berikutnya.",
   "error.team.mediaApprovalCreditsUnsupported": "Koneksi ini tidak mendukung batas persetujuan kredit.",
   "error.team.mediaApprovalCreditsInvalid": "Masukkan jumlah kredit berupa bilangan bulat dari 0 hingga 100.000.",

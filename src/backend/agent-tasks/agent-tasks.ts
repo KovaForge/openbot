@@ -204,6 +204,7 @@ export interface AgentTasksHooks {
   selfStartedTurn?: (turnId: string) => boolean;
   sideProgress?: (taskId: string) => string | undefined;
   sideSessionActive?: (taskId: string) => boolean;
+  sideThreadsAllowed?: () => boolean;
   backgroundWork(agentId: string, threadId: string): boolean;
   waitsForUser(agentId: string, threadId: string): boolean;
   activeRoutineIds(agentId: string): ReadonlySet<string>;
@@ -237,11 +238,21 @@ interface TaskBrief {
 }
 
 export class AgentTaskBranchFailed extends Schema.TaggedError<AgentTaskBranchFailed>()("AgentTaskBranchFailed", {
-  reason: Schema.Literals(["source-not-found", "source-busy", "message-not-found", "thread-limit", "storage"]),
+  reason: Schema.Literals([
+    "disabled",
+    "source-not-found",
+    "source-busy",
+    "message-not-found",
+    "thread-limit",
+    "storage",
+  ]),
   cause: Schema.Defect(),
 }) {}
 
 type BranchFailure = AgentTaskBranchFailed["reason"];
+
+const SIDE_THREADS_OFF_TOOL =
+  "Side threads are turned off on this server. Do the work in this chat, or send the job to a channel.";
 
 export class AgentThreadLimitError extends Error {
   constructor(count: number = INPUT_LIMITS.agentTasks) {
@@ -436,11 +447,37 @@ export class AgentTasks implements TaskLanes {
     return task;
   }
 
+  allowsSideThreads(): boolean {
+    return this.#hooks.sideThreadsAllowed?.() !== false;
+  }
+
+  takesTyping(task: AgentThreadRecord): boolean {
+    return this.allowsSideThreads() || task.routineId !== null || Boolean(task.workflowId ?? task.privateMemberId);
+  }
+
+  #requireSideThreads() {
+    if (!this.allowsSideThreads()) throw new Error(sourceText("error.backend.sideThreadsOff"));
+  }
+
   create(
     agentId: string,
     text: string,
     origin: AgentThreadOrigin,
     requestedModel: AgentBackupModelChoice | null = null,
+  ): AgentThreadRecord {
+    this.#requireSideThreads();
+    return this.#add(agentId, text, origin, requestedModel);
+  }
+
+  createMeetingThread(agentId: string, text: string): AgentThreadRecord {
+    return this.#add(agentId, text, "agent", null);
+  }
+
+  #add(
+    agentId: string,
+    text: string,
+    origin: AgentThreadOrigin,
+    requestedModel: AgentBackupModelChoice | null,
   ): AgentThreadRecord {
     const title = taskTitle(text);
     if (!title) throw new Error(sourceText("error.backend.threadTitleRequired"));
@@ -506,6 +543,7 @@ export class AgentTasks implements TaskLanes {
     text: string,
     requestedModel: AgentBackupModelChoice | null = null,
   ): string {
+    this.#requireSideThreads();
     const title = taskTitle(titleText);
     if (!title) throw new Error(sourceText("error.backend.threadTitleRequired"));
     const model = requestedModel && this.#checkedModel(agentId, requestedModel);
@@ -819,6 +857,7 @@ export class AgentTasks implements TaskLanes {
       this.#conversation.registerTaskThread(earlier.agentId, earlier.threadId);
       return earlier;
     }
+    yield* branchStep("disabled", () => this.#requireSideThreads());
     const source = yield* branchStep("source-not-found", () => this.#branchSource(input));
     yield* branchStep("source-busy", () => {
       if (source.running) throw new Error(sourceText("error.backend.branchSourceBusy"));
@@ -1340,6 +1379,7 @@ export class AgentTasks implements TaskLanes {
       if (caller.inExecutionThread) return openBotToolFailure(sourceText("error.backend.taskOwnChatOnly"));
       return yield* this.#close(caller, parsed.data.taskId);
     }
+    if (!this.allowsSideThreads()) return openBotToolFailure(SIDE_THREADS_OFF_TOOL);
     const parsed = startTaskToolSchema.safeParse(params.arguments);
     if (!parsed.success) return openBotToolFailure(startTaskRefusal(parsed.error));
     if (caller.inExecutionThread) return openBotToolFailure(sourceText("error.backend.taskOwnChatOnly"));

@@ -227,6 +227,8 @@ export const messages = {
     "Cette connexion ne prend pas en charge le compactage avant l’expiration du cache.",
   "error.team.appStudioUnsupported": "Cette connexion ne prend pas en charge le réglage App Studio.",
   "error.team.backgroundCompactionUnsupported": "Cette connexion ne prend pas en charge le compactage en arrière-plan.",
+  "error.team.sideThreadsUnsupported":
+    "Pour modifier les fils secondaires, exécutez openbot-cli setting set sideThreads on|off sur l'ordinateur du serveur, puis rouvrez l'application.",
   "error.team.promptSuggestionsUnsupported":
     "Cette connexion ne prend pas en charge les suggestions de message suivant.",
   "error.team.mediaApprovalCreditsUnsupported":

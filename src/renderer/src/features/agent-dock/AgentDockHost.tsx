@@ -786,6 +786,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
         if (draftOpen) agentThreads.open(agentId, id);
       });
     },
+    startable: () => agentTasks.startable(),
     newThread(agentId: string) {
       agentThreads.startNew(agentId);
     },
@@ -980,9 +981,13 @@ function WindowAgentDock(props: { serverId: string }) {
       onOpenThread={(seat, id) => {
         if (seat.kind === "agent") dock.showThread(seat.id, id);
       }}
-      onNewThread={(seat) => {
-        if (seat.kind === "agent") dock.newThread(seat.id);
-      }}
+      onNewThread={
+        dock.startable()
+          ? (seat) => {
+              if (seat.kind === "agent") dock.newThread(seat.id);
+            }
+          : undefined
+      }
       answers={answers}
       voice={voice}
       agents={dock.agents()}

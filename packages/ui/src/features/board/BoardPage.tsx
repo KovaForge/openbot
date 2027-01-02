@@ -1,6 +1,7 @@
 import type {
   BoardActiveSubtask,
   BoardCard,
+  BoardCardDetails,
   BoardCardSource,
   BoardCardStatus,
   BoardSnapshot,
@@ -52,6 +53,11 @@ export interface BoardPageProps {
   error: string | null;
   channels: readonly BoardChannelOption[];
   agents: readonly BoardAgentOption[];
+  doneTotalCount?: number | null;
+  doneHasMore?: boolean;
+  loadingMoreDone?: boolean;
+  onLoadMoreDone?: () => void;
+  onLoadCardDetails?: (cardId: string) => Promise<BoardCardDetails | null>;
   onCreate: (input: CreateBoardCardInput) => Promise<void>;
   onUpdate: (input: UpdateBoardCardInput) => Promise<void>;
   onReorder: (input: ReorderBoardCardsInput) => Promise<void>;
@@ -200,8 +206,58 @@ export function BoardPage(props: BoardPageProps) {
     activeSubtasks: readonly BoardActiveSubtask[];
   } | null>(null);
 
+  const [openedCardId, setOpenedCardId] = createSignal<string | null>(null);
+  const [openedDetails, setOpenedDetails] = createSignal<BoardCardDetails | null>(null);
+  const [detailsLoading, setDetailsLoading] = createSignal(false);
+  const [detailsError, setDetailsError] = createSignal<string | null>(null);
+  let detailsGeneration = 0;
+
   const timeZone = () => props.snapshot?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
   const allCards = () => props.snapshot?.cards ?? [];
+  const openedCard = createMemo<BoardCard | null>(() => {
+    const id = openedCardId();
+    if (!id) return null;
+    const detailed = openedDetails();
+    if (detailed && detailed.card.id === id) return detailed.card;
+    return allCards().find((card) => card.id === id) ?? null;
+  });
+  const openedSubtasks = createMemo<readonly BoardCard[]>(() => {
+    const id = openedCardId();
+    if (!id) return [];
+    const detailed = openedDetails();
+    if (detailed && detailed.card.id === id) return detailed.subtasks;
+    return subtasksByParent().get(id) ?? [];
+  });
+
+  async function openCardDetails(card: BoardCard) {
+    setOpenedCardId(card.id);
+    setOpenedDetails(null);
+    setDetailsError(null);
+    if (!props.onLoadCardDetails) {
+      setDetailsLoading(false);
+      return;
+    }
+    const current = ++detailsGeneration;
+    setDetailsLoading(true);
+    try {
+      const details = await props.onLoadCardDetails(card.id);
+      if (current !== detailsGeneration) return;
+      setOpenedDetails(details);
+      setDetailsLoading(false);
+    } catch (error) {
+      if (current !== detailsGeneration) return;
+      setDetailsError(error instanceof Error ? error.message : t("common.refreshFailed"));
+      setDetailsLoading(false);
+    }
+  }
+
+  function closeCardDetails() {
+    detailsGeneration += 1;
+    setOpenedCardId(null);
+    setOpenedDetails(null);
+    setDetailsLoading(false);
+    setDetailsError(null);
+  }
   const topLevelCards = createMemo(() =>
     allCards()
       .filter((card) => card.parentId === null)
@@ -467,7 +523,14 @@ export function BoardPage(props: BoardPageProps) {
       >
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0 flex-1">
-            <div class="font-medium text-sm text-foreground break-words">{card.title}</div>
+            <Button
+              variant="ghost"
+              size="xs"
+              class="h-auto justify-start whitespace-normal px-0 py-0 text-left font-medium text-sm text-foreground break-words hover:bg-transparent hover:underline"
+              onClick={() => void openCardDetails(card)}
+            >
+              {card.title}
+            </Button>
             <Show when={card.description.trim().length > 0}>
               <p class="mt-1 line-clamp-2 text-xs text-muted-foreground">{card.description}</p>
             </Show>
@@ -644,6 +707,9 @@ export function BoardPage(props: BoardPageProps) {
         </Show>
 
         <div class="mt-2.5 flex flex-wrap items-center gap-1 border-t border-border/60 pt-2">
+          <Button variant="ghost" size="xs" onClick={() => void openCardDetails(card)}>
+            <span>{t("server.connection.details")}</span>
+          </Button>
           <Show when={card.channelAccessible}>
             <Button variant="ghost" size="xs" onClick={() => props.onOpenChannel(card.channelId)}>
               <ExternalLink class="size-3" />
@@ -887,17 +953,43 @@ export function BoardPage(props: BoardPageProps) {
               <For each={visibleColumns()}>
                 {(column) => {
                   const columnCards = createMemo(() => filteredTopLevel().filter((card) => card.status === column));
+                  const showDoneTotal = () =>
+                    column === "done" &&
+                    !hasActiveFilters() &&
+                    props.doneTotalCount != null &&
+                    props.doneTotalCount > columnCards().length;
+                  const doneBadgeText = () =>
+                    showDoneTotal()
+                      ? t("chat.table.filterMatches", {
+                          shown: columnCards().length,
+                          total: props.doneTotalCount ?? columnCards().length,
+                        })
+                      : String(columnCards().length);
                   return (
                     <section class="flex min-h-[240px] flex-col rounded-xl border border-border/70 bg-muted/20 p-3">
                       <header class="mb-3 flex items-center justify-between">
                         <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                           {t(COLUMN_LABEL_KEYS[column])}
                         </h2>
-                        <Badge variant="secondary">{columnCards().length}</Badge>
+                        <Badge variant="secondary">{doneBadgeText()}</Badge>
                       </header>
                       <div class="flex-1 space-y-2.5">
                         <For each={columnCards()}>{(card) => renderCard(card)}</For>
                       </div>
+                      <Show when={column === "done" && props.doneHasMore && props.onLoadMoreDone}>
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          class="mt-3 w-full"
+                          disabled={props.loadingMoreDone}
+                          onClick={() => props.onLoadMoreDone?.()}
+                        >
+                          <Show when={props.loadingMoreDone} fallback={<span>{t("marketplace.loadMore")}</span>}>
+                            <Spinner />
+                            <span>{t("common.loading")}</span>
+                          </Show>
+                        </Button>
+                      </Show>
                     </section>
                   );
                 }}
@@ -1064,6 +1156,275 @@ export function BoardPage(props: BoardPageProps) {
                   </Show>
                 </div>
               </div>
+            </Dialog.Content>
+          </Dialog.Overlay>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      <Dialog.Root
+        open={openedCardId() !== null}
+        onOpenChange={(open: boolean) => {
+          if (!open) closeCardDetails();
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay class="ui-dialog-overlay">
+            <Dialog.Content as="section" class="ui-dialog-content ui-confirm-dialog w-full max-w-xl">
+              <Show when={openedCard()}>
+                {(card) => {
+                  const channelVariant = () => (card().channelAccessible ? "secondary" : "destructive-light");
+                  const tz = () => timeZone();
+                  return (
+                    <div class="max-h-[80vh] overflow-y-auto p-5">
+                      <Dialog.Title class="text-base font-semibold text-foreground break-words">
+                        {card().title}
+                      </Dialog.Title>
+                      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                        <Badge variant="secondary">{t(COLUMN_LABEL_KEYS[card().status])}</Badge>
+                        <Badge variant={channelVariant()}>
+                          {card().channelTitle ?? t("board.card.channelDeleted")}
+                        </Badge>
+                        <Show when={card().external}>
+                          <Badge variant="warning-light">{t("board.flag.external")}</Badge>
+                        </Show>
+                        <Show when={card().overdue}>
+                          <Badge variant="destructive-light">{t("board.flag.overdue")}</Badge>
+                        </Show>
+                        <Show when={card().atRisk}>
+                          <Badge variant="warning-light">{t("board.flag.atRisk")}</Badge>
+                        </Show>
+                        <Show when={card().needsYouKind}>
+                          {(kind) => <Badge variant="warning-light">{t(NEEDS_YOU_KEYS[kind()])}</Badge>}
+                        </Show>
+                        <For each={card().tags}>{(tag) => <Badge variant="outline">{tag}</Badge>}</For>
+                      </div>
+
+                      <Show when={card().description.trim().length > 0}>
+                        <p class="mt-3 whitespace-pre-wrap break-words text-xs text-foreground">{card().description}</p>
+                      </Show>
+
+                      <Show when={card().needsYouReason}>
+                        {(reason) => <p class="mt-2 text-xs text-amber-600 dark:text-amber-400">{reason()}</p>}
+                      </Show>
+
+                      <div class="mt-3 space-y-1 text-xs text-muted-foreground">
+                        <Show when={card().effectiveStartAt}>
+                          {(startAt) => (
+                            <div>{t("board.card.startLabel", { time: formatBoardTimestamp(startAt(), tz()) })}</div>
+                          )}
+                        </Show>
+                        <Show when={card().dueAt}>
+                          {(dueAt) => (
+                            <div>{t("board.card.dueLabel", { time: formatBoardTimestamp(dueAt(), tz()) })}</div>
+                          )}
+                        </Show>
+                        <Show when={card().completedAt}>
+                          {(completedAt) => (
+                            <div>
+                              {t("board.card.completedLabel", { time: formatBoardTimestamp(completedAt(), tz()) })}
+                            </div>
+                          )}
+                        </Show>
+                        <div>
+                          <Show
+                            when={card().assignedAgentIds.length > 0}
+                            fallback={<span>{t("board.card.unassigned")}</span>}
+                          >
+                            <span>
+                              {card()
+                                .assignedAgentIds.map((id) => agentNameById().get(id) ?? id)
+                                .join(", ")}
+                            </span>
+                          </Show>
+                        </div>
+                      </div>
+
+                      <Show when={card().source}>
+                        {(source) => (
+                          <a
+                            href={source().url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={source().url}
+                            class="mt-3 inline-flex max-w-full items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                          >
+                            <ExternalLink class="size-3 shrink-0" />
+                            <span class="truncate">{boardSourceLabel(source())}</span>
+                          </a>
+                        )}
+                      </Show>
+
+                      <div class="mt-4 space-y-2 border-t border-border/60 pt-3">
+                        <div class="text-xs font-medium text-foreground">{t("sitePage.site.latest")}</div>
+                        <Show
+                          when={!detailsLoading()}
+                          fallback={
+                            <div class="flex items-center gap-2 text-xs text-muted-foreground">
+                              <Spinner />
+                              <span>{t("skill.loadingDetails")}</span>
+                            </div>
+                          }
+                        >
+                          <Show
+                            when={!detailsError()}
+                            fallback={
+                              <div class="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+                                <span>{detailsError()}</span>
+                                <Button variant="ghost" size="xs" onClick={() => void openCardDetails(card())}>
+                                  <RotateCcw class="size-3" />
+                                  <span>{t("board.card.retry")}</span>
+                                </Button>
+                              </div>
+                            }
+                          >
+                            <Show
+                              when={card().lastUpdate}
+                              fallback={
+                                <p class="text-xs text-muted-foreground">{t("common.statusMessages.noAnswer")}</p>
+                              }
+                            >
+                              {(update) => (
+                                <p class="whitespace-pre-wrap break-words rounded-md bg-muted/50 px-2.5 py-2 text-xs text-foreground">
+                                  {update()}
+                                </p>
+                              )}
+                            </Show>
+                            <Show when={card().evidenceLinks.length > 0}>
+                              <div class="pt-1">
+                                <div class="mb-1 text-xs font-medium text-foreground">{t("email.signature.links")}</div>
+                                <div class="flex flex-wrap gap-2">
+                                  <For each={card().evidenceLinks}>
+                                    {(link) => (
+                                      <a
+                                        href={link.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        class="inline-flex items-center gap-1 text-xs text-primary underline-offset-2 hover:underline"
+                                      >
+                                        <ExternalLink class="size-3 shrink-0" />
+                                        <span>{link.label}</span>
+                                      </a>
+                                    )}
+                                  </For>
+                                </div>
+                              </div>
+                            </Show>
+                          </Show>
+                        </Show>
+                      </div>
+
+                      <Show when={card().parts.length > 0}>
+                        <div class="mt-4 space-y-1.5 border-t border-border/60 pt-3">
+                          <div class="text-xs font-medium text-foreground">{t("board.card.parts")}</div>
+                          <For each={card().parts}>
+                            {(part) => (
+                              <div class="flex items-center justify-between gap-2 text-xs">
+                                <span class="truncate">
+                                  {part.agentId
+                                    ? (agentNameById().get(part.agentId) ?? part.agentId)
+                                    : t("board.card.unassigned")}{" "}
+                                  · {part.state}
+                                </span>
+                                <Show when={part.state === "failed" || part.state === "paused"}>
+                                  <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={() => void props.onRetry({ cardId: card().id, taskId: part.taskId })}
+                                  >
+                                    <RotateCcw class="size-3" />
+                                    <span>{t("board.card.retry")}</span>
+                                  </Button>
+                                </Show>
+                              </div>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+
+                      <Show when={openedSubtasks().length > 0}>
+                        <div class="mt-4 space-y-2 border-t border-border/60 pt-3">
+                          <div class="text-xs font-medium text-foreground">
+                            {t("board.card.subtaskProgress", {
+                              done: card().completedSubtaskCount,
+                              total: card().subtaskCount,
+                            })}
+                          </div>
+                          <div class="space-y-2">
+                            <For each={openedSubtasks()}>
+                              {(sub) => (
+                                <div class="rounded-lg border border-border/70 bg-muted/20 p-2.5 text-xs">
+                                  <div class="flex items-center justify-between gap-2">
+                                    <span class="font-medium text-foreground">{sub.title}</span>
+                                    <Badge variant="secondary">{t(COLUMN_LABEL_KEYS[sub.status])}</Badge>
+                                  </div>
+                                  <Show when={sub.lastUpdate}>
+                                    {(update) => (
+                                      <p class="mt-1.5 whitespace-pre-wrap break-words text-muted-foreground">
+                                        {update()}
+                                      </p>
+                                    )}
+                                  </Show>
+                                  <Show when={sub.evidenceLinks.length > 0}>
+                                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                                      <For each={sub.evidenceLinks}>
+                                        {(link) => (
+                                          <a
+                                            href={link.url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            class="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
+                                          >
+                                            <ExternalLink class="size-3 shrink-0" />
+                                            <span>{link.label}</span>
+                                          </a>
+                                        )}
+                                      </For>
+                                    </div>
+                                  </Show>
+                                </div>
+                              )}
+                            </For>
+                          </div>
+                        </div>
+                      </Show>
+
+                      <div class="mt-5 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
+                        <Show when={card().channelAccessible}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              const channelId = card().channelId;
+                              closeCardDetails();
+                              props.onOpenChannel(channelId);
+                            }}
+                          >
+                            <ExternalLink class="size-3.5" />
+                            <span>{t("board.card.openChannel")}</span>
+                          </Button>
+                        </Show>
+                        <Show when={card().canEdit}>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => {
+                              const target = card();
+                              closeCardDetails();
+                              openEditDialog(target);
+                            }}
+                          >
+                            <Pencil class="size-3.5" />
+                            <span>{t("board.card.edit")}</span>
+                          </Button>
+                        </Show>
+                        <Button variant="ghost" size="sm" onClick={closeCardDetails}>
+                          {t("common.close")}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                }}
+              </Show>
             </Dialog.Content>
           </Dialog.Overlay>
         </Dialog.Portal>

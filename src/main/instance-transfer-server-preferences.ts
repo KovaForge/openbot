@@ -63,6 +63,7 @@ export interface TransferServerPreferencePort {
   backgroundCompaction: Preference<boolean>;
   appStudio: Preference<boolean>;
   promptSuggestions: Preference<boolean>;
+  sideThreads: Preference<boolean>;
   mediaApprovalCredits: Preference<MediaApprovalCreditsSetting>;
   claudeCompactWindow: Preference<number | null>;
   contextCompactionSizes: Preference<ContextCompactionSize[]>;
@@ -179,6 +180,7 @@ function savers(
     backgroundCompaction: (value) => prepare(port.backgroundCompaction, parseBoolean, value),
     appStudio: (value) => prepare(port.appStudio, parseBoolean, value),
     promptSuggestions: (value) => prepare(port.promptSuggestions, parseBoolean, value),
+    sideThreads: (value) => prepare(port.sideThreads, parseBoolean, value),
     mediaApprovalCredits: (value) => prepare(port.mediaApprovalCredits, parseMediaApprovalCredits, value),
     claudeCompactWindow: (value) =>
       value === null
@@ -211,6 +213,7 @@ export function readServerPreferences(port: TransferServerPreferencePort, owner:
     backgroundCompaction: port.backgroundCompaction.get(),
     appStudio: port.appStudio.get(),
     promptSuggestions: port.promptSuggestions.get(),
+    sideThreads: port.sideThreads.get(),
     mediaApprovalCredits: port.mediaApprovalCredits.get(),
     claudeCompactWindow: port.claudeCompactWindow.get(),
     contextCompactionSizes: port.contextCompactionSizes.get(),

@@ -1429,7 +1429,7 @@ export class OpenBotToolRouter {
               let result: ReturnType<typeof discoverTools>;
               try {
                 this.#requireAgent(agentId);
-                result = discoverTools(apps?.params ?? params, client.provider);
+                result = discoverTools(apps?.params ?? params, client.provider, this.#tasks.allowsSideThreads());
               } catch (error) {
                 if (error instanceof UnknownToolNamesError && apps) {
                   client.respond(
@@ -7391,7 +7391,7 @@ export class OpenBotToolRouter {
         );
       const sentTaskId = () => this.#mailbox.taskIdForKey(messageKey);
       const started =
-        threadAgentId === undefined
+        threadAgentId === undefined || !this.#tasks.allowsSideThreads()
           ? null
           : newThreadTitle !== undefined
             ? yield* this.#tasks
@@ -7439,7 +7439,7 @@ const BUILDER_REPLY_REFUSED =
   "Send the answer to the Workflow builder alone, with the message id of its request as replyToMessageId. If that fails too, write the full result as your final answer: OpenBot sends it to the Workflow builder.";
 
 const OWN_CHAT_NOTE_SENT =
-  "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";
+  "OpenBot sent the note to your main chat for the user to read. It starts no task and gets no reply. Do not wait. If the person asked for a new task thread there and you have the openbot.start_task tool, tell them what to type in your main chat to start it. Otherwise continue the channel work here.";
 
 const STOPPED_DELIVERY_STATUSES: ReadonlySet<QueueDeliveryStatus> = new Set(["failed", "interrupted", "cancelled"]);
 
