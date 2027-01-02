@@ -1863,7 +1863,7 @@ export class OpenBotToolRouter {
                     ? [origin.memberId]
                     : origin.kind === "script"
                       ? "script"
-                      : origin.kind === "unknown"
+                      : origin.kind === "unknown" && requesters !== null
                         ? "unknown"
                         : null;
               const wakeVia = origin?.kind === "person" ? origin.wakeKind : "direct";
