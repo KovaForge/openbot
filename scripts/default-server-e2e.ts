@@ -622,6 +622,7 @@ await mkdir(controlDir, { mode: 0o700 });
 await chmod(controlDir, 0o700);
 const controlSocketPath = join(controlDir, "control.sock");
 let controlResponse: { status: number; body: string } = { status: 503, body: "error=restarting\n" };
+let localConnectRequests = 0;
 const formatLocalConnect = (
   apiUrl: string,
   sessionToken: string,
@@ -639,6 +640,7 @@ const formatLocalConnect = (
   ].join("\n");
 const controlServer = createServer((req, res) => {
   if (req.method === "POST" && req.url === "/v1/local-connect") {
+    localConnectRequests += 1;
     res.writeHead(controlResponse.status, { "Content-Type": "text/plain; charset=utf-8" });
     res.end(controlResponse.body);
     return;
@@ -744,6 +746,47 @@ try {
   });
   const persistedAfterReload = readStoredRemoteServers(JSON.parse(await readFile(reconnectStorePath, "utf8")));
   assert.equal(persistedAfterReload?.servers[0]?.apiUrl, reconnectHostThree.apiUrl);
+  const requestsBeforePersistentAuth = localConnectRequests;
+  reconnectHostThree.setToken("tok-run-5");
+  reconnectHostThree.dropSockets();
+  await waitForCondition(
+    () => reloadedReconnectClient?.list()[0]?.issue?.code === "authentication_required",
+    5_000,
+    "persistent 401 to surface authentication_required",
+  );
+  await new Promise((resolveWait) => setTimeout(resolveWait, 300));
+  const requestsAtAuthPause = localConnectRequests - requestsBeforePersistentAuth;
+  assert.ok(requestsAtAuthPause >= 1 && requestsAtAuthPause <= 3, `unexpected refresh count: ${requestsAtAuthPause}`);
+  await new Promise((resolveWait) => setTimeout(resolveWait, 800));
+  assert.equal(localConnectRequests - requestsBeforePersistentAuth, requestsAtAuthPause);
+  assert.equal(reloadedReconnectClient.list()[0]?.issue?.code, "authentication_required");
+  controlResponse = { status: 200, body: formatLocalConnect(reconnectHostThree.apiUrl, "tok-run-5") };
+  await runCauseEffect(reloadedReconnectClient.retryConnection(daemonServerId));
+  await waitForCondition(
+    () =>
+      reconnectHostThree?.connectedTokens.includes("tok-run-5") === true &&
+      reloadedReconnectClient?.list()[0]?.state === "online" &&
+      reloadedReconnectClient?.list()[0]?.issue === null,
+    5_000,
+    "manual retryConnection to clear persistent auth failure and reconnect",
+  );
+  reconnectHostThree.setToken("tok-run-6");
+  controlResponse = { status: 503, body: "error=restarting\n" };
+  await assert.rejects(runCauseEffect(reloadedReconnectClient.listAgents(daemonServerId)));
+  await waitForCondition(
+    () => reloadedReconnectClient?.list()[0]?.state !== "online",
+    5_000,
+    "in-flight HTTP 401 to suspend local daemon session",
+  );
+  controlResponse = { status: 200, body: formatLocalConnect(reconnectHostThree.apiUrl, "tok-run-6") };
+  await waitForCondition(
+    () =>
+      reconnectHostThree?.connectedTokens.includes("tok-run-6") === true &&
+      reloadedReconnectClient?.list()[0]?.state === "online" &&
+      reloadedReconnectClient?.list()[0]?.issue === null,
+    8_000,
+    "in-flight HTTP 401 during transient control socket outage to recover automatically",
+  );
 } finally {
   if (reloadedReconnectClient) await runCauseEffect(reloadedReconnectClient.stop());
   await runCauseEffect(reconnectClient.stop());

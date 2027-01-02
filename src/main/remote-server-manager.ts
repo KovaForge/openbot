@@ -417,6 +417,7 @@ const REMOTE_PICTURES_DIRECTORY = "remote-pictures";
 const REMOTE_AGENTS_SYNC_WAIT_MS = 15_000;
 const AGENT_LOOKS_WAIT_MS = 1_000;
 const NO_PREVIEW_ENTRIES = 4096;
+const LOCAL_DAEMON_RECOVERY_MAX_ATTEMPTS = 1;
 
 function savedComputerName(name: string): string | undefined {
   try {
@@ -481,6 +482,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #refreshLocalDaemonConnection: (() => Effect.Effect<LocalDaemonConnectInput, RemoteWorkflowError>) | null;
   readonly #localDaemonRefreshes = Semaphore.makeUnsafe(1);
   readonly #localDaemonRecoveries = new Set<string>();
+  readonly #localDaemonRecoveryAttempts = new Map<string, number>();
   #chatWindowServerIds: ReadonlySet<string> = new Set();
   #registeredThisComputerServers: ReadonlySet<string> = new Set();
   #thisComputerMembersChanged: (serverId: string) => void = () => undefined;
@@ -677,7 +679,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onClientComputerCommand: (serverId, event) => this.emit("clientComputerCommand", serverId, event),
       onOffline: (serverId) => this.#presence.markOffline(serverId),
       onChanged: () => this.#emitChanged(),
-      onEventsOpen: (serverId) => this.#syncOnline(serverId),
+      onEventsOpen: (serverId) => {
+        this.#localDaemonRecoveryAttempts.delete(serverId);
+        this.#syncOnline(serverId);
+      },
       onEventsClosed: (serverId) => {
         this.#refresh.forgetTaskConversations(serverId);
         this.sync.offline(serverId);
@@ -941,13 +946,21 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
 
   #recoverLocalDaemonSession(serverId: string): void {
     if (this.#stopping || this.#stopped || this.#localDaemonRecoveries.has(serverId)) return;
+    const attempts = this.#localDaemonRecoveryAttempts.get(serverId) ?? 0;
+    if (attempts >= LOCAL_DAEMON_RECOVERY_MAX_ATTEMPTS) return;
+    this.#localDaemonRecoveryAttempts.set(serverId, attempts + 1);
     this.#localDaemonRecoveries.add(serverId);
     this.#background(
       Effect.gen({ self: this }, function* () {
         const refreshed = yield* this.#refreshLocalDaemon(serverId);
-        if (!refreshed || this.#stopping || this.#stopped) return;
-        this.#connections.clearIssue(serverId);
-        yield* this.#events.restart(serverId, true);
+        if (this.#stopping || this.#stopped || !this.#store.has(serverId)) return;
+        if (refreshed) {
+          this.#connections.clearIssue(serverId);
+          yield* this.#events.restart(serverId, true);
+          return;
+        }
+        this.#events.resumeReconnect(serverId);
+        this.#events.scheduleReconnect(serverId);
       }).pipe(Effect.ensuring(Effect.sync(() => this.#localDaemonRecoveries.delete(serverId)))),
     );
   }
@@ -1863,6 +1876,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         role: input.role,
       };
       this.#localDaemonServerId = stored.id;
+      this.#localDaemonRecoveryAttempts.delete(stored.id);
       this.#connections.setCompatibility(stored.id, verifiedIdentity.compatibility);
       this.#connections.clearIssue(stored.id);
       this.#connections.setState(stored.id, "online");
@@ -1928,13 +1942,18 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           logoVersion: verifiedIdentity.logoVersion,
           role: connection.role,
         });
-        if (!updated) return false;
+        if (!updated || this.#stopping || this.#stopped || !this.#store.has(serverId)) return false;
         this.#localDaemonServerId = updated.id;
         this.#connections.setCompatibility(updated.id, verifiedIdentity.compatibility);
         const remoteDesktopAvailable = yield* this.#client
           .probeRemoteDesktop(updated)
           .pipe(Effect.catch(() => Effect.succeed(updated.remoteDesktopAvailable)));
-        if (!this.#stopping && !this.#stopped && remoteDesktopAvailable !== updated.remoteDesktopAvailable) {
+        if (
+          !this.#stopping &&
+          !this.#stopped &&
+          this.#store.has(serverId) &&
+          remoteDesktopAvailable !== updated.remoteDesktopAvailable
+        ) {
           yield* this.#store.update(serverId, { remoteDesktopAvailable });
         }
         this.#emitChanged();
@@ -2125,6 +2144,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       const transport = this.#webrtcTransport;
 
       const server = yield* remoteDecode(() => this.#store.require(serverId));
+      this.#localDaemonRecoveryAttempts.delete(serverId);
       if (
         this.#connections.hostedSleepFor(serverId) === "sleeping" ||
         this.#connections.statusFor(serverId).hostedIssue
@@ -2403,6 +2423,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   #clearServerConnectionState(serverId: string): void {
+    this.#localDaemonRecoveryAttempts.delete(serverId);
     this.#hostWaitReported.delete(serverId);
     this.#hostedStartRevision.set(serverId, (this.#hostedStartRevision.get(serverId) ?? 0) + 1);
     this.#clearHostedStart(serverId);
