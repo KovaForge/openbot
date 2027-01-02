@@ -421,11 +421,29 @@ desktop_window_stays() {
   return 1
 }
 
+# Starts the installed app with the given arguments and waits for a window that stays.
+open_desktop() {
+  systemd-run --user --quiet --collect --slice=app.slice --unit="app-openbot-desktop-$(date +%s%N)" \
+    -- "$INSTALLED" "$@" >/dev/null 2>&1 && desktop_window_stays
+}
+
+# The marker file is the one the app reads to open Blood mission control by default.
 reopen_desktop() {
   [ "${T_DESKTOP:-0}" = 1 ] || return 0
   if desktop_running; then return 0; fi
-  if systemd-run --user --quiet --collect --slice=app.slice --unit="app-openbot-desktop-$(date +%s)" \
-    -- "$INSTALLED" >/dev/null 2>&1 && desktop_window_stays; then
+  if [ -e "$DATA/blood-mission-default" ]; then
+    if open_desktop --user-data-dir="$DATA" --connect-daemon --blood-mission; then
+      log "Opened the OpenBot desktop app again with the Blood window."
+      return 0
+    fi
+    if desktop_running; then
+      log "The OpenBot desktop app started, but its window is not open yet."
+      return 0
+    fi
+    log "Could not open the Blood window. Opening the normal window."
+    set -- --no-blood-mission
+  fi
+  if open_desktop "$@"; then
     log "Opened the OpenBot desktop app again."
   else
     log "Could not open the OpenBot desktop app again. Open it from the app menu."

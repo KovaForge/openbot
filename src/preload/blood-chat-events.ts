@@ -24,6 +24,7 @@ function eventAgentId(event: AgentEvent): string | null {
 export function missionPageEvent(event: AgentEvent): boolean {
   return (
     PAGE_EVENTS.has(event.type) ||
+    event.type === "turn-progress" ||
     event.type === "channels-changed" ||
     event.type === "agent-tasks-changed" ||
     event.type === "agent-task-conversation" ||

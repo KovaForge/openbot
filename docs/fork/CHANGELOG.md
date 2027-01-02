@@ -21,6 +21,7 @@ See [docs/proposals/README.md](../proposals/README.md) for the full grouped and 
 | Change | OBIP | Status | Upstream PR |
 | --- | --- | --- | --- |
 | [Updates install on a busy day](#updates-install-on-a-busy-day) | [OBIP033](../proposals/OBIP033-install-hold.md) | In review | No |
+| [A server no longer shows as disconnected after one failed request](#a-server-no-longer-shows-as-disconnected-after-one-failed-request) | None | Merged | No (carried by this fork) |
 | [Linux desktop windows open again while the background service runs](#linux-desktop-windows-open-again-while-the-background-service-runs) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Linux desktop client reconnects automatically after a local daemon restart](#linux-desktop-client-reconnects-automatically-after-a-local-daemon-restart) | [OBIP021](../proposals/OBIP021-linux-unified-daemon.md) | Merged | To add to [#20658](https://github.com/openbot-hub/openbot/pull/20658) |
 | [Key forms can hand the job to the agent, and finished cards go away](#key-forms-can-hand-the-job-to-the-agent-and-finished-cards-go-away) | [OBIP030](../proposals/OBIP030-key-card-handover-and-agent-close.md) | Merged | Issue first |
@@ -103,6 +104,17 @@ app says that work is held, and **Cancel hold** starts it again. The hold lasts 
 
 - Status: In review
 - OBIP: [OBIP033](../proposals/OBIP033-install-hold.md)
+
+## A server no longer shows as disconnected after one failed request
+
+2027-01-02. One failed request put a server offline, although it still answered, and a server that had stopped
+answering kept its open connection. The app now checks before it shows a server as offline, and reconnects one
+that does not answer. The Blood window reads its data again after a reconnect.
+
+- Status: Merged
+- Upstream PR: No, by the developer's decision of 2027-01-02. This fork carries the fix, so an upstream merge
+  must not drop it. `FORK.md` lists the files and the checks. The branch `fix/false-disconnected-upstream`
+  (`d4454d1a3a`) is kept only for reference.
 
 ## Linux desktop windows open again while the background service runs
 

@@ -22,6 +22,7 @@ export interface People {
 
 export interface Session {
   messages: () => readonly ConversationMessage[];
+  threadId: () => string | null;
   byline: (id: string) => Byline | undefined;
   hasOlder: () => boolean;
   refresh: () => Promise<void>;
@@ -50,6 +51,7 @@ export function directSession(api: BloodMissionApi, agentId: string, people: Peo
 
   return {
     messages: () => transcript.messages(),
+    threadId: () => transcript.threadId(),
     byline: (id) => {
       const message = transcript.messages().find((item) => item.id === id);
       if (!message) return undefined;
@@ -170,6 +172,7 @@ export function channelSession(api: BloodMissionApi, channelId: string, people: 
 
   return {
     messages: () => ordered,
+    threadId: () => null,
     byline: (id) => {
       const row = rows.get(id);
       if (!row) return undefined;
@@ -226,6 +229,7 @@ export function taskSession(
 
   return {
     messages: () => messages,
+    threadId: () => null,
     byline: (id) => {
       const message = messages.find((item) => item.id === id);
       if (!message) return undefined;

@@ -14,10 +14,12 @@ import { createHeat, HEAT_NAMES } from "./heat";
 import { icon, isIconName } from "./icons";
 import { createMap, rowKey } from "./map";
 import { mapSections, type Target } from "./model";
+import { createProgress } from "./progress";
 import { addBlockTools, addFiles } from "./rich";
 import { missionRow } from "./rows";
 import { type Change, channelSession, directSession, type People, type Session, taskSession } from "./sessions";
 import { createSide } from "./side";
+import { addWorked } from "./worked";
 
 const OUTCOMES_EVERY_MS = 30_000;
 const STICK_PX = 80;
@@ -80,6 +82,7 @@ async function start(): Promise<void> {
   const deltas = new Map<string, string>();
   const heights = new Map<string, number>();
 
+  const progress = createProgress();
   const draftKey = (target: Target) => `openbot:blood-draft:${api.serverId}:${targetKey(target)}`;
   const tray = createAttachmentTray(api, () => (open ? targetKey(open.target) : ""), say);
   const head = createHead(api, {
@@ -87,6 +90,11 @@ async function start(): Promise<void> {
     channel: channelName,
     show: (target) => show(target),
     changed: () => syncStop(),
+    doing: (agentId) => {
+      if (progress.text()) return progress.text();
+      const task = open?.session.runningTasks().find((item) => item.ownerAgentId === agentId);
+      return task?.instruction.split("\n")[0] ?? "";
+    },
     find: () => finder.open("here"),
     say,
   });
@@ -133,7 +141,10 @@ async function start(): Promise<void> {
   function decorate(article: HTMLElement, id: string): void {
     addBlockTools(article);
     const message = open?.session.messages().find((item) => item.id === id);
-    if (message) addFiles(api, article, message);
+    if (message) {
+      addFiles(api, article, message);
+      addWorked(article, message);
+    }
     const byline = open?.session.byline(id);
     if (!byline) return;
     article.dataset.own = String(byline.own);
@@ -141,6 +152,7 @@ async function start(): Promise<void> {
     if (!header) {
       header = el("header", { class: "by" }, el("strong"), el("time"));
       article.append(header);
+      article.tabIndex = 0;
     }
     const [name, time] = header.children;
     if (name && name.textContent !== byline.name) name.textContent = byline.name;
@@ -325,6 +337,7 @@ async function start(): Promise<void> {
       return;
     }
     open?.composer.dispose();
+    progress.clear();
     const changed = () => shown(session, "replace");
     const session: Session =
       target.kind === "channel"
@@ -552,6 +565,7 @@ async function start(): Promise<void> {
     if (!open) return;
     apply(open.session.onEvent(event));
     head.onEvent(event);
+    if (progress.onEvent(event, open.session.threadId())) renderHead();
   }
 
   scroller.addEventListener("scroll", () => {

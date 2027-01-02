@@ -987,3 +987,15 @@ whether it could go upstream as a pull request). Update its status when it merge
   branch access, refuses routine runs, agent-started turns (including relayed approvals), finished
   or already-stopped runs, and in-channel calls, and keeps existing `channel_cancel` and
   `interrupt_agent` contracts intact. Checked by `src/backend/dm-channel-stop.test.ts`.
+- False "Disconnected" state, carried by this fork (PR 12, merge `1cdd86dac3`). Upstream has the same fault
+  and gets no pull request (developer decision 2027-01-02), so keep this code when you merge an upstream
+  release. `fix/false-disconnected-upstream` (`d4454d1a3a`) is only for reference. A request that fails with a
+  network error probes the event socket instead of setting the server offline, a socket that stops answering
+  is closed and reconnected, and an error stays shown while the server connects again
+  (`src/main/remote-server-connections.ts`, `src/main/remote-server-event-stream.ts`,
+  `src/main/remote-server-manager.ts`). The Blood window refreshes its feed and decisions when the connection
+  sequence changes (`src/preload/blood-mission.ts`, `src/preload/blood-mission-connection.ts`). Checked by
+  `src/main/remote-server-connections.test.ts`, `src/preload/blood-mission-connection.test.ts` and
+  `scripts/local-server-key-e2e.ts`. After an upstream merge, run
+  `bun run test:desktop -- src/main/remote-server-connections.test.ts src/preload/blood-mission-connection.test.ts`
+  and `bun scripts/local-server-key-e2e.ts`.

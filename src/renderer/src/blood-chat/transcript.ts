@@ -41,13 +41,16 @@ export function createTranscript(agentId: string) {
   let pageInfo: ConversationPageInfo = { hasOlder: false, olderCursor: null };
   let revision = -1;
   let pageRevision = -1;
+  let threadId: string | null = null;
 
   return {
     messages: (): readonly ConversationMessage[] => messages,
     pageInfo: (): ConversationPageInfo => pageInfo,
+    threadId: (): string | null => threadId,
 
     applyPage(page: ConversationPage, merge: ConversationPageMerge): boolean {
       if (page.agentId !== agentId) return true;
+      threadId = page.threadId;
       if (merge === "older") {
         messages = mergeConversationPage(messages, page.messages, merge);
         pageInfo = page.pageInfo;
@@ -69,6 +72,7 @@ export function createTranscript(agentId: string) {
       const { snapshot } = event;
       if (snapshot.revision < revision) return false;
       revision = snapshot.revision;
+      threadId = snapshot.threadId;
       pageRevision = snapshot.revision;
       live.releaseThrough(agentId, snapshot.revision);
       messages = windowedSnapshotMessages(messages, snapshot.messages, { mode: "latest", capped: pageInfo.hasOlder });
