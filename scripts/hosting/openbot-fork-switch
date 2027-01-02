@@ -29,6 +29,8 @@ POLL=${OPENBOT_FORK_POLL:-5}
 STOP_WAIT=${OPENBOT_FORK_STOP_WAIT:-60}
 KILL_WAIT=${OPENBOT_FORK_KILL_WAIT:-10}
 LOCK_WAIT=${OPENBOT_FORK_LOCK_WAIT:-1800}
+REOPEN_WAIT=${OPENBOT_FORK_REOPEN_WAIT:-60}
+REOPEN_STABLE=${OPENBOT_FORK_REOPEN_STABLE:-5}
 RECOVER_MAX_AGE=${OPENBOT_FORK_RECOVER_MAX_AGE:-900}
 FAILED_KEEP=2
 VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+([-+.][0-9A-Za-z.]+)?$'
@@ -350,11 +352,32 @@ desktop_running() {
   [[ $pid =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null
 }
 
+desktop_has_window() {
+  local target pid windows
+  desktop_running || return 1
+  windows=$(hyprctl -i 0 -j clients 2>/dev/null) || return 0
+  target=$(readlink "$CLIENT_DATA/SingletonLock")
+  pid=${target##*-}
+  grep -qE "\"pid\": *$pid," <<<"$windows"
+}
+
+desktop_window_stays() {
+  local second
+  for ((second = 0; second < REOPEN_WAIT; second++)); do
+    if desktop_has_window; then
+      sleep "$REOPEN_STABLE"
+      if desktop_has_window; then return 0; fi
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 reopen_desktop() {
   [ "${T_DESKTOP:-0}" = 1 ] || return 0
   if desktop_running; then return 0; fi
   if systemd-run --user --quiet --collect --slice=app.slice --unit="app-openbot-desktop-$(date +%s)" \
-    -- "$INSTALLED" >/dev/null 2>&1; then
+    -- "$INSTALLED" >/dev/null 2>&1 && desktop_window_stays; then
     log "Opened the OpenBot desktop app again."
   else
     log "Could not open the OpenBot desktop app again. Open it from the app menu."
