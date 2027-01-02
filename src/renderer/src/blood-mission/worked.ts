@@ -10,12 +10,8 @@ function duration(ms: number): string {
 
 function stepsOf(message: ConversationMessage): string[] {
   return (message.trace?.steps ?? [])
-    .filter((step) => step.kind !== "message")
-    .map((step) => step.text || step.toolName || (step.kind === "tool" ? "Used a tool" : "Thought"));
-}
-
-export function newestStep(message: ConversationMessage | undefined): string {
-  return message?.trace?.steps.findLast((step) => step.kind !== "message" && step.text)?.text ?? "";
+    .filter((step) => step.kind === "tool")
+    .map((step) => step.text || step.toolName || "Used a tool");
 }
 
 export function addWorked(article: HTMLElement, message: ConversationMessage): void {

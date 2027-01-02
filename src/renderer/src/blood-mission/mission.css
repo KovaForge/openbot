@@ -1463,6 +1463,10 @@ kbd {
     display: none;
   }
   .picker select {
-    max-width: 90px;
+    max-width: 150px;
+    padding-inline: 0;
+  }
+  .tools {
+    gap: 2px;
   }
 }
