@@ -115,6 +115,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Esta conexão não pode mostrar a fila de uma thread paralela.",
   "error.team.threadRequestsUnsupported":
     "Esta conexão não pode mostrar os pedidos de uma thread paralela para outros agentes.",
+  "error.team.installHoldUnsupported": "Este servidor não pode reter trabalho para uma instalação.",
   "error.team.hostTurnLimitsUnsupported":
     "Esta conexão não pode mostrar nem alterar os limites de tópicos do servidor.",
   "error.team.hostAgentLimitUnsupported": "Esta conexão não pode mostrar nem alterar o limite de agentes do servidor.",

@@ -117,6 +117,7 @@
     "./features/billing/custom-server": "./src/features/billing/custom-server.ts",
     "./features/billing/OrderForm": "./src/features/billing/OrderForm.tsx",
     "./features/billing/PaymentDueNotice": "./src/features/billing/PaymentDueNotice.tsx",
+    "./features/install-hold/InstallHoldNotice": "./src/features/install-hold/InstallHoldNotice.tsx",
     "./features/billing/PlanChangeDialog": "./src/features/billing/PlanChangeDialog.tsx",
     "./features/billing/plan-change-dialog.css": "./src/features/billing/plan-change-dialog.css",
     "./features/billing/plan-move-progress": "./src/features/billing/plan-move-progress.ts",

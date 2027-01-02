@@ -113,6 +113,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "Rutin takvimi isteği geçersiz.",
   "error.team.threadQueueUnsupported": "Bu bağlantı bir yan konunun kuyruğunu gösteremez.",
   "error.team.threadRequestsUnsupported": "Bu bağlantı bir yan konunun diğer ajanlara gönderdiği istekleri gösteremez.",
+  "error.team.installHoldUnsupported": "Bu sunucu kurulum için işleri bekletemiyor.",
   "error.team.hostTurnLimitsUnsupported":
     "Bu bağlantı sunucunun mesaj dizisi sınırlarını gösteremez veya değiştiremez.",
   "error.team.hostAgentLimitUnsupported": "Bu bağlantı sunucunun ajan sınırını gösteremez veya değiştiremez.",

@@ -43,6 +43,8 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsUsageLimit": "Omitida: la última ejecución espera a que termine el límite de uso",
   "status.agent.routineSkippedRunWaitsSignIn":
     "Omitida: la última ejecución espera un inicio de sesión en el proveedor",
+  "status.agent.routineSkippedRunWaitsInstall":
+    "Omitida: la última ejecución espera mientras OpenBot instala una actualización",
   "status.agent.routineSkippedRunWaitsComputer":
     "Omitida: la última ejecución espera capacidad libre en el equipo que ejecuta OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "Omitida: la última ejecución espera a que se inicie el proveedor",

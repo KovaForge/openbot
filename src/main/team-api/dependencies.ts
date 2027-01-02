@@ -11,6 +11,7 @@ import type {
   DirectTypingRealtimeEvent,
   FreeResetModeSettings,
   FreeResetModeStatus,
+  InstallHoldStatus,
   McpAccessLevel,
   NotificationDefaults,
   NotificationException,
@@ -659,6 +660,7 @@ export interface TeamApiAdmin {
   timezone?: Pick<ServerTimezonePreferenceStore, "get" | "set">;
   voiceModel?: Pick<HostVoiceModelService, "snapshot" | "change" | "setLanguage">;
   signalHome?: Pick<HostSignalHomeService, "snapshot" | "set">;
+  installHold?: { status(): InstallHoldStatus; cancel(): InstallHoldStatus };
   turnLimits?: Pick<HostTurnLimitsPreferenceStore, "get" | "set">;
   configSync?: Pick<ConfigSyncService, "status" | "update" | "syncNow">;
   ballast?: {

@@ -116,6 +116,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "طلب جدول الروتينات غير صالح.",
   "error.team.threadQueueUnsupported": "لا يمكن لهذا الاتصال عرض قائمة انتظار محادثة جانبية.",
   "error.team.threadRequestsUnsupported": "لا يمكن لهذا الاتصال عرض طلبات محادثة جانبية إلى الوكلاء الآخرين.",
+  "error.team.installHoldUnsupported": "لا يستطيع هذا الخادم تأجيل العمل من أجل تثبيت.",
   "error.team.hostTurnLimitsUnsupported": "لا يمكن لهذا الاتصال عرض حدود السلاسل للخادم أو تغييرها.",
   "error.team.hostAgentLimitUnsupported": "لا يمكن لهذا الاتصال عرض حد الوكلاء للخادم أو تغييره.",
   "error.team.usageLimitUnsupported": "لا يمكن لهذا الاتصال عرض حدود استخدام الوكلاء أو تغييرها.",

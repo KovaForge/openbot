@@ -106,6 +106,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "คำขอตารางเวลาของรูทีนไม่ถูกต้อง",
   "error.team.threadQueueUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงคิวของเธรดย่อย",
   "error.team.threadRequestsUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงคำขอของเธรดย่อยที่ส่งถึงเอเจนต์อื่น",
+  "error.team.installHoldUnsupported": "เซิร์ฟเวอร์นี้พักงานเพื่อการติดตั้งไม่ได้",
   "error.team.hostTurnLimitsUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงหรือเปลี่ยนขีดจำกัดเธรดของเซิร์ฟเวอร์",
   "error.team.hostAgentLimitUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงหรือเปลี่ยนขีดจำกัดเอเจนต์ของเซิร์ฟเวอร์",
   "error.team.usageLimitUnsupported": "การเชื่อมต่อนี้ไม่สามารถแสดงหรือเปลี่ยนขีดจำกัดการใช้งานของเอเจนต์",

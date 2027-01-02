@@ -576,6 +576,7 @@ import type {
   HostedSiteSummary,
   SetHostedSiteLiveBudgetInput,
 } from "./ipc-hosted-sites";
+import type { InstallHoldStatus } from "./ipc-install-hold";
 import type {
   ApplyInstanceTransferInput,
   CopyInstanceAgentsInput,
@@ -1759,6 +1760,8 @@ export const IPC_ENDPOINTS = {
     setVoiceLanguage: scopedRequest<HostVoiceLanguageInput, HostVoiceModel, "required">()(
       "host-admin:set-voice-language",
     ),
+    getInstallHold: scopedQuery<InstallHoldStatus, "required">()("host-admin:get-install-hold"),
+    cancelInstallHold: scopedQuery<InstallHoldStatus, "required">()("host-admin:cancel-install-hold"),
     getTurnLimits: scopedQuery<HostTurnLimits, "required">()("host-admin:get-turn-limits"),
     setTurnLimits: scopedRequest<HostTurnLimitsInput, HostTurnLimits, "required">()("host-admin:set-turn-limits"),
     getConfigSync: scopedQuery<ConfigSyncStatus, "required">()("host-admin:get-config-sync"),

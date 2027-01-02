@@ -4885,6 +4885,8 @@ export function createMockOpenBot(options: MockOpenBotOptions = {}): MockOpenBot
       ...createMockHostSignalHome(),
       ...createMockHostVoiceModel(),
       ...hostTurnLimits,
+      getInstallHold: async () => ({ hold: null }),
+      cancelInstallHold: async () => ({ hold: null }),
       ...createMockConfigSync(),
       ...createMockFreeResetMode(),
       getBallast: async () => ({ mode: mockBallastMode, pools: [], decisions: [], pinnedAgentIds: [] }),

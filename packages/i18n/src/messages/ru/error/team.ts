@@ -119,6 +119,7 @@ export const messages = {
   "error.team.routineCalendarInvalid": "Запрос расписания рутин недопустим.",
   "error.team.threadQueueUnsupported": "Это подключение не может показать очередь побочной ветки.",
   "error.team.threadRequestsUnsupported": "Это подключение не может показать запросы побочной ветки к другим агентам.",
+  "error.team.installHoldUnsupported": "Этот сервер не может задерживать работу ради установки.",
   "error.team.hostTurnLimitsUnsupported": "Это подключение не может показать или изменить ограничения веток сервера.",
   "error.team.hostAgentLimitUnsupported":
     "Это подключение не может показать или изменить ограничение числа агентов сервера.",

@@ -117,6 +117,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Deze verbinding kan de wachtrij van een zijthread niet tonen.",
   "error.team.threadRequestsUnsupported":
     "Deze verbinding kan de verzoeken van een zijthread aan andere agents niet tonen.",
+  "error.team.installHoldUnsupported": "Deze server kan geen werk vasthouden voor een installatie.",
   "error.team.hostTurnLimitsUnsupported": "Deze verbinding kan de threadlimieten van de server niet tonen of wijzigen.",
   "error.team.hostAgentLimitUnsupported": "Deze verbinding kan de agentlimiet van de server niet tonen of wijzigen.",
   "error.team.usageLimitUnsupported": "Deze verbinding kan de gebruikslimieten van agents niet tonen of wijzigen.",

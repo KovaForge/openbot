@@ -18,6 +18,13 @@ COUNTDOWN=${OPENBOT_FORK_COUNTDOWN:-60}
 COUNTDOWN_TICK=${OPENBOT_FORK_COUNTDOWN_TICK:-1}
 DELAY_DEFAULT=${OPENBOT_FORK_DELAY_SECONDS:-300}
 WINDOW=${OPENBOT_FORK_WINDOW:-}
+# After HOLD_AFTER seconds of waiting, OpenBot stops starting agent and routine turns for at most HOLD_MAX
+# seconds. HOLD_MAX=0 turns this off.
+HOLD_AFTER=${OPENBOT_FORK_HOLD_AFTER:-7200}
+HOLD_MAX=${OPENBOT_FORK_HOLD_MAX:-2700}
+HOLD_LEASE=${OPENBOT_FORK_HOLD_LEASE:-180}
+HOLD_INTERVAL=${OPENBOT_FORK_HOLD_INTERVAL:-15}
+HOLD_COOLDOWN=${OPENBOT_FORK_HOLD_COOLDOWN:-3600}
 STALE_HOURS=${OPENBOT_FORK_STALE_HOURS:-12}
 CARD_GRACE_MINUTES=${OPENBOT_FORK_CARD_GRACE_MINUTES:-10}
 # Card button ids that OpenBot itself acts on. openbot-fork-switch-test.sh checks them against the source.
@@ -40,6 +47,11 @@ SELF=$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")
 UID_NOW=$(id -u)
 LOCKED=0
 IDLE_DEADLINE=0
+HELD=0
+# The new version reads this before it starts any work. It is set only for a switch that held work.
+HOLD_FILE=$DATA/install-hold.json
+# The longest that the new version holds work during its health check, should this script die.
+HOLD_TRIAL=600
 
 log() { echo "$*"; }
 fail() {
@@ -92,10 +104,11 @@ notify_countdown() {
 }
 
 for number in "$IDLE_CHECKS" "$IDLE_MAX" "$COUNTDOWN" "$STALE_HOURS" "$HEALTH_START" "$HEALTH_STABLE" "$ONLINE_WAIT" \
-  "$STOP_WAIT" "$KILL_WAIT" "$LOCK_WAIT" "$RECOVER_MAX_AGE" "$CARD_GRACE_MINUTES"; do
+  "$STOP_WAIT" "$KILL_WAIT" "$LOCK_WAIT" "$RECOVER_MAX_AGE" "$CARD_GRACE_MINUTES" \
+  "$HOLD_AFTER" "$HOLD_MAX" "$HOLD_COOLDOWN"; do
   [[ $number =~ ^[0-9]+$ ]] || fail "Invalid number setting: $number"
 done
-for number in "$COUNTDOWN_TICK" "$DELAY_DEFAULT"; do
+for number in "$COUNTDOWN_TICK" "$DELAY_DEFAULT" "$HOLD_LEASE"; do
   [[ $number =~ ^[1-9][0-9]*$ ]] || fail "Invalid positive number setting: $number"
 done
 
@@ -223,6 +236,39 @@ delay_active() {
   [ "$until" -gt "$now" ]
 }
 
+# The daemon drops the hold by itself when this script stops renewing it, and at the time limit.
+hold_work() {
+  local since next now out
+  [ "$HOLD_MAX" -gt 0 ] || return 0
+  now=$(date +%s)
+  since=$(cat "$STATE/waiting_since" 2>/dev/null) || return 0
+  next=$(cat "$STATE/hold_next" 2>/dev/null) || next=0
+  [ $((now - since)) -ge "$HOLD_AFTER" ] && [ "$now" -ge "$next" ] || return 0
+  out=$(timeout 15 openbot-daemon hold "$HOLD_LEASE" "$HOLD_MAX" "$(read_kv "$STATE/staged" version)" 2>/dev/null) ||
+    out=""
+  case "$(field_of "$out" held)" in
+    1)
+      if [ "$HELD" = 0 ]; then
+        log "The build has waited long enough. OpenBot holds new agent and routine turns."
+      fi
+      HELD=1
+      ;;
+    0)
+      if [ "$HELD" = 1 ]; then log "The hold ended. Held work starts again."; fi
+      HELD=0
+      write_file "$STATE/hold_next" $((now + HOLD_COOLDOWN))
+      ;;
+    *) HELD=0 ;;
+  esac
+}
+
+release_hold() {
+  [ "$HELD" = 1 ] || return 0
+  HELD=0
+  timeout 15 openbot-daemon hold release >/dev/null 2>&1 || true
+  write_file "$STATE/hold_next" $(($(date +%s) + HOLD_COOLDOWN))
+}
+
 delay() {
   local secs=${1:-$DELAY_DEFAULT} until label
   [[ $secs =~ ^[1-9][0-9]*$ ]] || fail "Invalid delay seconds: $secs"
@@ -310,6 +356,7 @@ countdown_before_switch() {
       notify_transient normal "Reloading OpenBot..." "Switching to the new version now." 4000 "$notif_id"
       return 0
     fi
+    hold_work
     if [ "$logged" = 0 ]; then
       log "Reloading OpenBot in ${COUNTDOWN}s. Run '$SELF delay $DELAY_DEFAULT' to delay or '$SELF proceed' to reload now."
       logged=1
@@ -330,6 +377,7 @@ wait_idle() {
   local idle=0 n last=""
   while :; do
     in_window || return 1
+    if delay_active; then release_hold; else hold_work; fi
     n=$(running_turns 2>/dev/null) || n=unknown
     if [ "$n" = 0 ]; then
       idle=$((idle + 1))
@@ -340,7 +388,7 @@ wait_idle() {
       last=$n
     fi
     [ "$SECONDS" -lt "$IDLE_DEADLINE" ] || return 1
-    sleep "$IDLE_INTERVAL"
+    if [ "$HELD" = 1 ]; then sleep "$HOLD_INTERVAL"; else sleep "$IDLE_INTERVAL"; fi
   done
 }
 
@@ -508,9 +556,15 @@ set_trial() {
 }
 
 commit() {
+  if [ -f "$HOLD_FILE" ]; then
+    rm -f "$HOLD_FILE"
+    HELD=1
+    release_hold
+  fi
   write_file "$STATE/current" "$T_SLOT"
   write_file "$STATE/deployed" "$T_REV"
-  rm -f "$STATE/staged" "$STATE/trial" "$STATE/rejected" "$STATE/delay_until" "$STATE/proceed"
+  rm -f "$STATE/staged" "$STATE/trial" "$STATE/rejected" "$STATE/delay_until" "$STATE/proceed" \
+    "$STATE/waiting_since" "$STATE/hold_next"
   log "Switched to OpenBot $T_VERSION in slot $T_SLOT. Slot $T_PREV keeps ${T_PREV_VERSION:-the old version}."
   reopen_desktop
 }
@@ -538,12 +592,13 @@ rollback() {
     mv "$STATE/data-prev" "$DATA"
     log "Restored the data from before the switch."
   fi
+  rm -f "$HOLD_FILE"
   prune_failed
   restore_launchers
   point_to "$T_PREV"
   svc daemon-reload
   if [ -n "$T_REV" ]; then write_file "$STATE/rejected" "$T_REV"; fi
-  rm -f "$STATE/staged" "$STATE/proceed"
+  rm -f "$STATE/staged" "$STATE/proceed" "$STATE/waiting_since" "$STATE/hold_next"
   set_trial phase rolled_back
   svc start openbot.service || true
   finish_rollback
@@ -578,6 +633,7 @@ stage() {
   mv -f "$target.new" "$target"
   printf 'slot=%s\nversion=%s\nrev=%s\n' "$spare" "$version" "$rev" >"$STATE/staged.new"
   mv -f "$STATE/staged.new" "$STATE/staged"
+  [ -f "$STATE/waiting_since" ] || write_file "$STATE/waiting_since" "$(date +%s)"
   log "Staged OpenBot $version in slot $spare. Slot $cur keeps running."
 }
 
@@ -594,9 +650,13 @@ switch() {
     return 0
   }
   rm -f "$STATE/proceed"
+  # A build staged by an older version of this script starts its waiting time now.
+  [ -f "$STATE/waiting_since" ] || write_file "$STATE/waiting_since" "$(date +%s)"
+  trap release_hold EXIT
   IDLE_DEADLINE=$((SECONDS + IDLE_MAX))
   while :; do
     if [ "$now" = 0 ]; then
+      if delay_active; then release_hold; fi
       if ! wait_delay; then
         if ! in_window; then
           log "It is outside the switch window $WINDOW. The staged build waits for the next update run."
@@ -668,6 +728,7 @@ switch() {
   fi
 
   rm -rf "$STATE/data-prev" "$STATE/data-prev.tmp"
+  rm -f "$HOLD_FILE"
   if ! cp -a --reflink=auto "$DATA" "$STATE/data-prev.tmp"; then
     rm -rf "$STATE/data-prev.tmp"
     svc start openbot.service || true
@@ -677,6 +738,9 @@ switch() {
   fi
   mv "$STATE/data-prev.tmp" "$STATE/data-prev"
 
+  if [ "$HELD" = 1 ]; then
+    write_file "$HOLD_FILE" "{\"until\":$((($(date +%s) + HOLD_TRIAL) * 1000)),\"version\":\"$version\"}"
+  fi
   set_trial switched_at "$(date +%s)"
   set_trial phase switching
   if point_to "$slot" && "$INSTALLER" --binary "$(slot_path "$slot")" >/dev/null && svc daemon-reload; then

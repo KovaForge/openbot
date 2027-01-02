@@ -36,6 +36,7 @@ import { serverHasDashboard } from "./features/dashboard/dashboard-access";
 import { serverHasEmail } from "./features/email/email-access";
 import { serverHasStorage } from "./features/files/storage-usage";
 import { createDesktopFollowUps } from "./features/follow-ups/desktop-follow-ups";
+import { InstallHoldBanner } from "./features/install-hold/InstallHoldBanner";
 import { WorkspaceServerOnboarding } from "./features/onboarding/WorkspaceServerOnboarding";
 import { useRemoteDesktop } from "./features/remote-desktop/remote-desktop-context";
 import { createRoutineTimezonePrompt, desktopRoutineZoneTargets } from "./features/schedule/routine-timezone-prompt";
@@ -591,6 +592,7 @@ export function WorkspaceShell(props: {
             <>
               <Show when={!secondaryWindow && !platform.landingPreview}>
                 <PaymentDueBanner accountId={props.account().id} paymentDue={paymentDue} />
+                <InstallHoldBanner serverId={activeServer()?.id} />
               </Show>
               <Show when={connectionShown() && !fullWindowLoading()}>{connectionNotice()}</Show>
               <Show when={loadingCover() === "pane"}>{connectionNotice("pane")}</Show>

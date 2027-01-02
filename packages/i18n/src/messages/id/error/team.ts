@@ -113,6 +113,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Koneksi ini tidak dapat menampilkan antrean utas samping.",
   "error.team.threadRequestsUnsupported":
     "Koneksi ini tidak dapat menampilkan permintaan dari utas samping kepada agen lain.",
+  "error.team.installHoldUnsupported": "Server ini tidak dapat menahan pekerjaan untuk pemasangan.",
   "error.team.hostTurnLimitsUnsupported": "Koneksi ini tidak dapat menampilkan atau mengubah batas utas server.",
   "error.team.hostAgentLimitUnsupported": "Koneksi ini tidak dapat menampilkan atau mengubah batas agen server.",
   "error.team.usageLimitUnsupported": "Koneksi ini tidak dapat menampilkan atau mengubah batas penggunaan agen.",

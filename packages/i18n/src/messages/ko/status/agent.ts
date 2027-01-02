@@ -37,6 +37,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsOtherWork": "건너뜀: 이전 실행이 에이전트의 다른 작업이 끝나기를 기다리는 중",
   "status.agent.routineSkippedRunWaitsUsageLimit": "건너뜀: 이전 실행이 사용 한도가 끝나기를 기다리는 중",
   "status.agent.routineSkippedRunWaitsSignIn": "건너뜀: 이전 실행이 제공자 로그인을 기다리는 중",
+  "status.agent.routineSkippedRunWaitsInstall": "건너뜀: OpenBot이 업데이트를 설치하는 동안 이전 실행이 대기 중입니다",
   "status.agent.routineSkippedRunWaitsComputer":
     "건너뜀: 이전 실행이 OpenBot을 실행하는 컴퓨터의 여유 용량을 기다리는 중",
   "status.agent.routineSkippedRunWaitsProvider": "건너뜀: 이전 실행이 제공자 시작을 기다리는 중",

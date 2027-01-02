@@ -38,6 +38,7 @@ export const messages = {
   "status.agent.routineSkippedRunWaitsOtherWork": "דולגה ריצה: הריצה הקודמת ממתינה לסיום עבודה אחרת של הסוכן",
   "status.agent.routineSkippedRunWaitsUsageLimit": "דולגה ריצה: הריצה הקודמת ממתינה לסיום מכסת השימוש",
   "status.agent.routineSkippedRunWaitsSignIn": "דולגה ריצה: הריצה הקודמת ממתינה להתחברות לספק",
+  "status.agent.routineSkippedRunWaitsInstall": "דולג: ההרצה הקודמת ממתינה בזמן ש-OpenBot מתקין עדכון",
   "status.agent.routineSkippedRunWaitsComputer":
     "דולגה ריצה: הריצה הקודמת ממתינה למשאבים פנויים במחשב שמריץ את OpenBot",
   "status.agent.routineSkippedRunWaitsProvider": "דולגה ריצה: הריצה הקודמת ממתינה להפעלת הספק",

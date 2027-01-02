@@ -78,4 +78,9 @@ export const messages = {
   "update.required.download": "הורדת OpenBot",
   "update.required.continue": "המשך בלי לעדכן",
   "update.required.failed": "העדכון לא הסתיים.",
+  "update.installHold.version":
+    "OpenBot מעכב עבודה חדשה של סוכנים ושגרות כדי להתקין את {version}. תורות שרצים מסתיימים קודם וההודעות שלך עדיין מתחילות. העיכוב מסתיים עד {time}.",
+  "update.installHold.unnamed":
+    "OpenBot מעכב עבודה חדשה של סוכנים ושגרות כדי להתקין עדכון. תורות שרצים מסתיימים קודם וההודעות שלך עדיין מתחילות. העיכוב מסתיים עד {time}.",
+  "update.installHold.cancel": "ביטול העיכוב",
 } as const satisfies PartialTranslation<typeof source>;

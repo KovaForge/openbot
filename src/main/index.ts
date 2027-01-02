@@ -1488,6 +1488,7 @@ async function registerIpcHandlers(
       serverTimezone,
       voiceModel: hostVoiceModel,
       signalHome: hostSignalHome,
+      installHold: { status: () => service.installHoldStatus(), cancel: () => service.cancelInstallHold() },
       hostTurnLimits,
       configSync,
       ballast,

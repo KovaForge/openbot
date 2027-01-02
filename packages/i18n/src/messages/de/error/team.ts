@@ -121,6 +121,7 @@ export const messages = {
   "error.team.threadQueueUnsupported": "Diese Verbindung kann die Warteschlange eines Nebenthreads nicht anzeigen.",
   "error.team.threadRequestsUnsupported":
     "Diese Verbindung kann die Anfragen eines Nebenthreads an andere Agenten nicht anzeigen.",
+  "error.team.installHoldUnsupported": "Dieser Server kann keine Arbeit für eine Installation zurückhalten.",
   "error.team.hostTurnLimitsUnsupported":
     "Diese Verbindung kann die Thread-Limits des Servers nicht anzeigen oder ändern.",
   "error.team.hostAgentLimitUnsupported":

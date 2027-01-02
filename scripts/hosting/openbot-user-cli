@@ -19,6 +19,8 @@ Usage: openbot-daemon <command>
   name <name>                    Change the server name.
   mobile-connect                 Show a QR code for the OpenBot phone app.
   logout                         Sign out.
+  hold <lease> <limit> [version] Hold new agent and routine turns for an install (seconds).
+  hold release                   Start held work again.
   logs [-f]                      Show systemd --user logs for openbot.service.
   start | stop | restart         Control the systemd --user openbot.service.
 EOF
@@ -58,6 +60,14 @@ case "$cmd" in
     else
       printf '%s
 ' "$out"
+    fi
+    ;;
+  hold)
+    if [ "${1:-}" = release ]; then
+      api POST /v1/install-hold/release
+    else
+      [ "$#" -ge 2 ] || fail "Usage: openbot-daemon hold <lease-seconds> <limit-seconds> [version] | hold release"
+      api POST /v1/install-hold --data-urlencode "lease=$1" --data-urlencode "limit=$2" --data-urlencode "version=${3:-}"
     fi
     ;;
   logout)
